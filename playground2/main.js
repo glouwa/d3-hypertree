@@ -71,9 +71,9 @@ function applyStack(what = 'stack') {
 
 // --- the editor: the schema and the value of the preset tree -----------------------
 const modelSchema = hytSchema.build({
-    model: ()=> ht ? ht.args : hyt.coreDefaults(),
+    model: ()=> ht ? ht.args : hyt.defaults(),
     layer: name => (ht && ht.unitdisk && ht.unitdisk.layerStack && ht.unitdisk.layerStack.layers[name] || {}).args || {},
-    defaultOf: path => path.split('.').reduce((v, k)=> v == null ? undefined : v[k], hyt.coreDefaults()),
+    defaultOf: path => path.split('.').reduce((v, k)=> v == null ? undefined : v[k], hyt.defaults()),
 })
 const kindOf = e => CFG.entryKind(e)
 const isPreset = e => kindOf(e) === 'library' || kindOf(e) === 'app'
@@ -195,9 +195,11 @@ function entryDoc(e) {
     const doc = (O.presetDocs && O.presetDocs[e.name]) || (window.hytPresetDocs && window.hytPresetDocs[e.name])
     return (doc || `the preset ${e.name}`) + (e.patch ? ' (with your edits: ↺ drops them)' : '')
 }
-// the defaults as an overlay: the core defaults, the default layers' options
+// the defaults as an overlay: the complete defaults (hyt.defaults: the core options and
+// the default layer stack; hyt.coreDefaults leaves the stack empty) and every default
+// layer's options
 function defaultsValue() {
-    const d = hyt.coreDefaults()
+    const d = hyt.defaults()
     const layerOptions = {}
     const lctx = ht && ht.unitdisk ? { model: ht.args, hypertree: ht, unitdisk: ht.unitdisk, cache: ht.unitdisk.cache, projection: ht.projection } : null
     for (const spec of hyt.defaultLayers()) {
@@ -381,7 +383,7 @@ function chainView(node) {
         return box
     }
     const steps = []
-    const dflt = at(hyt.coreDefaults(), path)
+    const dflt = at(hyt.defaults(), path)
     const schemaDefault = schemaAt(path) && schemaAt(path).default
     steps.push({ who: 'defaults', value: dflt !== undefined ? dflt : schemaDefault, off: false })
     for (const e of ctx.list) {
