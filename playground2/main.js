@@ -27,7 +27,21 @@ const $ = id => document.getElementById(id)
 // --- the state: the URL's parameters (data and stack) -------------------------------------
 const params = new URLSearchParams(location.search)
 if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1') }
-if (!params.has('stack')) params.set('stack', JSON.stringify([{ name: 'playground' }]))
+// the start: the presets the app composes a branch page in the rectangle view of
+// (hypertree-of-life treeOfLife.page on a desktop: highlightCell, base, branch, the view,
+// the label size of settings.labelPx for Latin scripts, 13 px), each its own entry
+const START_STACK = [{ name: 'highlightCell' }, { name: 'treeOfLife.base' }, { name: 'treeOfLife.branch' }, { name: 'treeOfLife.view.rect' },
+    { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
+// the entries a data source brings along (test/config.js SOURCES, the third member: e.g.
+// the preset tree's links), at the end of the stack: on the start and when the source is
+// chosen; the entries of the source before are dropped then
+const sourceValue = ()=> params.get('file') ? 'file:' + params.get('file') : 'gen:' + (params.get('gen') || 'nTree')
+const sourceStack = value => ((CFG.SOURCES.find(s => s[0] === value) || [])[2]) || []
+const withSourceStack = (list, value, before)=> {
+    const add = sourceStack(value), drop = new Set([...sourceStack(before), ...add].map(e => e.name))
+    return [...list.filter(e => !drop.has(e.name)), ...add.map(e => JSON.parse(JSON.stringify(e)))]
+}
+if (!params.has('stack')) params.set('stack', JSON.stringify(withSourceStack(START_STACK, sourceValue())))
 const entries = ()=> CFG.parseStack(params)
 const saveEntries = list => {
     const out = list.map(e => {
@@ -493,16 +507,22 @@ function reloadData(what) {
     const t0 = performance.now()
     ht.api.setModel(stack()).then(()=> { refresh(); log('setModel', `${what} (${(performance.now() - t0).toFixed(0)} ms)`); status(what) })
 }
-const sourceSel = $('source')
-// grouped as Add preset: the generators and the files (by the value's prefix gen: / file:),
-// the label without its "Generator: " / "File: "
-for (const [group, prefix, cut] of [['generators', 'gen:', /^Generator:\s*/], ['files', 'file:', /^File:\s*/]]) {
-    const g = document.createElement('optgroup'); g.label = group
-    for (const [value, label] of CFG.SOURCES) if (value.startsWith(prefix)) g.append(new Option(label.replace(cut, ''), value))
-    if (g.children.length) sourceSel.append(g)
+// the Data card: the sources as a list, grouped (the generators, the files: by the value's
+// prefix gen: / file:; the label without its "Generator: " / "File: "), the one in use
+// marked; below it the generator's parameters and what the source loads along
+const SOURCE_GROUPS = [['generators', 'gen:', /^Generator:\s*/], ['files', 'file:', /^File:\s*/]]
+const sourceLabel = value => { const s = CFG.SOURCES.find(s => s[0] === value); return s ? s[1].replace(/^(Generator|File):\s*/, '') : value }
+const sourceList = $('source-list')
+for (const [group, prefix] of SOURCE_GROUPS) {
+    const items = CFG.SOURCES.filter(([value]) => value.startsWith(prefix))
+    if (!items.length) continue
+    sourceList.append(Object.assign(document.createElement('div'), { className: 'p2-source-group', textContent: group }))
+    for (const [value] of items) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', textContent: sourceLabel(value) })
+        b.dataset.value = value
+        sourceList.append(b)
+    }
 }
-const sourceValue = ()=> params.get('file') ? 'file:' + params.get('file') : 'gen:' + (params.get('gen') || 'nTree')
-sourceSel.value = sourceValue()
 // the parameters of a generator (playground 1's data section)
 const GEN_PARAMS = {
     nTree:    [['depth', 'depth', 1, 14, 8], ['childs', 'children', 1, 8, 2]],
@@ -511,25 +531,80 @@ const GEN_PARAMS = {
     deepStar: [['arms', 'arms', 1, 12, 4], ['depth', 'arm depth', 1, 200, 30]],
     fan:      [['n', 'fan', 2, 2000, 100], ['depth', 'binary depth', 1, 12, 3]],
 }
-function sourceParams() {
+const GEN_KEYS = ['depth', 'childs', 'n', 'arms']
+// the choice in the card, applied by OK: the source, a generator's parameters, the
+// presets of the source (SOURCES' third member) ticked to be loaded along
+let pending = null
+const genOf = value => value.startsWith('gen:') ? value.slice(4) : null
+function resetPending() {
+    const value = sourceValue()
+    pending = { value, params: Object.fromEntries(GEN_KEYS.filter(k => params.has(k)).map(k => [k, params.get(k)])),
+                along: new Set(sourceStack(value).map(e => e.name)) }
+}
+function choosePending(value) {
+    if (pending.value === value) return
+    pending = { value, params: value === sourceValue() ? Object.fromEntries(GEN_KEYS.filter(k => params.has(k)).map(k => [k, params.get(k)])) : {},
+                along: new Set(sourceStack(value).map(e => e.name)) }
+    renderDataCard()
+}
+// the Data button names the source in use
+function dataButton() {
+    const label = sourceLabel(sourceValue())
+    $('data-btn').textContent = `Data: ${label.replace(/\s*\(.*$/, '')} ▾`
+    $('data-btn').title = label
+}
+// the list marks the choice (and the source in use); below the line the choice's
+// parameters or presets, OK at the bottom right
+function renderDataCard() {
+    for (const b of sourceList.querySelectorAll('.p2-source')) {
+        b.classList.toggle('active', b.dataset.value === pending.value)
+        b.classList.toggle('in-use', b.dataset.value === sourceValue())
+    }
     const box = $('source-params'); box.innerHTML = ''
-    const gen = params.get('file') ? null : params.get('gen') || 'nTree'
-    for (const [key, label, min, max, dflt] of GEN_PARAMS[gen] || []) {
-        if (!params.has(key)) params.set(key, String(dflt))
-        const input = Object.assign(document.createElement('input'), { type: 'number', min, max, value: params.get(key) })
-        input.onchange = ()=> { params.set(key, input.value); reloadData(`${label} ${input.value}`) }
+    for (const [key, label, min, max, dflt] of GEN_PARAMS[genOf(pending.value)] || []) {
+        if (pending.params[key] === undefined) pending.params[key] = String(dflt)
+        const input = Object.assign(document.createElement('input'), { type: 'number', min, max, value: pending.params[key] })
+        input.oninput = ()=> { pending.params[key] = input.value }
+        input.onkeydown = e => { if (e.key === 'Enter') applyPending() }
         const l = document.createElement('label'); l.append(label + ' ', input); box.append(l)
     }
+    const along = sourceStack(pending.value)
+    if (along.length) {
+        box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'presets of this data (added at the end of the stack):' }))
+        for (const e of along) {
+            const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: pending.along.has(e.name) })
+            c.onchange = ()=> { c.checked ? pending.along.add(e.name) : pending.along.delete(e.name) }
+            const l = Object.assign(document.createElement('label'), { className: 'p2-source-preset', title: JSON.stringify(e) })
+            l.append(c, ' ' + e.name)
+            box.append(l)
+        }
+    } else if (!genOf(pending.value)) box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'no presets with this data' }))
 }
-sourceSel.onchange = ()=> {
-    const [kind, v] = sourceSel.value.split(':')
-    for (const k of ['gen', 'file', 'depth', 'childs', 'n', 'arms']) params.delete(k)
+// OK: the choice applied (a new tree only when something changed), the card closed
+function applyPending() {
+    const before = sourceValue(), value = pending.value
+    const kind = value.slice(0, value.indexOf(':')), v = value.slice(kind.length + 1)
+    const sameParams = GEN_KEYS.every(k => (params.get(k) || undefined) === pending.params[k])
+    const list = entries(), had = new Set(list.map(e => e.name))
+    const sameAlong = sourceStack(value).every(e => had.has(e.name) === pending.along.has(e.name))
+    $('data-card').hidden = true
+    if (value === before && sameParams && sameAlong) return
+    for (const k of ['gen', 'file', ...GEN_KEYS]) params.delete(k)
     params.set(kind, v)
-    params.set('labels', kind === 'gen' && v !== 'fan' ? '1' : 'name')
-    sourceParams()
-    reloadData(sourceSel.options[sourceSel.selectedIndex].text)
+    for (const [k, x] of Object.entries(pending.params)) if (GEN_PARAMS[genOf(value)]) params.set(k, x)
+    if (value !== before) params.set('labels', kind === 'gen' && v !== 'fan' ? '1' : 'name')
+    // the presets of the source before dropped, the ticked ones of the new source added
+    const add = sourceStack(value).filter(e => pending.along.has(e.name))
+    const drop = new Set([...sourceStack(before), ...sourceStack(value)].map(e => e.name))
+    if (drop.size) saveEntries([...list.filter(e => !drop.has(e.name)), ...add.map(e => JSON.parse(JSON.stringify(e)))])
+    dataButton()
+    reloadData(sourceLabel(value) + (kind === 'gen' ? ' ' + Object.entries(pending.params).map(([k, x]) => `${k} ${x}`).join(', ') : ''))
 }
-sourceParams()
+$('data-ok').onclick = applyPending
+// opening the card starts from the source in use (before the cards' own handler opens it)
+$('data-btn').addEventListener('click', ()=> { if ($('data-card').hidden) { resetPending(); renderDataCard() } })
+for (const b of sourceList.querySelectorAll('.p2-source')) b.onclick = ()=> choosePending(b.dataset.value)
+dataButton()
 
 // the cards of the ribbon (Init, API): one open at a time, closed by a press outside
 for (const b of document.querySelectorAll('#ribbon [data-card]')) b.addEventListener('click', e => {
@@ -565,34 +640,54 @@ initCard()
 // Add preset: the library's, the application's (app-presets.js), or a new own entry
 // (empty; + adds the options it sets), at the end of the stack (it wins)
 const NEW_OWN = '\u0000own'
+// the application's presets in groups: the page and its parts, the phone version, the
+// two views the app uses most (disk, rect) and the other projections as additional
+// views; a preset in none of them (a new one) under "application"
+const APP_GROUPS = [
+    ['application: pages', n => /^treeOfLife\.(page|base|branch|main)$/.test(n)],
+    ['application: phone', n => /^treeOfLife\.(phone|phoneRect|centerHighlight)$/.test(n)],
+    ['application: views', n => /^treeOfLife\.view\.(disk|rect)$/.test(n)],
+    ['application: additional views', n => n.startsWith('treeOfLife.view.')],
+]
+const appGroups = names => {
+    const out = APP_GROUPS.map(([label])=> [label, []]), rest = []
+    for (const n of names) { const i = APP_GROUPS.findIndex(([, f])=> f(n)); (i < 0 ? rest : out[i][1]).push(n) }
+    return [...out, ['application', rest]]
+}
+// a card like Data: the presets as a list in groups (a preset already in the stack
+// dimmed), a click adds it and closes the card; the doc of a preset as its tooltip
 function presetMenu() {
-    const sel = $('add-preset'); sel.innerHTML = ''
-    sel.append(new Option('choose…', ''))
+    const box = $('preset-list'); box.innerHTML = ''
     const names = CFG.presetNames(), taken = new Set(entries().map(e => e.name))
-    sel.append(new Option('new own entry', NEW_OWN))
-    for (const [label, list] of [['library', names.library], ['application', names.app]]) {
-        if (!list.length) continue
-        const g = document.createElement('optgroup'); g.label = label
-        for (const n of list) { const o = new Option(n, n); o.disabled = taken.has(n); g.append(o) }
-        sel.append(g)
+    const item = (value, text, title, disabled) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', textContent: text, title, disabled })
+        b.onclick = ()=> addPreset(value)
+        box.append(b)
     }
-    sel.onchange = ()=> {
-        let name = sel.value
-        if (!name) return
-        const list = entries()
-        let e = { name }
-        if (name === NEW_OWN) {
-            let k = 1
-            while (list.some(x => x.name === `own ${k}`)) k++
-            name = `own ${k}`
-            e = { name, own: true, overlay: {} }
-        }
-        list.push(e)
-        saveEntries(list)
-        applyStack(`+ ${name}`)
-        presetMenu()
+    item(NEW_OWN, 'new own entry', 'an empty entry of your own at the end of the stack (+ adds the options it sets)', false)
+    for (const [label, list] of [['library', names.library], ...appGroups(names.app)]) {
+        if (!list.length) continue
+        box.append(Object.assign(document.createElement('div'), { className: 'p2-source-group', textContent: label }))
+        for (const n of list) item(n, n, taken.has(n) ? `${n}: already in the stack` : entryDoc({ name: n }), taken.has(n))
     }
 }
+function addPreset(name) {
+    const list = entries()
+    let e = { name }
+    if (name === NEW_OWN) {
+        let k = 1
+        while (list.some(x => x.name === `own ${k}`)) k++
+        name = `own ${k}`
+        e = { name, own: true, overlay: {} }
+    }
+    list.push(e)
+    saveEntries(list)
+    $('preset-card').hidden = true
+    applyStack(`+ ${name}`)
+    presetMenu()
+}
+// (rebuilt when the card opens: what the stack holds now)
+$('preset-btn').addEventListener('click', ()=> { if ($('preset-card').hidden) presetMenu() })
 presetMenu()
 
 // API: the calls of ht.api; a call with parameters gets a tree editor for them (their
@@ -746,33 +841,43 @@ $('download-btn').onclick = ()=> {
 }
 
 const panel = $('panel'), splitter = $('splitter')
-const setWidth = w => { panel.style.width = `${Math.max(640, Math.min(window.innerWidth - 240, Math.round(w)))}px`; try { localStorage.setItem('p2-width-details', String(panel.style.width)) } catch {} }
+const setWidth = w => { panel.style.width = `${Math.max(520, Math.min(window.innerWidth - 240, Math.round(w)))}px`; try { localStorage.setItem('p2-width-details', String(panel.style.width)) } catch {} }
 // (the width with the details panel: a key of its own, the old one was without it)
 try { const w = localStorage.getItem('p2-width-details'); if (w) panel.style.width = w } catch {}
-splitter.addEventListener('pointerdown', e => {
-    e.preventDefault(); splitter.setPointerCapture(e.pointerId)
-    const x0 = e.clientX, w0 = panel.getBoundingClientRect().width
-    const move = m => setWidth(w0 + m.clientX - x0)
-    const up = ()=> { splitter.removeEventListener('pointermove', move); splitter.removeEventListener('pointerup', up) }
-    splitter.addEventListener('pointermove', move); splitter.addEventListener('pointerup', up)
-})
-splitter.addEventListener('dblclick', ()=> setWidth(900))
-// the splitter between the editor and the details panel: the details' width (kept);
-// ← → when focused, a double click back to 320 px
+// Each splitter sizes the panel to its left; what lies right of it moves along:
+// the left one (editor | details) the editor, the details keep their width and move
+// with it, the tree gets narrower; the right one (details | tree) the details.
 const details = $('details'), splitterDetails = $('splitter-details')
-const setDetailsWidth = w => { details.style.width = `${Math.max(200, Math.min(panel.getBoundingClientRect().width - 320, Math.round(w)))}px`; try { localStorage.setItem('p2-details-width', details.style.width) } catch {} }
+const setDetailsWidth = w => { details.style.width = `${Math.max(200, Math.round(w))}px`; try { localStorage.setItem('p2-details-width', details.style.width) } catch {} }
 try { const w = localStorage.getItem('p2-details-width'); if (w) details.style.width = w } catch {}
-splitterDetails.addEventListener('pointerdown', e => {
-    e.preventDefault(); splitterDetails.setPointerCapture(e.pointerId)
-    const x0 = e.clientX, w0 = details.getBoundingClientRect().width
-    const move = m => setDetailsWidth(w0 - (m.clientX - x0))       // to the left: wider
-    const up = ()=> { splitterDetails.removeEventListener('pointermove', move); splitterDetails.removeEventListener('pointerup', up) }
-    splitterDetails.addEventListener('pointermove', move); splitterDetails.addEventListener('pointerup', up)
+const widths = ()=> ({ panel: panel.getBoundingClientRect().width, details: details.getBoundingClientRect().width })
+const EDITOR_MIN = 320, DETAILS_MIN = 200, TREE_MIN = 240
+// the editor by dx (the panel grows with it, the details keep their width)
+const resizeEditor = (w0, dx)=> {
+    const editor0 = w0.panel - w0.details
+    const d = Math.max(EDITOR_MIN - editor0, Math.min(window.innerWidth - TREE_MIN - w0.panel, dx))
+    setWidth(w0.panel + d)
+}
+// the details by dx (the panel grows with them, the editor keeps its width)
+const resizeDetails = (w0, dx)=> {
+    const d = Math.max(DETAILS_MIN - w0.details, Math.min(window.innerWidth - TREE_MIN - w0.panel, dx))
+    setDetailsWidth(w0.details + d); setWidth(w0.panel + d)
+}
+const drag = (el, resize)=> el.addEventListener('pointerdown', e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId)
+    const x0 = e.clientX, w0 = widths()
+    const move = m => resize(w0, m.clientX - x0)
+    const up = ()=> { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up) }
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up)
 })
-splitterDetails.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { setDetailsWidth(details.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 20 : -20)); e.preventDefault() }
+const keys = (el, resize)=> el.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { resize(widths(), e.key === 'ArrowLeft' ? -20 : 20); e.preventDefault() }
 })
-splitterDetails.addEventListener('dblclick', ()=> setDetailsWidth(320))
+drag(splitterDetails, resizeEditor); keys(splitterDetails, resizeEditor)
+drag(splitter, resizeDetails); keys(splitter, resizeDetails)
+// a double click: the editor back to 580 px, the details back to 320 px
+splitterDetails.addEventListener('dblclick', ()=> { const w0 = widths(); resizeEditor(w0, 580 - (w0.panel - w0.details)) })
+splitter.addEventListener('dblclick', ()=> resizeDetails(widths(), 320 - widths().details))
 
 // the statistics: nodes, visible, λ, P, the center node, the last frame's layer time
 let lastMsg = ''

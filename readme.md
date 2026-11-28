@@ -460,7 +460,7 @@ new hyt.Hypertree(
                 easing:         (t:number)=> number          // the share of the way at a share of the time
             }
             click: {
-                action:         'select' | 'goto' | 'none'   // besides onClick (default 'none')
+                action:         'select' | 'goto' | 'link' | 'none'   // besides onClick (default 'none'; 'link': opens n.data.href in a new tab)
                 onClick:        (n:N, m:C, l:ILayer)=> void
             }
             bounds: {

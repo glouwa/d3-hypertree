@@ -61,7 +61,14 @@
         ['file:fixtures/filesystem.d3.json', 'File: filesystem.d3.json (10k nodes, sizes; preset infovisFiles)'],
         ['file:fixtures/primates.d3.json', 'File: primates.d3.json (Tree of Life, 1.1k nodes, depth 19)'],
         ['file:fixtures/embryophyta.d3.json', 'File: embryophyta.d3.json (Tree of Life, land plants: 46k nodes, depth 88)'],
+        // the presets of hypertree-of-life as a tree: each path from the root a page's
+        // composition (treeOfLife.page; the app's e2e presets-copy test keeps it so); a
+        // click opens the playground with the presets of the node's path (its data.href)
+        ['file:../playground/app-presets-tree.d3.json', 'File: app-presets-tree.d3.json (the presets of hypertree-of-life: a path per page)',
+            [{ name: 'on-click open links', own: true, overlay: { interaction: { click: { action: 'link' } } } }]],
     ]
+    // (the third member, optional: the stack entries the source brings along, plain JSON;
+    // playground 2 adds them at the end of the stack when the source is chosen)
 
     const inlineData = {
         name: 'root', children: [

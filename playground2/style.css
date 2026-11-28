@@ -13,8 +13,6 @@ body { display: flex; flex-direction: column; }
 #ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px 10px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
 #ribbon > * { flex: none; }
 #ribbon .spacer { flex: 1 1 0; }
-#source { max-width: 240px; }
-#add-preset { max-width: 180px; }
 #ribbon h1 { flex-basis: 100%; font-size: 17px; margin: 0; font-weight: 600; }   /* a line of its own */
 #ribbon h1 span { color: var(--muted); font-weight: 400; }
 #ribbon label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -22,6 +20,8 @@ body { display: flex; flex-direction: column; }
    look, the tree lines their place) */
 #ribbon select:not(.ote *), #ribbon button:not(.ote *) { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
 #ribbon button:not(.ote *) { cursor: pointer; }
+/* the buttons at the right (Reset … Open as test): all as wide as the widest */
+#ribbon .spacer ~ button { width: 7.5em; text-align: center; }
 #ribbon .spacer { flex: 1; }
 #ribbon a { color: var(--muted); }
 
@@ -89,10 +89,31 @@ main { flex: 1; display: flex; min-height: 0; }
 
 #status { padding: 3px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* the ribbon: the generator's parameters, the cards (Init, API) */
-#source-params { display: flex; gap: 10px; }
+/* the ribbon: the cards (Data, Init, API); in Data the source and its parameters */
+#data-btn { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+#source-params { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+#source-params:empty { display: none; }
 #source-params label { gap: 4px; }
-#source-params input { width: 64px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+#data-card { min-width: 340px; }
+#preset-card { min-width: 260px; max-height: 75vh; overflow: auto; }
+#ribbon .card .p2-list .p2-source:disabled, #ribbon .card .p2-list .p2-source:disabled:hover { color: var(--muted); opacity: .55; cursor: default; background: transparent; }
+.p2-list { display: flex; flex-direction: column; gap: 1px; }
+.p2-list .p2-source-group { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 6px 0 2px; }
+.p2-list .p2-source-group:first-child { margin-top: 0; }
+#ribbon .card .p2-list .p2-source { text-align: left; font-family: inherit; font-size: 13px; border: 0; background: transparent; padding: 4px 8px; border-radius: 4px; }
+#ribbon .card .p2-list .p2-source:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#ribbon .card .p2-list .p2-source.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 500; }
+#source-params:not(:empty) { border-top: 1px solid var(--line); padding-top: 8px; }
+#source-params:not(:empty) + .card-actions { border-top: 0; padding-top: 0; }
+/* the entries a data source loads along (SOURCES' third member) */
+#source-params .p2-source-note { color: var(--muted); font-size: 12px; }
+#source-params .p2-source-preset { color: var(--text); cursor: pointer; }
+/* the source in use (the choice is .active): a dot after its name */
+#ribbon .card .p2-list .p2-source.in-use::after { content: ' ●'; font-size: 9px; vertical-align: middle; color: var(--accent); }
+/* OK at the bottom right of a card */
+#ribbon .card .card-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 8px; }
+#ribbon .card .card-actions button:not(.ote *) { font-family: inherit; font-size: 13px; text-align: center; min-width: 64px; background: var(--accent); color: #fff; border-color: var(--accent); }
+#source-params input[type=number] { width: 64px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 #ribbon .menu { position: relative; }
 #ribbon .card {
     position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 280px;
@@ -106,7 +127,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #ribbon .card input[type=text]:not(.ote *) { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
 #ribbon .card button:not(.ote *) { text-align: left; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 /* the API card: a call per block, its parameters in a small tree editor */
-#ribbon #api-card { width: 440px; max-height: 75vh; overflow: auto; left: auto; right: 0; }   /* its button is at the right: opens to the left */
+#ribbon #api-card { width: 440px; max-height: 75vh; overflow: auto; }
 /* a call: one framed box, its parameters, then a blue row with the button at the right */
 .api-call { flex: none; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
 .api-call > * { flex: none; }

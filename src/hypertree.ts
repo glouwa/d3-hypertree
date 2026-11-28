@@ -134,14 +134,12 @@ export class Hypertree
 
     constructor(view:{ parent:HTMLElement }, args:ModelOverlay | NamedOverlay[]) {
         this.view_ = view
+        // (setModel also starts the start animation, startPromise; first, then the label
+        // size: its frame would show the full tree before it shrinks to a point)
         this.initPromise = this.api.setModel(args)
-        // the start animation first (it sets the zoom to a point at once), then the label
-        // size (its frame would show the full tree before it shrinks to a point)
-        this.startPromise = this.initPromise.then(()=> this.playStart())
         // draw.caption.px: the labels in screen pixels (layers/caption-px.ts)
         this.initPromise.then(()=> sizeCaptions(this), ()=> {})
         watchCaptionSize(this)
-        this.startPromise.catch(()=> {})                  // a failed load: reported by initPromise
     }
 
     // the start view of the tree (navigation.start.view), computed once per tree
@@ -174,8 +172,9 @@ export class Hypertree
             .then(()=> {})
     }
 
-    public api = {
-        setModel: (model:ModelOverlay | NamedOverlay[])=> new Promise<void>((ok, err)=> {
+    // the model resolved and the tree loaded (setModel); resolved when it is initialized
+    private loadModel(model:ModelOverlay | NamedOverlay[]) : Promise<void> {
+        return new Promise<void>((ok, err)=> {
             this.isInitializing = true
             const stack:NamedOverlay[] = Array.isArray(model) ? model : [{ name: 'app', overlay: model }]
             // the defaults with the overlays
@@ -188,7 +187,22 @@ export class Hypertree
             this.update.view.parent()
             this.api.setDataloader(ok, err, this.args.data.loader)
             this.api.setLangloader(ok, err, this.args.lang.loader)
-        }),
+        })
+    }
+
+    public api = {
+        /**
+         * A new model (the data included): a new tree. Its navigation starts anew: P and λ
+         * of the new tree's start (resetData, findInitλ), and with navigation.start.view
+         * its start animation (startPromise, set anew on every call). Resolved when the
+         * tree is initialized (not waiting for the start animation).
+         */
+        setModel: (model:ModelOverlay | NamedOverlay[])=> {
+            const init = this.loadModel(model)
+            this.startPromise = init.then(()=> this.playStart())
+            this.startPromise.catch(()=> {})              // a failed load: reported by init
+            return init
+        },
         setLangloader: (ok, err, ll)=> {
             this.args.lang.loader = ll
 

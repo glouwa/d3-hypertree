@@ -79,6 +79,30 @@ test('api.gotoStart goes back to the start view after dragging; without startVie
     }
 })
 
+// new data (api.setModel, e.g. the playground's data source): the navigation starts anew,
+// P and λ those of the new tree, not of the old view (until 2026-11-28 only the
+// constructor played the start: with a start view the new tree stayed a point)
+test('api.setModel with new data starts the navigation anew: P and λ of the new tree\'s start', async ({ page }) => {
+    const errors = collectErrors(page)
+    for (const navigation of [{ start: { view: 'overview' } }, { start: { view: { P: { re: .1, im: .4 }, λ: .15 } } }, undefined]) {
+        await open(page, navigation)
+        await page.evaluate(() => harness.ht.startPromise)
+        await page.evaluate(() => harness.ht.api.goto({ re: -.3, im: -.2 }, .4))      // somewhere else
+        const q = `gen=star&n=80` + (navigation ? `&${S.navigation(navigation)}` : '')
+        const r = await page.evaluate(async q => {
+            const ht = harness.ht
+            await ht.api.setModel(hypertreeConfig.buildStack(new URLSearchParams(q)))
+            await ht.startPromise
+            const s = ht.state.transformation.state
+            return { now: { P: { re: s.P.re, im: s.P.im }, λ: s.λ }, start: ht.startView(), nodes: ht.data.descendants().length }
+        }, q)
+        expect(r.nodes).toBe(80)                               // the new tree (star: n nodes)
+        expect(close(r.now, r.start)).toBe(true)
+        if (!navigation) expect(close(r.now, { P: { re: 0, im: 0 }, λ: r.start.λ })).toBe(true)
+    }
+    expectNoErrors(errors)
+})
+
 test('a detail frame after an animation, one after a chain (animateUp, then goto)', async ({ page }) => {
     await open(page)
     const frames = await page.evaluate(async () => {

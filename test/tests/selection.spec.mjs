@@ -316,6 +316,23 @@ test.describe('clickAction', () => {
         expect(r).toBeLessThan(1e-6)
     })
 
+    test('"link" opens the clicked node\'s data.href in a new tab; a node without href: nothing', async ({ page }) => {
+        await open(page, { click: { action: 'link' } })
+        await page.evaluate(() => {
+            window.opened = []; window.open = (...a) => { window.opened.push(a); return null }
+            for (const n of harness.ht.data.descendants()) if (n.depth >= 3) n.data.href = '?node=' + n.mergeId
+        })
+        const id = await clickNode(page)
+        await page.waitForTimeout(300)
+        expect(await page.evaluate(() => window.opened)).toEqual([['?node=' + id, '_blank', 'noopener']])
+        expect(await selected(page)).toEqual([])
+        expect(await page.evaluate(() => harness.events.some(e => e.type === 'click'))).toBe(true)
+        await page.evaluate(() => { window.opened = []; for (const n of harness.ht.data.descendants()) delete n.data.href })
+        await clickNode(page)
+        await page.waitForTimeout(300)
+        expect(await page.evaluate(() => window.opened)).toEqual([])
+    })
+
     test('default: a click only calls onNodeClick', async ({ page }) => {
         await open(page)
         await clickNode(page)

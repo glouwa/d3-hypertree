@@ -94,7 +94,7 @@
         'interaction.highlight.labelFallback': { kind: 'enum', values: ['none', 'ancestor'], when: highlighting, note: 'nothing is highlighted', doc: 'a highlighted node without a label: ancestor shows the label of its nearest ancestor with one (only as the hover label), none shows no label' },
         'interaction.selection.mode':    { kind: 'enum', values: ['none', 'single', 'multi'], doc: 'the selection strategy: single replaces the old selection, multi keeps up to selection.max' },
         'interaction.selection.max': { kind: 'number', min: 1, max: 100, step: 1, when: m => m.interaction.selection.mode === 'multi', note: 'with selection multi only', doc: 'multi: the oldest selection is dropped beyond this' },
-        'interaction.click.action':  { kind: 'enum', values: ['select', 'goto', 'none'], doc: 'what a click does besides onNodeClick: toggle the selection, animate the node to the center, nothing' },
+        'interaction.click.action':  { kind: 'enum', values: ['select', 'goto', 'link', 'none'], doc: 'what a click does besides onNodeClick: toggle the selection, animate the node to the center, open the node\'s data.href in a new tab, nothing' },
         'interaction.click.onClick':  { kind: 'callback', doc: 'a click on a node (node, mouse position, layer)' },
         'interaction.selection.onChange': { kind: 'callback', doc: 'every selection change (node, selected)' },
         'interaction.hold.onHold':   { kind: 'callback', nullable: true, doc: 'the pointer pressed on a node for hold.duration ms without moving; no click follows' },

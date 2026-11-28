@@ -10,15 +10,20 @@
 <body>
     <header id="ribbon">
         <h1>d3-hypertree <span>playground 2</span></h1>
-        <label>Data <select id="source"></select></label>
-        <span id="source-params"></span>
+        <div class="menu"><button type="button" id="data-btn" data-card="data-card">Data ▾</button>
+            <div class="card" id="data-card" hidden>
+                <div id="source-list" class="p2-list" role="listbox" aria-label="data source"></div>
+                <div id="source-params"></div>
+                <div class="card-actions"><button type="button" id="data-ok">OK</button></div>
+            </div></div>
+        <div class="menu"><button type="button" id="preset-btn" data-card="preset-card">Add preset ▾</button>
+            <div class="card" id="preset-card" hidden><div id="preset-list" class="p2-list" role="listbox" aria-label="add a preset"></div></div></div>
         <div class="menu"><button type="button" data-card="init-card">Init ▾</button>
             <div class="card" id="init-card" hidden></div></div>
-        <label>Add preset <select id="add-preset"></select></label>
         <div class="menu"><button type="button" data-card="api-card">API ▾</button>
             <div class="card" id="api-card" hidden></div></div>
         <span class="spacer"></span>
-        <button id="reset-btn" type="button" title="back to the start: the n-ary tree and the preset playground, without edits or own entries">Reset</button>
+        <button id="reset-btn" type="button" title="back to the start: the n-ary tree and the app's presets of a branch page in the rectangle view, without edits or own entries">Reset</button>
         <button id="css-btn" type="button" title="edit the theme's CSS in place of the tree (back: Vis)">CSS</button>
         <button id="theme-btn" type="button">dark</button>
         <button id="download-btn" type="button" title="every entry of the stack with its edits as one JSON file (function values as source text)">Download</button>

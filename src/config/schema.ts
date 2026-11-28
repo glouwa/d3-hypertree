@@ -163,7 +163,9 @@ export interface NavigationOptions {
 
 /** A click on a node (interaction-layer.ts). */
 export interface ClickOptions {
-    action:         'select' | 'goto' | 'none'       // what a click does besides onClick
+    // what a click does besides onClick: toggle the selection, animate the node to the
+    // center, open the node's data.href in a new tab (a node without href: nothing), nothing
+    action:         'select' | 'goto' | 'link' | 'none'
     onClick:        (n:N, m:C, l:ILayer)=> void
 }
 

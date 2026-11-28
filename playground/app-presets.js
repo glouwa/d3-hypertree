@@ -1,5 +1,5 @@
 // A copy of the hypertree-of-life presets (../hypertree-of-life/src/presets.ts, as of
-// 2026-11-28, app commit 5a6f382), registered as the playground's application presets
+// 2026-11-28, after docs/PRESET-TREE-REVIEW.md of the app), registered as the playground's application presets
 // (window.hytPresets, docs/dev/PLAYGROUND-2.md), with a doc each (window.hytPresetDocs).
 // Playground only: the library bundle knows nothing of them. A copy, not a link: when the
 // application's presets change, this file changes with them (same names, same values,
@@ -29,9 +29,9 @@
     // page were black areas). The app's test presets-copy.spec.mjs compares the values.
     const THEME = {
         light: { 'branch-cell': 'rgba(100, 181, 246, .075)', 'filtered-cell': 'rgba(255, 167, 38, .08)', 'branch-link-cell': 'rgba(76, 175, 80, .12)',
-                 'link-label': '#2e7d32', 'marker-link-fill': 'rgba(76, 175, 80, .55)', 'highlight-link-cell': 'rgba(76, 175, 80, .55)' },
+                 'link-label': '#2e7d32','highlight-link-cell': 'rgba(76, 175, 80, .55)' },
         dark:  { 'branch-cell': 'rgba(255, 255, 255, .075)', 'filtered-cell': 'rgba(255, 255, 255, .035)', 'branch-link-cell': 'rgba(129, 199, 132, .12)',
-                 'link-label': '#81c784', 'marker-link-fill': 'rgba(129, 199, 132, .6)', 'highlight-link-cell': 'rgba(129, 199, 132, .6)' },
+                 'link-label': '#81c784','highlight-link-cell': 'rgba(129, 199, 132, .6)' },
     }
     window.hytAppTheme = THEME
     const vars = t => Object.entries(THEME[t]).map(([k, v]) => `--htol-${k}: ${v};`).join(' ')
@@ -82,6 +82,8 @@
     const base = () => ({
         layout: {
             weight:     (n) => (isLeaf(n) ? 1 : 0),
+            childOrder: 'balanced',
+            rootWedge:  { orientation: 3*π/2 },
         },
         filter: {
             labels: {
@@ -99,18 +101,11 @@
             link: {
                 width: (d) => .02 * d.distScale * d.precalc.weightScale * Math.pow(3, d.precalc.weightScale),
             },
-            caption: {
-                font: '8px Roboto',
-                height: .05,
-            },
         },
         layers: {
             options: {
                 'cells':        { invisible: false, hideOnDrag: false, strokeWidth: (n) => 0 },
-                'highlight-marker': {
-                                  fill:   (n) => n && n.precalc.branchPage ? 'var(--htol-marker-link-fill)' : undefined,
-                                  stroke: (n) => n && n.precalc.branchPage ? 'var(--htol-link-label)' : undefined },
-                'labels':       { invisible: true, hideOnDrag: true },
+                'labels':       { invisible: true },
                 'labels-force': { invisible: false, hideOnDrag: false, hoverLabel: true, rootLabel: true, rootLabelHighlight: true, hoverTransition: false, background: false,
                                   color: (n) => n.hovered && n.precalc.branchPage ? 'var(--htol-link-label)' : undefined },
                 'emojis':       { scale: .69 },
@@ -127,8 +122,8 @@
 
     const branch = (o = {}) => ({
         layout: {
-            childOrder:     o.childOrder || 'balanced',
-            rootWedge:      { orientation: 3*π/2, angle: 1.8*π/2 },
+            ...(o.childOrder ? { childOrder: o.childOrder } : {}),
+            rootWedge:      { angle: 1.8*π/2 },
         },
         filter: {
             culling: {
@@ -193,8 +188,7 @@
 
     const main = () => ({
         layout: {
-            childOrder:     'balanced',
-            rootWedge:      { orientation: 3*π/2, angle: .7*π/2 },
+            rootWedge:      { angle: .7*π/2 },
         },
         filter: {
             culling: {
@@ -269,8 +263,8 @@
     }
     const docs = {
         'treeOfLife.page':            'a whole page of the Tree of Life, as the app composes it: highlightCell, base, the main or a branch page, its view, the phone version if asked, the label size (options: page, view, phone, highlight, captionPx, childOrder, clade)',
-        'treeOfLife.base':            'what both pages share: labels by felt importance, the leaves\' disks larger, links weighted by the subtree, 8 px Roboto labels, cells in the theme\'s colors, the label fallback to the nearest named ancestor, a tree that fills at least 90 % of the disk, faster goto animations',
-        'treeOfLife.branch':          'a branch page (one clade): the heaviest child in the middle, a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, hover path labels, a click centers the node (options: childOrder, clade)',
+        'treeOfLife.base':            'what both pages share: the heaviest child in the middle, the root at the bottom, labels by felt importance, the leaves\' disks larger, links weighted by the subtree, cells in the theme\'s colors, the label fallback to the nearest named ancestor, a tree that fills at least 90 % of the disk, faster goto animations',
+        'treeOfLife.branch':          'a branch page (one clade): a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, hover path labels, a click centers the node (options: childOrder, clade)',
         'treeOfLife.main':            'the main page (the overview of all branches): a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree)',
         'treeOfLife.phone':           'the phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted (options: page, highlight)',
         'treeOfLife.phoneRect':       'the rectangle on a phone (over view.rect and phone): exactly as wide as the screen, the emojis as in the disk',
