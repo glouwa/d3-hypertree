@@ -17,8 +17,10 @@ body { display: flex; flex-direction: column; }
 #ribbon h1 { font-size: 15px; margin: 0; font-weight: 600; }
 #ribbon h1 span { color: var(--muted); font-weight: 400; }
 #ribbon label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
-#ribbon select, #ribbon button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
-#ribbon button { cursor: pointer; }
+/* (not the tree editor's own controls in the API card: its triangle, + and − keep their
+   look, the tree lines their place) */
+#ribbon select:not(.ote *), #ribbon button:not(.ote *) { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
+#ribbon button:not(.ote *) { cursor: pointer; }
 #ribbon .spacer { flex: 1; }
 #ribbon a { color: var(--muted); }
 
@@ -83,8 +85,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #ribbon .card h3 { margin: 0; font-size: 13px; }
 #ribbon .card p { margin: 0; color: var(--muted); font-size: 12px; }
 #ribbon .card label { color: var(--text); }
-#ribbon .card input[type=text] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
-#ribbon .card button { text-align: left; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+#ribbon .card input[type=text]:not(.ote *) { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+#ribbon .card button:not(.ote *) { text-align: left; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 /* the API card: a call per block, its parameters in a small tree editor */
 #ribbon #api-card { width: 440px; max-height: 75vh; overflow: auto; left: auto; right: 0; }   /* its button is at the right: opens to the left */
 /* a call: one framed box, its parameters, then a blue row with the button at the right */
@@ -118,7 +120,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #ribbon #api-card .api-run { font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; }
 #ribbon #api-card .api-run::before { content: '▶ '; font-size: 10px; }
 .api-params .ote { --ote-value-w: 170px; overflow: visible; }
-.api-params .ote-pluscol { width: 0; margin-right: 4px; }
+/* no + column in the parameters (the variables: the tree lines follow) */
+.api-params .ote { --ote-plus-w: 0px; --ote-plus-before: 0px; --ote-plus-after: 4px; }
 
 /* the log: a strip at the bottom, collapsible */
 #log-box { border-top: 1px solid var(--line); background: var(--panel); }

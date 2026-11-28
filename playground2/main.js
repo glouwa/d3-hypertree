@@ -137,13 +137,8 @@ function overriddenBy(name, path) {
     return later.length ? { name: later[later.length - 1].name, value: later[later.length - 1].set.value } : null
 }
 const at = (o, path) => path.reduce((v, k) => v === undefined || v === null ? undefined : v[k], o)
-// a row is read-only when a later entry overrides it (an object only when it is replaced
-// as a whole: else its members decide)
-function overridden(node) {
-    const [name, ...path] = node.path
-    if (name === 'Result' || name === 'defaults' || !path.length) return false
-    return !!overriddenBy(name, path)
-}
+// (an overridden value stays editable: the edit goes into the entry, the tree uses it when
+// nothing later sets it; the chain in the details shows that it does not count now)
 const isContainer = node => isPlain(node.value) && containerSchema(node.schema)
 // where a value of Result comes from (asked for values, not containers): the last
 // enabled entry that sets it, else the
@@ -414,7 +409,6 @@ function refresh() {
             badge: entryBadge,
             nameMark: changedMark,
             open: n => n.depth < 0 || (n.depth === 0 && n.key !== 'Result' && n.key !== 'defaults'),
-            readOnly: overridden,
             codeEditor: monacoCodeEditor(monaco),
             onChange: onEdit,
             // focus + context: the selected row's details beside the editor, with the
@@ -628,8 +622,8 @@ const API = [
 function apiCard() {
     const card = $('api-card'); card.innerHTML = '<h3>API</h3>'
     for (const f of API) {
-        // one framed box per call: its parameters (a tree editor), then a blue row with
-        // the call's button, right-aligned
+        // one framed box per call: a blue row with the call's button, right-aligned, then
+        // its parameters (a tree editor)
         const box = document.createElement('div'); box.className = 'api-call'
         const b = Object.assign(document.createElement('button'), { type: 'button', className: 'api-run', title: 'run this call' })
         const run = document.createElement('div'); run.className = 'api-run-row'; run.append(b)
@@ -640,9 +634,9 @@ function apiCard() {
             const value = {}
             for (const [k, s] of Object.entries(f.params.properties)) value[k] = s.default !== undefined ? s.default : initial[k]
             params = createTreeEditor(host, { schema: f.params, value, open: ()=> true, onChange: ()=> { b.textContent = label() } })
-            box.append(host)
+            box.append(run, host)
         }
-        box.append(run)
+        else box.append(run)
         // the button shows the call with its current arguments
         function label() { return `${f.name}(${params ? Object.values(params.value).map(v => JSON.stringify(v)).join(', ') : ''})` }
         b.textContent = label()
