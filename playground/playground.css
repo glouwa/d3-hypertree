@@ -104,6 +104,24 @@ input[type=color] { width: 32px; height: 24px; padding: 0; border: 1px solid var
 .row.opt { grid-template-columns: var(--label-w) 1fr auto; }
 .row.opt > label { cursor: help; text-decoration: underline dotted var(--line); font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.opt.changed > label { color: var(--accent); }
+/* an option without effect in this configuration (the descriptor's when): dimmed, inputs disabled */
+.row.opt.inactive { opacity: .45; }
+.row.opt.inactive > label { text-decoration-style: dashed; }
+/* the control with the library default under it (shown when the value differs) */
+.row.opt .ctl { min-width: 0; display: grid; gap: 1px; }
+.row.opt .dflt { font-size: 10px; color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.opt .dflt:empty { display: none; }
+/* the stack's overview */
+details.overview { border: none; padding: 0; margin-top: 4px; }
+details.overview summary { font-weight: 400; font-size: 12px; }
+details.overview summary .count { margin-left: auto; margin-right: 8px; color: var(--muted); font-size: 11px; }
+.overview-list { margin: 0 0 6px; padding: 4px 8px; border-left: 2px solid var(--line); display: grid; gap: 2px; font-size: 12px; max-height: 40vh; overflow-y: auto; }
+.overview-list .path code { font-family: var(--mono); font-size: 11px; }
+.overview-list .path .val { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+.overview-list .path .by { color: var(--muted); font-size: 11px; }
+.overview-list .path .kind { font-size: 10px; border-radius: 8px; padding: 0 5px; color: var(--preset); background: var(--preset-weak); }
+/* a group's shared options */
+table.layers tr.group-shared td { background: var(--panel); padding-left: 22px; }
 .row.opt .tail { display: flex; align-items: center; gap: 4px; justify-content: flex-end; min-width: 52px; }
 .row.opt .tail output { min-width: 0; }
 .prov { font-size: 10px; border-radius: 8px; padding: 0 5px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

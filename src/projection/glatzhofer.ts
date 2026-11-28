@@ -116,17 +116,6 @@ export class GlatzhoferProjection implements Projection
         return `M ${a.re} ${a.im} Q ${cx} ${cy}, ${b.re} ${b.im}`
     }
 
-    // the root's stem: the vertical ray x = x_root of the half-plane down to the gap,
-    // which the compression bends to the middle of the bottom edge; a polyline of its
-    // samples (the height doubling each step), ending at (0, 1)
-    stem(root:ViewPos, curvature:ArcCurvature) : string {
-        if (curvature === '0' || curvature === 'l') return `M ${root.re} ${root.im} L 0 1`
-        const w = this.halfPlane(this.diskOf(root))
-        let d = `M ${root.re} ${root.im}`
-        for (let y = w.im * 2; y < 1e6; y *= 2) { const v = this.compress({ re: w.re, im: y }); d += ` L ${v.re} ${v.im}` }
-        return d + ' L 0 1'
-    }
-
     // small circles (the focus, the λ circle) approximately: the image of the center
     // and the radius by the local scale; large ones are no circles any more
     circle(center:C, r:number) {

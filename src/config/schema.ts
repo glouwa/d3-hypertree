@@ -21,6 +21,7 @@ import { IUnitDisk }           from '../view/unitdisk'
 import { ILayer }              from '../view/layer'
 import { Projection }          from '../projection/projection'
 import type { ProjectionName }  from '../projection/index'
+import type { Growth }          from '../projection/projection'
 
 export type ArcCurvature = '+' | '0' | '-' | 'l'
 
@@ -98,6 +99,10 @@ export interface HypertreeArgs
         // disk, the rectangular half-plane view, the rectangle (the conformal image
         // of the whole disk, Schwarz–Christoffel), or an own Projection
         projection:         ProjectionName | Projection
+        // the screen direction the tree grows in from the root (the stem opposite):
+        // the view of the projection turned (projection/oriented.ts). null: as the
+        // projection draws it (up; the band and the half band to the right)
+        growth:             Growth | null
         diskSize:           number                            // the diameter of the disk in the square view (.96); > 1: beyond the view
         // the layer stack in drawing order: specs, or the name of a default layer
         // (layers/index.ts defaultLayers) for its spec
@@ -110,7 +115,6 @@ export interface HypertreeArgs
         linkWidth:          (n:N)=> number
         linkCurvature:      ArcCurvature
         shrinkAtRim:        'none' | 'damped' | 'full'       // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
-        captionBackground:  'all' | 'center' | 'none'
         captionFont:        string                            // only without an SVG to measure in (hypertree.ts captionMetrics)
         captionHeight:      number
         // the labels in screen pixels (null: in the units of the disk): the font is scaled
@@ -232,6 +236,7 @@ export const coreDefaults = () : HypertreeArgs => ({
     },
     geometry: {
         projection:         'poincare',
+        growth:             null,
         diskSize:           .96,
         layers:             [],                   // filled by resolve.ts from the layer types
         layerOptions:       {},
@@ -250,7 +255,6 @@ export const coreDefaults = () : HypertreeArgs => ({
         linkWidth:          (d:N)=> .025 * d.distScale * d.precalc.weightScale,
         linkCurvature:      '-',
         shrinkAtRim:        'damped',
-        captionBackground:  'all',
         captionFont:        '6.5px Roboto',
         captionHeight:      .04,
         captionPx:          null,
@@ -317,6 +321,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.labelNearness':       'frame',
     'geometry':                   'frame',
     'geometry.projection':        'layers',
+    'geometry.growth':            'layers',     // the projection is created again (turned)
     'geometry.layers':            'layers',
     'geometry.layerOptions':      'layers',
     'geometry.captionFont':       'labels',

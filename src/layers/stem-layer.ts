@@ -2,17 +2,18 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { ArcCurvature }    from '../projection/projection'
+import { stemPath }        from './stem-path'
 
 export interface StemLayerArgs extends ILayerArgs
 {
     className?:  string,
-    curvature?:  ArcCurvature,
+    curvature?:  ArcCurvature,       // '0' or 'l': a straight line, else the geodesic
     width?:      (d:N)=> number,     // default geometry.linkWidth
 }
 
 // The root's stem: from the root into the gap of the root wedge (the rim of the disk,
-// infinity in the half-plane view), as a link (stem-link) and as a path over it
-// (stem-path, the hover and selection path colors).
+// infinity in the half-plane view; stem-path.ts), as a link (stem-link) and as a path
+// over it (stem-path, the hover and selection path colors).
 export class StemLayer implements ILayer
 {
     static type : LayerType<StemLayerArgs> = {
@@ -20,7 +21,7 @@ export class StemLayer implements ILayer
             invisible:  false,
             hideOnDrag: false,
             className:  'arc',
-            curvature:  '+',
+            curvature:  ctx.model.geometry.linkCurvature,
             width:      (d:N)=> ctx.model.geometry.linkWidth(d),
         }),
         create: (ctx, name, args)=> new StemLayer(ctx, name, args),
@@ -57,7 +58,7 @@ export class StemLayer implements ILayer
 
     private attach() {
         const root = ()=> this.view.hypertree.data ? [this.view.hypertree.data] : []
-        const path = (d:N)=> this.view.projection.stem(d.cache, this.args.curvature)
+        const path = (d:N)=> stemPath(this.view, d, this.args.curvature)
         const w = this.args.width
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,

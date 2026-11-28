@@ -4,6 +4,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { StateDisplay, showsState } from './state-display'
 import { ArcCurvature }    from '../projection/projection'
+import { stemPath }        from './stem-path'
 
 export type { ArcCurvature }
 
@@ -89,7 +90,7 @@ export class ArcLayer implements ILayer
 
     private path(d:N) : string {
         const p = this.view.projection
-        return d.parent ? p.geodesic(d.cache, d.parent.cache, this.args.curvature) : p.stem(d.cache, this.args.curvature)
+        return d.parent ? p.geodesic(d.cache, d.parent.cache, this.args.curvature) : stemPath(this.view, d, this.args.curvature)
     }
 
     private attach() {

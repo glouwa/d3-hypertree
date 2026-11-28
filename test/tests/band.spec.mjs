@@ -118,7 +118,7 @@ test('like the disk: the root toward the gap on the left with its stem along the
     })
     expect(r.leavesX).toBeGreaterThan(r.rootX)
     expect(r.stemEnd.x).toBeLessThan(-r.A)                                 // beyond the left edge
-    expect(r.stemEnd.y).toBe(0)                                             // on the axis
+    expect(Math.abs(r.stemEnd.y)).toBeLessThan(1e-2)                        // on the axis (the geodesic to the gap, stem-path.ts)
     expectNoErrors(errors)
 })
 

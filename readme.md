@@ -326,6 +326,7 @@ new hyt.Hypertree(
         }       
         geometry: {
             projection:         'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection   // how the plane is drawn (default 'poincare')
+            growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
             layers:             LayerSpec[]                // { type, name, data, options }, see hyt.defaultLayers()
             layerOptions: {

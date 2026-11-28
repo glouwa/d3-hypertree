@@ -95,11 +95,6 @@ export class SchwarzChristoffelProjection implements Projection
         return `M ${a.re} ${a.im} Q ${cx} ${cy}, ${b.re} ${b.im}`
     }
 
-    // the root's stem: toward the rim in the gap's direction (the middle of the bottom edge)
-    stem(root:ViewPos, curvature:ArcCurvature) : string {
-        return this.geodesic(root, this.toView({ re: .9999 * this.g.re, im: .9999 * this.g.im }), curvature)
-    }
-
     // small circles (the focus, the λ circle) approximately: the image of the center
     // and the radius by the local scale; large ones are no circles any more
     circle(center:C, r:number) {

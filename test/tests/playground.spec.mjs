@@ -23,9 +23,10 @@ test('loads with the defaults and renders the tree', async ({ page }) => {
     expect(await page.locator('#controls details').count()).toBeGreaterThan(6)
     expect(await page.locator('table.layers tbody tr').count()).toBeGreaterThan(15)
     expect(await page.evaluate(() => document.querySelectorAll('#tree #nodes circle').length)).toBeGreaterThan(10)
-    // sections in the order of the pipeline; the layers in their own panel on the right; no "Other"
-    expect(await page.locator('#controls summary').evaluateAll(s => s.map(e => e.firstChild.textContent.trim())))
-        .toEqual(['Data', 'Presets', 'Initialization', 'Layout', 'Filter', 'Geometry', 'Interaction', 'API'])
+    // sections in the order of the pipeline (by topic: the view and the navigation are their own);
+    // the layers in their own panel on the right; no "Other"
+    expect(await page.locator('#controls > details > summary').evaluateAll(s => s.map(e => e.firstChild.textContent.trim())))
+        .toEqual(['Data', 'Presets', 'Initialization', 'Layout', 'Filter', 'View', 'Navigation', 'Interaction', 'API'])
     expect(await page.locator('#layer-controls summary').evaluateAll(s => s.map(e => e.firstChild.textContent.trim()))).toEqual(['Layers'])
     // nothing is marked as changed in the default state; the stack is the playground preset and the url
     expect(await page.locator('summary .badge').evaluateAll(b => b.map(e => e.textContent).filter(Boolean))).toEqual([])
@@ -41,8 +42,10 @@ test('loads with the defaults and renders the tree', async ({ page }) => {
 test('every described option has a control (or is a callback, state, the layers)', async ({ page }) => {
     await page.goto('../playground/?gen=nTree&depth=3')
     await ready(page)
+    // the options the layers draw with sit in their groups on the right: open them
+    for (const g of ['Labels', 'Links', 'Nodes']) await openGroup(page, g)
     const r = await page.evaluate(() => {
-        const paths = [...document.querySelectorAll('#controls .row.opt')].map(r => r.dataset.path)
+        const paths = [...document.querySelectorAll('#controls .row.opt, #layer-controls tr.group-shared .row.opt')].map(r => r.dataset.path)
         const expected = Object.entries(hytOptions.options)
             .filter(([, i]) => !['callback', 'state', 'layers', 'data'].includes(i.kind) && !(i.kind === 'object' && !i.nullable) && !i.internal)
             .map(([p]) => p)
@@ -137,8 +140,7 @@ test('each layer has its own options; geometry applies to several layers', async
     await lopt('nodes', 'fill').locator('input[type=color]').fill('#ff0000')
     await page.waitForFunction(() => document.querySelector('#tree #nodes circle') && document.querySelector('#tree #nodes circle').style.fill === 'rgb(255, 0, 0)')
 
-    // geometry.linkCurvature '0' turns both arc layers into straight lines...
-    await openSection(page, 'Geometry')
+    // geometry.linkCurvature (shared by the link layers, at the top of their group) '0' turns both arc layers into straight lines...
     await opt(page, 'geometry.linkCurvature').locator('select').selectOption('0')
     await page.waitForFunction(() => { const l = document.querySelector('#tree #link-arcs > *'); return l && !/A/.test(l.getAttribute('d')) })
 
@@ -293,13 +295,15 @@ test('by default 10 % of the nodes get an icon', async ({ page }) => {
 test('cells: hover and selection highlighting are layer options', async ({ page }) => {
     await page.goto('../playground/?gen=nTree&depth=6&childs=2&labels=1')
     await ready(page)
+    // the options of a layer that is off are disabled: switch the cells on first
+    await page.locator('tr[data-layer="cells"] input[type=checkbox]').first().check()
     await page.click('tr[data-layer="cells"] button.expander')
     const box = key => page.locator(`tr[data-layer-options="cells"] .row.opt[data-path="geometry.layerOptions.cells.${key}"] input[type=checkbox]`)
     await box('hover').uncheck()
     await box('selection').uncheck()
     await page.waitForFunction(() => window.ht.unitdisk.layerStack.layers.cells.args.hover === false
         && window.ht.unitdisk.layerStack.layers.cells.args.selection === false)
-    expect((await urlOverlay(page)).geometry.layerOptions.cells).toEqual({ hover: false, selection: false })
+    expect((await urlOverlay(page)).geometry.layerOptions.cells).toEqual({ invisible: false, hover: false, selection: false })
 })
 
 test('nodes: option show offers leaves and all', async ({ page }) => {
@@ -397,10 +401,10 @@ test('initialization: multi-line labels', async ({ page }) => {
     await page.waitForFunction(() => window.ht && window.ht.data && window.ht.data.descendants().every(n => !n.precalc.label || n.precalc.label.includes('\n')))
 })
 
-test('geometry: node radius as a named value (leaves only), then a constant for every node', async ({ page }) => {
+test('nodes: node radius (shared by the node layers) as a named value (leaves only), then a constant for every node', async ({ page }) => {
     await page.goto('../playground/?gen=nTree&depth=3&childs=3&filter=off&layers={"nodes":{"show":"all"}}')
     await ready(page)
-    await openSection(page, 'Geometry')
+    await openGroup(page, 'Nodes')
     const row = opt(page, 'geometry.nodeRadius')
     const radii = () => page.evaluate(() => {
         const r = c => +c.getAttribute('r')
@@ -435,7 +439,7 @@ test('a scale: node fill by depth with a d3 interpolator, link width by weight',
     })
     expect((await urlOverlay(page)).geometry.layerOptions.nodes.fill).toEqual({ '@scale': { value: 'depth', scale: 'sqrt', interpolator: 'Turbo', opacity: 1 } })
 
-    await openSection(page, 'Geometry')
+    await openGroup(page, 'Links')
     const width = opt(page, 'geometry.linkWidth')
     await width.locator('select').first().selectOption('scale')
     await page.waitForFunction(() => {
@@ -448,11 +452,11 @@ test('a scale: node fill by depth with a d3 interpolator, link width by weight',
     expectNoErrors(errors)
 })
 
-test('geometry: the rectangular view (half-plane) in a wide tree element', async ({ page }) => {
+test('view: the rectangular view (half-plane) in a wide tree element', async ({ page }) => {
     const errors = collectErrors(page)
     await page.goto('../playground/?gen=nTree&depth=5&childs=3')
     await ready(page)
-    await openSection(page, 'Geometry')
+    await openSection(page, 'View')
     // the values carry the model's name as tooltip (the options are named after the maps)
     expect(await opt(page, 'geometry.projection').locator('option[value="glatzhofer"]').getAttribute('title')).toBe('compressed-halfplane')
     expect(await opt(page, 'geometry.projection').locator('option[value="cayley"]').getAttribute('title')).toBe('halfplane')
@@ -474,11 +478,14 @@ test('labels-force and labels-placed: option transition (0 = off)', async ({ pag
     await ready(page)
     await openGroup(page, 'Labels')
     for (const layer of ['labels-force', 'labels-placed']) {
+        // the options of a layer that is off are disabled: switch it on first
+        await page.locator(`tr[data-layer="${layer}"] input[type=checkbox]`).first().check()
+        await page.waitForFunction(l => window.ht.unitdisk.layerStack.layers[l].args.invisible === false, layer)
         await page.click(`tr[data-layer="${layer}"] button.expander`)
         const row = page.locator(`tr[data-layer-options="${layer}"] .row.opt[data-path="geometry.layerOptions.${layer}.transition"]`)
         await row.locator('input[type=range]').fill('0')
         await page.waitForFunction(l => window.ht.unitdisk.layerStack.layers[l].args.transition === 0, layer)
-        expect((await urlOverlay(page)).geometry.layerOptions[layer]).toEqual({ transition: 0 })
+        expect((await urlOverlay(page)).geometry.layerOptions[layer]).toEqual({ invisible: false, transition: 0 })
     }
 })
 
@@ -501,10 +508,10 @@ test('layout: child order balanced', async ({ page }) => {
     await page.waitForFunction(() => window.ht && window.ht.args.layout.childOrder === 'balanced' && window.ht.data)
 })
 
-test('geometry: start position', async ({ page }) => {
+test('navigation: start position', async ({ page }) => {
     await page.goto('../playground/?gen=nTree&depth=5&childs=3')
     await ready(page)
-    await openSection(page, 'Geometry')
+    await openSection(page, 'Navigation')
     const row = opt(page, 'geometry.startPosition')
     await row.locator('input[type=checkbox]').check()
     await row.locator('input[type=range]').nth(1).fill('0.5')
@@ -521,9 +528,14 @@ test('the stack: a preset added, its options shown with provenance; own preset s
     await page.locator('.row', { hasText: 'Add preset' }).locator('button').click()
     await page.waitForFunction(() => window.ht && window.ht.args.geometry.shrinkAtRim === 'full' && window.ht.data)
     expect(await page.locator('.stack .entry').evaluateAll(e => e.map(x => x.dataset.entry))).toEqual(['defaults', 'playground', 'infovis', 'url'])
-    await openSection(page, 'Geometry')
+    await openGroup(page, 'Labels')
     await expect(opt(page, 'geometry.shrinkAtRim').locator('.prov')).toHaveText('infovis')
     await expect(opt(page, 'geometry.shrinkAtRim').locator('.prov')).toHaveClass(/preset/)
+    // the default is shown with the value that differs from it; the overview lists what the stack sets
+    await expect(opt(page, 'geometry.shrinkAtRim').locator('.dflt')).toHaveText('default damped')
+    await page.locator('details.overview summary').click()
+    await expect(page.locator('.overview-list .path', { hasText: 'geometry.shrinkAtRim' })).toContainText('full')
+    await expect(page.locator('.overview-list .path', { hasText: 'geometry.shrinkAtRim' })).toContainText('infovis')
     // the entry expands to the options it sets
     await page.locator('.entry[data-entry="infovis"] button.expander').click()
     await expect(page.locator('.entry-details .path', { hasText: 'geometry.shrinkAtRim' })).toContainText('full')
@@ -531,6 +543,7 @@ test('the stack: a preset added, its options shown with provenance; own preset s
     await opt(page, 'geometry.shrinkAtRim').locator('select').selectOption('none')
     await page.waitForFunction(() => window.ht.args.geometry.shrinkAtRim === 'none')
     await expect(page.locator('.entry-details .path', { hasText: 'geometry.shrinkAtRim' })).toContainText('overridden by url')
+    await expect(page.locator('.overview-list .path', { hasText: 'geometry.shrinkAtRim' })).toContainText('over infovis (full)')
     page.once('dialog', d => d.accept('mine'))
     await page.locator('button', { hasText: 'Save url changes as preset' }).click()
     await page.waitForFunction(() => document.querySelector('.entry[data-entry="mine"]'))
@@ -602,6 +615,71 @@ test('the layer panel: a layer added, moved and removed writes geometry.layers b
     await page.waitForFunction(() => !window.ht.unitdisk.layerStack.layers.big)
     expect((await urlOverlay(page)).geometry.layers).toBeUndefined()
     expectNoErrors(errors)
+})
+
+test('an option without effect is dimmed and disabled, with the reason: highlightDelay needs highlightUpdate settled', async ({ page }) => {
+    await page.goto('../playground/?gen=nTree&depth=4&childs=3')
+    await ready(page)
+    await openSection(page, 'Interaction')
+    const delay = opt(page, 'interaction.highlightDelay')
+    await expect(delay).toHaveClass(/inactive/)
+    expect(await delay.locator('input[type=range]').isDisabled()).toBe(true)
+    expect(await delay.getAttribute('title')).toContain('no effect: with highlightUpdate settled only')
+    await opt(page, 'interaction.highlightUpdate').locator('select').selectOption('settled')
+    await expect(delay).not.toHaveClass(/inactive/)
+    expect(await delay.locator('input[type=range]').isDisabled()).toBe(false)
+    // nothing highlighted: the highlight options and the layers' hover options have no effect
+    await opt(page, 'interaction.highlightNode').locator('select').selectOption('none')
+    await expect(opt(page, 'interaction.highlightUpdate')).toHaveClass(/inactive/)
+    await expect(delay).toHaveClass(/inactive/)
+    await page.click('tr[data-layer="cells"] button.expander')
+    await expect(page.locator('tr[data-layer-options="cells"] .row.opt[data-path="geometry.layerOptions.cells.hover"]')).toHaveClass(/inactive/)
+    // the options of a layer that is off are dimmed too
+    await openGroup(page, 'Labels')
+    await page.click('tr[data-layer="labels-placed"] button.expander')
+    const maxLabels = page.locator('tr[data-layer-options="labels-placed"] .row.opt[data-path="geometry.layerOptions.labels-placed.maxLabels"]')
+    await expect(maxLabels).toHaveClass(/inactive/)
+    expect(await maxLabels.getAttribute('title')).toContain('the layer is off')
+    await page.locator('tr[data-layer="labels-placed"] input[type=checkbox]').first().check()
+    await expect(maxLabels).not.toHaveClass(/inactive/)
+})
+
+test('a layer\'s row has the one "hide on drag" (not in its options); it hides the layer while dragging; the background has none', async ({ page }) => {
+    await page.goto('../playground/?gen=nTree&depth=5&childs=3&filter=off')
+    await ready(page)
+    await openGroup(page, 'Nodes')
+    await page.click('tr[data-layer="nodes"] button.expander')
+    await expect(page.locator('tr[data-layer-options="nodes"] .row.opt[data-path$=".hideOnDrag"]')).toHaveCount(0)
+    await expect(page.locator('tr[data-layer-options="nodes"] .row.opt[data-path$=".invisible"]')).toHaveCount(0)
+    expect(await page.locator('tr[data-layer="background"] input[type=checkbox]').count()).toBe(1)   // visible only
+    const hod = page.locator('tr[data-layer="nodes"] input[type=checkbox]').nth(1)
+    await hod.check()
+    await page.waitForFunction(() => window.ht.unitdisk.layerStack.layers.nodes.args.hideOnDrag === true)
+    const b = await page.locator('#tree svg').first().boundingBox()
+    const circles = () => page.evaluate(() => document.querySelectorAll('#tree #nodes circle').length)
+    expect(await circles()).toBeGreaterThan(10)
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2 + 30, { steps: 6 })
+    await page.waitForTimeout(200)
+    expect(await circles()).toBe(0)
+    await page.mouse.up()
+    await page.waitForFunction(() => document.querySelectorAll('#tree #nodes circle').length > 10)
+})
+
+test('the view can be turned: geometry.growth right puts the stem to the left', async ({ page }) => {
+    await page.goto('../playground/?gen=nTree&depth=4&childs=3')
+    await ready(page)
+    await openSection(page, 'View')
+    await opt(page, 'geometry.growth').locator('select').selectOption('right')
+    await page.waitForFunction(() => window.ht && window.ht.args.geometry.growth === 'right' && window.ht.data)
+    await page.waitForTimeout(300)
+    const r = await page.evaluate(() => {
+        const nums = document.querySelector('#tree [id="stem-link"] path').getAttribute('d').match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g).map(Number)
+        return { x0: nums[0], xEnd: nums[nums.length - 2] }
+    })
+    expect(r.xEnd).toBeLessThan(r.x0 - .5)
+    expect((await urlOverlay(page)).geometry).toEqual({ growth: 'right' })
 })
 
 test('layout: options on the left, the tree, the layer list in its own panel on the right', async ({ page }) => {

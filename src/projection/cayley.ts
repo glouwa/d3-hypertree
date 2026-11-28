@@ -35,9 +35,6 @@ export class CayleyProjection implements Projection
         return `M ${x1} ${a.im} A ${r} ${r}, 0, 0, ${x1 < x2 ? 0 : 1}, ${x2} ${b.im}`
     }
 
-    // the root's stem: into the wedge gap, at infinity below
-    stem(root:C, curvature:ArcCurvature) : string { return `M ${root.re} ${root.im} L ${root.re} 3` }
-
     // the image of a disk circle (any center, e.g. the λ circle at the point of the
     // last wheel zoom) is a circle; through the point at infinity it is not drawn
     circle(center:C, r:number) {

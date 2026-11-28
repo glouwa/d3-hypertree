@@ -1,0 +1,91 @@
+import { test, expect } from '@playwright/test'
+import { openTree, waitForStable } from './helpers.mjs'
+
+// The root's stem (layers/stem-path.ts): the geodesic from the root into the gap of
+// the root wedge, in every projection and under any transformation. Checked
+// independently of the drawing: every point of the drawn stem, mapped back into the
+// disk, lies on the circle orthogonal to the rim through the transformed root and the
+// transformed gap point (the geodesic); until 2026-11-28 the stem ended at a point
+// below the root and was drawn mirrored (docs/dev/VIEW-ORIENTATION.md).
+
+const KINDS = ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'klein']
+const STATES = [[{ re: .3, im: .3 }, 0], [{ re: -.5, im: .2 }, 0], [{ re: .2, im: .5 }, 30], [{ re: 0, im: .6 }, 90]]
+
+for (const kind of KINDS) {
+    test(`${kind}: the stem is the geodesic from the root into the gap, dragged and rotated`, async ({ page }) => {
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&geometry=${encodeURIComponent(JSON.stringify({ projection: kind }))}`)
+        const r = await page.evaluate(async states => {
+            const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
+            const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path')
+            svg.appendChild(path); document.body.appendChild(svg)
+            // the circle orthogonal to the unit circle through a and b (c·a = (|a|²+1)/2, c·b = (|b|²+1)/2); null: a diameter
+            const orthoCircle = (a, b) => {
+                const det = a.re * b.im - a.im * b.re
+                if (Math.abs(det) < 1e-9) return null
+                const ka = (a.re * a.re + a.im * a.im + 1) / 2, kb = (b.re * b.re + b.im * b.im + 1) / 2
+                const c = { re: (ka * b.im - kb * a.im) / det, im: (kb * a.re - ka * b.re) / det }
+                return { c, R: Math.hypot(a.re - c.re, a.im - c.im) }
+            }
+            const o = ht.args.layout.rootWedge.orientation + Math.PI
+            const out = []
+            for (const [P, deg] of states) {
+                const θ = deg * Math.PI / 180
+                t.state.P = P; t.state.θ = { re: Math.cos(θ), im: Math.sin(θ) }
+                ht.update.transformation()
+                await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+                const d = document.querySelector('[id="stem-link"] path').getAttribute('d')
+                path.setAttribute('d', d)
+                const L = path.getTotalLength()
+                const root = t.transformPoint({ re: 0, im: 0 }), gap = t.transformPoint({ re: .999999 * Math.cos(o), im: .999999 * Math.sin(o) })
+                const circle = orthoCircle(root, gap)
+                const onGeodesic = z => circle ? Math.abs(Math.hypot(z.re - circle.c.re, z.im - circle.c.im) - circle.R)
+                    : Math.abs(z.re * gap.im - z.im * gap.re) / Math.hypot(gap.re, gap.im)   // a diameter: on the line through 0 and the gap
+                // (a) the polyline's vertices, back in the disk, lie on the geodesic (where the inverse is exact)
+                const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g).map(Number)
+                let vertexErr = 0, n = 0
+                for (let i = 0; i + 1 < nums.length; i += 2) {
+                    const q = { re: nums[i], im: nums[i + 1] }, z = p.toDisk(q)
+                    // not at the rim: there the curve projections saturate (many disk points, one view point)
+                    if (!isFinite(z.re) || !isFinite(z.im) || Math.hypot(z.re, z.im) > .99) continue
+                    const back = p.toView(z)
+                    if (Math.hypot(back.re - q.re, back.im - q.im) > 1e-7) continue
+                    vertexErr = Math.max(vertexErr, onGeodesic(z)); n++
+                }
+                // (b) between the vertices: close to the true curve in the view (a dense sampling of
+                // the transformed ray), in view units (the drawn box is 2 units high)
+                const dense = []
+                for (let k = 0; k < 6000; k++) {
+                    const rr = Math.tanh(k * .0025), v = p.toView(t.transformPoint({ re: rr * Math.cos(o), im: rr * Math.sin(o) }))
+                    if (!isFinite(v.re) || !isFinite(v.im) || Math.abs(v.re) > 60 || Math.abs(v.im) > 60) break
+                    dense.push(v)
+                }
+                const toSegment = (q, a, b) => {
+                    const dx = b.re - a.re, dy = b.im - a.im, l2 = dx * dx + dy * dy
+                    const u = l2 ? Math.max(0, Math.min(1, ((q.x - a.re) * dx + (q.y - a.im) * dy) / l2)) : 0
+                    return Math.hypot(q.x - a.re - u * dx, q.y - a.im - u * dy)
+                }
+                let viewErr = 0
+                for (let k = .02; k < 1; k += .02) {
+                    const q = path.getPointAtLength(L * k)
+                    if (Math.abs(q.x) > 3 || Math.abs(q.y) > 3) continue      // beyond the drawn box (the half-plane's way to infinity)
+                    let best = Infinity
+                    for (let j = 1; j < dense.length; j++) best = Math.min(best, toSegment(q, dense[j - 1], dense[j]))
+                    viewErr = Math.max(viewErr, best)
+                }
+                // the end of the stem: at the rim (the disk radius of the last point; Klein
+                // compresses the rim: its polyline stops 1e-4 view units before it, r ≈ .975)
+                const e = path.getPointAtLength(L), ze = p.toDisk({ re: e.x, im: e.y })
+                out.push({ P, deg, n, vertexErr, viewErr, endR: Math.hypot(ze.re, ze.im), length: L })
+            }
+            svg.remove()
+            return out
+        }, STATES)
+        for (const s of r) {
+            expect(s.n, JSON.stringify(s)).toBeGreaterThan(5)
+            expect(s.vertexErr, JSON.stringify(s)).toBeLessThan(1e-6)
+            expect(s.viewErr, JSON.stringify(s)).toBeLessThan(3e-3)
+            expect(s.endR, JSON.stringify(s)).toBeGreaterThan(.97)                           // the stem reaches the rim
+        }
+        await waitForStable(page)
+    })
+}

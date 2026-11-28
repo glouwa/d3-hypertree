@@ -19,8 +19,17 @@ export interface ViewBox {
     transform:  string      // the transform of the plane's group (unit: the disk radius)
 }
 
+/** A direction on the screen: where the tree grows from the root (the gap, the stem, is opposite). */
+export type Growth = 'up' | 'down' | 'left' | 'right'
+
 export interface Projection {
     readonly kind: string
+    /**
+     * The direction the tree grows in as the projection draws it (the default
+     * 'up': the gap of the root wedge at the bottom; the band and the half band
+     * 'right'). geometry.growth turns the whole view (projection/oriented.ts).
+     */
+    readonly growth?: Growth
 
     // positions ---------------------------------------------------------------------
     /**
@@ -35,10 +44,11 @@ export interface Projection {
     toView(disk:C): C
 
     // primitives, in view coordinates -----------------------------------------------
-    /** The svg path from view position a to b along the geodesic through them. */
+    /**
+     * The svg path from view position a to b along the geodesic through them (the
+     * root's stem is drawn by the layers from samples of the geodesic, layers/stem-path.ts).
+     */
     geodesic(a:C, b:C, curvature:ArcCurvature): string
-    /** The svg path of the root's stem from its view position into the root wedge's gap. */
-    stem(root:C, curvature:ArcCurvature): string
     /** The image of the disk circle around center (disk position) with radius r; null: not drawable (through infinity). */
     circle(center:C, r:number): { cx:number, cy:number, r:number } | null
     /** The direction away from the center at a view position (unit vector). */

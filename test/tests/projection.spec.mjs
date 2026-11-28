@@ -18,7 +18,6 @@ test('the disk and the half-plane are the two projections; the layers hold no vi
             diskArc: disk.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, '-'),
             halfArc: half.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, '-'),
             line: disk.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, '0'),
-            diskStem: disk.stem({ re: .2, im: .5 }, '+'), halfStem: half.stem({ re: .2, im: .5 }, '+'),
             diskCircle: disk.circle({ re: 0, im: 0 }, .3), halfCircleAtInfinity: half.circle({ re: 0, im: 0 }, 1.5),
         }
     })
@@ -28,8 +27,6 @@ test('the disk and the half-plane are the two projections; the layers hold no vi
     expect(r.diskArc).toMatch(/^M 0.2 0.1 A /)
     expect(r.halfArc).toMatch(/^M 0.2 0.1 A /)
     expect(r.line).toBe('M 0.2 0.1 L 0.5 0.4')
-    expect(r.diskStem).toMatch(/A .* 0.2 1$/)                    // to the rim, straight down
-    expect(r.halfStem).toBe('M 0.2 0.5 L 0.2 3')                 // to infinity below
     expect(r.diskCircle).toEqual({ cx: 0, cy: 0, r: .3 })
     expect(r.halfCircleAtInfinity).toBeNull()
 })

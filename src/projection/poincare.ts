@@ -3,8 +3,7 @@ import { C, CsubC, CktoCp, arcCenter } from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 
 // The Poincaré disk as it is: view positions are the disk positions, geodesics are
-// circular arcs orthogonal to the rim (hyperbolic-math.ts arcCenter), the root's stem
-// goes straight down to the rim.
+// circular arcs orthogonal to the rim (hyperbolic-math.ts arcCenter).
 export class PoincareProjection implements Projection
 {
     readonly kind = 'poincare'
@@ -22,10 +21,6 @@ export class PoincareProjection implements Projection
         // the sweep: '+' and '-' bend the arc to the other side
         const f = (arc.d > 0) === (curvature === '+') ? '1' : '0'
         return `M ${a.re} ${a.im} A ${r} ${r}, 0, 0, ${f}, ${b.re} ${b.im}`
-    }
-
-    stem(root:C, curvature:ArcCurvature) : string {
-        return this.geodesic(root, { re: root.re, im: 1 }, curvature)
     }
 
     circle(center:C, r:number) { return { cx: center.re, cy: center.im, r } }

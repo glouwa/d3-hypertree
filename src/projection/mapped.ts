@@ -83,11 +83,6 @@ export abstract class MappedProjection implements Projection
         return `M ${a.re} ${a.im} Q ${cx} ${cy}, ${b.re} ${b.im}`
     }
 
-    // the root's stem: the geodesic toward the rim in the gap's direction
-    stem(root:ViewPos, curvature:ArcCurvature) : string {
-        return this.geodesic(root, this.toView({ re: .9999 * this.g.re, im: .9999 * this.g.im }), curvature)
-    }
-
     // small circles (the focus, the λ circle): the image of the center, the radius by the local scale
     circle(center:C, r:number) {
         if (!(r > 0) || r > .5) return null

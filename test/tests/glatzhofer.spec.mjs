@@ -118,7 +118,8 @@ test('like the disk: the root at the bottom with its stem bending to the middle 
     })
     expect(r.leavesY).toBeLessThan(r.rootY)
     expect(r.stemEnd.y).toBeGreaterThan(r.rootY)
-    expect(r.stemEnd).toEqual({ x: 0, y: 1 })
+    expect(Math.abs(r.stemEnd.x)).toBeLessThan(1e-2)                        // the gap: the middle of the bottom edge
+    expect(r.stemEnd.y).toBeGreaterThan(1 - 1e-2)                           // (the geodesic to it, stem-path.ts)
     expectNoErrors(errors)
 })
 

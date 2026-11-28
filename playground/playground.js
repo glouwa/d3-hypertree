@@ -162,6 +162,21 @@
     // the value of an option: the resolved model's (reassigned while a layer option
     // control refreshes: the layer's effective value, see layerOptionControl)
     let value = path => get(base.model, path)
+    // the library's default of an option: the core defaults, or the layer type's
+    // (its defaults need a context: the resolved model and the live host)
+    const libDefaults = hyt.defaults()
+    const defaultOf = path => {
+        const m = /^geometry\.layerOptions\.([^.]+)\.(.+)$/.exec(path)
+        if (!m) return get(libDefaults, path)
+        const spec = specOf(m[1]), type = spec && spec.type
+        if (!type || !hyt.layerTypes[type]) return undefined
+        try {
+            const ctx = { model: base.model, unitdisk: ht && ht.unitdisk, hypertree: ht, cache: ht && ht.unitdisk && ht.unitdisk.cache }
+            const d = hyt.layerTypes[type].defaults(ctx)
+            // a default layer's spec sets options over the type's
+            return spec.options && m[2] in spec.options ? spec.options[m[2]] : d[m[2]]
+        } catch { return undefined }
+    }
 
     function updateURL() { history.replaceState(null, '', '?' + toParams().toString()) }
 
@@ -245,18 +260,28 @@
         return g
     }
     const hint = (group, text) => group.append(el('p', { class: 'hint' }, text))
-    // the paths the editable entries set within a section (its badge)
-    const changedIn = patterns => () => {
+    // the options the editable entries set within a section (its badge): a path of the
+    // list, or one below it (a range's min, a layer option under 'geometry.layerOptions')
+    const changedIn = list => () => {
         const paths = state.stack.filter(editable).flatMap(e => hyt.pathsOf(e.overlay))
-        return new Set(paths.filter(p => patterns.some(pt => pt.endsWith('*') ? p.startsWith(pt.slice(0, -1)) : p === pt)).map(p => p.split('.').slice(0, 3).join('.'))).size
+        const inList = p => list.some(l => l.endsWith('*') ? p.startsWith(l.slice(0, -1)) : p === l || p.startsWith(l + '.'))
+        return new Set(paths.filter(inList).map(p => list.find(l => p === l || p.startsWith(l + '.')) || p)).size
     }
 
-    /** A labelled row: label (the option name, the doc as tooltip), provenance badge, reset, the control, an output. */
+    /**
+     * A labelled row: label (the option name, the doc as tooltip), provenance badge,
+     * reset, the control, an output; under the control the library's default when the
+     * value differs from it. info.active() false: the option has no effect in this
+     * configuration (the descriptor's when): the row is dimmed, its inputs disabled,
+     * the reason (info.note) in the tooltip.
+     */
     function row(group, label, path, info, control, out) {
         const prov = el('span', { class: 'prov', title: 'where the value comes from' })
         const reset = el('button', { class: 'link reset', title: 'remove from this entry', onclick: () => change(path, undefined, prov) }, '↺')
-        const r = el('div', { class: 'row opt', 'data-path': path, title: `${path}${info && info.doc ? '\n' + info.doc : ''}` },
-            el('label', {}, label), control, el('span', { class: 'tail' }, out || null, prov, reset))
+        const dflt = el('span', { class: 'dflt' })
+        const doc = `${path}${info && info.doc ? '\n' + info.doc : ''}`
+        const r = el('div', { class: 'row opt', 'data-path': path, title: doc },
+            el('label', {}, label), el('div', { class: 'ctl' }, control, dflt), el('span', { class: 'tail' }, out || null, prov, reset))
         group.append(r)
         controls.push({ refresh: () => {
             const from = whence(path)
@@ -265,9 +290,21 @@
             const inEditing = get(editing().overlay, path) !== undefined
             reset.style.visibility = inEditing ? '' : 'hidden'
             r.classList.toggle('changed', inEditing)
+            // the default, when the value differs from it (functions: only that it is another one)
+            const v = value(path), d = defaultOf(path)
+            const differs = typeof v === 'function' || typeof d === 'function' ? v !== d : !eq(v === undefined ? null : v, d === undefined ? null : d)
+            dflt.textContent = differs && from !== 'defaults' ? `default ${show(d)}` : ''
+            // active: the option takes effect in this configuration
+            const active = !info || !info.active || info.active()
+            r.classList.toggle('inactive', !active)
+            for (const i of r.querySelectorAll('input, select')) i.disabled = !active || (i.dataset.off === '1')
+            r.title = active || !info.note ? doc : `${doc}\n\nno effect: ${info.note}`
         } })
         return { r, prov }
     }
+    // the inputs a control disabled itself (a nullable option that is off) stay disabled; an
+    // input of an inactive row stays disabled too
+    const markOff = (input, off) => { input.dataset.off = off ? '1' : ''; input.disabled = off || !!input.closest('.row.opt.inactive') }
     const applyTo = (path, prov) => v => change(path, v, prov)
 
     // --- controls by kind: each returns the control element and registers its refresh
@@ -283,7 +320,7 @@
         if (on) on.addEventListener('change', () => apply(on.checked ? transform.from(+slider.value) : null))
         controls.push({ refresh: () => {
             const v = value(path)
-            if (on) { on.checked = v !== null && v !== undefined; slider.disabled = !on.checked }
+            if (on) { on.checked = v !== null && v !== undefined; markOff(slider, !on.checked) }
             if (typeof v === 'number') slider.value = transform.to(v)
             out.textContent = typeof v === 'number' ? transform.fmt(v) + (info.unit ? ' ' + info.unit : '') : 'off'
         } })
@@ -299,9 +336,10 @@
     // info.valueDocs: a tooltip per value (on the option and, for the chosen one, on the select)
     function enumControl(group, label, path, info) {
         const docOf = v => (info.valueDocs && info.valueDocs[v]) || ''
-        const s = el('select', {}, ...info.values.map(v => el('option', Object.assign({ value: v }, docOf(v) ? { title: docOf(v) } : {}), v)))
+        const s = el('select', {}, ...(info.nullable ? [el('option', { value: '' }, 'off')] : []),
+            ...info.values.map(v => el('option', Object.assign({ value: v }, docOf(v) ? { title: docOf(v) } : {}), v)))
         const { prov } = row(group, label, path, info, s)
-        s.addEventListener('change', () => change(path, s.value, prov))
+        s.addEventListener('change', () => change(path, s.value === '' && info.nullable ? null : s.value, prov))
         controls.push({ refresh: () => { const v = value(path); s.value = typeof v === 'string' ? v : ''; s.title = typeof v === 'object' && v ? 'an object (a Projection)' : docOf(v) } })
     }
     function stringControl(group, label, path, info) {
@@ -329,7 +367,7 @@
         for (const s of sl) s.addEventListener('input', () => { if (on.checked) apply() })
         controls.push({ refresh: () => {
             const v = value(path)
-            on.checked = !!v; sl.forEach(s => { s.disabled = !v })
+            on.checked = !!v; sl.forEach(s => markOff(s, !v))
             if (v) { sl[0].value = v.re; sl[1].value = v.im }
             out.textContent = v ? `${fmt(v.re)}, ${fmt(v.im)}` : 'off'
         } })
@@ -420,8 +458,10 @@
     }
 
     /** The control of an option by its descriptor (core options: the path in the model). */
-    function optionControl(group, path, info, label = path.split('.').pop()) {
+    function optionControl(group, path, info0, label = path.split('.').pop()) {
         const raw = () => get(editing().overlay, path)
+        // when(model, layer): whether the option takes effect (row: dimmed otherwise)
+        const info = Object.assign({}, info0, { active: () => !info0.when || !!info0.when(base.model, layerArgs) })
         switch (info.kind) {
             case 'number':   return numberControl(group, label, path, info)
             case 'angle':    return angleControl(group, label, path, info)
@@ -439,13 +479,38 @@
     const WITHOUT_CONTROL = ['callback', 'state', 'layers', 'data']
     const hasControl = info => !WITHOUT_CONTROL.includes(info.kind) && !(info.kind === 'object' && !info.nullable) && !info.internal
 
-    /** The controls of every described option matching the patterns ('layout.*'), in the order of the table. */
-    function optionControls(group, patterns, used) {
-        for (const [path, info] of Object.entries(O.options)) {
-            if (!patterns.some(pt => pt.endsWith('*') ? path.startsWith(pt.slice(0, -1)) : path === pt)) continue
+    /** The controls of the listed options (paths), in that order; a path with '*' takes every option below it. */
+    function optionControls(group, paths, used) {
+        const list = paths.flatMap(p => p.endsWith('*') ? Object.keys(O.options).filter(k => k.startsWith(p.slice(0, -1))) : [p])
+        for (const path of list) {
+            const info = O.options[path]
+            if (!info) { console.warn('playground: no descriptor for', path); continue }
             used.add(path)
             if (hasControl(info)) optionControl(group, path, info)
         }
+    }
+    // the paths of the sections (3.4 of the concept): by topic, not by the schema's
+    // branches. Options drawn by the layers (sizes of nodes and links, the labels) sit
+    // in the layer panel with their layers (GROUPS below).
+    const SECTIONS = {
+        'Layout':      ['layout.type', 'layout.weight', 'layout.childOrder', 'layout.multirowHighDegreeNodes', 'layout.rootLinkLength',
+                        'layout.rootWedge.orientation', 'layout.rootWedge.angle'],
+        'Filter':      ['filter.cullingRadius', 'filter.weightFilter', 'filter.weightFilter.rangeNodes', 'filter.weightFilter.weight', 'filter.weightFilter.alpha',
+                        'filter.weightFilter.magic', 'filter.focusExtension', 'filter.maxFocusRadius', 'filter.wikiRadius'],
+        'View':        ['geometry.projection', 'geometry.growth', 'geometry.diskSize', 'geometry.clipRadius', 'geometry.layers', 'geometry.layerOptions', 'geometry.transformation'],
+        'Navigation':  ['geometry.startView', 'geometry.startPosition', 'layout.initSize', 'interaction.λbounds', 'interaction.minFill', 'interaction.maxLinkLength',
+                        'interaction.keepTreeInView', 'interaction.wheelFactor', 'interaction.animationDuration', 'interaction.animationEasing'],
+        'Interaction': ['interaction.highlightNode', 'interaction.highlightUpdate', 'interaction.highlightDelay', 'interaction.highlightLabelFallback', 'interaction.mouseRadius',
+                        'interaction.selection', 'interaction.maxSelections', 'interaction.clickAction', 'interaction.holdDuration',
+                        'interaction.onNodeClick', 'interaction.onNodeSelect', 'interaction.onNodeHold', 'interaction.onNodeHover', 'interaction.onHoverNodeChange', 'interaction.onCenterNodeChange',
+                        'objects.selections', 'objects.pathes', 'objects.traces'],
+    }
+    const SECTION_HINTS = {
+        'Layout':      'Where the nodes lie in the hyperbolic plane. The badge says which entry of the stack set a value; ↺ removes it from the editing entry; a dimmed option has no effect in this configuration (hover it for why).',
+        'Filter':      'Which nodes are drawn. Inside the focus radius the filter hides nothing: a node is hidden only if it is beyond cullingRadius or below the weight threshold and it and its parent are both outside the focus circle.',
+        'View':        'How the plane appears on the screen: the projection and its direction. What is drawn is the layer list on the right.',
+        'Navigation':  'The start view, the zoom limits, dragging and the animations.',
+        'Interaction': 'Strategies set the node state (hovered, selected); the layers only decide how they show it (e.g. cells › hover, selection; the shortcuts below switch the usual ones).',
     }
 
     // ---------------------------------------------------------------------------------
@@ -549,22 +614,12 @@
             'Internal: grows λ until the outermost visible node reaches layout.initSize of the radius, then limits it to λbounds.',
             () => `initSize ${value('layout.initSize')}, λbounds [${value('interaction.λbounds').map(v => +v.toFixed(3)).join(', ')}]`)
 
-        // --- the model's options, by section
-        g = section('Layout', '#controls', false, changedIn(['layout.*']))
-        optionControls(g, ['layout.*'], used)
-        hint(g, 'Hover an option for its description. The badge says which entry of the stack set the value; ↺ removes it from the editing entry.')
-
-        g = section('Filter', '#controls', false, changedIn(['filter.*']))
-        optionControls(g, ['filter.*'], used)
-        hint(g, 'Inside the focus radius the filter hides nothing: a node is hidden only if it is beyond cullingRadius or below the weight threshold and it and its parent are both outside the focus circle. Outside it, a node with hidden children gets a disk (nodeFilter).')
-
-        g = section('Geometry', '#controls', false, changedIn(['geometry.*']))
-        hint(g, 'Options that apply to several layers. Options of a single layer are in the layer list on the right (▸).')
-        optionControls(g, ['geometry.*'], used)
-
-        g = section('Interaction', '#controls', false, changedIn(['interaction.*']))
-        hint(g, 'Strategies set the node state (hovered, selected); the layers only decide how they show it (e.g. cells › hover, selection).')
-        optionControls(g, ['interaction.*'], used)
+        // --- the model's options, by topic (SECTIONS); the drawn things in the layer panel
+        for (const name of ['Layout', 'Filter', 'View', 'Navigation', 'Interaction']) {
+            g = section(name, '#controls', false, changedIn(SECTIONS[name]))
+            hint(g, SECTION_HINTS[name])
+            optionControls(g, SECTIONS[name], used)
+        }
         // shortcuts for layer display options, and the playground's ripple
         const HOVER_PATH_LAYERS = ['path-arcs', 'link-arcs', 'nodes', 'symbols']
         const layerOpt = (n, k) => get(editing().overlay, `geometry.layerOptions.${n}.${k}`)
@@ -588,7 +643,8 @@
         controls.push({ refresh: () => { ripple.checked = state.ripple } })
         g.append(el('div', { title: 'playground only: layer.ripple(n, m) in onNodeClick' }, el('label', { class: 'check' }, ripple, 'Ripple on click (in addition)')))
 
-        // --- Other: described options no section claims (a test asserts there are none)
+        // --- Other: described options no section and no layer group claims (a test asserts there are none)
+        for (const gr of GROUPS) for (const p of gr.shared || []) used.add(p)
         const other = Object.entries(O.options).filter(([p, info]) => !used.has(p) && hasControl(info))
         if (other.length) {
             g = section('Other', '#controls')
@@ -629,7 +685,7 @@
 
     function buildStackSection() {
         const g = section('Presets', '#controls', true, () => state.stack.filter(e => kindOf(e) !== 'url' && e.name !== 'playground').length)
-        hint(g, 'The overlays over the library defaults, applied top to bottom like an application composes them. Switch entries off, reorder them, or save your changes as an own preset and build the next on top.')
+        hint(g, 'The overlays over the library defaults, applied top to bottom like an application composes them. Switch entries off, reorder them, or save your changes as an own preset and build the next on top. ▸ shows what an entry sets; "All values" below lists everything the stack sets, with the winner.')
         const list = el('div', { class: 'stack' })
         g.append(list)
         const add = el('select')
@@ -661,6 +717,13 @@
         g.append(el('div', { class: 'buttons' }, save, imp))
         hint(g, 'Own presets are kept in this browser (localStorage) under their name and in the link. "Import" takes an overlay as JSON, e.g. copied from another entry.')
 
+        // the overview: every option the stack sets, with its final value and the entry
+        // that set it (the entries it overrides struck through)
+        const overview = el('details', { class: 'overview' }, el('summary', { title: 'every option an enabled entry sets, with the value that wins and where it comes from' }, 'All values set by the stack', el('span', { class: 'count' })))
+        const overviewList = el('div', { class: 'overview-list' })
+        overview.append(overviewList)
+        g.append(overview)
+
         controls.push({ refresh: () => {
             const names = CFG.presetNames()
             const own = Object.keys(stored())
@@ -669,7 +732,28 @@
             const group = (label, items) => { if (items.length) { const og = el('optgroup', { label }); for (const n of items) og.append(el('option', { value: n, disabled: !!entry(n) }, n)); add.append(og) } }
             group('library', names.library); group('application', names.app); group('own', own)
             renderStack(list)
+            renderOverview(overview, overviewList)
         } })
+    }
+
+    function renderOverview(details, list) {
+        const infos = state.stack.filter(e => e.enabled !== false).map(e => Object.assign({ e }, entryPaths(e)))
+        // path -> the entries that set it, in stack order (the last wins)
+        const byPath = new Map()
+        for (const { e, overlay, paths } of infos)
+            for (const p of paths) { if (!byPath.has(p)) byPath.set(p, []); byPath.get(p).push({ name: e.name, value: get(overlay, p) }) }
+        const paths = [...byPath.keys()].sort()
+        details.querySelector('.count').textContent = paths.length ? `${paths.length}` : ''
+        list.innerHTML = ''
+        if (!paths.length) { list.append(el('p', { class: 'hint' }, 'the defaults, nothing set')); return }
+        for (const p of paths) {
+            const setters = byPath.get(p), last = setters[setters.length - 1]
+            const d = defaultOf(p)
+            list.append(el('div', { class: 'path' },
+                el('code', {}, p), ' = ', el('span', { class: 'val' }, show(last.value)), ' ', el('span', { class: 'kind' }, last.name),
+                setters.length > 1 ? el('span', { class: 'by' }, ` over ${setters.slice(0, -1).map(s => `${s.name} (${show(s.value)})`).join(', ')}`) : null,
+                d !== undefined ? el('span', { class: 'by' }, ` · default ${show(d)}`) : null))
+        }
     }
 
     // the paths an entry sets, with the entry overriding each later ("overridden by")
@@ -737,12 +821,17 @@
     const layerArgs = name => (ht && ht.unitdisk && ht.unitdisk.layerStack && ht.unitdisk.layerStack.layers[name] && ht.unitdisk.layerStack.layers[name].args) || {}
     const openLayers = new Set(), openGroups = new Set()
     // Playground only: related layers form collapsible groups, shown where their first
-    // layer is. A layer belongs to the first group that matches it.
+    // layer is. A layer belongs to the first group that matches it. shared: the core
+    // options the group's layers draw with (their defaults), shown at the top of the
+    // group (the concept's "Geometry" section, by topic now).
     const GROUPS = [
         { name: 'Indicators', test: n => /-r(-|$)/.test(n) || n === 'λ', note: 'circles that show radii of the filter and the interaction, and the zoom λ' },
-        { name: 'Labels', test: n => /^labels/.test(n), note: 'the label layers: labels, force-placed and map-placed labels' },
-        { name: 'Links', test: n => /-arcs?$/.test(n), note: 'the edges between nodes: all links, the hover and selection paths, and the stem to the root' },
-        { name: 'Nodes', test: n => ['nodes', 'symbols', 'images', 'emoji-backgrounds', 'emojis'].includes(n), note: 'what is drawn at a node: disk, symbol, image, emoji and the disk under it' },
+        { name: 'Labels', test: n => /^labels/.test(n), note: 'the label layers: labels, force-placed and map-placed labels; above them what all of them use: the size, which nodes get a label',
+          shared: ['geometry.captionHeight', 'geometry.captionPx', 'geometry.captionRatio', 'geometry.captionFont', 'geometry.shrinkAtRim', 'filter.labelScore', 'filter.labelNearness'] },
+        { name: 'Links', test: n => /-arcs?$/.test(n), note: 'the edges between nodes: all links, the hover and selection paths, and the stem to the root; above them their default width and curvature',
+          shared: ['geometry.linkWidth', 'geometry.linkCurvature'] },
+        { name: 'Nodes', test: n => ['nodes', 'symbols', 'images', 'emoji-backgrounds', 'emojis'].includes(n), note: 'what is drawn at a node: disk, symbol, image, emoji and the disk under it; above them the disks\' default size and which nodes get one',
+          shared: ['geometry.nodeRadius', 'geometry.nodeScale', 'geometry.nodeFilter'] },
         { name: 'Root', test: n => n === '(0,0)' || n === 'center-node', note: 'the origin (0,0) and the disk behind the node next to it' },
     ]
     const groupOf = name => GROUPS.find(gr => gr.test(name))
@@ -785,7 +874,7 @@
             writeLayers(list)
         } }, '+ add')
         g.append(el('div', { class: 'row two' }, el('label', {}, 'Add layer'), el('div', { class: 'check' }, type, name, addBtn)))
-        hint(g, '▸ shows the options of a layer (hover an option for its description). "hide on drag" hides a layer while dragging, pinching or animating. ↑ ↓ ✕ change the stack itself.')
+        hint(g, '▸ shows the options of a layer (hover an option for its description); the options of a layer that is off are dimmed. "hide on drag" hides a layer while dragging, pinching or animating (the background is drawn once: no checkbox). A group opens to the options its layers share, then the layers. ↑ ↓ ✕ change the stack itself.')
         controls.push({ refresh: () => {
             const present = new Set(layerList().map(nameOf))
             type.innerHTML = ''
@@ -829,8 +918,9 @@
         const visBox = el('input', { type: 'checkbox', onchange: e => setAll('invisible', !e.target.checked) })
         const hodBox = el('input', { type: 'checkbox', onchange: e => setAll('hideOnDrag', e.target.checked) })
         const open = openGroups.has(gr.name)
+        const shared = gr.shared || []
         const tr = el('tr', { class: 'layer-group expandable', 'data-group': gr.name, title: gr.note },
-            el('td', {}, el('button', { class: 'link expander' }, open ? '▾' : '▸'), ' ', gr.name, el('span', { class: 'alias' }, ` ${members.length} layers`)),
+            el('td', {}, el('button', { class: 'link expander' }, open ? '▾' : '▸'), ' ', gr.name, el('span', { class: 'alias', title: shared.length ? 'layers in the group · options they share' : '' }, ` ${members.length} layers${shared.length ? ` · ${shared.length} shared` : ''}`)),
             el('td', { class: 'c' }, visBox), el('td', { class: 'c' }, hodBox), el('td'))
         tr.addEventListener('click', e => { if (e.target.closest('input, label')) return; open ? openGroups.delete(gr.name) : openGroups.add(gr.name); refreshControls() })
         tbody.append(tr)
@@ -838,8 +928,18 @@
             const vis = members.map(s => !layerValue(s, 'invisible')), hod = members.map(s => !!layerValue(s, 'hideOnDrag'))
             visBox.checked = vis.every(Boolean); visBox.indeterminate = !visBox.checked && vis.some(Boolean)
             hodBox.checked = hod.every(Boolean); hodBox.indeterminate = !hodBox.checked && hod.some(Boolean)
-            tr.classList.toggle('changed', names.some(layerChanged))
+            tr.classList.toggle('changed', names.some(layerChanged) || shared.some(p => state.stack.filter(editable).some(e => get(e.overlay, p) !== undefined)))
         } })
+        // the shared options (core options the group's layers draw with), when open
+        if (!open || !shared.length) return
+        const optRow = el('tr', { class: 'layer-options group-shared', 'data-group-options': gr.name })
+        const cell = el('td', { colspan: 4 })
+        optRow.append(cell)
+        tbody.append(optRow)
+        cell.append(el('p', { class: 'hint' }, `what the ${gr.name.toLowerCase()} layers share (their defaults; a layer can set its own)`))
+        const group = el('div', { class: 'group' })
+        cell.append(group)
+        for (const p of shared) if (O.options[p] && hasControl(O.options[p])) optionControl(group, p, O.options[p], p.replace(/^(geometry|filter|interaction|layout)\./, ''))
     }
 
     function renderLayerRow(tbody, spec, i, list, gr) {
@@ -848,7 +948,9 @@
         const hidden = gr && !openGroups.has(gr.name)
         const open = openLayers.has(n)
         const vis = el('input', { type: 'checkbox', onchange: e => change(optPath(n, 'invisible'), !e.target.checked) })
-        const hod = el('input', { type: 'checkbox', onchange: e => change(optPath(n, 'hideOnDrag'), e.target.checked) })
+        // hide on drag: not for a layer type that is drawn once (the background)
+        const hod = O.noHideOnDrag.includes(type) ? el('span', { class: 'alias', title: 'drawn once: hide on drag has no effect' }, '–')
+            : el('input', { type: 'checkbox', onchange: e => change(optPath(n, 'hideOnDrag'), e.target.checked) })
         const toggle = el('button', { class: 'link expander', title: 'layer options' }, open ? '▾' : '▸')
         const move = dir => el('button', { class: 'link', title: dir < 0 ? 'draw earlier (below)' : 'draw later (above)', onclick: e => {
             e.stopPropagation()
@@ -865,7 +967,7 @@
         tr.addEventListener('click', e => { if (e.target.closest('input, label, .tools')) return; open ? openLayers.delete(n) : openLayers.add(n); refreshControls() })
         tbody.append(tr)
         controls.push({ refresh: () => {
-            vis.checked = !layerValue(spec, 'invisible'); hod.checked = !!layerValue(spec, 'hideOnDrag')
+            vis.checked = !layerValue(spec, 'invisible'); if (hod.tagName === 'INPUT') hod.checked = !!layerValue(spec, 'hideOnDrag')
             tr.classList.toggle('changed', layerChanged(n))
         } })
         if (!open) return
@@ -877,21 +979,29 @@
         cell.append(el('p', { class: 'hint' }, el('code', {}, `type ${type}`), typeof data === 'string' ? el('code', {}, ` data ${data}`) : typeof data === 'function' ? el('code', {}, ' data ƒ') : null, ' ', O.layerDocs[type] || ''))
         const group = el('div', { class: 'group' })
         cell.append(group)
+        // invisible and hideOnDrag are the row's checkboxes; the options of a layer that
+        // is off have no effect (dimmed)
+        const layerOn = () => !layerValue(spec, 'invisible')
         for (const [k, info] of Object.entries(infos)) {
-            if (info.internal || info.kind === 'data' || k === 'removed') continue
+            if (info.internal || info.kind === 'data' || k === 'removed' || k === 'invisible' || k === 'hideOnDrag') continue
             const path = optPath(n, k)
             const raw = () => get(editing().overlay, path)
             // the controls read the resolved model; a layer option's effective value is the layer's
             const valueOf = () => { const v = get(base.model, path); return v !== undefined ? v : layerValue(spec, k) }
-            layerOptionControl(group, k, path, info, raw, valueOf)
+            layerOptionControl(group, k, path, info, raw, valueOf, spec, layerOn)
         }
     }
 
     // a layer option control: like optionControl, but the value shown is the layer's effective one
-    function layerOptionControl(group, label, path, info, raw, valueOf) {
+    function layerOptionControl(group, label, path, info0, raw, valueOf, spec, layerOn) {
         const resolved = value
         // the controls read value(path) from the resolved model; for a layer option the layer's args are the truth
         const patched = p => (p === path ? valueOf() : resolved(p))
+        // when(model, args, layer): the layer's own options too; a layer that is off: nothing
+        const info = Object.assign({}, info0, {
+            active: () => layerOn() && (!info0.when || !!info0.when(base.model, layerArgs(nameOf(spec)), layerArgs)),
+            note: info0.note || 'the layer is off',
+        })
         const ctl = { number: numberControl, angle: angleControl, boolean: booleanControl, enum: enumControl, string: stringControl, range: rangeControl, pair: pairControl, point: pointControl }[info.kind]
         const before = controls.length
         if (info.kind === 'function') functionControl(group, label, path, info, raw)

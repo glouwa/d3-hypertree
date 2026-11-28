@@ -29,6 +29,7 @@ const MIN_R = 1e-12, MAX_R = 1e12
 export class BandProjection implements Projection
 {
     readonly kind = 'band'
+    readonly growth = 'right' as const   // the strip is drawn horizontally: the gap at the left end
     readonly followsSize = true
     private g:C                    // the direction of the disk that goes to the gap (the left end)
     private A = 1.6                // the aspect ratio of the drawn box: x ∈ ±A is in the picture
@@ -108,21 +109,6 @@ export class BandProjection implements Projection
         let cx = 2 * mid.re - (a.re + b.re) / 2, cy = 2 * mid.im - (a.im + b.im) / 2
         if (curvature === '+') { cx = a.re + b.re - cx; cy = a.im + b.im - cy }
         return `M ${a.re} ${a.im} Q ${cx} ${cy}, ${b.re} ${b.im}`
-    }
-
-    // the root's stem: the geodesic to the gap, in the half-plane the vertical ray above
-    // the root; in the band it bends onto the axis y = 0 and leaves at the left end
-    stem(root:ViewPos, curvature:ArcCurvature) : string {
-        const end = -(this.A + 1)
-        if (curvature === '0' || curvature === 'l') return `M ${root.re} ${root.im} L ${end} 0`
-        const w = this.halfPlane(this.diskOf(root))
-        let d = `M ${root.re} ${root.im}`
-        for (let y = w.im * 2; ; y *= 2) {
-            const v = this.band({ re: w.re, im: y })
-            if (v.re < end || y > MAX_R) break
-            d += ` L ${v.re} ${v.im}`
-        }
-        return d + ` L ${end} 0`
     }
 
     // small circles (the focus, the λ circle) approximately: the image of the center
