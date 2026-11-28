@@ -44,10 +44,11 @@ const COLORS = { green: '#2e7d32', red: '#c62828', gray: '#888888' }
  * (and for metrics without a direction). An HTML span in the text's own font (the VS Code
  * preview shows the color; GitHub drops it and shows the number plainly).
  */
-export function deltaCell(x, y, m) {
+// prefix: a label before the percentage (e.g. 'LT' for the change against the long-term reference)
+export function deltaCell(x, y, m, prefix = '') {
     if (!x || !y || isNaN(x.mean) || isNaN(y.mean) || !y.mean) return ''
     const p = pctOf(x.mean, y.mean), dir = better(m)
-    const text = (p >= 0 ? '+' : '−') + Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0) + ' %'
+    const text = (prefix ? prefix + ' ' : '') + (p >= 0 ? '+' : '−') + Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0) + ' %'
     const color = !dir || !significant(x, y) ? 'gray' : (p < 0) === (dir === 'lower') ? 'green' : 'red'
     return ` <span style="color:${COLORS[color]}">${text}</span>`
 }
