@@ -107,7 +107,7 @@ export class LabelPlacementLayer implements ILayer
         if (n.hovered) return 3e15
         if (n.pathes && n.pathes.isPartOfAnyHoverPath) return 2e15 + (1e3 - n.depth)
         if (!n.parent) return 1e15
-        return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labels.nearness)
+        return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labels.centerDistance)
     }
 
     // candidate box centers with ids: the rest position, 8 directions next to the

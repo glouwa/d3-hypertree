@@ -32,16 +32,12 @@ if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); par
 // the label size of settings.labelPx for Latin scripts, 13 px), each its own entry
 const START_STACK = [{ name: 'highlightCell' }, { name: 'treeOfLife.base' }, { name: 'treeOfLife.branch' }, { name: 'treeOfLife.view.rect' },
     { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
-// the entries a data source brings along (test/config.js SOURCES, the third member: e.g.
-// the preset tree's links), at the end of the stack: on the start and when the source is
-// chosen; the entries of the source before are dropped then
+// the stack a data source brings (test/config.js SOURCES, the third member: e.g. the
+// preset tree's on-click links): it replaces the stack, on the start and when the source
+// is chosen in the Data card (its presets ticked)
 const sourceValue = ()=> params.get('file') ? 'file:' + params.get('file') : 'gen:' + (params.get('gen') || 'nTree')
 const sourceStack = value => ((CFG.SOURCES.find(s => s[0] === value) || [])[2]) || []
-const withSourceStack = (list, value, before)=> {
-    const add = sourceStack(value), drop = new Set([...sourceStack(before), ...add].map(e => e.name))
-    return [...list.filter(e => !drop.has(e.name)), ...add.map(e => JSON.parse(JSON.stringify(e)))]
-}
-if (!params.has('stack')) params.set('stack', JSON.stringify(withSourceStack(START_STACK, sourceValue())))
+if (!params.has('stack')) params.set('stack', JSON.stringify(sourceStack(sourceValue()).length ? sourceStack(sourceValue()) : START_STACK))
 const entries = ()=> CFG.parseStack(params)
 const saveEntries = list => {
     const out = list.map(e => {
@@ -570,7 +566,7 @@ function renderDataCard() {
     }
     const along = sourceStack(pending.value)
     if (along.length) {
-        box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'presets of this data (added at the end of the stack):' }))
+        box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'presets of this data (they replace the stack):' }))
         for (const e of along) {
             const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: pending.along.has(e.name) })
             c.onchange = ()=> { c.checked ? pending.along.add(e.name) : pending.along.delete(e.name) }
@@ -585,18 +581,20 @@ function applyPending() {
     const before = sourceValue(), value = pending.value
     const kind = value.slice(0, value.indexOf(':')), v = value.slice(kind.length + 1)
     const sameParams = GEN_KEYS.every(k => (params.get(k) || undefined) === pending.params[k])
-    const list = entries(), had = new Set(list.map(e => e.name))
-    const sameAlong = sourceStack(value).every(e => had.has(e.name) === pending.along.has(e.name))
+    // the stack: the ticked presets of the source replace it; none ticked (or none
+    // with the source): it stays, without the presets of the source before
+    const list = entries()
+    const ticked = sourceStack(value).filter(e => pending.along.has(e.name)).map(e => JSON.parse(JSON.stringify(e)))
+    const drop = new Set(sourceStack(before).map(e => e.name))
+    const next = ticked.length ? ticked : list.filter(e => !drop.has(e.name))
+    const sameStack = JSON.stringify(next) === JSON.stringify(list)
     $('data-card').hidden = true
-    if (value === before && sameParams && sameAlong) return
+    if (value === before && sameParams && sameStack) return
     for (const k of ['gen', 'file', ...GEN_KEYS]) params.delete(k)
     params.set(kind, v)
     for (const [k, x] of Object.entries(pending.params)) if (GEN_PARAMS[genOf(value)]) params.set(k, x)
     if (value !== before) params.set('labels', kind === 'gen' && v !== 'fan' ? '1' : 'name')
-    // the presets of the source before dropped, the ticked ones of the new source added
-    const add = sourceStack(value).filter(e => pending.along.has(e.name))
-    const drop = new Set([...sourceStack(before), ...sourceStack(value)].map(e => e.name))
-    if (drop.size) saveEntries([...list.filter(e => !drop.has(e.name)), ...add.map(e => JSON.parse(JSON.stringify(e)))])
+    if (!sameStack) saveEntries(next)
     dataButton()
     reloadData(sourceLabel(value) + (kind === 'gen' ? ' ' + Object.entries(pending.params).map(([k, x]) => `${k} ${x}`).join(', ') : ''))
 }

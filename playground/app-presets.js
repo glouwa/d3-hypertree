@@ -88,7 +88,7 @@
         filter: {
             labels: {
                 score: (n) => n.data.importance === undefined ? undefined : Math.expm1(n.data.importance),
-                nearness: 0,
+                centerDistance: 0,
             },
         },
         draw: {

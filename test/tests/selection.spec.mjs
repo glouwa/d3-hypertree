@@ -316,21 +316,21 @@ test.describe('clickAction', () => {
         expect(r).toBeLessThan(1e-6)
     })
 
-    test('"link" opens the clicked node\'s data.href in a new tab; a node without href: nothing', async ({ page }) => {
+    // (the links: fragments, so following one keeps the page and the test can read it)
+    test('"link" follows the clicked node\'s data.href in the same window; a node without href: nothing', async ({ page }) => {
         await open(page, { click: { action: 'link' } })
-        await page.evaluate(() => {
-            window.opened = []; window.open = (...a) => { window.opened.push(a); return null }
-            for (const n of harness.ht.data.descendants()) if (n.depth >= 3) n.data.href = '?node=' + n.mergeId
-        })
+        await page.evaluate(() => { for (const n of harness.ht.data.descendants()) if (n.depth >= 3) n.data.href = '#node=' + n.mergeId })
+        const pages = page.context().pages().length
         const id = await clickNode(page)
         await page.waitForTimeout(300)
-        expect(await page.evaluate(() => window.opened)).toEqual([['?node=' + id, '_blank', 'noopener']])
+        expect(await page.evaluate(() => location.hash)).toBe('#node=' + id)
+        expect(page.context().pages().length).toBe(pages)                    // no new tab
         expect(await selected(page)).toEqual([])
         expect(await page.evaluate(() => harness.events.some(e => e.type === 'click'))).toBe(true)
-        await page.evaluate(() => { window.opened = []; for (const n of harness.ht.data.descendants()) delete n.data.href })
+        await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); for (const n of harness.ht.data.descendants()) delete n.data.href })
         await clickNode(page)
         await page.waitForTimeout(300)
-        expect(await page.evaluate(() => window.opened)).toEqual([])
+        expect(await page.evaluate(() => location.hash)).toBe('')
     })
 
     test('default: a click only calls onNodeClick', async ({ page }) => {

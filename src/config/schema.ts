@@ -164,7 +164,8 @@ export interface NavigationOptions {
 /** A click on a node (interaction-layer.ts). */
 export interface ClickOptions {
     // what a click does besides onClick: toggle the selection, animate the node to the
-    // center, open the node's data.href in a new tab (a node without href: nothing), nothing
+    // center, follow the node's data.href in this window like a link (a node without
+    // href: nothing), nothing
     action:         'select' | 'goto' | 'link' | 'none'
     onClick:        (n:N, m:C, l:ILayer)=> void
 }
@@ -196,18 +197,22 @@ export interface FocusOptions {
     maxRadius:      number
 }
 
-/** Which nodes get a label (filter/labels.ts): score × distScale^nearness. */
+/** Which nodes get a label (filter/labels.ts): score × distScale^centerDistance. */
 export interface LabelChoiceOptions {
     // the weight of a node when the label layers choose which nodes get a label
-    // (times distScale^nearness): default its subtree weight (precalc.cullingWeight);
+    // (times distScale^centerDistance): default its subtree weight (precalc.cullingWeight);
     // e.g. a felt importance from the data. A function returning undefined or null for
     // a node falls back to the subtree weight.
     score:          ((n:N)=> number) | null
-    // how much the labels prefer the middle of the view (distScale: the node's display
-    // scale, 1 in the middle, toward 0 at the rim). 2 (default): heavy nodes near the
-    // middle first; 0: the weight alone, as many labels at the rim as there are heavy
-    // nodes there; between: in between.
-    nearness:       number
+    // how much a node's distance from the center of the view lowers its label score:
+    // score × distScale^centerDistance. The center is a point of the view (the center of
+    // the unit disk after the transformation, the middle of the picture in every
+    // projection), not the center node, not a distance in the tree. distScale = √(1 − r²),
+    // r the node's distance from the center of the disk (0 center, 1 rim; times the
+    // projection's local scale). 2 (default): heavy nodes near the center first; 0: the
+    // score alone, as many labels at the rim as there are heavy nodes there. No effect
+    // with the Euclidean transformation (distScale 1). (Until 2026-11-28 nearness.)
+    centerDistance: number
 }
 
 /** The node disks (layer nodes). */
@@ -367,7 +372,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
         labels: {
             score:          null,
-            nearness:       2,
+            centerDistance:       2,
         },
     },
     view: {
@@ -470,7 +475,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter':                     'frame',
     'filter.culling.weightFilter.weight': 'layout',     // the culling weights are summed with the layout weights
     'filter.labels.score':          'frame',
-    'filter.labels.nearness':       'frame',
+    'filter.labels.centerDistance':       'frame',
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'layers':                     'layers',
     'draw':                       'frame',

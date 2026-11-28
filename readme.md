@@ -356,7 +356,7 @@ new hyt.Hypertree(
             }
             labels: {                                      // which nodes get a label
                 score?:         (n:N)=> number             // default: the subtree weight
-                nearness:       number                     // score × distScale^nearness: 2 (default) prefers the middle, 0 the weight alone (more labels at the rim)
+                centerDistance: number                     // how much the distance from the view's center lowers the score: score × distScale^centerDistance, distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim); 2 (default), 0: the score alone (more labels at the rim); no effect without a hyperbolic transformation
             }
         }
         view: {                                            // how the plane is shown
@@ -460,7 +460,7 @@ new hyt.Hypertree(
                 easing:         (t:number)=> number          // the share of the way at a share of the time
             }
             click: {
-                action:         'select' | 'goto' | 'link' | 'none'   // besides onClick (default 'none'; 'link': opens n.data.href in a new tab)
+                action:         'select' | 'goto' | 'link' | 'none'   // besides onClick (default 'none'; 'link': follows n.data.href in the same window, like a link)
                 onClick:        (n:N, m:C, l:ILayer)=> void
             }
             bounds: {

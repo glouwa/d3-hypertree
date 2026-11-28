@@ -357,13 +357,13 @@ test('filter.labels.score decides which nodes get a label', async ({ page }) => 
     await expect.poll(shown).toEqual(before)
 })
 
-// filter.labels.nearness: the score is labels.score × distScale^labels.nearness; 2 (default)
+// filter.labels.centerDistance: the score is labels.score × distScale^labels.centerDistance; 2 (default)
 // prefers the middle, 0 takes the weight alone: the labels move outward
-test('filter.labels.nearness 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
+test('filter.labels.centerDistance 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
     const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 8 } }
     await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
-    // a score that grows toward the rim (deeper nodes heavier), so nearness matters
+    // a score that grows toward the rim (deeper nodes heavier), so centerDistance matters
     const shown = () => page.evaluate(() => {
         const ns = [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__)
         return { ids: ns.map(n => n.mergeId).sort(), meanScale: ns.reduce((s, n) => s + n.distScale, 0) / ns.length }
@@ -371,19 +371,19 @@ test('filter.labels.nearness 0: the weight alone decides, more labels toward the
     await page.evaluate(() => { harness.ht.args.filter.labels.score = n => 1 + n.depth; harness.ht.update.transformation() })
     await waitForStable(page)
     const near = await shown()
-    expect(await page.evaluate(() => harness.ht.args.filter.labels.nearness)).toBe(2)
+    expect(await page.evaluate(() => harness.ht.args.filter.labels.centerDistance)).toBe(2)
     // the scores as the library computes them (exported labelPriority)
     const pr = await page.evaluate(() => {
         const ud = harness.ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
         const w = 1 + n.depth
-        harness.ht.configure({ filter: { labels: { nearness: 0 } } })
+        harness.ht.configure({ filter: { labels: { centerDistance: 0 } } })
         const p0 = hyt.labelPriority(ud, n)
-        harness.ht.configure({ filter: { labels: { nearness: 2 } } })
+        harness.ht.configure({ filter: { labels: { centerDistance: 2 } } })
         return { w, p0, p2: hyt.labelPriority(ud, n), d: n.distScale }
     })
     expect(pr.p0).toBeCloseTo(pr.w, 9)
     expect(pr.p2).toBeCloseTo(pr.w * pr.d * pr.d, 9)
-    await page.evaluate(() => harness.ht.configure({ filter: { labels: { nearness: 0 } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { labels: { centerDistance: 0 } } }))
     await waitForStable(page)
     const far = await shown()
     expect(far.ids).not.toEqual(near.ids)

@@ -46,7 +46,7 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
  *                    it counts like the hover label
  *   rootLabelHighlight: with rootLabel, the root also when it is filtered out or out of
  *                    view (labels-force keeps its label in the view)
- *   the rest of the limit: the labels by weight and nearness (labelsFor)
+ *   the rest of the limit: the labels by weight and distance from the view's center (labelsFor)
  * only visible nodes with a label. Nodes with precalc.labelOnHover show their label only
  * on the hover path.
  */
@@ -87,11 +87,11 @@ export function labelWeight(ud:IUnitDisk, n:N) : number {
 /**
  * The score of a node when choosing labels and when placed labels compete for room:
  * its weight (labelWeight) times its display scale (1 at the center, 0 at the rim) to
- * the power filter.labels.nearness. By default squared: heavy nodes near the center
+ * the power filter.labels.centerDistance. By default squared: heavy nodes near the center
  * first; 0: the weight alone.
  */
 export function labelPriority(ud:IUnitDisk, n:N) : number {
-    const p = ud.args.model.filter.labels.nearness
+    const p = ud.args.model.filter.labels.centerDistance
     const w = labelWeight(ud, n)
     return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
 }

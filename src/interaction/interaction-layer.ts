@@ -395,7 +395,7 @@ export class InteractionLayer2 implements ILayer
             if (n && click.action === 'select') this.view.hypertree.api.toggleSelection(n)
             if (n && click.action === 'goto')   this.view.hypertree.api.gotoNode(n)
             if (n && click.action === 'link' && n.data && typeof n.data.href === 'string')
-                window.open(n.data.href, '_blank', 'noopener')
+                window.location.assign(n.data.href)          // like a link: in this window
             click.onClick(n, v, this)        // v: where it is drawn (e.g. for ripple)
         }
     }
