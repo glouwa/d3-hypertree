@@ -22,6 +22,7 @@ export interface LabelLayerArgs extends ILayerArgs
     maxLabels?:   number,      // at most this many labels
     hoverLabel?:      boolean, // always a label for the node under the mouse (counts in maxLabels)
     hoverPathLabels?: boolean, // labels on the path from the node under the mouse to the root, first in maxLabels
+    rootLabel?:   boolean,     // the root's label always (first in maxLabels, also with precalc.labelOnHover)
     asImage?:    boolean,      // draw each distinct text once as a bitmap and reuse it
 }
 
@@ -44,6 +45,7 @@ export class LabelLayer implements ILayer
             maxLabels:  DEFAULT_MAX_LABELS,
             hoverLabel: false,
             hoverPathLabels: false,
+            rootLabel:  false,
             asImage:    false,
         }),
         create: (ctx, name, args)=> new LabelLayer(ctx, name, args),
@@ -284,21 +286,33 @@ export function setLabelText(s, text:(d)=> string) {
  *
  * layer: the label layer (its name: the measured width precalc.<name>len), for the box
  * without measuring in the DOM (hoveredBox).
+ * marked: which labels are drawn so (default the hovered node's; a layer can add more,
+ * e.g. the root's with rootLabelHighlight); each gets its own box.
  */
-export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }) {
-    s.each(function(d) { setClass(this, 'caption-hovered', d && d.hovered) })   // only when changed
+export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, marked:(d:N)=> boolean = d=> !!(d && d.hovered)) {
+    s.each(function(d) { setClass(this, 'caption-hovered', !!d && marked(d)) })   // only when changed
     const first = s.node()
     const group = first && first.parentNode
     if (!group) return
-    let hovered:SVGTextElement = null
-    s.each(function(d) { if (d && d.hovered) hovered = this })
-    let rect = group.querySelector(':scope > rect.caption-hover') as SVGRectElement
-    if (!hovered) { if (rect) rect.remove(); return }
-    if (!rect) {
-        rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect') as SVGRectElement
-        rect.setAttribute('class', 'caption-hover')
+    const texts:SVGTextElement[] = []
+    s.each(function(d) { if (d && marked(d)) texts.push(this) })
+    // the boxes of labels no longer marked (or gone) go
+    for (const r of [...group.querySelectorAll(':scope > rect.caption-hover')] as any[])
+        if (!texts.includes(r.__for)) r.remove()
+    for (const text of texts as any[]) {
+        let rect:SVGRectElement = text.__hoverRect
+        if (!rect || rect.parentNode !== group) {
+            rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect') as SVGRectElement
+            rect.setAttribute('class', 'caption-hover')
+            ;(rect as any).__for = text
+            text.__hoverRect = rect
+        }
+        if (rect.nextSibling !== text) group.insertBefore(rect, text)
+        boxFor(rect, text, layer)
     }
-    if (rect.nextSibling !== hovered) group.insertBefore(rect, hovered)
+}
+// the box behind a marked label
+function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, view:LayerContext }) {
     // a label with a background (rect.caption-background just before it): the box
     // takes its shape and covers it exactly (it lies between background and text)
     let background = rect.previousElementSibling
@@ -310,7 +324,7 @@ export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }) {
     else {
         // the text's box in its own coordinates, from the widths measured at the
         // initialization (hoveredBox)
-        const b = hoveredBox(hovered, layer)
+        const b = hoveredBox(text, layer)
         if (!b) { rect.setAttribute('width', '0'); return }
         if (rect.dataset.box !== b.key) {
             const pad = b.height * .25
@@ -323,7 +337,7 @@ export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }) {
             rect.dataset.box = b.key
         }
     }
-    const t = hovered.getAttribute('transform')
+    const t = text.getAttribute('transform')
     if (t) rect.setAttribute('transform', t); else rect.removeAttribute('transform')
 }
 

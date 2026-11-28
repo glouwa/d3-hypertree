@@ -82,7 +82,7 @@
                                   fill:   (n) => n && n.precalc.branchPage ? 'var(--htol-marker-link-fill)' : undefined,
                                   stroke: (n) => n && n.precalc.branchPage ? 'var(--htol-link-label)' : undefined },
                 'labels':       { invisible: true, hideOnDrag: true },
-                'labels-force': { invisible: false, hideOnDrag: false, hoverLabel: true, hoverTransition: false, background: false,
+                'labels-force': { invisible: false, hideOnDrag: false, hoverLabel: true, rootLabel: true, rootLabelHighlight: true, hoverTransition: false, background: false,
                                   color: (n) => n.hovered && n.precalc.branchPage ? 'var(--htol-link-label)' : undefined },
                 'emojis':       { scale: .69 },
                 'emoji-backgrounds': { invisible: false, padding: 1.4, stroke: () => 'none' },

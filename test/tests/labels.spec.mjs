@@ -133,6 +133,57 @@ test('precalc.labelOnHover: only shown for the hovered node and its path', async
     }).toBe(true)
 })
 
+// rootLabel: the root's label always, also with labelOnHover and when the hover path
+// would take the whole limit
+test('rootLabel: the root always has its label, first in maxLabels', async ({ page }) => {
+    const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 2, hoverLabel: true, hoverPathLabels: true } }
+    await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&filter=off&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await waitForStable(page)
+    await page.evaluate(() => { harness.ht.data.precalc.labelOnHover = true; harness.ht.update.transformation() })
+    // the mouse on a leaf: its path (depth 5 … 1) is longer than the limit
+    const t = await page.evaluate(() => {
+        const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 5)
+        const m = document.querySelector('.unitDisc').getScreenCTM()
+        return { x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f }
+    })
+    await page.mouse.move(t.x + 8, t.y + 8)
+    await page.mouse.move(t.x, t.y, { steps: 3 })
+    const labelled = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.depth))
+    await expect.poll(async () => (await labelled()).length).toBe(2)
+    expect(await labelled()).not.toContain(0)                       // without rootLabel: the path takes both
+    await page.evaluate(() => harness.ht.configure({ geometry: { layerOptions: { labels: { rootLabel: true } } } }))
+    await page.mouse.move(t.x + 8, t.y + 8)
+    await page.mouse.move(t.x, t.y, { steps: 3 })
+    await expect.poll(async () => (await labelled()).includes(0)).toBe(true)
+    expect((await labelled()).length).toBe(2)                       // still the limit: the root and the hovered node
+})
+
+// rootLabelHighlight (labels-force): the root's label like the highlighted label, full
+// size at the rim, inside the view
+test('rootLabelHighlight: the root\'s label as the highlighted label, full size and inside the view also with the root at the rim', async ({ page }) => {
+    const opts = { 'labels-force': { invisible: false, hideOnDrag: false, maxLabels: 5, rootLabel: true, rootLabelHighlight: true } }
+    await openTree(page, `gen=nTree&depth=6&childs=2&labels=1&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await waitForStable(page)
+    const root = () => page.evaluate(() => {
+        const t = [...document.querySelectorAll('[id="labels-force"] text')].find(e => e.__data__ && !e.__data__.parent)
+        if (!t) return null
+        const box = t.getBoundingClientRect(), disk = document.querySelector('.unitDisc').getBoundingClientRect()
+        const k = +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1]
+        const cx = disk.x + disk.width / 2, cy = disk.y + disk.height / 2, R = disk.width / 2 * .96
+        const corners = [[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]]
+        return { highlighted: t.classList.contains('caption-hovered'), boxBehind: t.previousElementSibling && t.previousElementSibling.classList.contains('caption-hover'),
+                 k, inside: corners.every(([x, y]) => Math.hypot(x - cx, y - cy) < R) }
+    })
+    const atCenter = await root()
+    expect(atCenter).toMatchObject({ highlighted: true, boxBehind: true, inside: true })
+    // the root far out at the rim: same size, still inside the disk
+    await page.evaluate(() => { harness.ht.args.geometry.transformation.state.P = { re: .97, im: 0 }; harness.ht.update.transformation() })
+    await waitForStable(page)
+    const atRim = await root()
+    expect(atRim).toMatchObject({ highlighted: true, boxBehind: true, inside: true })
+    expect(atRim.k).toBeCloseTo(atCenter.k, 3)
+})
+
 // option transition (labels-force, labels-placed): a label that appears grows from 0,
 // one that disappears shrinks to 0 and is then removed; the other labels move smoothly
 // (labels-force: giving way, labels-placed: gliding to another place)

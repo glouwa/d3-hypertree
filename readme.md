@@ -353,6 +353,8 @@ new hyt.Hypertree(
                     strokeWidth:       (n:N)=> number
                 },
                 labels: {                                        
+                    rootLabel:         boolean                   // the root's label always (also labels-force, labels-placed; default false)
+                    rootLabelHighlight: boolean                  // labels-force, with rootLabel: like the highlighted label, full size, kept in the view (default false)
                     font:              string                    
                     delta:             (n:N)=> C
                     color:             (n:N)=> color

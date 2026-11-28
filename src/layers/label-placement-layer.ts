@@ -18,6 +18,7 @@ export interface LabelPlacementLayerArgs extends ILayerArgs
     maxLabels?:   number,
     hoverLabel?:      boolean,
     hoverPathLabels?: boolean,
+    rootLabel?:   boolean,     // the root's label always (first in maxLabels, also with precalc.labelOnHover)
     // a line from a label to its node: 'auto' for labels placed away from their node,
     // 'always', 'never'
     leaderLines?: 'auto' | 'always' | 'never',
@@ -55,6 +56,7 @@ export class LabelPlacementLayer implements ILayer
             maxLabels:   DEFAULT_MAX_LABELS,
             hoverLabel:  false,
             hoverPathLabels: false,
+            rootLabel:   false,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
         }),

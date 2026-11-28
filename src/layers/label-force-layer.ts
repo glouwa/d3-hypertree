@@ -18,6 +18,11 @@ export interface LabelForceLayerArgs extends ILayerArgs
     maxLabels?:   number,      // at most this many labels
     hoverLabel?:      boolean, // always a label for the node under the mouse (counts in maxLabels)
     hoverPathLabels?: boolean, // labels on the path from the node under the mouse to the root, first in maxLabels
+    rootLabel?:   boolean,     // the root's label always (first in maxLabels, also with precalc.labelOnHover)
+    // with rootLabel: the root's label drawn like the highlighted label (box, border), at
+    // full size also at the rim, kept inside the view (also when the root is filtered out
+    // or out of view): it says where one is
+    rootLabelHighlight?: boolean,
     // a line from a label to its node: 'auto' when the label was pushed away from its
     // node, 'always', 'never'
     leaderLines?: 'auto' | 'always' | 'never',
@@ -65,6 +70,8 @@ export class LabelForceLayer implements ILayer
             maxLabels:   DEFAULT_MAX_LABELS,
             hoverLabel:  false,
             hoverPathLabels: false,
+            rootLabel:   false,
+            rootLabelHighlight: false,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
             hoverTransition: true,
@@ -128,9 +135,28 @@ export class LabelForceLayer implements ILayer
     }
 
     private growth(n:N) { return this.transitions.growth(n) }
+    // the root's label as the highlighted label (rootLabelHighlight)
+    private pinned(n:N) { return !!(this.args.rootLabel && this.args.rootLabelHighlight && n && !n.parent) }
     // the size of a label as drawn: layer option scale times geometry.shrinkAtRim, times
-    // its growth
-    private size(n:N) { return sizeAt(this.view, this.args.scale, n) * this.growth(n) }
+    // its growth; the pinned root's at full size (no shrinking toward the rim)
+    private size(n:N) {
+        if (this.pinned(n)) {
+            const s = this.args.scale, k = s === undefined || s === null ? 1 : typeof s === 'function' ? s(n) : s
+            return k * (this.view.hypertree ? this.view.hypertree.growth : 1) * this.growth(n)
+        }
+        return sizeAt(this.view, this.args.scale, n) * this.growth(n)
+    }
+    // the pinned root's label inside the view: moved toward the middle while a corner of
+    // its box is beyond the rim (projection.rim)
+    private keepInView(n:N) {
+        const proj = this.view.projection, fp = n.forcepoints
+        const { w, h } = this.box(n), mid = proj.toView({ re: 0, im: 0 })
+        const inside = ()=> [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([sx, sy])=> proj.rim({ re: fp.x + sx * w / 2, im: fp.y + sy * h / 2 }) < .97)
+        for (let i = 0; i < 40 && !inside(); i++) {
+            fp.x += (mid.re - fp.x) * .08
+            fp.y += (mid.im - fp.y) * .08
+        }
+    }
     private box(n:N) : Box {
         const k = this.size(n)
         const { w, h } = labelSize(n, this.name + 'len', this.view.model.geometry.captionHeight, k)
@@ -143,8 +169,13 @@ export class LabelForceLayer implements ILayer
     // the relaxation: labels in n.forcepoints = { x, y } (box center, view coordinates)
     private relax(iterations:number) {
         const visible = new Set<N>(this.view.cache.unculledNodes || [])
-        const labels = this.drawn = this.transitions.advance(this.data(), n=> visible.has(n) && !n.outOfView)
         const proj = this.view.projection
+        // the pinned root also when the filter left it out: its position this frame
+        for (const n of this.data()) if (this.pinned(n) && !visible.has(n)) {
+            const t = this.view.unitdisk.args.transformation
+            n.cache = proj.toView(t.transformPoint(n.layout.z)) as any
+        }
+        const labels = this.drawn = this.transitions.advance(this.data(), n=> (visible.has(n) && !n.outOfView) || this.pinned(n))
         const rest = new Map<N, { x:number, y:number }>()
         for (const n of labels) {
             const k = this.size(n)
@@ -190,6 +221,7 @@ export class LabelForceLayer implements ILayer
         for (const n of labels) {
             const o = this.transitions.follow(n, n.forcepoints.x - n.cache.re, n.forcepoints.y - n.cache.im)
             n.forcepoints = { x: n.cache.re + o.dx, y: n.cache.im + o.dy }
+            if (this.pinned(n)) this.keepInView(n)
         }
         this.transitions.finish()
     }
@@ -209,6 +241,8 @@ export class LabelForceLayer implements ILayer
 
     private attach() {
         const T = this
+        // drawn like the highlighted label: the hovered node's, and the pinned root's
+        const marked = (d:N)=> !!(d && d.hovered) || this.pinned(d)
         function calctransform(d, i, v) {
             if (!d.forcepoints)
                 return ` translate(${d.cache.re} ${d.cache.im})`
@@ -232,10 +266,10 @@ export class LabelForceLayer implements ILayer
                                     .attr("transform",       calctransform),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) { setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.color(d)) })
-                                    .call(markHoveredLabel, T),
+                                    .call(markHoveredLabel, T, marked),
             updateTransform:   s=> s.attr("transform",       calctransform)
                                     .call(s=> setLabelText(s, this.args.text))
-                                    .call(markHoveredLabel, T)
+                                    .call(markHoveredLabel, T, marked)
         })
 
         // leader lines from the label (nearest point of its box) to its node; they fade
