@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, expectPlausibleScene } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, expectPlausibleScene, S } from './helpers.mjs'
 
-// geometry.growth (projection/oriented.ts): the screen direction the tree grows in.
+// view.growth (projection/oriented.ts): the screen direction the tree grows in.
 // The view is turned, never mirrored; the pointer, the links, the circles, the box
 // and the background turn with it; the layout stays as it is.
 
@@ -13,7 +13,7 @@ const side = v => Math.abs(v.im) >= Math.abs(v.re) ? (v.im > 0 ? 'bottom' : 'top
 for (const kind of KINDS) for (const growth of GROWTHS) {
     test(`${kind} growing ${growth}: the gap opposite, handedness kept, the pointer finds the nodes`, async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&size=1200x700&geometry=${encodeURIComponent(JSON.stringify({ projection: kind, growth }))}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&size=1200x700&${S.view({ projection: kind, growth: growth })}`)
         const r = await page.evaluate(() => {
             const ht = harness.ht, p = ht.projection, h = 1e-5
             const det = z => {
@@ -37,7 +37,7 @@ for (const kind of KINDS) for (const growth of GROWTHS) {
             const label = document.querySelector('[id="labels"] text, [id="labels-force"] text')
             const lm = label && label.getScreenCTM()
             const g0 = new DOMPoint(center.re, center.im).matrixTransform(m), g1 = new DOMPoint(gap.re, gap.im).matrixTransform(m)
-            return { kind: p.kind, growth: ht.args.geometry.growth, minDet: Math.min(...dets.filter(isFinite)),
+            return { kind: p.kind, growth: ht.args.view.growth, minDet: Math.min(...dets.filter(isFinite)),
                      gap: { re: gap.re - center.re, im: gap.im - center.im }, roundtrip,
                      node: n.mergeId, screen: { x: pt.x, y: pt.y }, links: document.querySelectorAll('[id="link-arcs"] path').length,
                      planeTransform: document.querySelector('.unitDisc').getAttribute('transform'),
@@ -67,10 +67,10 @@ test('growth matching the projection\'s own direction changes nothing; configure
         const before = ht.data.children[0].cache
         const pos = () => ({ re: ht.data.children[0].cache.re, im: ht.data.children[0].cache.im })
         const a = pos()
-        ht.configure({ geometry: { growth: 'up' } })
+        ht.configure({ view: { growth: 'up' } })
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
         const same = pos(), kindUp = ht.projection.kind, wrappedUp = !!ht.projection.inner
-        ht.configure({ geometry: { growth: 'right' } })
+        ht.configure({ view: { growth: 'right' } })
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
         const turned = pos()
         return { a, same, turned, kindUp, wrappedUp, wrappedRight: !!ht.projection.inner }

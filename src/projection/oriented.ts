@@ -2,7 +2,7 @@ import { N }                          from '../data/n'
 import { C, CktoCp }                  from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox, Growth } from './projection'
 
-// The view turned: geometry.growth says in which screen direction the tree grows
+// The view turned: view.growth says in which screen direction the tree grows
 // from the root ('up', 'down', 'left', 'right'); every projection draws it in its own
 // direction (Projection.growth: 'up', the band and the half band 'right'). This
 // decorator turns the inner projection's view by the difference, a rotation R by 0,

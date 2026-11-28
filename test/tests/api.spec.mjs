@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expectScene, expectPlausibleScene } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expectScene, expectPlausibleScene, S } from './helpers.mjs'
 
 // The animation and selection API that applications use (e.g. to navigate on click).
 // Checked by end state (level 1) and scene snapshot (level 2), filter off and default.
 
 const configs = [
-    ['filter-off', 'gen=nTree&depth=6&childs=2&filter=off'],
+    ['filter-off', `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`],
     ['filter-default', 'gen=nTree&depth=10&childs=2'],
 ]
 
@@ -72,7 +72,7 @@ for (const [name, query] of configs) {
             await openTree(page, query)
             await page.evaluate(() => harness.ht.api.goto({ re: 0, im: 0 }, 5))
             await waitForStable(page)
-            expect((await state(page)).λ).toBe(await page.evaluate(() => harness.ht.args.interaction.λbounds[1]))
+            expect((await state(page)).λ).toBe(await page.evaluate(() => harness.ht.args.interaction.zoom.bounds[1]))
         })
 
         test('goto: translation', async ({ page }, testInfo) => {
@@ -120,7 +120,7 @@ for (const [name, query] of configs) {
 
 test('toggleSelection: selected nodes get a selection path', async ({ page }, testInfo) => {
     const errors = collectErrors(page)
-    await openTree(page, 'gen=nTree&depth=6&childs=2&filter=off')
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`)
     const ids = await page.evaluate(() => {
         const a = harness.ht.data.children[0].children[1].leaves()[0]   // leaf: has a circle
         const b = harness.ht.data.children[1].children[1]               // inner node: path only
@@ -147,10 +147,10 @@ test('toggleSelection: selected nodes get a selection path', async ({ page }, te
 
 test('setPathHead: draws a path to the given node', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, 'gen=nTree&depth=6&childs=2&filter=off')
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`)
     const r = await page.evaluate(() => {
         const n = harness.ht.data.children[1].children[0].children[1].children[0]
-        harness.ht.api.setPathHead(harness.ht.args.objects.pathes[0], n)
+        harness.ht.api.setPathHead(harness.ht.state.pathes[0], n)
         const onPath = harness.ht.data.descendants().filter(m => m.pathes && m.pathes.isPartOfAnyHoverPath)
         return { depth: n.depth, onPath: onPath.length, arcs: document.querySelectorAll('#path-arcs path').length }
     })
@@ -161,10 +161,10 @@ test('setPathHead: draws a path to the given node', async ({ page }) => {
 
 test('selectQuery: highlights paths to all matching nodes', async ({ page }, testInfo) => {
     const errors = collectErrors(page)
-    await openTree(page, 'file=fixtures/small.d3.json&filter=off')
+    await openTree(page, `file=fixtures/small.d3.json&${S.FILTER_OFF}`)
     const r = await page.evaluate(() => {
         harness.ht.api.selectQuery('b', 'name')
-        const heads = harness.ht.args.objects.pathes.map(p => p.head && p.head.data.name).filter(Boolean).sort()
+        const heads = harness.ht.state.pathes.map(p => p.head && p.head.data.name).filter(Boolean).sort()
         return { heads, arcs: document.querySelectorAll('#path-arcs path').length }
     })
     expect(r.heads).toEqual(['b', 'b1', 'b2', 'b21', 'b22'])
@@ -176,7 +176,7 @@ test('selectQuery: highlights paths to all matching nodes', async ({ page }, tes
 // selectQuery replaces objects.pathes, including the hover path object the
 // interaction layer references; hovering must keep working anyway.
 test('hover still highlights a path after selectQuery', async ({ page }) => {
-    await openTree(page, 'file=fixtures/small.d3.json&filter=off')
+    await openTree(page, `file=fixtures/small.d3.json&${S.FILTER_OFF}`)
     await page.evaluate(() => harness.ht.api.selectQuery('zzz', 'name')) // matches nothing
     const target = await page.evaluate(() => {
         const c = [...document.querySelectorAll('#nodes circle')].find(c => c.__data__ && c.__data__.depth === 2)
@@ -209,7 +209,7 @@ test('ripple: shows a ripple at the node and removes it when done', async ({ pag
 // animation where it is; the goto promise still resolves.
 test('a drag stops a running goto animation (no fight over the translation)', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, 'gen=nTree&depth=6&childs=3&filter=off')
+    await openTree(page, `gen=nTree&depth=6&childs=3&${S.FILTER_OFF}`)
     await waitForStable(page)
     // record P on every frame, start a goto, drag at once
     await page.evaluate(() => {

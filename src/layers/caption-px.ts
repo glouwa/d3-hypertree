@@ -1,27 +1,27 @@
-// geometry.captionPx: the labels in screen pixels. In the units of the disk a label is
-// as large as the disk: 4 px on a phone, much larger on a big screen. With captionPx
+// draw.caption.px: the labels in screen pixels. In the units of the disk a label is
+// as large as the disk: 4 px on a phone, much larger on a big screen. With caption.px
 // the font of the labels (CSS, in em: the font size of the svg scales them) is set so
-// a caption has captionPx on the screen, and geometry.captionHeight (the label boxes,
-// the placement) captionRatio times that font. Kept when the tree's element changes its
-// size (ResizeObserver) and when captionPx changes (configure, e.g. a language that
+// a caption has caption.px on the screen, and draw.caption.height (the label boxes,
+// the placement) caption.ratio times that font. Kept when the tree's element changes its
+// size (ResizeObserver) and when caption.px changes (configure, e.g. a language that
 // needs larger text). Until v2 applications did this themselves.
 
 /** What the sizing needs of the hypertree. */
 export interface CaptionHost {
     view_:     { parent:HTMLElement, html?:HTMLElement }
-    args:      { geometry: { captionPx:number | null, captionRatio:number, captionHeight:number } }
+    args:      { draw: { caption: { px:number | null, ratio:number, height:number } } }
     configure: (overlay:any)=> any
 }
 
-/** Sizes the labels to geometry.captionPx (nothing without it, or without an SVG yet). */
+/** Sizes the labels to draw.caption.px (nothing without it, or without an SVG yet). */
 export function sizeCaptions(ht:CaptionHost) : void {
     const html = ht.view_ && ht.view_.html
     const ud = html && <SVGGElement>html.querySelector('.unitDisc')
     const svg = ud && ud.ownerSVGElement
     if (!ud || !svg) return
-    const want = ht.args.geometry.captionPx
+    const want = ht.args.draw.caption.px
     if (!want) {                                              // off: the CSS size again
-        if (svg.style.fontSize) { svg.style.fontSize = ''; ht.configure({ geometry: { captionHeight: ht.args.geometry.captionHeight } }) }
+        if (svg.style.fontSize) { svg.style.fontSize = ''; ht.configure({ draw: { caption: { height: ht.args.draw.caption.height } } }) }
         return
     }
     // the caption's font relative to the svg's (the CSS: e.g. .002em), measured with a
@@ -41,11 +41,11 @@ export function sizeCaptions(ht:CaptionHost) : void {
     if (!(em > 0) || !(scale > 0)) { svg.style.fontSize = before; return }
     const font = want / scale                                 // the caption's font in the units of the disk
     svg.style.fontSize = `${font / em}px`
-    const captionHeight = font * ht.args.geometry.captionRatio
+    const captionHeight = font * ht.args.draw.caption.ratio
     // unchanged (a resize that kept the scale): no measuring, no frame
-    if (svg.style.fontSize === before && Math.abs(captionHeight - ht.args.geometry.captionHeight) < 1e-9) return
+    if (svg.style.fontSize === before && Math.abs(captionHeight - ht.args.draw.caption.height) < 1e-9) return
     // the label boxes follow (the labels are measured again, a frame)
-    ht.configure({ geometry: { captionHeight } })
+    ht.configure({ draw: { caption: { height: captionHeight } } })
 }
 
 /** Sizes the labels again whenever the tree's element changes its size (one per frame). */
@@ -53,7 +53,7 @@ export function watchCaptionSize(ht:CaptionHost) : void {
     if (typeof ResizeObserver === 'undefined' || !ht.view_ || !ht.view_.parent) return
     let pending = false
     new ResizeObserver(()=> {
-        if (pending || !ht.args.geometry.captionPx) return
+        if (pending || !ht.args.draw.caption.px) return
         pending = true
         requestAnimationFrame(()=> { pending = false; sizeCaptions(ht) })
     }).observe(ht.view_.parent)

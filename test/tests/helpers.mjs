@@ -126,6 +126,32 @@ export function expectNoErrors(errors) {
     expect(errors, errors.join('\n')).toEqual([])
 }
 
+// The configuration of a test: entries of the stack (test/config.js), as URL parameter
+// stack=. stack(...entries) may come several times in one query; the entries apply in
+// order. own(name, overlay): an own entry; preset(name, options?): a library or app preset.
+// (in one object S: tests have local variables named geometry, layers, ...)
+const own = (name, overlay) => ({ name, own: true, overlay })
+const stack = (...entries) => 'stack=' + encodeURIComponent(JSON.stringify(entries))
+export const S = {
+    own, stack,
+    preset:      (name, options) => (options ? { name, options } : { name }),
+    // an own entry per part, named after it
+    view:        v => stack(own('view', { view: v })),
+    draw:        d => stack(own('draw', { draw: d })),
+    navigation:  n => stack(own('navigation', { navigation: n })),
+    layout:      l => stack(own('layout', { layout: l })),
+    filter:      f => stack(own('filter', { filter: f })),
+    interaction: i => stack(own('interaction', { interaction: i })),
+    layers:      l => stack(own('layers', { layers: { options: l } })),
+    model:       m => stack(own('model', m)),
+    layoutType:  t => stack(own('layout', { layout: { type: '@' + t } })),
+    // no culling: an unreachable minimum makes the weight filter's magic grow until
+    // nothing is culled, and the whole disk
+    FILTER_OFF:  stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, rangeNodes: { min: 1e9, max: 1e10 } } } } })),
+    COLORS:      stack(own('colors', { layers: { options: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })),
+    WEIGHT_UNIFORM: stack(own('weight uniform', { filter: { culling: { weightFilter: { weight: '@uniform' } } } })),
+}
+
 /** Opens the harness with the given query and waits until the tree has loaded and come to rest. */
 export async function openTree(page, query) {
     await page.goto(`harness.html?${query}`)

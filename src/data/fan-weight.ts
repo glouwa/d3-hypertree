@@ -1,6 +1,6 @@
 import { N } from './n'
 
-// layout.multirowHighDegreeNodes: the leaf children of a node with many of them (a
+// layout.options.berge.multirow: the leaf children of a node with many of them (a
 // high-degree node, a fan) in several rows, and the angle the fan needs.
 //
 // The layout gives each child a part of its parent's wedge in proportion to its

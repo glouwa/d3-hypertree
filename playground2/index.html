@@ -19,12 +19,12 @@
             <div class="card" id="api-card" hidden></div></div>
         <span class="spacer"></span>
         <button id="theme-btn" type="button">dark</button>
+        <button id="download-btn" type="button" title="every entry of the stack with its edits as one JSON file (function values as source text)">Download</button>
         <button id="link-btn" type="button">Copy link</button>
         <button id="test-btn" type="button">Open as test</button>
-        <a id="old" href="../playground/" title="the current playground">playground 1</a>
     </header>
     <main>
-        <section id="panel"><div id="editor"></div></section>
+        <section id="panel"><div id="editor"></div><div id="splitter-details" class="splitter" role="separator" aria-orientation="vertical" aria-label="resize the details" tabindex="0"></div><aside id="details" aria-label="details of the selected row"></aside></section>
         <div id="splitter" role="separator" aria-orientation="vertical" tabindex="0"></div>
         <section id="stage"><div id="tree"></div></section>
     </main>
@@ -34,6 +34,7 @@
     <script src="../dist/d3-hypertree.js"></script>
     <script src="../node_modules/d3/dist/d3.min.js"></script>
     <script src="../playground/options.js"></script>
+    <script src="../playground/ts-types.js"></script>
     <script src="../playground/schema.js"></script>
     <script src="../test/config.js"></script>
     <script src="../playground/app-presets.js"></script>

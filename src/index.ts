@@ -1,9 +1,10 @@
 export { Hypertree }     from "./hypertree"
 export type { NamedOverlay } from "./hypertree"
+export type { HypertreeState } from "./state/model-state"
+export { createState } from "./state/model-state"
 export type { HypertreeArgs, ModelOverlay, LayerSpec } from "./config/schema"
 export { coreDefaults, affects, effectOf } from './config/schema'
 export { resolveModel, mergeInto, composeOverlays, whence, pathsOf } from './config/resolve'
-export { migrate } from './config/migrate'
 export { presets, defaults } from './config/presets'
 
 export * from './geometry/hyperbolic-math'
@@ -22,6 +23,7 @@ export * from './layout/layouts'
 export * from './view/layerstack'
 export * from './view/d3-join'
 export type { LayerContext, ILayer, ILayerArgs, LayerType } from './view/layer'
+export type { LabelChoiceLayerArgs, StateLayerArgs } from './layers/layer-args'
 export { layerData } from './view/layer'
 export { layerTypes, defaultLayers } from './layers'
 

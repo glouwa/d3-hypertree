@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { S } from './helpers.mjs'
 
 // The option descriptors (playground/options.js) and the library's defaults must
 // match: every default of the core options and of every layer type is described,
@@ -13,7 +14,7 @@ test('every core default has a descriptor, every core descriptor an option', asy
         const undescribed = paths.filter(p => !hytOptions.optionInfo(p))
         // a described path must exist in the defaults (or be an option that is undefined by default)
         const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o)
-        const undefinedByDefault = ['langmap', 'iconmap', 'dataloader', 'filter.weightFilter.magic']
+        const undefinedByDefault = ['lang.map', 'data.iconmap', 'data.loader']
         const has = (o, p) => { const keys = p.split('.'); const parent = keys.length > 1 ? get(o, keys.slice(0, -1).join('.')) : o; return parent != null && typeof parent === 'object' && keys[keys.length - 1] in parent }
         const stale = Object.keys(hytOptions.options).filter(p => !undefinedByDefault.includes(p) && !has(defaults, p))
         return { undescribed, stale, described: Object.keys(hytOptions.options).length }
@@ -53,29 +54,35 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
     const r = await page.evaluate(() => {
         const o = hytOptions.resolveNamed({
             layout: { type: '@spiral', childOrder: 'balanced' },
-            filter: { weightFilter: { weight: '@uniform' } },
-            geometry: {
-                nodeRadius: .02,
-                linkWidth: { '@scale': { value: 'depth', scale: 'linear', range: [.001, .01] } },
-                layerOptions: {
+            filter: { culling: { weightFilter: { weight: '@uniform' } } },
+            layers: {
+                options: {
                     'nodes': { fill: '@by depth', show: 'all', hover: 'none' },
                     'cells': { fill: { '@scale': { value: 'value', interpolator: 'Turbo', opacity: .5 } }, hover: false },
                     'labels': { background: true, maxLabels: 7, color: '#ff0000' },
                     'stem-arc': { width: .01 },
                 },
-                layers: ['background', { type: 'nodes', name: 'big', options: { r: .05, fill: '@by depth' } }],
+                stack: ['background', { type: 'nodes', name: 'big', options: { r: .05, fill: '@by depth' } }],
+            },
+            draw: {
+                node: {
+                    radius: .02,
+                },
+                link: {
+                    width: { '@scale': { value: 'depth', scale: 'linear', range: [.001, .01] } },
+                },
             },
         })
         const root = harness.ht.data, leaf = root.leaves()[0]
         return {
             type: o.layout.type === hyt.layouts.layoutSpiral, childOrder: o.layout.childOrder,
-            weight: o.filter.weightFilter.weight(leaf), radius: o.geometry.nodeRadius(null, leaf),
-            widthRoot: o.geometry.linkWidth(root), widthLeaf: o.geometry.linkWidth(leaf),
-            fill: typeof o.geometry.layerOptions.nodes.fill(leaf), show: o.geometry.layerOptions.nodes.show, hover: o.geometry.layerOptions.nodes.hover,
-            cellFill: o.geometry.layerOptions.cells.fill(leaf), cellHover: o.geometry.layerOptions.cells.hover,
-            background: o.geometry.layerOptions.labels.background, maxLabels: o.geometry.layerOptions.labels.maxLabels, color: o.geometry.layerOptions.labels.color(leaf),
-            stem: o.geometry.layerOptions['stem-arc'].width(leaf),
-            layers: [o.geometry.layers[0], typeof o.geometry.layers[1].options.r, o.geometry.layers[1].options.r(leaf), typeof o.geometry.layers[1].options.fill],
+            weight: o.filter.culling.weightFilter.weight(leaf), radius: o.draw.node.radius(null, leaf),
+            widthRoot: o.draw.link.width(root), widthLeaf: o.draw.link.width(leaf),
+            fill: typeof o.layers.options.nodes.fill(leaf), show: o.layers.options.nodes.show, hover: o.layers.options.nodes.hover,
+            cellFill: o.layers.options.cells.fill(leaf), cellHover: o.layers.options.cells.hover,
+            background: o.layers.options.labels.background, maxLabels: o.layers.options.labels.maxLabels, color: o.layers.options.labels.color(leaf),
+            stem: o.layers.options['stem-arc'].width(leaf),
+            layers: [o.layers.stack[0], typeof o.layers.stack[1].options.r, o.layers.stack[1].options.r(leaf), typeof o.layers.stack[1].options.fill],
         }
     })
     expect(r.type).toBe(true)
@@ -96,30 +103,35 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
     expect(r.layers).toEqual(['background', 'function', .05, 'function'])
 })
 
-test('the harness builds a named stack: data, presets, url, harness', async ({ page }) => {
-    await page.goto(`harness.html?gen=nTree&depth=3&childs=2&preset=infovis&stack=${encodeURIComponent(JSON.stringify([{ name: 'mine', own: true, overlay: { filter: { cullingRadius: .7 } } }]))}&filterOpt=${encodeURIComponent('{"focusExtension":2}')}`)
+test('the harness builds a named stack: data, presets, own entries (several stack= in order), harness', async ({ page }) => {
+    await page.goto(`harness.html?gen=nTree&depth=3&childs=2&${S.stack(S.preset('infovis'), S.own('mine', { filter: { culling: { radius: .7 } } }))}&${S.filter({ focus: { extension: 2 } })}`)
     await page.waitForFunction(() => window.harness)
     await page.evaluate(() => harness.ready)
     const r = await page.evaluate(() => {
         const ht = harness.ht, w = p => hyt.whence(ht.provenance, p)
         return {
             names: hypertreeConfig.parseStack(new URLSearchParams(location.search)).map(e => e.name),
-            from: [w('dataloader'), w('geometry.shrinkAtRim'), w('filter.cullingRadius'), w('filter.focusExtension'), w('interaction.onNodeClick'), w('filter.alpha')],
-            cullingRadius: ht.args.filter.cullingRadius, focusExtension: ht.args.filter.focusExtension,
+            from: [w('data.loader'), w('draw.caption.shrinkAtRim'), w('filter.culling.radius'), w('filter.focus.extension'), w('interaction.click.onClick'), w('filter.alpha')],
+            culling: {
+                radius: ht.args.filter.culling.radius,
+            },
+            focus: {
+                extension: ht.args.filter.focus.extension,
+            },
         }
     })
-    expect(r.names).toEqual(['infovis', 'mine', 'url'])
-    expect(r.from).toEqual(['data', 'infovis', 'mine', 'url', 'harness', 'defaults'])   // an unknown path: its branch is the defaults'
-    expect(r.cullingRadius).toBe(.7)
-    expect(r.focusExtension).toBe(2)
+    expect(r.names).toEqual(['infovis', 'mine', 'filter'])
+    expect(r.from).toEqual(['data', 'infovis', 'mine', 'filter', 'harness', 'defaults'])   // an unknown path: its branch is the defaults'
+    expect(r.culling.radius).toBe(.7)
+    expect(r.focus.extension).toBe(2)
 })
 
-test('geometry.layers by name: a default layer\'s name stands for its spec', async ({ page }) => {
+test('layers.stack by name: a default layer\'s name stands for its spec', async ({ page }) => {
     await page.goto('harness.html?gen=nTree&depth=4&childs=2')
     await page.waitForFunction(() => window.harness)
     await page.evaluate(() => harness.ready)
     const r = await page.evaluate(() => {
-        harness.ht.configure({ geometry: { layers: ['background', 'link-arcs', { type: 'nodes', name: 'nodes', options: { show: 'all' } }, 'labels', 'interaction-2'] } })
+        harness.ht.configure({ layers: { stack: ['background', 'link-arcs', { type: 'nodes', name: 'nodes', options: { show: 'all' } }, 'labels', 'interaction-2'] } })
         return { names: Object.keys(harness.ht.unitdisk.layerStack.layers), circles: document.querySelectorAll('[id="nodes"] circle').length, visible: harness.ht.unitdisk.cache.unculledNodes.length }
     })
     expect(r.names).toEqual(['background', 'link-arcs', 'nodes', 'labels', 'interaction-2'])

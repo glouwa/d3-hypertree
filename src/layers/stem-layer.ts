@@ -8,7 +8,7 @@ export interface StemLayerArgs extends ILayerArgs
 {
     className?:  string,
     curvature?:  ArcCurvature,       // '0' or 'l': a straight line, else the geodesic
-    width?:      (d:N)=> number,     // default geometry.linkWidth
+    width?:      (d:N)=> number,     // default draw.link.width
 }
 
 // The root's stem: from the root into the gap of the root wedge (the rim of the disk,
@@ -21,8 +21,8 @@ export class StemLayer implements ILayer
             invisible:  false,
             hideOnDrag: false,
             className:  'arc',
-            curvature:  ctx.model.geometry.linkCurvature,
-            width:      (d:N)=> ctx.model.geometry.linkWidth(d),
+            curvature:  ctx.model.draw.link.curvature,
+            width:      (d:N)=> ctx.model.draw.link.width(d),
         }),
         create: (ctx, name, args)=> new StemLayer(ctx, name, args),
     }
@@ -63,7 +63,7 @@ export class StemLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            clip:              '#circle-clip' + this.view.model.geometry.clipRadius,
+            clip:              '#circle-clip' + this.view.model.view.clipRadius,
             data:              root,
             name:              'stem-link',
             className:         this.args.className,
@@ -79,7 +79,7 @@ export class StemLayer implements ILayer
         this.d3updatePattern2 = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            clip:              '#circle-clip' + this.view.model.geometry.clipRadius,
+            clip:              '#circle-clip' + this.view.model.view.clipRadius,
             data:              root,
             name:              'stem-path',
             className:         this.args.className,

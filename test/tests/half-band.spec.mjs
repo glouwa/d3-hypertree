@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// The half band (geometry.projection 'half-band', projection/half-band.ts): the Cayley
+// The half band (view.projection 'half-band', projection/half-band.ts): the Cayley
 // half-plane under arccosh, a strip y ∈ ±1 closed at the right end (x = (2/π)·ln(1+√2)
 // ≈ .56): the rim on the top, bottom and right edges, the gap of the root wedge at the
 // open left end, the stem along the axis. Conformal; the drawn box ends at the closed
@@ -9,9 +9,9 @@ import { collectErrors, expectNoErrors, openTree, waitForStable } from './helper
 
 test.use({ viewport: { width: 1300, height: 700 } })
 
-const geometry = encodeURIComponent(JSON.stringify({ projection: 'half-band' }))
+const geometry = S.view({ projection: 'half-band' })
 const open = (page, query = 'gen=nTree&depth=6&childs=3&labels=1') =>
-    openTree(page, `${query}&size=1200x600&geometry=${geometry}`)
+    openTree(page, `${query}&size=1200x600&${geometry}`)
 const END = 2 / Math.PI * Math.log(1 + Math.SQRT2)
 
 const toScreen = (page, c) => page.evaluate(c => {
@@ -43,7 +43,7 @@ test('the strip fills the height of the drawn svg, its closed end is the right e
         const p = harness.ht.projection
         const at = c => ({ x: m.a * c.re + m.c * c.im + m.e, y: m.b * c.re + m.d * c.im + m.f })
         const end = at({ re: p.end, im: 0 }), top = at({ re: 0, im: -1 }), left = at({ re: p.left, im: 0 })
-        return { viewBox: svg.getAttribute('viewBox'), endX: end.x - box.x, width: box.width, topY: top.y - box.y, leftX: left.x - box.x, diskSize: harness.ht.args.geometry.diskSize }
+        return { viewBox: svg.getAttribute('viewBox'), endX: end.x - box.x, width: box.width, topY: top.y - box.y, leftX: left.x - box.x, diskSize: harness.ht.args.view.diskSize }
     })
     expect(r.viewBox).toBe('0 0 1857 1000')
     // the closed end near the right edge of the box (diskSize leaves a margin), p.left
@@ -143,7 +143,7 @@ test('hover: the node under the pointer is the nearest one in the view', async (
 // (without keepTreeInView: its disk rules apply here too and would shift this drag)
 test('drag: the grabbed node follows the pointer', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, `gen=nTree&depth=6&childs=3&labels=1&interaction=${encodeURIComponent(JSON.stringify({ keepTreeInView: false }))}`)
+    await open(page, `gen=nTree&depth=6&childs=3&labels=1&${S.interaction({ bounds: { keepTreeInView: false } })}`)
     await waitForStable(page)
     const grab = await page.evaluate(() => {
         const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 2 && Math.abs(n.cache.im) < .6 && n.cache.re < -.1 && n.cache.re > -1.5)
@@ -164,7 +164,7 @@ test('drag: the grabbed node follows the pointer', async ({ page }) => {
 
 // (without keepTreeInView, as the drag)
 test('wheel: zooms by the layout (λ), keeps the node under the pointer in place', async ({ page }) => {
-    await open(page, `gen=nTree&depth=6&childs=3&labels=1&interaction=${encodeURIComponent(JSON.stringify({ keepTreeInView: false }))}`)
+    await open(page, `gen=nTree&depth=6&childs=3&labels=1&${S.interaction({ bounds: { keepTreeInView: false } })}`)
     await waitForStable(page)
     const n0 = await page.evaluate(() => {
         const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 2 && Math.abs(n.cache.im) < .4 && n.cache.re > -1.5)
@@ -185,7 +185,7 @@ test('wheel: zooms by the layout (λ), keeps the node under the pointer in place
 
 test('every link connects its node and its parent, also after centering deep, zooming in and dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&geometry=${geometry}&interaction=${encodeURIComponent(JSON.stringify({ λbounds: [.02, .9] }))}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.interaction({ zoom: { bounds: [.02, .9] } })}`)
     await waitForStable(page)
     await page.evaluate(() => {
         const deep = harness.ht.data.descendants().filter(n => n.depth === 5 && n.layout)
@@ -229,7 +229,7 @@ test('every link connects its node and its parent, also after centering deep, zo
 
 test('the infovis presets and the file system work in the half band', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, 'file=fixtures/filesystem.d3.json&preset=infovisFiles')
+    await open(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovisFiles'))}`)
     await waitForStable(page)
     const r = await mapped(page)
     expect(r.n).toBeGreaterThan(50)

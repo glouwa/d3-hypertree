@@ -7,7 +7,7 @@
 // knowledge of the view: PoincareProjection (projection/poincare.ts) is the disk itself,
 // CayleyProjection (projection/cayley.ts) the half-plane view, SchwarzChristoffelProjection the rectangle.
 //
-// Selected by geometry.projection: 'poincare' | 'cayley' | 'schwarz-christoffel' | an own Projection.
+// Selected by view.projection: 'poincare' | 'cayley' | 'schwarz-christoffel' | an own Projection.
 
 import { N } from '../data/n'
 import { C } from '../geometry/hyperbolic-math'
@@ -27,7 +27,7 @@ export interface Projection {
     /**
      * The direction the tree grows in as the projection draws it (the default
      * 'up': the gap of the root wedge at the bottom; the band and the half band
-     * 'right'). geometry.growth turns the whole view (projection/oriented.ts).
+     * 'right'). view.growth turns the whole view (projection/oriented.ts).
      */
     readonly growth?: Growth
 
@@ -57,7 +57,7 @@ export interface Projection {
     rim(view:C): number
 
     // host --------------------------------------------------------------------------
-    /** The svg viewBox and the plane's transform for a drawn box (px) and geometry.diskSize. */
+    /** The svg viewBox and the plane's transform for a drawn box (px) and view.diskSize. */
     viewBox(width:number, height:number, diskSize:number): ViewBox
     /** Whether the viewBox depends on the drawn box (the host then follows resizes). */
     readonly followsSize: boolean

@@ -79,115 +79,137 @@ For more examples see [Example Repository](https://github.com/glouwa/d3-hypertre
 
 ## <a name="apireference"></a> Constructor Arguments
 
-The Hypertree Configuration object is passed as second argument to the Hypertree
-contructor. It contains four sections which of only `model` is obligate.
+The configuration is passed as second argument to the Hypertree constructor: an
+overlay over the library defaults (every option is optional), or a stack of named
+overlays `[{ name, overlay }]` applied in order (presets first, then the
+application's own options). `ht.args` is the resolved model, `ht.provenance` says
+which entry set each value, `ht.configure(overlay)` changes options at runtime. The
+complete list of options with their types is the
+[options cheat sheet](../readme.md#options-cheat-sheet).
 
-Predefined configurations are found `d3-hypertree.presets`.
+Predefined overlays are found in `d3-hypertree.presets`.
 
 ```typescript
-export interface HypertreeViewModel
-{    
-    model: HierarchyModel,
-    filter: Filter,
-    geometry: Space,
-    interaction: Interaction,
+export interface HypertreeArgs
+{
+    data:        { loader, initBFS, iconmap },
+    lang:        { loader, initBFS, map },
+    layout:      { ... },
+    filter:      { ... },
+    view:        { projection, growth, diskSize, clipRadius },
+    layers:      { stack, options },
+    draw:        { node, link, caption, stem },
+    navigation:  { transformation, start },
+    interaction: { ... },
 }
 ```
 
-| Name            | Default       | Description            |         
+| Name            | Default       | Description            |
 |-----------------|---------------|------------------------|
-| model           | -             | Visualized hierarchy data, including additional objects like tree pathes and selected (highlighted) nodes, as well as a icon map  for landmark nodes, and a language translation map. See section [HierarchyModel](#hierarchymodel) for details. |
-| filter          |               | Scalability is achieved by permieter culling and weight culling. Permimeter culling removed small nodes near the unit circle, weight culling removes nodes width small weight. This configuration is only necessary if the dataset contains more than 1000 nodes. See section [Filter](#filter) for details. |
-| geometry        |               | Defines visible layers and geometrical properties like node size, link curvature and others. See section [Geometry](#geometry). |
-| interaction     |               | Used for user defined interaction events. See section [Interaction](#interaction). |
+| data.loader     | -             | Loads the hierarchy (`hyt.loaders`). See section [Data Model](#hierarchymodel). |
+| layout          |               | The layout and its weights. |
+| filter          |               | Scalability is achieved by perimeter culling and weight culling. Perimeter culling removes small nodes near the unit circle, weight culling removes nodes with small weight. See section [Filter](#filter) for details. |
+| view            |               | The projection and the disk's size and clip circle. |
+| layers          |               | The layer stack and the options per layer. See section [Layers and drawing](#geometry). |
+| draw            |               | What the layers draw with: node size, link width and curvature, the labels' size, the stem. |
+| navigation      |               | The transformation (how the view navigates) and the start. |
+| interaction     |               | Events and the interaction strategies. See section [Interaction](#interaction). |
 
 ## <a name="hierarchymodel"></a> Data Model
 
 ```typescript
-export interface HierarchyModel
-{   
-    data:         N,    
-    iconmap:      {},    
-    langmap:      {},    
-    objects: {
-        pathes:     { N, N }[],
-        selections: N[],
-    }
+{
+    data: { loader: LoaderFunction, iconmap: {} },
+    lang: { map: {} },
 }
 ```
 
-| Name            | Default       | Description            |         
+| Name            | Default       | Description            |
 |-----------------|---------------|------------------------|
-| data            | -             | `N` is derived from d3-hierarchy node. See [D3 documentation](https://github.com/d3/d3-hierarchy/blob/master/README.md#hierarchy). It requirres an additional member id, which is used as key in iconmap and langmap to identify a node. d3.hierarchy and d3.stratify can be used if their input data contains such a member. |
-| langmap         | `{}`          | If data files should be language independant this translatino map may be used to translate node labels. Applied once at initialization (the default `langInitBFS` uses it as label). |
-| iconmap         | `{}`          | Supports only unicode emojis Node name (or id) → emoji, applied once at initialization. |
-| objects.pathes  | `[]`          | This array specifys highlighted pathes within the tree. The used nodes must be references to nodes within data. |
-| objects.selections | `[]`          | This array specifys highlighted nodes within the tree. The used nodes must be references to nodes within data. |
+| data.loader     | -             | Delivers the hierarchy: `N` is derived from d3-hierarchy node. See [D3 documentation](https://github.com/d3/d3-hierarchy/blob/master/README.md#hierarchy). It requires an additional member id, which is used as key in data.iconmap and lang.map to identify a node. |
+| lang.map        | `{}`          | If data files should be language independent this translation map may be used to translate node labels: the base of the language map, lang.loader's labels over it (the default `lang.initBFS` uses it as label). |
+| data.iconmap    | `{}`          | Supports only unicode emojis. Node name (or id) → emoji, applied once at initialization. |
+
+The state, apart from the configuration, is `ht.state`: the view
+(`ht.state.transformation`, its `{ P, θ, λ }`), the selected nodes
+(`ht.state.selections`, changed by `api.toggleSelection` / `select` / `deselect`), the
+hover and selection paths (`ht.state.pathes`) and the touch traces.
 
 ###  <a name="filter"></a> Filter Options
 
 ```typescript
-export interface Filter
-{       
-    cullingRadius:   number,
-    cullingWeight:   number | { min:number, max:number }, 
-    weights:         (n)=> number,
-    layout:          LayoutFunction,
-    transformation:  {
-        P: C,        
-        θ: C,
-        λ: C,
-    }
+filter: {
+    culling: {
+        radius:       number,
+        weightFilter: { rangeNodes: { min:number, max:number }, weight: (n)=> number, alpha: number } | null,
+    },
+}
+layout: {
+    type:            LayoutFunction,
+    weight:          (n)=> number,
+}
+navigation: {
+    start:           { size: number },
 }
 ```
 
-| Name            | Default       | Description            |         
+| Name            | Default       | Description            |
 |-----------------|---------------|------------------------|
-| cullingRadius   | `.98`         | Nodes outside the circle with center 0,0 and radius `cullingRadius` will be hidden. |
-| cullingWeight   | `{ min:200, max:400 }` | Culling weight can be specified as constant weight, or as a range which defined the minimun and maximum number of visible nodes. If so, the culling weight will be calculated automatically. **Deprecated name** of `weightFilter.rangeNodes` (still works, with a warning). |
-| weights         | `d=> d.value?1:0` | Will be used as argument for d3 node.sum. See [D3 documentation](https://github.com/d3/d3-hierarchy/blob/master/README.md#hierarchy). |
-| layout          | `layouts.bergè` | Bergé layout implementation. Currently the only one which supports efficient node culling. |
-| transformation.P | { re:0, im:0 } | Initial hyperbolic translation. Use P to define the initial root node position. **Deprecated name** of `geometry.startPosition` (still works, with a warning). |
-| transformation.λ | `undefined`     | Defines the initial link lenght. Valid values are  in intervall (0,1). This parameter is not used if geometry.animateUpRadius is defined. |
+| filter.culling.radius   | `.99`  | Nodes outside the circle with center 0,0 and radius `culling.radius` will be hidden. |
+| filter.culling.weightFilter.rangeNodes | `{ min:150, max:500 }` | The range of the number of visible nodes: the weight threshold is calculated automatically. `culling.weightFilter: null`: no weight culling. |
+| filter.culling.weightFilter.weight | leaves 1, inner nodes height² | The culling weight of a node, summed over the subtree. |
+| layout.type     | `layouts.layoutBergé` | Bergé layout implementation. Currently the only one which supports efficient node culling. |
+| layout.weight   | leaves 1      | The layout weight of a node, summed over the subtree: the share of the wedge. |
+| navigation.start.size | `.97`         | The start zoom: the outermost visible node within this part of the disk radius. |
 
 
-###  <a name="geometry"></a> Geometry and Layer Options
+###  <a name="geometry"></a> Layers and Drawing Options
 
 ```typescript
-export interface Geometry
-{   
-    addLayer:        ['traces', 'images'],
-    removeLayer:     ['stem-arc'],    
-    nodeScale:       d=> number,
-    arcWidth:        d=> number,
-    clipRadius:      number,                      
-    labelRadius:     number,
-    animateUpRadius: number    
+layers: {
+    options:         { [layer:string]: { invisible?:boolean, hideOnDrag?:boolean, ... } },
+}
+draw: {
+    node:            { radius: (ud, n)=> number, scale: (n)=> number },
+    link:            { width: (n)=> number, curvature: '-' | '+' | '0' | 'l' },
+}
+view: {
+    clipRadius:      number,
+}
+navigation: {
+    start:           { position: C | null, view },
 }
 ```
 
-| Name            | Default       | Description            |         
+| Name            | Default       | Description            |
 |-----------------|---------------|------------------------|
-| nodeRadius      | `[]`          | Enables additional layers. See [Layers](#layers) for details |
-| nodeRadius      | `[]`          | Disables default layers. See [Layers](#layers) for details  |
-| nodeRadius      | `d=> acosh(d.pos.r)*.02` | Define node size for a node  |
-| arcWidth        | `d=> acosh(d.pos.r)*.015` | Define link width for a node  |
-| clipRadius      | `1`           | Component clipping circle radius. Circle center at 0,0 |
-| labelRadius     | `.005`        | Distance between label center and node center. Not applied on force dirceted label layout. |
-| animateUpRadius | `.8`       | If specified, transformation.λ will be set to a value such that the initial tree will fit within a circle with radius `animateUpRadius`. This circle is centered at transformation.P. **Deprecated name** of `layout.initSize` (still works, with a warning). |
+| layers.options  | `{}`          | Options per layer name; `invisible: false` enables an optional layer, `invisible: true` hides a default one. See [Layers](#layers) for details. |
+| draw.node.radius | relative to the link width | Defines the node size for a node. |
+| draw.link.width | `.025 × distScale × weightScale` | Defines the link width for a node. |
+| draw.link.curvature | `'-'`         | The curvature of links: `-` hyperbolic geodesic, `+` the arc to the other side, `0` straight, `l` straight as SVG lines. |
+| view.clipRadius | `1`           | Component clipping circle radius. Circle center at 0,0. |
+| navigation.start.position | `null`        | The initial translation: where the root sits in the disk, e.g. `{ re: .3, im: 0 }`. |
 
 ### <a name="interaction"></a> Interaction Options
 
 ```typescript
-export interface Interaction
-{
-    onNodeSelect: (n:N)=> void
+interaction: {
+    highlight:   { node, update, delay, labelFallback, onChange },
+    selection:   { mode, max, onChange },
+    hold:        { duration, onHold },
+    zoom:        { bounds, minFill, maxLinkLength, wheelFactor },
+    animation:   { duration, easing },
+    click:       { action, onClick },
+    bounds:      { keepTreeInView },
+    onCenterNodeChange, mouseRadius,
 }
 ```
 
-| Name            | Default       | Description            |         
+| Name            | Default       | Description            |
 |-----------------|---------------|------------------------|
-| onNodeSelect    | Will be called when the user selects or deselects a node given by parameter `n` |
+| selection.onChange | `()=> {}`  | Will be called when the user selects or deselects a node given by parameter `n`, with its new state. |
+| highlight.onChange | `()=> {}`  | The highlighted node changed (the node under the mouse, or the center node). |
+| zoom.bounds     | `[1/40, .45]` | The range of the zoom λ. |
 
 
 ## Default Configration
@@ -197,44 +219,36 @@ import { Hypertree } from 'd3-hypertree'
 import { layouts } from 'd3-hypertree'
 
 const hypertree = new Hypertree(
+    { parent: document.body },
     {
-        parent: document.body,
-        preserveAspectRatio: "xMidYMid meet",
-    },
-    {   
-        model: {
-            iconmap: {},
-            langmap: {},
-            data:    d3.hierarchy(...),        
-            objects: {}
+        data: { loader: hyt.loaders.fromFile('data/tree.d3.json'), iconmap: {} },
+        lang: { map: {} },
+        layout: {
+            type:            layouts.layoutBergé,
         },
         filter: {
-            cullingRadius:   .98,
-            cullingWeight:   { min:200, max:400 }, 
-            layout:          layouts.bergé,
-            transformation:  {
-                P: C,
-                λ: number,                
-            }
+            culling:         { radius: .98, weightFilter: { rangeNodes: { min: 200, max: 400 } } },
         },
-        geometry: {            
-            addLayer:        ['traces', 'images'],
-            removeLayer:     ['stem-arc'],            
-            nodeRadius:      .002,
-            nodeScale:       d=> scales.hyperbolic,        
-            arcWidth:        d=> Math.log(d.weight) * .002,        
-            clipRadius:      1,                      
-            labelRadius:     .9,
-            animateUpRadius: .7,
+        view: {
+            clipRadius:      1,
+        },
+        layers: {
+            options:         { traces: { invisible: false }, images: { invisible: false }, 'stem-arc': { invisible: true } },
+        },
+        draw: {
+            link:            { width: n=> Math.log(n.precalc.layoutWeight) * .002 },
+        },
+        navigation: {
+            start:           { position: { re: 0, im: 0 }, size: .7 },
         },
         interaction: {
-            onNodeSelect: ((hypertree:Hypertree, n:N)=> void, 
+            selection: { onChange: (n:N, selected:boolean)=> {} },
         },
     }
-}
+)
 ```
 
-Note that filter, geometry and interaction can be omitted if default configuration should be used.
+Every option can be omitted: the library's default is used.
 
 ## <a name="layers"></a> Available Layers
 
@@ -246,7 +260,7 @@ Note that filter, geometry and interaction can be omitted if default configurati
 | link-arcs       |    ✓    | Hyperbolic arc links                           |
 | nodes           |    ✓    | Circle nodes                                   |
 | images          |         | Renders a image for each node with a imgref member. Imgref must be a valid image url. The image is centered at the node position |
-| emojis          |    ✓    | Renders a emoji for each node occurring in iconmap |
+| emojis          |    ✓    | Renders a emoji for each node occurring in data.iconmap |
 | labels          |         | Renders labels nex to node                     |
 | labels-force    |    ✓    | Avoids label overlapping by a force directed layout. |
 | traces          |         | Shows touch interaction by rendering a polyline for each touch  |
@@ -288,4 +302,4 @@ Youtube:
 
 ---
 
-Created 2017-11-01 · Last edit 2026-11-22
+Created 2017-11-01 · Last edit 2026-11-28

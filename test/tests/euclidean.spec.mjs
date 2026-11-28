@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // The closed-form projections of projection/euclidean.ts (on mapped.ts): klein,
 // equal-area, equidistant, gans (radial), stretch and squircle (to the box), sector
@@ -26,8 +26,8 @@ const toScreen = (page, c) => page.evaluate(c => {
 }, c)
 
 for (const [kind, K] of Object.entries(KINDS)) {
-    const geometry = encodeURIComponent(JSON.stringify({ projection: kind }))
-    const open = (page, extra = '') => openTree(page, `gen=nTree&depth=6&childs=3&labels=1&size=1200x600&geometry=${geometry}${extra}`)
+    const geometry = S.view({ projection: kind })
+    const open = (page, extra = '') => openTree(page, `gen=nTree&depth=6&childs=3&labels=1&size=1200x600&${geometry}${extra}`)
 
     test.describe(kind, () => {
         test('positions: the map of the disk positions, the inverse exact, inside the shape, the root below the leaves', async ({ page }) => {
@@ -68,7 +68,7 @@ for (const [kind, K] of Object.entries(KINDS)) {
 
         test('hover finds the nearest node; a drag moves the grabbed node with the pointer', async ({ page }) => {
             const errors = collectErrors(page)
-            await open(page, `&interaction=${encodeURIComponent(JSON.stringify({ keepTreeInView: false }))}`)
+            await open(page, `&${S.interaction({ bounds: { keepTreeInView: false } })}`)
             await waitForStable(page)
             const n = await page.evaluate(() => {
                 const u = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.depth === 2 && !n.outOfView)
@@ -99,7 +99,7 @@ for (const [kind, K] of Object.entries(KINDS)) {
 
         test('every link joins its node and its parent, also after a goto and zooming in', async ({ page }) => {
             const errors = collectErrors(page)
-            await open(page, `&interaction=${encodeURIComponent(JSON.stringify({ λbounds: [.02, .9] }))}`)
+            await open(page, `&${S.interaction({ zoom: { bounds: [.02, .9] } })}`)
             await waitForStable(page)
             await page.evaluate(() => {
                 const deep = harness.ht.data.descendants().filter(n => n.depth === 4 && n.layout)

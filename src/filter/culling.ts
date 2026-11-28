@@ -48,7 +48,7 @@ const FOCUS_FLOOR = .25
 //     tree zoomed out, e.g. Coleoptera: 7669 nodes in the focus): no step down helps.
 //     magic used to sink toward 0 then; moved away from the center, nothing was drawn.
 //   - nextShowAt: the smallest W / w of the nodes hidden by their weight only. None:
-//     every node that can be visible is (a small tree, the cullingRadius).
+//     every node that can be visible is (a small tree, the culling.radius).
 // A step jumps to the magic where that node changes when a plain step would change
 // nothing: many nodes share a weight (all leaves 1), and zoomed fully in magic grew so
 // far that zoomed out it took a factor of 27 before the first node was hidden.
@@ -59,9 +59,11 @@ const differs = (a:number, learned:number|undefined)=> !!learned && Math.abs(a -
 const magicLimits = new WeakMap<object, MagicLimits>()
 
 function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
-    const filter = ud.args.model.filter.weightFilter
+    const filter = ud.args.model.filter.culling.weightFilter
     if (filter === null || !cache.unculledNodes)   // no weight culling / nothing drawn yet
         return
+    // magic is state (ht.state.magic); its learned limits per filter configuration
+    const st = ud.view.hypertree.state
 
     // Only the nodes magic decides on count against rangeNodes. The nodes in the focus
     // circle and their children are drawn whatever their weight (cache.focusCount); a
@@ -86,23 +88,23 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     const plainOnly = ud.view.hypertree.findingInitλ
 
     if (n > range.max) {
-        if (b.last > 0) { b.up = Math.min(b.up, b.lastAt || filter.magic); b.upN = b.lastN; b.upλ = λ }   // the step up overshot
+        if (b.last > 0) { b.up = Math.min(b.up, b.lastAt || st.magic); b.upN = b.lastN; b.upλ = λ }   // the step up overshot
         // a step; when it would hide nothing, half a step past nextHideAt (the first
         // visible node to be hidden); none: nothing can be hidden. Always down, even
         // when it overshoots below min: fewer rather than too many (a limit for steps
         // down kept the filter above max: the limit up expired, the one down not)
-        const next = plainOnly ? undefined : cache.nextHideAt, plain = filter.magic / alpha, at = next || 0
+        const next = plainOnly ? undefined : cache.nextHideAt, plain = st.magic / alpha, at = next || 0
         const m = next === null ? 0 : !at || plain <= at ? plain : at / Math.sqrt(alpha)
-        if (m > MAGIC_MIN) { filter.magic = m; b.last = -1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
+        if (m > MAGIC_MIN) { st.magic = m; b.last = -1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
     }
     else if (n < range.min) {
         // the overshoot up was learned in another state: try again
         if (differs(n, b.upN) || differs(λ, b.upλ)) { b.up = MAGIC_MAX; b.upN = b.upλ = undefined }
         // a step; when it would show nothing, half a step past nextShowAt (the first
         // hidden node to show); none: nothing more can be shown
-        const next = plainOnly ? undefined : cache.nextShowAt, plain = filter.magic * alpha, at = next || 0
+        const next = plainOnly ? undefined : cache.nextShowAt, plain = st.magic * alpha, at = next || 0
         const m = next === null ? Infinity : !at || plain > at ? plain : at * Math.sqrt(alpha)
-        if (m < b.up * (1 - eps)) { filter.magic = m; b.last = 1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
+        if (m < b.up * (1 - eps)) { st.magic = m; b.last = 1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
     }
     else { b.last = 0; b.stoppedAt = 0 }
     b.lastN = n
@@ -144,7 +146,7 @@ function settle(ud:IUnitDisk) {
 function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 {
     const normλ =     ud.args.transformation.state.λ
-    cache.focusR = Math.min(normλ * ud.args.model.filter.focusExtension, ud.args.model.filter.maxFocusRadius)
+    cache.focusR = Math.min(normλ * ud.args.model.filter.focus.extension, ud.args.model.filter.focus.maxRadius)
 
     console.assert(cache.focusR < 1 && cache.focusR > 0)    
     adjustMagic(ud, cache)
@@ -165,9 +167,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     let focusCount = 0
 
     function abortfilter(n, idx, highway) { // return false to abort
-        const wf = ud.args.model.filter.weightFilter
+        const wf = ud.args.model.filter.culling.weightFilter
         n.minWeight = wf === null ? 0                     // no weight culling
-                    : highway[0].precalc.cullingWeight / wf.magic / mf
+                    : highway[0].precalc.cullingWeight / ud.view.hypertree.state.magic / mf
         peocessNodeTransformation(ud, cache, n)
         peocessNode(ud, cache, n, cache.focusR, n.minWeight)
         if (!n.isOut && (!n.isOutλ || (n.parent && !n.parent.isOutλ))) focusCount++
@@ -245,7 +247,7 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
 }
 
 /**
- * Settles weightFilter.magic before the first frame.
+ * Settles the weight filter's magic (ht.state.magic) before the first frame.
  *
  * magic decides how much smaller than the focus a node's culling weight may be
  * before the node is hidden (minWeight = weight at the focus / magic): a larger
@@ -260,12 +262,12 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
  * Returns the number of steps.
  */
 export function settleMagic(ud:IUnitDisk, cache:TransformationCache, maxSteps = 1000) : number {
-    const filter = ud.args.model.filter.weightFilter
+    const filter = ud.args.model.filter.culling.weightFilter, st = ud.view.hypertree.state
     const total = ud.args.data ? ud.args.data.descendants().length : 0
     for (let step = 0; step < maxSteps; step++) {
-        const before = filter.magic
+        const before = st.magic
         collectNodesByWeight(ud, cache, pathToLastVisible(ud, cache))   // one adjustMagic step + selection
-        if (filter.magic === before) return step
+        if (st.magic === before) return step
         // every node visible: a larger magic can't show more
         if (cache.unculledNodes.length + 1 >= total && cache.unculledNodes.length < filter.rangeNodes.min) return step
     }
@@ -280,9 +282,9 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
     const t2 =   performance.now()
 
     // add pathes to unculled nodes    
-    ud.args.model.objects.pathes.forEach(p=> addPathToUnculled(ud, cache, p))   
+    ud.view.hypertree.state.pathes.forEach(p=> addPathToUnculled(ud, cache, p))   
 
-    // the projection (geometry.projection): from here on the drawn positions are view
+    // the projection (view.projection): from here on the drawn positions are view
     // positions (the half-plane view maps them; the disk keeps them); the filter above
     // worked in the disk. Nodes outside the view get no emoji or symbol.
     cache.unculledNodes = ud.args.projection.project(cache.unculledNodes)
@@ -299,7 +301,7 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
 
     // groups of nodes
     cache.links =      cache.unculledNodes.slice(1)
-    cache.leafOrLazy = cache.unculledNodes.filter(ud.args.model.geometry.nodeFilter)
+    cache.leafOrLazy = cache.unculledNodes.filter(ud.args.model.draw.node.filter)
     cache.paths =      cache.links.filter((n:N)=> n.pathes.partof && n.pathes.partof.length)
     cache.weights =    []
     
@@ -327,8 +329,8 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
 
     // only for meta view
     ud.cacheMeta = {
-        minWeight: path.map(n=> ud.args.model.filter.weightFilter
-                                ? n.precalc.cullingWeight / ud.args.model.filter.weightFilter.magic : 0),
+        minWeight: path.map(n=> ud.args.model.filter.culling.weightFilter
+                                ? n.precalc.cullingWeight / ud.view.hypertree.state.magic : 0),
         Δ: [t1-t0, t2-t1, t3-t2, performance.now()-t3]
     }
 
@@ -351,12 +353,13 @@ const fullUpdates = new WeakMap<object, { sig:string, data:N | undefined }>()
 function updateSignature(ud:IUnitDisk) : string | null {
     if (ud.view.hypertree.isAnimationRunning()) return null
     const s = ud.args.transformation.state
-    const wf = ud.args.model.filter.weightFilter
-    const paths = ud.args.model.objects.pathes
+    const wf = ud.args.model.filter.culling.weightFilter
+    const st = ud.view.hypertree.state
+    const paths = st.pathes
         .filter(p=> p.type !== 'HoverPath')
         .map(p=> p.type + ':' + (p.head ? p.head.mergeId : ''))
         .join(',')
-    return `${s.P.re}|${s.P.im}|${s.θ}|${s.λ}|${wf ? wf.magic : ''}|${paths}`
+    return `${s.P.re}|${s.P.im}|${s.θ}|${s.λ}|${wf ? st.magic : ''}|${paths}`
 }
 /** The light update of a 'style' frame; false: the full cacheUpdate is needed. */
 export function cacheUpdateStyle(ud:IUnitDisk, cache:TransformationCache) : boolean {
@@ -389,7 +392,7 @@ export function cacheUpdateStyle(ud:IUnitDisk, cache:TransformationCache) : bool
  */
 function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
     if (!ud.args.data) return []
-    const R = ud.args.model.filter.cullingRadius
+    const R = ud.args.model.filter.culling.radius
     const placed = new Set<N>()
     const place = (n:N)=> n.ancestors().reverse().forEach(a=> {
         if (placed.has(a)) return
@@ -449,7 +452,7 @@ function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWe
     n.transformStrCacheZ =         ` translate(${n.layout.zStrCache})`
     
     n.isOutλ =                     n.cachep.r >= focusR
-    n.isOut99 =                    n.cachep.r >= ud.args.model.filter.cullingRadius
+    n.isOut99 =                    n.cachep.r >= ud.args.model.filter.culling.radius
     n.isOutWeight =                n.precalc.cullingWeight <= minWeight
     n.distScale =                  ud.args.transformation.transformDist(n.cache)
     n.dampedDistScale =            n.distScale * (.5 / n.distScale + .5)

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
 // The emojis sit with their middle exactly on their node (as bitmaps and as text), and
 // the layer emoji-backgrounds puts a disk with a border under each, centered the same
@@ -18,8 +18,8 @@ const measure = (page, selector) => page.evaluate(sel => [...document.querySelec
 for (const asImage of [true, false]) {
     test(`emojis ${asImage ? 'as bitmaps' : 'as text'}: the middle of each emoji on its node`, async ({ page }) => {
         const errors = collectErrors(page)
-        const layers = encodeURIComponent(JSON.stringify({ emojis: { asImage } }))
-        await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&filter=off&layers=${layers}`)
+        const layers = S.layers({ emojis: { asImage } })
+        await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
         const e = await measure(page, `[id="emojis"] > ${asImage ? 'image' : 'text'}`)
         expect(e.length).toBeGreaterThan(20)
         // text: the glyph's box is the font's, a little off the ink; the bitmap is the ink
@@ -32,8 +32,8 @@ for (const asImage of [true, false]) {
 
 test('emoji-backgrounds: a disk under each emoji, centered, a little larger than the emoji', async ({ page }) => {
     const errors = collectErrors(page)
-    const layers = encodeURIComponent(JSON.stringify({ 'emoji-backgrounds': { invisible: false } }))
-    await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&filter=off&layers=${layers}`)
+    const layers = S.layers({ 'emoji-backgrounds': { invisible: false } })
+    await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
     const emojis = await measure(page, '[id="emojis"] > image')
     const disks = await measure(page, '[id="emoji-backgrounds"] > circle')
     expect(disks.length).toBe(emojis.length)

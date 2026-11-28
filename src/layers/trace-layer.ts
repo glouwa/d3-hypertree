@@ -12,7 +12,7 @@ export class TraceLayer implements ILayer
         defaults: (ctx)=> ({
             invisible:  true,
             hideOnDrag: true,
-            data:       ()=> ctx.model.objects.traces,
+            data:       ()=> ctx.hypertree.state.traces,
         }),
         create: (ctx, name, args)=> new TraceLayer(ctx, name, args),
     }

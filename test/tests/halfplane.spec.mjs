@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // The rectangular view (geometry.halfPlane): the half-plane via the Cayley transform,
 // drawn with the border at the top (view y = −1) and infinity (the root's stem) below.
@@ -8,9 +8,9 @@ import { collectErrors, expectNoErrors, openTree, waitForStable } from './helper
 
 test.use({ viewport: { width: 1300, height: 700 } })
 
-const geometry = encodeURIComponent(JSON.stringify({ projection: 'cayley' }))
+const geometry = S.view({ projection: 'cayley' })
 const open = (page, query = 'gen=nTree&depth=6&childs=3&labels=1') =>
-    openTree(page, `${query}&size=1200x600&geometry=${geometry}`)
+    openTree(page, `${query}&size=1200x600&${geometry}`)
 
 // a point of the view (the coordinates of the drawn tree) on the screen
 const toScreen = (page, c) => page.evaluate(c => {
@@ -197,7 +197,7 @@ test.describe('touch', () => {
 })
 
 test('click with clickAction select selects the node under the pointer', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&geometry=${geometry}&interaction=${encodeURIComponent(JSON.stringify({ clickAction: 'select' }))}`)
+    await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&${geometry}&${S.interaction({ click: { action: 'select' } })}`)
     await waitForStable(page)
     const n = await page.evaluate(() => {
         const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 1 && n.cache.im < .9)
@@ -206,12 +206,12 @@ test('click with clickAction select selects the node under the pointer', async (
     const s = await toScreen(page, n)
     await page.mouse.click(s.x, s.y)
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => harness.ht.args.objects.selections.map(n => n.mergeId))).toEqual([n.id])
+    expect(await page.evaluate(() => harness.ht.state.selections.map(n => n.mergeId))).toEqual([n.id])
 })
 
 test('indicator circles: the image of |z| = r goes through the images of its points', async ({ page }) => {
-    const layers = encodeURIComponent(JSON.stringify({ 'focus-r': { invisible: false } }))
-    await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&geometry=${geometry}&layers=${layers}`)
+    const layers = S.layers({ 'focus-r': { invisible: false } })
+    await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&${geometry}&${layers}`)
     await waitForStable(page)
     const worst = await page.evaluate(() => {
         const ht = harness.ht, r = ht.unitdisk.cache.focusR, g = hyt.infinityOf(ht.args.layout.rootWedge)
@@ -229,7 +229,7 @@ test('indicator circles: the image of |z| = r goes through the images of its poi
 
 test('the infovis presets and the file system work in the rectangular view', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, 'file=fixtures/filesystem.d3.json&preset=infovisFiles')
+    await open(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovisFiles'))}`)
     await waitForStable(page)
     const r = await page.evaluate(() => ({
         visible: harness.ht.unitdisk.cache.unculledNodes.length,
@@ -247,7 +247,7 @@ test('the infovis presets and the file system work in the rectangular view', asy
 // the view after zooming in. Every link must start at its node and end at its parent.
 test('every link connects its node and its parent, also after zooming in and dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&geometry=${geometry}&interaction=${encodeURIComponent(JSON.stringify({ λbounds: [.02, .9] }))}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.interaction({ zoom: { bounds: [.02, .9] } })}`)
     await waitForStable(page)
     // like a Tree of Life branch page: centered on a deep node, the ancestors below.
     // Centering moves the ancestors to the opposite side: a node opposite to the
@@ -350,9 +350,9 @@ test('the view follows the size of its element, also without a window resize (a 
     await expect.poll(() => page.evaluate(() => document.querySelector('.unitdisk-nav > svg').getAttribute('viewBox'))).toBe('0 0 1000 1000')
 })
 
-test('layout.rootLinkLength: short links at the root, whole ones at the leaves, growing between', async ({ page }) => {
-    const layout = encodeURIComponent(JSON.stringify({ rootLinkLength: .1 }))
-    await openTree(page, `gen=nTree&depth=5&childs=2&size=1200x600&geometry=${geometry}&layout=${layout}`)
+test('layout.options.berge.rootLinkLength: short links at the root, whole ones at the leaves, growing between', async ({ page }) => {
+    const layout = S.layout({ options: { berge: { rootLinkLength: .1 } } })
+    await openTree(page, `gen=nTree&depth=5&childs=2&size=1200x600&${geometry}&${layout}`)
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const ht = harness.ht, λ = ht.unitdisk.args.transformation.state.λ

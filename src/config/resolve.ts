@@ -4,7 +4,7 @@
 // Merge rules (ModelOverlay):
 //   - plain objects merge, key by key
 //   - arrays, functions and class instances (a Transformation, a Projection) replace
-//   - null replaces: the option is off / unset (e.g. filter.weightFilter: null)
+//   - null replaces: the option is off / unset (e.g. filter.culling.weightFilter: null)
 //   - undefined is ignored: the value so far stays
 // (Until v2 mergeDeep merged arrays by index and class instances key by key, and
 // could not express null.)

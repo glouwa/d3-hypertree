@@ -1,16 +1,16 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, expectPlausibleScene } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, expectPlausibleScene, S } from './helpers.mjs'
 
 // layout.type layoutBuchheim (layout/layouts.ts): the tidy tree of Buchheim, Jünger and
 // Leipert (d3.tree), radial, the depth at the hyperbolic distance d · 2 artanh λ. With
 // the filter on (the default) the filter and the zoom lay out node by node
 // (noRecursion); until v2 every such call made the node a root at the center.
 
-const TREE = 'gen=nTree&depth=6&childs=3&layoutType=buchheim'
+const TREE = `gen=nTree&depth=6&childs=3&${S.layoutType('buchheim')}`
 
 // every node's position against the formula, from its tidy angle; the leaves in order
 const check = () => {
-    const ht = harness.ht, λ = ht.args.geometry.transformation.state.λ, a = Math.atanh(λ)
+    const ht = harness.ht, λ = ht.state.transformation.state.λ, a = Math.atanh(λ)
     let maxErr = 0, n = 0, outside = 0, unordered = 0, prev = -Infinity
     const w = ht.data.layout.wedge, width = (((w.Ω - w.α) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) || 2 * Math.PI
     ht.data.eachBefore(m => {
@@ -30,7 +30,7 @@ test('buchheim: every node at its tidy angle, its depth at the hyperbolic distan
     const errors = collectErrors(page)
     await openTree(page, TREE)
     // the whole tree laid out for the current λ (the filter lays out only what it visits)
-    await page.evaluate(() => harness.ht.args.layout.type(harness.ht.data, harness.ht.args.geometry.transformation.state.λ))
+    await page.evaluate(() => harness.ht.args.layout.type(harness.ht.data, harness.ht.state.transformation.state.λ))
     const r = await page.evaluate(`(${check})()`)
     expect(r.n).toBe(1093)
     expect(r.maxErr).toBeLessThan(1e-12)
@@ -68,10 +68,10 @@ test('buchheim: a node laid out alone (noRecursion) lands where the whole layout
 test('buchheim: zooming changes the link length; the tree stays consistent', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
-    const before = await page.evaluate(() => harness.ht.args.geometry.transformation.state.λ)
+    const before = await page.evaluate(() => harness.ht.state.transformation.state.λ)
     // a zoom step on a node of depth 3 (what the wheel does: λ, then its chain laid out)
     await page.evaluate(() => {
-        const ht = harness.ht, t = ht.args.geometry.transformation
+        const ht = harness.ht, t = ht.state.transformation
         t.state.λ = t.state.λ * 1.5
         ht.updateLayoutPath_(ht.data.children[1].children[0].children[2])
         ht.update.transformation()
@@ -79,7 +79,7 @@ test('buchheim: zooming changes the link length; the tree stays consistent', asy
     // the filter settles over a few frames
     await waitForStable(page)
     const r = await page.evaluate(() => {
-        const ht = harness.ht, t = ht.args.geometry.transformation
+        const ht = harness.ht, t = ht.state.transformation
         const node = ht.data.children[1].children[0].children[2]
         // the visible nodes: laid out by the filter for the new λ
         const visible = ht.unitdisk.cache.unculledNodes
@@ -101,7 +101,7 @@ test('buchheim: zooming changes the link length; the tree stays consistent', asy
 
 test('buchheim: with the filter on, a large tree is drawn and zooms', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, 'file=fixtures/primates.d3.json&layoutType=buchheim')
+    await openTree(page, `file=fixtures/primates.d3.json&${S.layoutType('buchheim')}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht
         const vis = ht.unitdisk.cache.unculledNodes

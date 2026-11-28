@@ -1,4 +1,4 @@
-// interaction.keepTreeInView (default true): the center of the view never lies beyond
+// interaction.bounds.keepTreeInView (default true): the center of the view never lies beyond
 // the tip of the tree, so dragging, pinching and the wheel can't leave the tree behind
 // (a view of empty disk with the tree bunched at the rim).
 //
@@ -24,8 +24,8 @@
 // the center along the axis (−root*), the root along the stem's direction (the center
 // enters the fan of the tree). The movement across stays, so the tree slides along the
 // boundary. Only the
-// translation P is corrected, never the zoom (λ is bounded by interaction.λbounds and
-// minFill): zooming out around a point off the center moves the tree, the correction
+// translation P is corrected, never the zoom (λ is bounded by interaction.zoom.bounds and
+// zoom.minFill): zooming out around a point off the center moves the tree, the correction
 // keeps it in the view. Only for the user's interactions (dragging, pinching, the
 // wheel); animations (goto, the start view) are not limited.
 //
@@ -48,7 +48,7 @@ export interface ViewBoundsHost {
         data?: N
         transformation: { state: { P:C, θ:C, λ:number }, transformPoint: (p:C)=> C }
         transform: (n:N)=> C
-        model: { interaction: { keepTreeInView: boolean }, layout: { rootWedge: { orientation:number, angle:number } } }
+        model: { interaction: { bounds: { keepTreeInView: boolean } }, layout: { rootWedge: { orientation:number, angle:number } } }
         projection: { kind: string }
     }
     cache: { unculledNodes: N[] }
@@ -162,7 +162,7 @@ function currentTipMargin(ud:ViewBoundsHost) : number {
  * view is invalid. Returns true if P changed (the filter has to run again).
  */
 export function keepTreeInView(ud:ViewBoundsHost) : boolean {
-    if (!ud.args.model.interaction.keepTreeInView || !KEEP_IN_VIEW_KINDS.has(ud.args.projection.kind)) return false
+    if (!ud.args.model.interaction.bounds.keepTreeInView || !KEEP_IN_VIEW_KINDS.has(ud.args.projection.kind)) return false
     if (!ud.isDraging && !ud.isWheeling) return false
     const root = ud.args.data
     if (!root || !root.cache) return false

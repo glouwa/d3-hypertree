@@ -3,7 +3,6 @@ import { HTML }                from './util/ducd'
 import { clone }               from './util/ducd'
 import { HypertreeArgs, ModelOverlay, Effect, effectOf } from './config/schema'
 import { resolveModel, mergeInto, pathsOf, Provenance } from './config/resolve'
-import { migrate }             from './config/migrate'
 import { defaults }            from './config/presets'
 import { Projection }          from './projection/projection'
 import { createProjection }    from './projection'
@@ -26,6 +25,7 @@ import { sizeCaptions, watchCaptionSize } from './layers/caption-px'
 import { Animation, Transition } from './interaction/animation'
 import * as selection          from './state/selection'
 import { Highlight }           from './state/highlight'
+import { HypertreeState, createState } from './state/model-state'
 
 export { Transition, Frame } from './interaction/animation'
 
@@ -88,8 +88,12 @@ function changedPaths(a:any, b:any) : string[] {
 export class Hypertree
 {
     args           : HypertreeArgs             // the resolved model
+    // the state (the view, the selections, the paths, the traces, the weight filter's
+    // factor): what the user and the filter change, apart from the configuration
+    // (state/model-state.ts); configure and reconfigure leave it as it is
+    readonly state : HypertreeState = createState()
     provenance     : Provenance                // option path -> 'defaults' | 'app' (or the stack's names) | 'configure'
-    projection     : Projection                // geometry.projection
+    projection     : Projection                // view.projection
     data           : N
     langMap        : {}
 
@@ -111,7 +115,7 @@ export class Hypertree
 
     lastCenterNode = undefined
 
-    // the highlighted node (state/highlight.ts, interaction.highlightNode): offered by
+    // the highlighted node (state/highlight.ts, interaction.highlight.node): offered by
     // the mouse (interaction-layer.ts) or the center node (update.centernode)
     public highlighting = new Highlight(this)
     /** the highlighted node (undefined: none) */
@@ -123,8 +127,8 @@ export class Hypertree
      *              the provenance; e.g. presets and the application's own options)
      */
     /**
-     * Resolved when the start animation (geometry.startView: zoomed up, then moved to
-     * the start view) is done; right after initPromise without a startView.
+     * Resolved when the start animation (navigation.start.view: zoomed up, then moved to
+     * the start view) is done; right after initPromise without a start.view.
      */
     startPromise : Promise<void>
 
@@ -134,37 +138,37 @@ export class Hypertree
         // the start animation first (it sets the zoom to a point at once), then the label
         // size (its frame would show the full tree before it shrinks to a point)
         this.startPromise = this.initPromise.then(()=> this.playStart())
-        // geometry.captionPx: the labels in screen pixels (layers/caption-px.ts)
+        // draw.caption.px: the labels in screen pixels (layers/caption-px.ts)
         this.initPromise.then(()=> sizeCaptions(this), ()=> {})
         watchCaptionSize(this)
         this.startPromise.catch(()=> {})                  // a failed load: reported by initPromise
     }
 
-    // the start view of the tree (geometry.startView), computed once per tree
+    // the start view of the tree (navigation.start.view), computed once per tree
     // (api.overview lays the tree out several times)
     private startView_ : { P:C, λ:number } | null = null
-    // the zoom findInitλ found for the tree (the start view without geometry.startView)
+    // the zoom findInitλ found for the tree (the start view without navigation.start.view)
     private initλ : number
 
     /**
-     * The start view { P, λ }: geometry.startView ('overview': api.overview(), or a
-     * given { P, λ }), without one the view the tree started with (startPosition, the
+     * The start view { P, λ }: navigation.start.view ('overview': api.overview(), or a
+     * given { P, λ }), without one the view the tree started with (start.position, the
      * zoom of the initialization). Computed once per tree.
      */
     public startView() : { P:C, λ:number } {
         if (this.startView_) return this.startView_
-        const s = this.args.geometry.startView
+        const s = this.args.navigation.start.view
         const v = s === 'overview' ? this.api.overview()
                 : s ? { P: s.P, λ: s.λ }
-                : { P: this.args.geometry.startPosition || { re: 0, im: 0 }, λ: this.initλ }
+                : { P: this.args.navigation.start.position || { re: 0, im: 0 }, λ: this.initλ }
         return this.startView_ = { P: { re: v.P.re, im: v.P.im }, λ: this.clampλ(v.λ) }
     }
 
-    // geometry.startView: the start animation, zoomed up to its λ, then moved to its P
+    // navigation.start.view: the start animation, zoomed up to its λ, then moved to its P
     private playStart() : Promise<void> {
-        if (!this.args.geometry.startView || !this.data) return Promise.resolve()
+        if (!this.args.navigation.start.view || !this.data) return Promise.resolve()
         const v = this.startView()
-        this.args.geometry.transformation.state.λ = v.λ
+        this.state.transformation.state.λ = v.λ
         return new Promise<void>((ok, err)=> this.animateUp(ok, err))
             .then(()=> this.api.goto(v.P, null))
             .then(()=> {})
@@ -174,27 +178,23 @@ export class Hypertree
         setModel: (model:ModelOverlay | NamedOverlay[])=> new Promise<void>((ok, err)=> {
             this.isInitializing = true
             const stack:NamedOverlay[] = Array.isArray(model) ? model : [{ name: 'app', overlay: model }]
-            for (const { overlay } of stack)
-                if (overlay && overlay.filter && overlay.filter.weightFilter && overlay.filter.weightFilter.magic !== undefined)
-                    console.warn('d3-hypertree: filter.weightFilter.magic is set internally and ignored; '
-                               + 'configure the number of visible nodes with filter.weightFilter.rangeNodes')
-
-            // v1 option names (deprecated aliases, addLayer/removeLayer, langmap, ...),
-            // then the defaults with the overlays
-            const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: migrate(o.overlay) })))
+            // the defaults with the overlays
+            const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: o.overlay })))
             this.args = resolved.model
             this.provenance = resolved.provenance
-            this.projection = createProjection(this.args.geometry.projection, this.args.layout.rootWedge, this.args.geometry.growth)
+            this.useTransformation()
+            this.projection = createProjection(this.args.view.projection, this.args.layout.rootWedge, this.args.view.growth)
 
             this.update.view.parent()
-            this.api.setDataloader(ok, err, this.args.dataloader)
-            this.api.setLangloader(ok, err, this.args.langloader)
+            this.api.setDataloader(ok, err, this.args.data.loader)
+            this.api.setLangloader(ok, err, this.args.lang.loader)
         }),
         setLangloader: (ok, err, ll)=> {
-            this.args.langloader = ll
+            this.args.lang.loader = ll
 
-            this.args.langloader((langMap, t1, dl)=> {
-                this.langMap = langMap || {}
+            this.args.lang.loader((langMap, t1, dl)=> {
+                // lang.map (labels by node name) the base, the loader's labels over it
+                this.langMap = Object.assign({}, this.args.lang.map || {}, langMap || {})
                 this.updateLang_(dl)
                 this.update.data()
 
@@ -202,11 +202,11 @@ export class Hypertree
             })
         },
         setDataloader: (ok, err, dl)=> {
-            this.args.dataloader = dl
+            this.args.data.loader = dl
             const t0 = performance.now()
             this.resetData()
 
-            this.args.dataloader((d3h, t1, dl)=> {
+            this.args.data.loader((d3h, t1, dl)=> {
                 // no data (e.g. the file could not be loaded; the loader reported why):
                 // initPromise fails instead of a TypeError deep in the initialization
                 if (!d3h) {
@@ -216,15 +216,15 @@ export class Hypertree
                 }
                 this.initData(d3h, t0, t1, dl)
 
-                // If the language map arrived first (the default langloader is
+                // If the language map arrived first (the default lang.loader is
                 // synchronous), its callback found no data and didn't render;
                 // render now. Without this, asynchronously loaded data (CSV,
                 // SKOS, TreeML files) stayed invisible until the next interaction.
                 if (this.langMap) { this.update.data(); this.isInitializing=false;  ok() }
             })
         },
-        // the selection (state/selection.ts): interaction.selection decides
-        toggleSelection: (n:N)=> selection.select(this, n, !this.args.objects.selections.includes(n)),
+        // the selection (state/selection.ts): interaction.selection.mode decides
+        toggleSelection: (n:N)=> selection.select(this, n, !this.state.selections.includes(n)),
         select:          (n:N)=> selection.select(this, n, true),
         deselect:        (n:N)=> selection.select(this, n, false),
         clearSelection:  ()=> selection.clearSelection(this),
@@ -236,7 +236,7 @@ export class Hypertree
         },
         selectQuery: (query:string, prop?:string)=> selection.selectQuery(this, query),
         gotoHome: ()=>     new Promise((ok, err)=> this.animateTo(ok, err, { re:0, im:0 }, null)),
-        /** Animates to the start view (startView(): geometry.startView), e.g. for a home button. */
+        /** Animates to the start view (startView(): navigation.start.view), e.g. for a home button. */
         gotoStart: ()=>    { const v = this.startView(); return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ)) },
         gotoNode: (n:N)=>  new Promise((ok, err)=> this.animateTo(ok, err, CmulR({ re:n.layout.z.re, im:n.layout.z.im }, -1), null)),
 
@@ -248,9 +248,9 @@ export class Hypertree
          * disk (layout/overview.ts). Only computes; the view stays.
          */
         overview: (o?:OverviewOptions) : OverviewView=> {
-            const state = this.args.geometry.transformation.state
+            const state = this.state.transformation.state
             const v = overview(this.data, (n, λ)=> this.args.layout.type(n, λ), this.args.layout.rootWedge.orientation,
-                state.λ, this.args.interaction.λbounds, o)
+                state.λ, this.args.interaction.zoom.bounds, o)
             this.args.layout.type(this.data, state.λ)          // the layout of the current view again
             v.P = this.projection.overviewClamp(v.P)            // the root in the picture
             return v
@@ -263,18 +263,17 @@ export class Hypertree
     }
 
     /**
-     * Changes options at runtime: the overlay is merged into the model (v1 names are
-     * migrated) and what the changed options affect is updated (config/schema.ts
+     * Changes options at runtime: the overlay is merged into the model and what the
+     * changed options affect is updated (config/schema.ts
      * affects: the data, the layout, the label measures, the layer stack, a frame, the
      * styles). Returns the effect applied.
      */
     public configure(overlay:ModelOverlay) : Effect {
-        const migrated = migrate(overlay)
-        mergeInto(this.args, migrated, 'configure', this.provenance)
-        const paths = pathsOf(migrated)
+        mergeInto(this.args, overlay, 'configure', this.provenance)
+        const paths = pathsOf(overlay)
         const effect = this.applyEffects(paths.map(effectOf))
         // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
-        if (this.data && paths.some(p=> p === 'geometry.captionPx' || p === 'geometry.captionRatio')) sizeCaptions(this)
+        if (this.data && paths.some(p=> p === 'draw.caption.px' || p === 'draw.caption.ratio')) sizeCaptions(this)
         return effect
     }
 
@@ -290,19 +289,15 @@ export class Hypertree
      */
     public reconfigure(model:ModelOverlay | NamedOverlay[]) : Effect {
         const stack:NamedOverlay[] = Array.isArray(model) ? model : [{ name: 'app', overlay: model }]
-        const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: migrate(o.overlay) })))
+        const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: o.overlay })))
         const old = this.args, next = resolved.model
-        // the state that lives in the model: the view, the selection and paths, the
-        // weight filter's magic (the zoom bounds are computed again by the effect)
-        next.geometry.transformation = old.geometry.transformation
-        next.objects = old.objects
-        if (next.filter.weightFilter && old.filter.weightFilter && old.filter.weightFilter.magic !== undefined)
-            next.filter.weightFilter.magic = old.filter.weightFilter.magic
+        // (the state, ht.state, stays as it is: the view, the selections, the weight
+        // filter's magic; the zoom bounds are computed again by the effect)
         const paths = changedPaths(old, next)
         // the node in the center and where it is in the disk: put back there after the
         // update (a new λ, a new layout, another projection), as the wheel keeps the
         // node under the pointer
-        const anchor:N = this.data && old.geometry.transformation.cache.centerNode
+        const anchor:N = this.data && this.state.transformation.cache.centerNode
         const anchorAt:C = anchor && diskPos(anchor) ? { re: diskPos(anchor).re, im: diskPos(anchor).im } : null
         // in place: the unit disk and the layers hold this object
         for (const key of Object.keys(old)) delete (old as any)[key]
@@ -310,9 +305,9 @@ export class Hypertree
         this.provenance = resolved.provenance
         const effect = this.applyEffects(paths.map(effectOf))
         if (anchor && anchorAt && effect !== 'data') this.keepAt(anchor, anchorAt)
-        // the labels in screen pixels: captionHeight is derived from captionPx at run time
+        // the labels in screen pixels: caption.height is derived from caption.px at run time
         // (layers/caption-px.ts), the new model has the overlay's value again
-        if (this.data && this.args.geometry.captionPx !== null && this.args.geometry.captionPx !== undefined) sizeCaptions(this)
+        if (this.data && this.args.draw.caption.px !== null && this.args.draw.caption.px !== undefined) sizeCaptions(this)
         return effect
     }
 
@@ -340,18 +335,18 @@ export class Hypertree
     // laid out for the current λ, then the translation that moves it there (as the
     // wheel does, interaction-layer.ts)
     private keepAt(n:N, at:C) {
-        const state = this.args.geometry.transformation.state
+        const state = this.state.transformation.state
         this.updateLayoutPath_(n)
         state.P = compose(state, shift(state, { re: 0, im: 0 }, at)).P
         this.update.transformation()
     }
 
-    // the zoom bounds again (layout/fit.ts: minFill and maxLinkLength over λbounds) and λ
+    // the zoom bounds again (layout/fit.ts: zoom.minFill and zoom.maxLinkLength over zoom.bounds) and λ
     // clamped to them
     private updateBounds() {
         if (!this.data) return
         applyλBounds(this)
-        const state = this.args.geometry.transformation.state
+        const state = this.state.transformation.state
         const λ = this.clampλ(state.λ)
         if (λ !== state.λ) {
             state.λ = λ
@@ -361,12 +356,25 @@ export class Hypertree
 
     private applyEffect(effect:Effect) {
         if (!this.data) return                      // not loaded yet: read at initialization
-        const state = this.args.geometry.transformation.state
+        const state = this.state.transformation.state
         switch (effect) {
-            case 'data':
-                this.api.setDataloader(()=> {}, ()=> {}, this.args.dataloader)
-                this.api.setLangloader(()=> {}, ()=> {}, this.args.langloader)
+            case 'data': {
+                // the view stays (P, θ, λ clamped to the new bounds): the initialization
+                // starts from a point (λ .001, for the start animation, which only the
+                // constructor plays); without this the tree stayed a point
+                const keep = { P: { ...state.P }, θ: { ...state.θ }, λ: state.λ }
+                const restore = ()=> {
+                    const s = this.state.transformation.state
+                    if (!this.data) return
+                    s.P = { ...keep.P }; s.θ = { ...keep.θ }; s.λ = this.clampλ(keep.λ)
+                    this.growTo = null
+                    this.args.layout.type(this.data, s.λ)
+                    this.update.data()
+                }
+                this.api.setDataloader(restore, ()=> {}, this.args.data.loader)
+                this.api.setLangloader(restore, ()=> {}, this.args.lang.loader)
                 break
+            }
             case 'layout':
                 computeWeights(this.data, this.args)
                 orderChildren(this.data, this.args.layout.childOrder)
@@ -378,7 +386,8 @@ export class Hypertree
                 this.update.data()
                 break
             case 'layers':
-                this.projection = createProjection(this.args.geometry.projection, this.args.layout.rootWedge, this.args.geometry.growth)
+                this.useTransformation()
+                this.projection = createProjection(this.args.view.projection, this.args.layout.rootWedge, this.args.view.growth)
                 this.update.view.unitdisk()
                 this.unitdisk.args.data = this.data
                 this.update.data()
@@ -409,9 +418,9 @@ export class Hypertree
 
             this.lastCenterNode = centerNode
 
-            // highlightNode 'center': offered from inside the frame (filter/culling.ts),
+            // highlight.node 'center': offered from inside the frame (filter/culling.ts),
             // after the filter: this frame's layers draw the new state
-            if (this.args.interaction.highlightNode === 'center')
+            if (this.args.interaction.highlight.node === 'center')
                 this.highlighting.offer(centerNode, true)
 
             const pathStr = centerNode
@@ -438,7 +447,7 @@ export class Hypertree
         this.updateUnitdiskView()
     }
 
-    // The view: the projection's viewBox for the drawn box (geometry.diskSize); a
+    // The view: the projection's viewBox for the drawn box (view.diskSize); a
     // projection that follows the size (the half-plane: the aspect ratio of the box)
     // is updated on resizes.
     private viewPosition() : string {
@@ -446,7 +455,7 @@ export class Hypertree
         // the svg's own box (the parent element can be larger: other content in it)
         const s = svg.getBoundingClientRect(), p = this.view_.parent.getBoundingClientRect()
         const r = s.width > 0 && s.height > 0 ? s : p
-        const v = this.projection.viewBox(r.width, r.height, this.args.geometry.diskSize)
+        const v = this.projection.viewBox(r.width, r.height, this.args.view.diskSize)
         svg.setAttribute('viewBox', v.viewBox)
         if (this.projection.followsSize && !this.onResize) {
             this.onResize = ()=> {
@@ -472,6 +481,18 @@ export class Hypertree
     }
     private onResize : ()=> void = null
 
+    // ht.state.transformation from navigation.transformation (the factory: the class and
+    // its parameters): a new one when the factory changed (by its source text), the view
+    // { P, θ, λ } carried over
+    private transformationSource : string | null = null
+    private useTransformation() {
+        const make = this.args.navigation.transformation, src = make.toString()
+        if (src === this.transformationSource) return
+        const s = this.state.transformation.state
+        this.state.transformation = make({ P: { ...s.P }, θ: { ...s.θ }, λ: s.λ })
+        this.transformationSource = src
+    }
+
     protected updateUnitdiskView()
     {
         var udparent = this.view_.html.querySelector('.unitdisk-nav > svg')
@@ -484,7 +505,7 @@ export class Hypertree
         },
         {
             data:               null,
-            transformation:     this.args.geometry.transformation,
+            transformation:     this.state.transformation,
             transform:          (n:N)=> this.unitdisk.args.transformation.transformPoint(n.layout.z),
             model:              this.args,
             projection:         this.projection,
@@ -503,15 +524,15 @@ export class Hypertree
         this.langMap = undefined
 
         this.startView_ = null
-        this.args.geometry.transformation.state.λ = .001
-        this.args.geometry.transformation.state.P.re = 0
-        this.args.geometry.transformation.state.P.im = 0
-        if (this.args.filter.weightFilter) this.args.filter.weightFilter.magic = 20
-        this.args.geometry.transformation.cache.centerNode = undefined
+        this.state.transformation.state.λ = .001
+        this.state.transformation.state.P.re = 0
+        this.state.transformation.state.P.im = 0
+        this.state.magic = 20
+        this.state.transformation.cache.centerNode = undefined
 
-        this.args.objects.selections = []
-        this.args.objects.pathes = []
-        this.args.objects.traces = []
+        this.state.selections = []
+        this.state.pathes = []
+        this.state.traces = []
 
         requestAnimationFrame(()=> this.update.data())
     }
@@ -532,7 +553,7 @@ export class Hypertree
                 n.layoutReference = null
             })
         this.unitdisk.args.data = this.data
-        this.args.geometry.transformation.cache.N = this.data.descendants().length
+        this.state.transformation.cache.N = this.data.descendants().length
 
         // the root wedge (layout.rootWedge) and the root in the center
         const startAngle    = this.args.layout.rootWedge.orientation
@@ -549,12 +570,12 @@ export class Hypertree
         computeWeights(this.data, this.args)
 
         this.data.each(n=> n.precalc.clickable = true)
-        // dataInitBFS: emoji, imageHref, ...
-        this.data.each(n=> this.args.dataInitBFS(this, n))
-        // layout.childOrder: after dataInitBFS (which may reorder children)
+        // data.initBFS: emoji, imageHref, ...
+        this.data.each(n=> this.args.data.initBFS(this, n))
+        // layout.childOrder: after data.initBFS (which may reorder children)
         orderChildren(this.data, this.args.layout.childOrder)
         // iconmap: an emoji per node name (or id), applied once
-        const iconmap = this.args.iconmap
+        const iconmap = this.args.data.iconmap
         if (iconmap) this.data.each(n=> {
             const icon = iconmap[n.data.name] !== undefined ? iconmap[n.data.name] : iconmap[n.data.id]
             if (icon !== undefined) n.precalc.icon = icon
@@ -564,18 +585,18 @@ export class Hypertree
             filesize: dl,
             nodecount: ncount-1
         }
-        // langInitBFS (the labels) separately: the language can change alone
+        // lang.initBFS (the labels) separately: the language can change alone
         this.updateLang_()
 
         applyλBounds(this)
         findInitλ(this)
-        this.initλ = this.args.geometry.transformation.state.λ
+        this.initλ = this.state.transformation.state.λ
         this.startView_ = null
         // with a start view the tree starts as a point (playStart zooms it up): already
         // the first frame, else it showed the tree at the initial zoom for a moment
-        if (this.args.geometry.startView) {
+        if (this.args.navigation.start.view) {
             this.growTo = this.initλ
-            this.args.geometry.transformation.state.λ = .001
+            this.state.transformation.state.λ = .001
         }
         this.data.each((n:N)=> n.layoutReference = clone(n.layout))
     }
@@ -584,7 +605,7 @@ export class Hypertree
         const t0 = performance.now()
 
         if (this.data) {
-            this.data.each(n=> this.args.langInitBFS(this, n))
+            this.data.each(n=> this.args.lang.initBFS(this, n))
             measureLabels(this)
         }
 
@@ -599,7 +620,7 @@ export class Hypertree
     public updateLabelLen_() : void { measureLabels(this) }
 
     public updateLayoutPath_(preservingnode:N) : void {
-        const t = this.args.geometry.transformation
+        const t = this.state.transformation
         console.assert(!!preservingnode)
         const t0 = performance.now()
 
@@ -634,8 +655,8 @@ export class Hypertree
     }
 
     public animateUp(ok, err) : void {
-        const newλ = this.args.geometry.transformation.state.λ
-        this.args.geometry.transformation.state.λ = .001
+        const newλ = this.state.transformation.state.λ
+        this.state.transformation.state.λ = .001
         // the tree grows from a point: what has a size of its own (labels, emojis, the
         // highlight marker) grows with it (growth); they were full size on a tree that
         // was a dot
@@ -653,33 +674,33 @@ export class Hypertree
      * (layers/label-geometry.ts rimScale).
      */
     public get growth() : number {
-        return this.growTo ? Math.min(1, this.args.geometry.transformation.state.λ / this.growTo) : 1
+        return this.growTo ? Math.min(1, this.state.transformation.state.λ / this.growTo) : 1
     }
 
-    /** λ limited to interaction.λbounds [min, max] (inclusive). */
+    /** λ limited to interaction.zoom.bounds [min, max] (inclusive). */
     public clampλ(λ:number) : number {
-        const [min, max] = this.args.interaction.λbounds
+        const [min, max] = this.args.interaction.zoom.bounds
         return Math.min(max, Math.max(min, λ))
     }
 
     public animateToλ(ok, err, newλ) : void {
         newλ = this.clampλ(newλ)
-        const initλ = this.args.geometry.transformation.state.λ
+        const initλ = this.state.transformation.state.λ
         const way = initλ - newλ
         new Animation({
             name: 'animateToλ',
             hypertree: this,
-            duration: this.args.interaction.animationDuration,
+            duration: this.args.interaction.animation.duration,
             resolve: ok,
             reject: err,
             done: ()=> this.detailFrameAfterAnimation(),
             frame: (progress01)=> {
-                const waydone01 = 1-this.args.interaction.animationEasing(progress01)
+                const waydone01 = 1-this.args.interaction.animation.easing(progress01)
                 console.assert(waydone01 >= 0 && waydone01 <= 1)
                 const waydone = way * waydone01
                 const λ = newλ + waydone
-                this.args.geometry.transformation.state.λ = λ
-                this.updateLayoutPath_(this.args.geometry.transformation.cache.centerNode)
+                this.state.transformation.state.λ = λ
+                this.updateLayoutPath_(this.state.transformation.cache.centerNode)
                 this.update.transformation()
             }
         })
@@ -687,7 +708,7 @@ export class Hypertree
 
     /** Animates the translation to newP and, if newλ is given, the zoom to newλ. */
     public animateTo(resolve, reject, newP:C, newλ:number) : void {
-        const state = this.args.geometry.transformation.state
+        const state = this.state.transformation.state
         const initTS = clone(state)
         const way = CsubC(initTS.P, newP)
         const zoom = newλ !== null && newλ !== undefined
@@ -699,15 +720,15 @@ export class Hypertree
             reject: reject,
             done: ()=> this.detailFrameAfterAnimation(),
             hypertree: this,
-            duration: this.args.interaction.animationDuration,
+            duration: this.args.interaction.animation.duration,
             frame: (progress01)=> {
-                const waydone01 = 1-this.args.interaction.animationEasing(progress01)
+                const waydone01 = 1-this.args.interaction.animation.easing(progress01)
                 console.assert(waydone01 >= 0 && waydone01 <= 1)
                 if (zoom) {
                     // as animateToλ: the layout depends on λ. updateLayoutPath_ also
                     // recenters the center node, so the translation is set afterwards.
                     state.λ = targetλ + wayλ * waydone01
-                    this.updateLayoutPath_(this.args.geometry.transformation.cache.centerNode)
+                    this.updateLayoutPath_(this.state.transformation.cache.centerNode)
                 }
                 const waydone = CmulR(way, waydone01)
                 const animP = CaddC(newP, waydone)

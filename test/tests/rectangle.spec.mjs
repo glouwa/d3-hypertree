@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// The rectangular view as the conformal image of the whole disk (geometry.projection
+// The rectangular view as the conformal image of the whole disk (view.projection
 // 'schwarz-christoffel', projection/schwarz-christoffel.ts): the rim of the
 // disk is the edge of the rectangle, so every node is in the picture; the gap of the
 // root wedge goes to the middle of the bottom edge. Layout, filter and transformation
@@ -9,9 +9,9 @@ import { collectErrors, expectNoErrors, openTree, waitForStable } from './helper
 
 test.use({ viewport: { width: 1300, height: 700 } })
 
-const geometry = encodeURIComponent(JSON.stringify({ projection: 'schwarz-christoffel' }))
+const geometry = S.view({ projection: 'schwarz-christoffel' })
 const open = (page, query = 'gen=nTree&depth=6&childs=3&labels=1') =>
-    openTree(page, `${query}&size=1200x600&geometry=${geometry}`)
+    openTree(page, `${query}&size=1200x600&${geometry}`)
 
 // a point of the view (the coordinates of the drawn tree) on the screen
 const toScreen = (page, c) => page.evaluate(c => {
@@ -153,7 +153,7 @@ test('wheel: zooms by the layout (λ), keeps the node under the pointer in place
 })
 
 test('click with clickAction select selects the node under the pointer', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&geometry=${geometry}&interaction=${encodeURIComponent(JSON.stringify({ clickAction: 'select' }))}`)
+    await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&${geometry}&${S.interaction({ click: { action: 'select' } })}`)
     await waitForStable(page)
     const n = await page.evaluate(() => {
         const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 1 && Math.abs(n.cache.im) < .5)
@@ -162,7 +162,7 @@ test('click with clickAction select selects the node under the pointer', async (
     const s = await toScreen(page, n)
     await page.mouse.click(s.x, s.y)
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => harness.ht.args.objects.selections.map(n => n.mergeId))).toEqual([n.id])
+    expect(await page.evaluate(() => harness.ht.state.selections.map(n => n.mergeId))).toEqual([n.id])
 })
 
 // every link starts at its node and ends at its parent (a quadratic curve through the
@@ -170,7 +170,7 @@ test('click with clickAction select selects the node under the pointer', async (
 // nothing leaves the rectangle
 test('every link connects its node and its parent, also after centering deep, zooming in and dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&geometry=${geometry}&interaction=${encodeURIComponent(JSON.stringify({ λbounds: [.02, .9] }))}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.interaction({ zoom: { bounds: [.02, .9] } })}`)
     await waitForStable(page)
     await page.evaluate(() => {
         const deep = harness.ht.data.descendants().filter(n => n.depth === 5 && n.layout)
@@ -214,7 +214,7 @@ test('every link connects its node and its parent, also after centering deep, zo
 
 test('the infovis presets and the file system work in the rectangle', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, 'file=fixtures/filesystem.d3.json&preset=infovisFiles')
+    await open(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovisFiles'))}`)
     await waitForStable(page)
     const r = await mapped(page)
     expect(r.n).toBeGreaterThan(50)

@@ -22,7 +22,7 @@ const MAX_SPLIT = 4         // this many times
 const FAR = 50              // view units: beyond this the stem has left every view (the half-plane's infinity)
 const CONVERGED = 1e-4      // view units: the samples pile up at the rim
 
-// geometry.stemRange (2026-11-28): the end of the stem stays the gap's point on the rim
+// draw.stem.range (2026-11-28): the end of the stem stays the gap's point on the rim
 // while its offset across the growth direction (x when the tree grows up) is within
 // stemRange × the rim's largest offset on that axis (the rectangle's half width, the
 // disk's radius); beyond, the stem ends at the rim point at that bound and stays
@@ -72,7 +72,7 @@ export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : str
     // the view position at hyperbolic distance k·STEP from the origin along the ray (k real)
     let at = (k:number)=> { const r = Math.tanh(k * STEP / 2); return p.toView(transform({ re: r * g.re, im: r * g.im })) }
 
-    const range = ctx.model.geometry.stemRange
+    const range = ctx.model.draw.stem.range
     if (range !== null && range !== undefined) {
         // across the growth axis: x when the tree grows up or down, y when left or right
         const across = (p.growth === 'left' || p.growth === 'right') ? (v:C)=> v.im : (v:C)=> v.re

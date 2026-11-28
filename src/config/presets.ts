@@ -9,7 +9,7 @@ import { infovisModel, infovisEmojiModel, infovisFilesModel, InfovisOptions } fr
 /** The complete defaults: the core options and the default layer stack (a fresh object). */
 export function defaults() : HypertreeArgs {
     const d = coreDefaults()
-    d.geometry.layers = defaultLayers()
+    d.layers.stack = defaultLayers()
     return d
 }
 
@@ -25,7 +25,7 @@ export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
     // a file system tree: size as cell color, number of files as link color
     infovisFiles:   (o?:InfovisOptions)=> infovisFilesModel(o),
 
-    // how the highlighted node (interaction.highlightNode) is shown: its voronoi cell,
+    // how the highlighted node (interaction.highlight.node) is shown: its voronoi cell,
     // or a disk on it that moves along the tree to the next one (layer highlight-marker)
     highlightCell:  ()=> highlightCell(),
     highlightDisk:  (o?:HighlightDiskOptions)=> highlightDisk(o),
@@ -33,14 +33,18 @@ export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
 
 /** The highlighted node shown by its voronoi cell (the theme's .hovered.cell), no disk. */
 export function highlightCell() : ModelOverlay {
-    return { geometry: { layerOptions: {
+    return {
+    layers: {
+        options: {
         'cells':            { invisible: false, hover: true },
         'highlight-marker': { invisible: true },
-    } } }
+    },
+    },
+    }
 }
 
 export interface HighlightDiskOptions {
-    size?:     number      // the disk's height in label lines (geometry.captionHeight / captionRatio: the font) in the center; default 3
+    size?:     number      // the disk's height in label lines (draw.caption.height / caption.ratio: the font) in the center; default 3
     duration?: number      // ms of its way to the next node; default 250
 }
 
@@ -51,9 +55,13 @@ export interface HighlightDiskOptions {
  */
 export function highlightDisk(o:HighlightDiskOptions = {}) : ModelOverlay {
     const size = o.size || 3
-    return { geometry: { layerOptions: {
+    return {
+    layers: {
+        options: {
         'cells':            { hover: false },
         'highlight-marker': { invisible: false, duration: o.duration === undefined ? 250 : o.duration,
-                              r: (ctx)=> size / 2 * ctx.model.geometry.captionHeight / ctx.model.geometry.captionRatio },
-    } } }
+                              r: (ctx)=> size / 2 * ctx.model.draw.caption.height / ctx.model.draw.caption.ratio },
+    },
+    },
+    }
 }

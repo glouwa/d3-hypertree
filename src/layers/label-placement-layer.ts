@@ -1,6 +1,7 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
@@ -9,16 +10,11 @@ import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometr
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
 
-export interface LabelPlacementLayerArgs extends ILayerArgs
+export interface LabelPlacementLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
     text?:       (n:N)=> string,
-    background?: any,          // falsy, true or a function of the node: draw a background rect
-    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times geometry.shrinkAtRim
-    maxLabels?:   number,
-    hoverLabel?:      boolean,
-    hoverPathLabels?: boolean,
-    rootLabel?:   boolean,     // the root's label always (first in maxLabels, also with precalc.labelOnHover)
+    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times draw.caption.shrinkAtRim
     // a line from a label to its node: 'auto' for labels placed away from their node,
     // 'always', 'never'
     leaderLines?: 'auto' | 'always' | 'never',
@@ -111,7 +107,7 @@ export class LabelPlacementLayer implements ILayer
         if (n.hovered) return 3e15
         if (n.pathes && n.pathes.isPartOfAnyHoverPath) return 2e15 + (1e3 - n.depth)
         if (!n.parent) return 1e15
-        return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labelNearness)
+        return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labels.nearness)
     }
 
     // candidate box centers with ids: the rest position, 8 directions next to the
@@ -137,7 +133,7 @@ export class LabelPlacementLayer implements ILayer
     /** Places the labels; returns true if the set of drawn labels changed. */
     private place() : boolean {
         const labels = this.data().slice().sort((a, b)=> this.priority(b) - this.priority(a))
-        const captionHeight = this.view.model.geometry.captionHeight
+        const captionHeight = this.view.model.draw.caption.height
         const boxes:Box[] = []
         const placed:N[] = []
         const last = new Map<N, string>()

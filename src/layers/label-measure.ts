@@ -7,7 +7,7 @@ import { N } from '../data/n'
 export interface MeasureHost {
     data:  N
     view_: { html?: HTMLElement }
-    args:  { geometry: { captionFont: string } }
+    args:  { draw: { caption: { font: string } } }
     update: { data: ()=> void }
 }
 
@@ -19,7 +19,7 @@ const waiting = new WeakSet<object>()
  * from a caption measured in this tree's SVG: the font the labels are drawn with
  * (family, weight and size from the CSS, e.g. the larger :lang(zh) size), so the
  * widths fit for every language and screen scaling. Until v1 the widths came from
- * geometry.captionFont divided by devicePixelRatio: too narrow on scaled screens
+ * draw.caption.font divided by devicePixelRatio: too narrow on scaled screens
  * (125 %, 150 %) and with the CSS weight 300 vs 400, so label backgrounds were too
  * small for their text.
  */
@@ -76,7 +76,7 @@ export function measureLabels(ht:MeasureHost) : void {
     if (!context) canvases.set(ht, context = document.createElement("canvas").getContext("2d"))
     const metrics = captionMetrics(ht, context)
     // no SVG yet: the geometry font, calibrated by hand for a screen without scaling
-    const font = metrics ? metrics.font : ht.args.geometry.captionFont
+    const font = metrics ? metrics.font : ht.args.draw.caption.font
     const factor = metrics ? metrics.factor : 1/200
     context.font = font
     // the web font (e.g. Roboto) not loaded yet: measured with a fallback; loaded now

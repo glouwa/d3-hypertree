@@ -14,8 +14,8 @@ import { LayerContext }    from '../view/layer'
 
 export interface Box { x:number, y:number, w:number, h:number }   // center, size
 
-// the room around a label's text in its background box, at the default captionHeight
-// .05; paddingsFor: for any captionHeight (the box keeps its shape when an application
+// the room around a label's text in its background box, at the default caption.height
+// .05; paddingsFor: for any caption.height (the box keeps its shape when an application
 // sizes its labels, e.g. in screen pixels: until v2 the paddings stayed .08 / .02, so
 // larger labels got relatively thin boxes, smaller ones thick ones)
 export const paddingLeftRight = .08
@@ -25,12 +25,12 @@ export function paddingsFor(captionHeight:number) : { lr:number, tb:number } {
 }
 
 // Size of labels and emojis: the layer option scale (a number or a function of the
-// node, bound to the data; default 1) times the rim factor of geometry.shrinkAtRim:
+// node, bound to the data; default 1) times the rim factor of draw.caption.shrinkAtRim:
 // 'none' constant, 'damped' (default) from 1 in the center to 0.5 at the rim,
 // 'full' like the links (to 0 at the rim). Times the growth of the tree while it zooms
 // up from a point (Hypertree.animateUp: from 0 to 1; else 1).
 export function rimScale(ctx:LayerContext, d:N) : number {
-    const mode = ctx.model.geometry.shrinkAtRim
+    const mode = ctx.model.draw.caption.shrinkAtRim
     const growth = ctx.hypertree ? ctx.hypertree.growth : 1
     return (mode === 'none' ? 1 : mode === 'full' ? d.distScale : d.dampedDistScale) * growth
 }
@@ -65,7 +65,7 @@ export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined)=> {
 
 /** The offset of a label from its node: outward by the node radius, then its box beside the node. */
 export function labelOffset(ctx:LayerContext, d:N, cacheId = 'labelslen') : C {
-    const r = ctx.model.geometry.nodeRadius(ctx.unitdisk, d) * d.distScale * 1.5
+    const r = ctx.model.draw.node.radius(ctx.unitdisk, d) * d.distScale * 1.5
     return CaddC(CptoCk({ θ: d.cachep.θ, r }), bboxOval(d, cacheId))
 }
 

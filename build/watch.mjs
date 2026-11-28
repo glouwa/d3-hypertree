@@ -1,5 +1,6 @@
 // Development: rebuilds dist/ on every change (JavaScript with Vite, theme CSS with
-// build/css.mjs). With --playground also serves the playground on port 3100.
+// build/css.mjs). With --playground also serves the playground (playground2/, Vite)
+// on http://localhost:3300/playground2/.
 //
 //   node build/watch.mjs [--playground]
 import { spawn } from 'node:child_process'

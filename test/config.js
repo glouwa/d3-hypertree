@@ -1,5 +1,5 @@
 // Turns URL parameters into the stack of overlays of a d3-hypertree. Shared by the
-// test harness (test/harness.html) and the playground (playground/index.html), so
+// test harness (test/harness.html) and the playground (playground2/index.html), so
 // every configuration clicked together in the playground can be opened as a test.
 // Needs hyt (../dist/d3-hypertree.js) and hytOptions (../playground/options.js).
 //
@@ -23,34 +23,18 @@
 //             (spread evenly in breadth-first order; default 100)
 //   values=1   example data: n.data.value 1..100 (for the infovis presets and scales)
 //
-// The configuration: a stack of named overlays over the library defaults, applied in
-// order (docs/dev/PLAYGROUND.md). The provenance of every option names its entry.
+// The configuration: the stack, named overlays over the library defaults, applied in
+// order (docs/dev/PLAYGROUND-2.md). The provenance of every option names its entry.
 //   stack=[{"name":"infovis","options":{...}},            a preset: hyt.presets[name](options)
-//          {"name":"mine","own":true,"overlay":{...}},    an own preset of the playground
-//          {"name":"url","overlay":{...}}]                 the overlay of this link
-//   enabled:false keeps an entry in the stack without applying it.
+//          {"name":"playground","patch":{...}},           a preset with edits: the patch
+//                                                         applied right after it
+//          {"name":"mine","own":true,"overlay":{...}}]    an own entry (any options)
+//   enabled:false keeps an entry in the stack without applying it. stack= may come
+//   several times: the entries of each, in order (the tests add an own entry per part).
 // An overlay is JSON: a function option holds its mode (playground/options.js
-// resolveNamed): a constant, "@name" (a named value), or a scale
+// resolveNamed): a constant, "@name" (a named value), own source (a function expression
+// as text, e.g. "d => .02 * d.distScale"), or a scale
 // { "@scale": { value, scale, interpolator, opacity | range } }.
-//
-// The parameters of older links (and of the existing tests) are translated into the
-// "url" entry of the stack:
-//   preset=infovis&presetOpt={...}            -> an entry per preset (comma-separated names)
-//   filter=off                    no culling at all: every node is visible
-//   filterOpt={"cullingRadius":.9}            -> filter
-//   layout={"rootWedge":{"angle":3.14}}       -> layout
-//   layoutType=spiral|buchheim|unitLines|unitVectors|berge   -> layout.type "@name"
-//   layers={"cells":{"invisible":false}}      -> geometry.layerOptions; per-node function
-//                                 options accept "depth" (palette) or a constant, e.g.
-//                                 {"nodes":{"fill":"#e53935","r":0.02}}
-//   geometry={"linkCurvature":"+"}            -> geometry (options for all layers);
-//                                 nodeRadius / linkWidth also as a constant, nodeRadius
-//                                 also {"leaves":0.012,"inner":0.004|"leaves"}
-//   interaction={"wheelFactor":1.5}           -> interaction
-//   model={"iconmap":{}}                      -> the whole model (any documented option)
-//   weight=uniform                every node weighs 1 in the culling filter
-//   colors=1                      color callbacks for nodes and links (by depth)
-//   docColors=1                   the readme example's option names (nodeColor / linkColor)
 //   theme=dark                    (applied by the page, not part of the model)
 (function () {
     const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
@@ -67,7 +51,6 @@
     // the data
 
     const DATA_PARAMS = ['gen', 'depth', 'childs', 'n', 'arms', 'file', 'lang', 'labels', 'multiline', 'icons', 'iconPercent', 'values']
-    const LEGACY_PARAMS = ['preset', 'presetOpt', 'filter', 'filterOpt', 'layout', 'layoutType', 'layers', 'geometry', 'interaction', 'model', 'weight', 'colors', 'docColors']
     const SOURCES = [
         ['gen:nTree', 'Generator: n-ary tree'],
         ['gen:star', 'Generator: star'],
@@ -107,36 +90,37 @@
             data:     hyt.fromData(inlineData),
             fan:      ok => hyt.fromData(fanData(num(q, 'n', 100), num(q, 'depth', 3)))(ok),   // lazy: depth is also deepStar's
         }
-        const dataloader = q.get('file') ? hyt.fromFile(fileBase + q.get('file')) : loaders[gen]
-        if (!dataloader) throw new Error('unknown generator ' + gen)
-        const model = { dataloader }
+        const loader = q.get('file') ? hyt.fromFile(fileBase + q.get('file')) : loaders[gen]
+        if (!loader) throw new Error('unknown generator ' + gen)
+        // (lang left out unless set: it would replace the defaults' loader and initBFS)
+        const model = { data: { loader }, lang: {} }
 
         if (q.get('lang')) {
-            model.langloader = hyt.fromLangFile(fileBase + q.get('lang'))
-            model.langInitBFS = (ht, n) => { n.precalc.label = ht.langMap && ht.langMap[n.data.name] }
+            model.lang.loader = hyt.fromLangFile(fileBase + q.get('lang'))
+            model.lang.initBFS = (ht, n) => { n.precalc.label = ht.langMap && ht.langMap[n.data.name] }
         }
         if (q.get('labels') === '1') {
             // breadth-first numbers, from 0 at the root on every pass (the initialization
             // runs again after a data or layout change; a counter kept across passes
             // numbered the root "Node 251" on a path of 251 nodes)
             let i = 0
-            model.langInitBFS = (ht, n) => { if (!n.parent) i = 0; n.precalc.label = 'Node ' + (i++) }
+            model.lang.initBFS = (ht, n) => { if (!n.parent) i = 0; n.precalc.label = 'Node ' + (i++) }
         }
         if (q.get('labels') === 'name') {
             // the node's own name (CSV ids are dot paths: use the last segment)
-            model.langInitBFS = (ht, n) => {
+            model.lang.initBFS = (ht, n) => {
                 const d = n.data || {}
                 n.precalc.label = d.name || (d.id !== undefined ? String(d.id).split('.').pop() : undefined)
             }
         }
-        if (q.get('multiline') === '1' && model.langInitBFS) {
+        if (q.get('multiline') === '1' && model.lang.initBFS) {
             // two-line labels: break at the first space, long single words in the middle
-            const init = model.langInitBFS
+            const init = model.lang.initBFS
             const twoLines = s => !s ? s
                 : s.includes(' ') ? s.replace(' ', '\n')
                 : s.length >= 8 ? s.slice(0, Math.ceil(s.length / 2)) + '\n' + s.slice(Math.ceil(s.length / 2))
                 : s
-            model.langInitBFS = (ht, n) => { init(ht, n); n.precalc.label = twoLines(n.precalc.label) }
+            model.lang.initBFS = (ht, n) => { init(ht, n); n.precalc.label = twoLines(n.precalc.label) }
         }
         if (q.get('icons') === '1') {
             const emojis = ['🌳', '🐟', '🐦', '🦎', '🐸', '🐭', '🦋', '🌸']
@@ -144,7 +128,7 @@
             // so p% of the nodes get one, evenly spread and the same on every run
             const p = Math.max(0, Math.min(100, num(q, 'iconPercent', 100))) / 100
             let i = 0, k = 0
-            model.dataInitBFS = (ht, n) => {
+            model.data.initBFS = (ht, n) => {
                 const has = Math.floor((i + 1) * p) > Math.floor(i * p)
                 i++
                 n.precalc.icon = has ? emojis[(k++) % emojis.length] : undefined
@@ -152,14 +136,15 @@
         }
         if (q.get('values') === '1') {
             // example data: n.data.value 1..100, the same on every run
-            const prev = model.dataInitBFS
+            const prev = model.data.initBFS
             let vi = 0
-            model.dataInitBFS = (ht, n) => {
+            model.data.initBFS = (ht, n) => {
                 if (prev) prev(ht, n)
                 n.data = n.data || {}
                 if (typeof n.data.value !== 'number') n.data.value = 1 + (Math.imul(vi++ + 1, 2654435761) >>> 0) % 100
             }
         }
+        if (!Object.keys(model.lang).length) delete model.lang
         return model
     }
 
@@ -174,82 +159,36 @@
     }
     // the playground's own preset: fewer emojis (the slowest layer), more nodes, a click centers the node
     const playgroundPreset = () => ({
-        filter:      { weightFilter: { rangeNodes: { min: 150, max: 750 } } },
-        geometry:    { layerOptions: { emojis: { invisible: true } } },
-        interaction: { clickAction: 'goto' },
+        filter:      { culling: { weightFilter: { rangeNodes: { min: 150, max: 750 } } } },
+        layers: {
+            options: { emojis: { invisible: true } },
+        },
+        interaction: {
+            click: {
+                action: 'goto',
+            },
+        },
     })
     // modelBase (the defaults; as an overlay it changes nothing) is not listed but accepted
     const presetFactory = name => (window.hytPresets && window.hytPresets[name]) || (name === 'playground' && playgroundPreset) || hyt.presets[name]
 
-    /**
-     * The overlay of the older parameters (JSON-able: modes instead of functions where
-     * possible), merged into the url entry; undefined if there are none.
-     */
-    function legacyOverlay(q) {
-        const o = {}
-        if (q.get('filter') === 'off')
-            // weightFilter.magic is internal: set at initialization so the visible node
-            // count is within rangeNodes. Demanding an unreachable minimum makes it grow
-            // until nothing is culled.
-            merge(o, { filter: { cullingRadius: 1, weightFilter: { alpha: 2, rangeNodes: { min: 1e9, max: 1e10 } } } })
-        if (q.get('weight') === 'uniform') merge(o, { filter: { weightFilter: { weight: '@uniform' } } })
-        merge(o, json(q, 'model'))
-        merge(o, { filter: json(q, 'filterOpt') })
-        merge(o, { layout: json(q, 'layout') })
-        merge(o, { interaction: json(q, 'interaction') })
-        const g = json(q, 'geometry')
-        if (g && g.nodeRadius && typeof g.nodeRadius === 'object') {
-            // {leaves, inner}: a constant for both, else a function (not JSON-able; the harness only)
-            const { leaves, inner } = g.nodeRadius
-            if (typeof leaves === 'number' && inner === 'leaves') g.nodeRadius = leaves
-            else if (leaves === .015 && inner === undefined) g.nodeRadius = '@leaves 0.015'
-            else {
-                const lib = hyt.coreDefaults().geometry.nodeRadius
-                const leafR = typeof leaves === 'number' ? () => leaves : (ud, n) => lib(ud, Object.assign({}, n, { children: null }))
-                const innerR = inner === 'leaves' ? leafR : typeof inner === 'number' ? () => inner : lib
-                g.nodeRadius = (ud, n) => (n.children && n.children.length ? innerR : leafR)(ud, n)
-            }
-        }
-        merge(o, { geometry: g })
-        const layers = json(q, 'layers')
-        if (layers) {
-            for (const opts of Object.values(layers))
-                for (const k of Object.keys(opts)) if (opts[k] === 'depth') opts[k] = '@by depth'
-            merge(o, { geometry: { layerOptions: layers } })
-        }
-        if (q.get('layoutType')) merge(o, { layout: { type: '@' + q.get('layoutType') } })
-        if (q.get('colors') === '1')
-            merge(o, { geometry: { layerOptions: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })
-        if (q.get('docColors') === '1')   // the readme example's names (migrated to fill / stroke by the library)
-            merge(o, { geometry: { layerOptions: { 'nodes': { nodeColor: n => '#e53935' }, 'link-arcs': { linkColor: n => '#e53935' } } } })
-        return Object.keys(o).length ? o : undefined
-    }
-
-    /**
-     * The stack of the URL: [{ name, options?, own?, overlay?, enabled? }], the
-     * presets of preset= in front, the older parameters folded into the url entry
-     * (which is last and always present).
-     */
+    /** The stack of the URL: [{ name, options?, patch?, own?, overlay?, enabled? }], the entries of every stack= in order. */
     function parseStack(q) {
         const stack = []
-        for (const name of (q.get('preset') || '').split(',').filter(Boolean))
-            stack.push(Object.assign({ name }, q.get('presetOpt') ? { options: JSON.parse(q.get('presetOpt')) } : {}))
-        for (const e of json(q, 'stack') || []) if (e && e.name) stack.push(e)
-        let url = stack.find(e => e.name === 'url')
-        if (!url) stack.push(url = { name: 'url', overlay: {} })
-        url.overlay = url.overlay || {}
-        const legacy = legacyOverlay(q)
-        if (legacy) url.overlay = merge(legacy, url.overlay)
+        for (const s of q.getAll('stack')) {
+            const v = JSON.parse(s)
+            for (const e of Array.isArray(v) ? v : [v]) if (e && e.name) stack.push(e)
+        }
         return stack
     }
 
-    /** The kind of an entry: a library or application preset, an own preset, the url. */
-    const entryKind = e => e.name === 'url' ? 'url' : e.own || e.overlay ? 'own' : presetFactory(e.name) ? (window.hytPresets && window.hytPresets[e.name] ? 'app' : 'library') : 'unknown'
+    /** The kind of an entry: a library or application preset, an own entry. */
+    const entryKind = e => e.own || e.overlay ? 'own' : presetFactory(e.name) ? (window.hytPresets && window.hytPresets[e.name] ? 'app' : 'library') : 'unknown'
 
     /**
      * The named overlays for the constructor, with functions: the data, then the
-     * stack's enabled entries (presets resolved from their factories, the own and url
-     * entries' modes resolved by resolveNamed), then the harness callbacks.
+     * stack's enabled entries (presets resolved from their factories, the own entries'
+     * modes resolved by resolveNamed), then the harness callbacks.
      * @param options  { fileBase: prefix for file/lang paths (default ''),
      *                   interaction: callbacks to install (e.g. event recorders) }
      */
@@ -258,13 +197,16 @@
         const out = [{ name: 'data', overlay: dataOverlay(q, options.fileBase || '') }]
         // the layer types by name, for the layer options of own entries (added layers)
         const types = {}
-        const collect = o => { for (const s of (o && o.geometry && Array.isArray(o.geometry.layers) ? o.geometry.layers : [])) if (s && typeof s === 'object' && s.type) types[s.name || s.type] = s.type }
+        const collect = o => { for (const s of (o && o.layers && Array.isArray(o.layers.stack) ? o.layers.stack : [])) if (s && typeof s === 'object' && s.type) types[s.name || s.type] = s.type }
         for (const e of stack) {
             if (e.enabled === false) continue
             const kind = entryKind(e)
             let overlay
-            if (kind === 'library' || kind === 'app') overlay = presetFactory(e.name)(e.options)
-            else if (kind === 'own' || kind === 'url') { collect(e.overlay); overlay = hytOptions.resolveNamed(e.overlay || {}, n => types[n]) }
+            // a preset with its edits (playground 2): the patch applied right after the preset's overlay
+            if (kind === 'library' || kind === 'app') overlay = e.patch
+                ? hyt.composeOverlays(presetFactory(e.name)(e.options), hytOptions.resolveNamed(e.patch, n => types[n]))
+                : presetFactory(e.name)(e.options)
+            else if (kind === 'own') { collect(e.overlay); overlay = hytOptions.resolveNamed(e.overlay || {}, n => types[n]) }
             else throw new Error('unknown preset ' + e.name)
             collect(overlay)
             out.push({ name: e.name, overlay })
@@ -278,5 +220,5 @@
         return hyt.composeOverlays(...buildStack(q, options).map(e => e.overlay))
     }
 
-    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, legacyOverlay, presetNames, presetFactory, entryKind, merge, DATA_PARAMS, LEGACY_PARAMS, SOURCES }
+    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, DATA_PARAMS, SOURCES }
 })()

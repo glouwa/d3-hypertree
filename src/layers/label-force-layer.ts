@@ -1,5 +1,6 @@
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
@@ -8,17 +9,12 @@ import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometr
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, DEFAULT_MAX_LABELS } from '../filter/labels'
 
-export interface LabelForceLayerArgs extends ILayerArgs
+export interface LabelForceLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
     text?:       (d:N)=> string,
     color?:      (d:N)=> string | undefined,   // the text color (undefined: the theme's), as the labels layer
-    background?: any,          // falsy, or a function of the node: draw a background rect
-    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times geometry.shrinkAtRim
-    maxLabels?:   number,      // at most this many labels
-    hoverLabel?:      boolean, // always a label for the node under the mouse (counts in maxLabels)
-    hoverPathLabels?: boolean, // labels on the path from the node under the mouse to the root, first in maxLabels
-    rootLabel?:   boolean,     // the root's label always (first in maxLabels, also with precalc.labelOnHover)
+    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times draw.caption.shrinkAtRim
     // with rootLabel: the root's label drawn like the highlighted label (box, border), at
     // full size also at the rim, kept inside the view (also when the root is filtered out
     // or out of view): it says where one is
@@ -137,7 +133,7 @@ export class LabelForceLayer implements ILayer
     private growth(n:N) { return this.transitions.growth(n) }
     // the root's label as the highlighted label (rootLabelHighlight)
     private pinned(n:N) { return !!(this.args.rootLabel && this.args.rootLabelHighlight && n && !n.parent) }
-    // the size of a label as drawn: layer option scale times geometry.shrinkAtRim, times
+    // the size of a label as drawn: layer option scale times draw.caption.shrinkAtRim, times
     // its growth; the pinned root's at full size (no shrinking toward the rim)
     private size(n:N) {
         if (this.pinned(n)) {
@@ -159,9 +155,9 @@ export class LabelForceLayer implements ILayer
     }
     private box(n:N) : Box {
         const k = this.size(n)
-        const { w, h } = labelSize(n, this.name + 'len', this.view.model.geometry.captionHeight, k)
+        const { w, h } = labelSize(n, this.name + 'len', this.view.model.draw.caption.height, k)
         const fp = n.forcepoints
-        return { x: fp.x, y: fp.y, w: w + paddingsFor(this.view.model.geometry.captionHeight).lr * k / 2, h }
+        return { x: fp.x, y: fp.y, w: w + paddingsFor(this.view.model.draw.caption.height).lr * k / 2, h }
     }
     private gap(n:N) { return .012 * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
@@ -179,7 +175,7 @@ export class LabelForceLayer implements ILayer
         const rest = new Map<N, { x:number, y:number }>()
         for (const n of labels) {
             const k = this.size(n)
-            const { w, h } = labelSize(n, this.name + 'len', this.view.model.geometry.captionHeight, k)
+            const { w, h } = labelSize(n, this.name + 'len', this.view.model.draw.caption.height, k)
             const r = restCenter(n, w, h, this.gap(n), proj)
             rest.set(n, { x: r.re, y: r.im })
             const t = this.transitions.target(n)
@@ -246,7 +242,7 @@ export class LabelForceLayer implements ILayer
         function calctransform(d, i, v) {
             if (!d.forcepoints)
                 return ` translate(${d.cache.re} ${d.cache.im})`
-            // size of the label (layer option scale times geometry.shrinkAtRim, times its
+            // size of the label (layer option scale times draw.caption.shrinkAtRim, times its
             // growth), centered on its force point
             const k = T.size(d)
             return ` translate(${(d.forcepoints.x||0)-T.labellen(d)/2*k} ${d.forcepoints.y||0}) scale(${k})`

@@ -3,7 +3,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable } from './helper
 
 // The projection (src/projection/): how the hyperbolic plane appears on the screen.
 // The layers ask the projection for geodesics, circles, the outward direction; the
-// filter maps the positions; the pointer is mapped back. geometry.projection selects it:
+// filter maps the positions; the pointer is mapped back. view.projection selects it:
 // 'poincare', 'cayley', 'schwarz-christoffel' or an own Projection.
 
 test('the disk and the half-plane are the two projections; the layers hold no view branches', async ({ page }) => {
@@ -31,7 +31,7 @@ test('the disk and the half-plane are the two projections; the layers hold no vi
     expect(r.halfCircleAtInfinity).toBeNull()
 })
 
-test('an own projection in geometry.projection: the layers draw what it says', async ({ page }) => {
+test('an own projection in view.projection: the layers draw what it says', async ({ page }) => {
     const errors = collectErrors(page)
     await page.goto('harness.html?gen=nTree&depth=4&childs=3')
     await page.waitForFunction(() => window.harness)
@@ -44,13 +44,13 @@ test('an own projection in geometry.projection: the layers draw what it says', a
             geodesic: (a, b) => `M ${a.re} ${a.im} L ${b.re} ${b.im}`,
             circle: (c, r) => ({ cx: c.re, cy: c.im, r: r * 2 }),
         })
-        harness.ht.configure({ geometry: { projection: own } })
+        harness.ht.configure({ view: { projection: own } })
     })
     await waitForStable(page)
     const r = await page.evaluate(() => ({
         kind: harness.ht.projection.kind,
         links: [...document.querySelectorAll('[id="link-arcs"] path')].map(p => p.getAttribute('d')),
-        λ: harness.ht.args.geometry.transformation.state.λ,
+        λ: harness.ht.state.transformation.state.λ,
         λcircle: document.querySelector('[id="λ"] circle').getAttribute('transform'),
     }))
     expect(r.kind).toBe('straight')

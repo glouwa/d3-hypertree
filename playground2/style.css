@@ -23,11 +23,25 @@ body { display: flex; flex-direction: column; }
 #ribbon a { color: var(--muted); }
 
 main { flex: 1; display: flex; min-height: 0; }
-#panel { width: 580px; flex: none; display: flex; min-height: 0; background: var(--panel); }
-#editor { flex: 1; display: flex; min-height: 0; }
+#panel { width: 900px; flex: none; display: flex; min-height: 0; background: var(--panel); }
+#editor { flex: 1; display: flex; min-height: 0; min-width: 0; }
 #editor .ote { flex: 1; }
-#splitter { flex: none; width: 7px; cursor: col-resize; background: var(--line); border-left: 3px solid var(--bg); border-right: 3px solid var(--bg); box-sizing: border-box; }
-#splitter:hover, #splitter:focus { background: var(--accent); outline: none; }
+/* focus + context: the selected row's details beside the editor (object-tree-editor
+   detailsPanel), with the override chain of its value (main.js chainView) */
+#details { width: 320px; flex: none; min-height: 0; }
+.p2-chain { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.p2-chain-step { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; padding: 3px 6px; border-radius: 4px; border-left: 3px solid var(--line); }
+.p2-chain-step.wins { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.p2-chain-step.off { opacity: .5; }
+.p2-chain-step.overridden .p2-chain-value { text-decoration: line-through; text-decoration-color: var(--muted); }
+.p2-chain-who { font-weight: 600; }
+.p2-chain-who button { font: inherit; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.p2-chain-value { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+.p2-chain-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+#splitter, .splitter { flex: none; width: 7px; cursor: col-resize; background: var(--line); border-left: 3px solid var(--bg); border-right: 3px solid var(--bg); box-sizing: border-box; }
+#splitter:hover, #splitter:focus, .splitter:hover, .splitter:focus { background: var(--accent); outline: none; }
+/* between the editor and the details: its border is the splitter */
+#details.ote-details { border-left: 0; }
 #stage { flex: 1; min-width: 0; display: flex; position: relative; overflow: hidden; }
 #tree { flex: 1; min-width: 0; position: relative; }
 #panel { position: relative; z-index: 1; }
@@ -54,6 +68,29 @@ main { flex: 1; display: flex; min-height: 0; }
 #ribbon #api-card { width: 440px; max-height: 75vh; overflow: auto; left: auto; right: 0; }   /* its button is at the right: opens to the left */
 .api-call { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .api-call > button { align-self: flex-start; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* the presets of the stack: the same size as every type sign, set apart by its colors
+   alone (x-icon kind 'preset') */
+#editor .ote-icon[data-kind=preset] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #ff8f00, #e65100); }
+:root[data-theme="dark"] #editor .ote-icon[data-kind=preset] { --ote-icon-fg: #1a1000; --ote-icon-bg: linear-gradient(135deg, #ffca28, #ff8f00); }
+/* the library's defaults (blue-gray) and Result (teal): the same style, their own colors */
+#editor .ote-icon[data-kind=defaults] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #78909c, #455a64); }
+#editor .ote-icon[data-kind=result]   { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #26a69a, #00695c); }
+:root[data-theme="dark"] #editor .ote-icon[data-kind=defaults] { --ote-icon-fg: #0d1417; --ote-icon-bg: linear-gradient(135deg, #b0bec5, #78909c); }
+:root[data-theme="dark"] #editor .ote-icon[data-kind=result]   { --ote-icon-fg: #00201c; --ote-icon-bg: linear-gradient(135deg, #80cbc4, #26a69a); }
+/* the override badges (links to the other entry's row): overrides green, overridden by
+   red, Result's source neutral */
+#editor .ote-badge[data-kind=overrides]  { color: #2e7d32; background: rgba(46, 125, 50, .12); }
+#editor .ote-badge[data-kind=overridden] { color: #c62828; background: rgba(198, 40, 40, .1); }
+#editor .ote-badge[data-kind=source]     { color: #5d4037; background: rgba(93, 64, 55, .1); }
+:root[data-theme="dark"] #editor .ote-badge[data-kind=overrides]  { color: #81c784; background: rgba(129, 199, 132, .15); }
+:root[data-theme="dark"] #editor .ote-badge[data-kind=overridden] { color: #ef9a9a; background: rgba(239, 154, 154, .14); }
+:root[data-theme="dark"] #editor .ote-badge[data-kind=source]     { color: #bcaaa4; background: rgba(188, 170, 164, .14); }
+/* the buttons that run a call: in the accent color, a ▶ before the call */
+#ribbon #api-card .api-run { background: var(--accent); color: #fff; border-color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; }
+#ribbon #api-card .api-run::before { content: '▶ '; font-size: 10px; }
+#ribbon #api-card .api-run:hover { filter: brightness(1.12); }
+#ribbon #api-card .api-run:active { filter: brightness(.9); }
+:root[data-theme="dark"] #ribbon #api-card .api-run { color: #0d1626; }
 .api-params .ote { --ote-value-w: 170px; overflow: visible; border: 1px solid var(--line); border-radius: 4px; }
 .api-params .ote-pluscol { width: 0; margin-right: 4px; }
 

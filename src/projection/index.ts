@@ -13,13 +13,13 @@ export type { Projection, ArcCurvature, ViewBox, Growth } from './projection'
 export { PoincareProjection, CayleyProjection, SchwarzChristoffelProjection, GlatzhoferProjection, BandProjection, HalfBandProjection,
          RadialProjection, StretchProjection, SquircleProjection, SectorProjection, OrientedProjection }
 
-/** The named projections (geometry.projection). */
+/** The named projections (view.projection). */
 export type ProjectionName = 'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band'
                            | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector'
 
 /**
- * The projection of geometry.projection: a ProjectionName or an own Projection; with
- * geometry.growth turned so that the tree grows in that screen direction (oriented.ts).
+ * The projection of view.projection: a ProjectionName or an own Projection; with
+ * view.growth turned so that the tree grows in that screen direction (oriented.ts).
  */
 export function createProjection(view:ProjectionName | Projection | undefined,
                                  rootWedge:{ orientation:number, angle:number }, growth?:Growth | null) : Projection {
@@ -46,7 +46,7 @@ function baseProjection(view:ProjectionName | Projection | undefined, rootWedge:
 
 /**
  * The projections whose view center is the disk's center and that map the whole disk
- * bijectively: interaction.keepTreeInView applies its disk rules there (not in the
+ * bijectively: interaction.bounds.keepTreeInView applies its disk rules there (not in the
  * half-plane, whose focus is no visible point, nor in own projections).
  */
 export const KEEP_IN_VIEW_KINDS = new Set(['poincare', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-band',

@@ -101,7 +101,7 @@ export class UnitDisk implements IUnitDisk
             .attr('class', this.view.className)
             .attr('transform', this.view.position)
 
-        const projection = this.args.projection, clipRadius = this.args.model.geometry.clipRadius
+        const projection = this.args.projection, clipRadius = this.args.model.view.clipRadius
         const clip = this.mainsvg.append('clipPath').attr('id', 'circle-clip' + clipRadius)
         projection.clip(clip, clipRadius)
 

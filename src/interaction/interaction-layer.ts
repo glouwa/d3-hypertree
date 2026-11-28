@@ -53,8 +53,8 @@ export class InteractionLayer2 implements ILayer
     }
 
     private get interaction() { return this.view.model.interaction }
-    private get traces() { return this.view.model.objects.traces }
-    private set traces(t) { this.view.model.objects.traces = t }
+    private get traces() { return this.view.hypertree.state.traces }
+    private set traces(t) { this.view.hypertree.state.traces = t }
     private get transformation() { return this.view.unitdisk.args.transformation }
 
     private updateParent() {
@@ -112,25 +112,25 @@ export class InteractionLayer2 implements ILayer
         }
     }
 
-    // highlightNode 'mousehover' (default): the mouse sets the highlighted node
+    // highlight.node 'mousehover' (default): the mouse sets the highlighted node
     // (state/highlight.ts; 'center': the center node, 'none': nothing)
-    private get mousehover() { return this.interaction.highlightNode === 'mousehover' }
+    private get mousehover() { return this.interaction.highlight.node === 'mousehover' }
 
-    // onNodeHold: pointer pressed for holdDuration ms without moving
+    // hold.onHold: pointer pressed for hold.duration ms without moving
     private holdTimer : any = null
     private held = false
     private startHoldTimer(m:C) {
         this.cancelHoldTimer()
         this.held = false
-        const i = this.interaction
-        if (!i.onNodeHold) return
+        const hold = this.interaction.hold
+        if (!hold.onHold) return
         this.holdTimer = setTimeout(()=> {
             this.holdTimer = null
             if (this.traces.length !== 1 || !this.nopinch) return
             const v = this.toViewPos(m)
             this.held = true
-            i.onNodeHold(this.nodeAt(v), v, this)
-        }, i.holdDuration)
+            hold.onHold(this.nodeAt(v), v, this)
+        }, hold.duration)
     }
     private cancelHoldTimer() {
         if (this.holdTimer) clearTimeout(this.holdTimer)
@@ -184,8 +184,8 @@ export class InteractionLayer2 implements ILayer
         this.view.hypertree.stopAnimation()
         const mΔ = e.deltaY
         const oldλp = this.transformation.state.λ
-        const Δsens = this.interaction.wheelFactor
-        // zoom stops at interaction.λbounds
+        const Δsens = this.interaction.zoom.wheelFactor
+        // zoom stops at interaction.zoom.bounds
         const newλp = this.view.hypertree.clampλ(mΔ>=0 ? oldλp/Δsens : oldλp*Δsens)
 
         if (newλp !== oldλp)
@@ -289,7 +289,7 @@ export class InteractionLayer2 implements ILayer
             const t1e = t1.points[t1.points.length-1]
             const dist = this.dist(t0e, t1e)
             const f = dist / this.pinchInitDist
-            // the pan part of the pinch continues at the λbounds, only the zoom stops
+            // the pan part of the pinch continues at the zoom.bounds, only the zoom stops
             const newλp = this.view.hypertree.clampλ(this.pinchInitλp * f)
 
             const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.args.mouseRadius)
@@ -391,10 +391,10 @@ export class InteractionLayer2 implements ILayer
         const n = this.nodeAt(v)
 
         if (!this.view.hypertree.isAnimationRunning()) {
-            const i = this.interaction
-            if (n && i.clickAction === 'select') this.view.hypertree.api.toggleSelection(n)
-            if (n && i.clickAction === 'goto')   this.view.hypertree.api.gotoNode(n)
-            i.onNodeClick(n, v, this)        // v: where it is drawn (e.g. for ripple)
+            const click = this.interaction.click
+            if (n && click.action === 'select') this.view.hypertree.api.toggleSelection(n)
+            if (n && click.action === 'goto')   this.view.hypertree.api.gotoNode(n)
+            click.onClick(n, v, this)        // v: where it is drawn (e.g. for ripple)
         }
     }
 

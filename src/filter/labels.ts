@@ -75,11 +75,11 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
 
 /**
  * The weight of a node when choosing labels (label layers, labels-placed priority):
- * filter.labelScore (e.g. a felt importance), else (or when it gives undefined, null
+ * filter.labels.score (e.g. a felt importance), else (or when it gives undefined, null
  * or NaN) the subtree weight precalc.cullingWeight.
  */
 export function labelWeight(ud:IUnitDisk, n:N) : number {
-    const labelScore = ud.args.model.filter.labelScore
+    const labelScore = ud.args.model.filter.labels.score
     const s = labelScore ? labelScore(n) : undefined
     return s === undefined || s === null || isNaN(s) ? (n.precalc.cullingWeight || 1) : s
 }
@@ -87,11 +87,11 @@ export function labelWeight(ud:IUnitDisk, n:N) : number {
 /**
  * The score of a node when choosing labels and when placed labels compete for room:
  * its weight (labelWeight) times its display scale (1 at the center, 0 at the rim) to
- * the power filter.labelNearness. By default squared: heavy nodes near the center
+ * the power filter.labels.nearness. By default squared: heavy nodes near the center
  * first; 0: the weight alone.
  */
 export function labelPriority(ud:IUnitDisk, n:N) : number {
-    const p = ud.args.model.filter.labelNearness
+    const p = ud.args.model.filter.labels.nearness
     const w = labelWeight(ud, n)
     return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
 }

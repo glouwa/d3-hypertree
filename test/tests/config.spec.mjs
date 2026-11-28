@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expectScene, expectPlausibleScene } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expectScene, expectPlausibleScene, S } from './helpers.mjs'
 
 // Configuration options and switchable features. Every option is changed on its
 // own against the defaults and checked by state and scene snapshot.
@@ -42,7 +42,7 @@ test.describe('each layer on its own', () => {
         const context = await browser.newContext({ viewport: { width: 900, height: 900 }, hasTouch: true, baseURL: test.info().project.use.baseURL })
         const p = await context.newPage()
         const errors = collectErrors(p)
-        await openTree(p, `${base}&layers={"traces":{"invisible":false,"hideOnDrag":false}}`)
+        await openTree(p, `${base}&${S.layers({ traces: { invisible: false, hideOnDrag: false } })}`)
         const box = await diskBox(p)
         const cdp = await context.newCDPSession(p)
         const x = box.x + box.width * 0.6, y = box.y + box.height * 0.45
@@ -66,7 +66,7 @@ test.describe('each layer on its own', () => {
 test.describe('layer options', () => {
     test('color callbacks: node fill and link stroke', async ({ page }, testInfo) => {
         const errors = collectErrors(page)
-        await openTree(page, 'gen=nTree&depth=6&childs=2&colors=1')
+        await openTree(page, `gen=nTree&depth=6&childs=2&${S.COLORS}`)
         const s = await page.evaluate(() => harness.scene())
         // node circles are only drawn for leaves (all at depth 6 here), so the
         // colors by depth show on the links, which cover every depth
@@ -81,7 +81,7 @@ test.describe('layer options', () => {
     for (const curvature of ['+', '-', 'l']) {
         test(`link curvature "${curvature}"`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
-            await openTree(page, `gen=nTree&depth=6&childs=2&layers=${encodeURIComponent(JSON.stringify({ 'link-arcs': { curvature } }))}`)
+            await openTree(page, `gen=nTree&depth=6&childs=2&${S.layers({ 'link-arcs': { curvature } })}`)
             const tag = await page.evaluate(() => { const e = document.getElementById('link-arcs').firstElementChild; return e && e.tagName })
             expect(tag).toBe(curvature === 'l' ? 'line' : 'path')
             await expectPlausibleScene(page)
@@ -96,17 +96,16 @@ test.describe('layer options', () => {
     // '0' draws straight lines as SVG paths ('l' draws them as SVG lines).
     test('link curvature "0" draws straight lines', async ({ page }) => {
         const errors = collectErrors(page)
-        const layers = encodeURIComponent(JSON.stringify({ 'link-arcs': { curvature: '0' } }))
-        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&layers=${layers}`)
+        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&${S.layers({ 'link-arcs': { curvature: '0' } })}`)
         await page.waitForFunction(() => window.harness && harness.ht.data && document.querySelectorAll('#link-arcs path').length > 10)
         const ds = await page.evaluate(() => [...document.querySelectorAll('#link-arcs path')].map(p => p.getAttribute('d')))
         expect(ds.every(d => /^M \S+ \S+ L \S+ \S+$/.test(d))).toBe(true)
         expectNoErrors(errors)
     })
 
-    test('geometry.linkCurvature "0" straightens both arc layers', async ({ page }) => {
+    test('draw.link.curvature "0" straightens both arc layers', async ({ page }) => {
         const errors = collectErrors(page)
-        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&geometry=${encodeURIComponent('{"linkCurvature":"0"}')}`)
+        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&${S.draw({ link: { curvature: '0' } })}`)
         await page.waitForFunction(() => window.harness && harness.ht.data && document.querySelectorAll('#link-arcs path').length > 10)
         expect(await page.evaluate(() => [...document.querySelectorAll('#link-arcs path')].some(p => p.getAttribute('d').includes(' A ')))).toBe(false)
         expectNoErrors(errors)
@@ -131,7 +130,7 @@ test.describe('layout', () => {
     for (const [name, layout] of wedges) {
         test(`rootWedge ${name}`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
-            await openTree(page, `gen=nTree&depth=6&childs=2&filter=off&layout=${encodeURIComponent(JSON.stringify(layout))}`)
+            await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${S.layout(layout)}`)
             // all children of the root lie within the wedge
             const ok = await page.evaluate(w => harness.ht.data.children.every(c => {
                 const a = Math.atan2(c.layout.z.im, c.layout.z.re)
@@ -148,7 +147,7 @@ test.describe('layout', () => {
     for (const type of ['berge', 'spiral', 'buchheim', 'unitLines', 'unitVectors']) {
         test(`layout type ${type} (filter off)`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
-            await openTree(page, `gen=nTree&depth=5&childs=2&filter=off&layoutType=${type}`)
+            await openTree(page, `gen=nTree&depth=5&childs=2&${S.FILTER_OFF}&${S.layoutType(type)}`)
             expect((await page.evaluate(() => harness.scene())).layers['link-arcs']).toBeGreaterThan(10)
             await expectPlausibleScene(page)
             await expectScene(page, testInfo, `layout-type-${type}`)
@@ -163,7 +162,7 @@ test.describe('presets', () => {
         test(`preset ${preset}`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
             const content = preset === 'modelBase' ? '' : '&labels=1&icons=1'
-            await openTree(page, `gen=nTree&depth=4&childs=3${content}&preset=${preset}`)
+            await openTree(page, `gen=nTree&depth=4&childs=3${content}&${S.stack(S.preset(preset))}`)
             expect((await page.evaluate(() => harness.scene())).nodes.length).toBeGreaterThan(5)
             await expectPlausibleScene(page)
             await expectScene(page, testInfo, `preset-${preset}`)
@@ -180,7 +179,7 @@ test.describe('presets', () => {
     // as cell color, the number of files as link color, folder labels with their size
     test('infovisFiles: size as cell color, number of files as link color', async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, 'file=fixtures/filesystem.d3.json&preset=infovisFiles')
+        await openTree(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovisFiles'))}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
             const same = (els, key, style) => {   // equal data value -> equal color; how many colors
@@ -210,8 +209,7 @@ test.describe('presets', () => {
 
     // infovis: values mapped with d3-scales to sizes and colors
     test('infovis: own values as size and color of nodes, links, cells and label backgrounds', async ({ page }) => {
-        const opt = encodeURIComponent(JSON.stringify({ value: 'value', colorValue: 'depth' }))
-        await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&filter=off&values=1&preset=infovis&presetOpt=${opt}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.FILTER_OFF}&values=1&${S.stack(S.preset('infovis', { value: 'value', colorValue: 'depth' }))}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
             const nodes = [...document.querySelectorAll('#nodes circle')]
@@ -240,14 +238,14 @@ test.describe('presets', () => {
 test.describe('node layer option show', () => {
     const circles = page => page.evaluate(() => [...document.querySelectorAll('#nodes circle')].map(c => c.__data__))
     test('default "leaves": leaves, root and nodes with hidden children only', async ({ page }) => {
-        await openTree(page, 'gen=nTree&depth=6&childs=2&filter=off')
+        await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`)
         const ds = await page.evaluate(() => [...document.querySelectorAll('#nodes circle')].map(c => !!(c.__data__.children && c.__data__.parent)))
         expect(ds.length).toBeGreaterThan(10)
         expect(ds.some(inner => inner)).toBe(false)
     })
     test('"all": a disk for every visible node, inner nodes included', async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, `gen=nTree&depth=6&childs=2&filter=off&layers=${encodeURIComponent('{"nodes":{"show":"all"}}')}`)
+        await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${S.layers({ nodes: { show: 'all' } })}`)
         const r = await page.evaluate(() => ({
             circles: document.querySelectorAll('#nodes circle').length,
             visible: harness.ht.unitdisk.cache.unculledNodes.length,
@@ -257,14 +255,14 @@ test.describe('node layer option show', () => {
         expectNoErrors(errors)
     })
     test('a function chooses the nodes', async ({ page }) => {
-        await openTree(page, 'gen=nTree&depth=6&childs=2&filter=off')
+        await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`)
         await page.evaluate(() => { harness.layer('nodes').args.show = n => n.depth === 3; harness.ht.update.data() })
         await page.waitForTimeout(200)
         expect(await page.evaluate(() => [...new Set([...document.querySelectorAll('#nodes circle')].map(c => c.__data__.depth))])).toEqual([3])
     })
 })
 
-// geometry.shrinkAtRim (labels, labels-force, emojis): 'none' constant, 'damped' (default)
+// draw.caption.shrinkAtRim (labels, labels-force, emojis): 'none' constant, 'damped' (default)
 // 1 to 0.5, 'full' like the links; times the layer option scale (bound to the data)
 test.describe('shrinkAtRim and layer scale', () => {
     const scales = (page, layer) => page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] > text, [id="${layer}"] > image`)]
@@ -272,15 +270,15 @@ test.describe('shrinkAtRim and layer scale', () => {
             const m = /scale\(([^)]+)\)/.exec(t.getAttribute('transform') || '')
             return { s: m ? +m[1] : 1, k: t.__data__.distScale, damped: t.__data__.dampedDistScale }
         }), layer)
-    const open = (page, query, geometry, layers) => openTree(page, `gen=nTree&depth=6&childs=2&filter=off&${query}`
-        + (geometry ? `&geometry=${encodeURIComponent(JSON.stringify(geometry))}` : '')
-        + `&layers=${encodeURIComponent(JSON.stringify(layers))}`)
+    const open = (page, query, draw, layers) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${query}`
+        + (draw ? `&${S.draw(draw)}` : '')
+        + `&${S.layers(layers)}`)
     for (const [layer, query, factor] of [['labels', 'labels=1', 1], ['emojis', 'icons=1', 2], ['labels-force', 'labels=1', 1]]) {
         const base = layer === 'labels-force' ? { 'labels-force': { invisible: false } } : {}
         for (const [mode, expected] of [[undefined, t => t.damped], ['none', () => 1], ['damped', t => t.damped], ['full', t => t.k]]) {
             test(`${layer}: shrinkAtRim ${mode || 'default (damped)'}`, async ({ page }) => {
                 const errors = collectErrors(page)
-                await open(page, query, mode && { shrinkAtRim: mode }, base)
+                await open(page, query, mode && { caption: { shrinkAtRim: mode } }, base)
                 const list = await scales(page, layer)
                 expect(list.length).toBeGreaterThan(5)
                 for (const t of list) expect(t.s).toBeCloseTo(expected(t) * factor, 6)
@@ -288,7 +286,7 @@ test.describe('shrinkAtRim and layer scale', () => {
             })
         }
         test(`${layer}: layer option scale multiplies the size`, async ({ page }) => {
-            await open(page, query, { shrinkAtRim: 'full' }, { [layer]: { ...(base[layer] || {}), scale: 1.5 } })
+            await open(page, query, { caption: { shrinkAtRim: 'full' } }, { [layer]: { ...(base[layer] || {}), scale: 1.5 } })
             const list = await scales(page, layer)
             expect(list.length).toBeGreaterThan(5)
             for (const t of list) expect(t.s).toBeCloseTo(t.k * 1.5 * factor, 6)
@@ -299,7 +297,7 @@ test.describe('shrinkAtRim and layer scale', () => {
 // layer option maxLabels: a limit per label layer (default filter.maxlabels)
 test('label layers: maxLabels per layer', async ({ page }) => {
     const layers = { labels: { maxLabels: 3 }, 'labels-force': { invisible: false, hideOnDrag: false, maxLabels: 8 } }
-    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&filter=off&layers=${encodeURIComponent(JSON.stringify(layers))}`)
+    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(layers)}`)
     await waitForStable(page)
     const count = id => page.evaluate(id => document.querySelectorAll(`[id="${id}"] text`).length, id)
     const labels = await count('labels'), force = await count('labels-force')
@@ -313,7 +311,7 @@ test('label layers: maxLabels per layer', async ({ page }) => {
 // (the disk never sticks out of the link), leaves 1.5 times (disk three times as wide)
 test('nodes: default disks, inner nodes as wide as their link, leaves three times', async ({ page }) => {
     const layers = { nodes: { show: 'all' } }
-    await openTree(page, `gen=nTree&depth=4&childs=3&filter=off&layers=${encodeURIComponent(JSON.stringify(layers))}`)
+    await openTree(page, `gen=nTree&depth=4&childs=3&${S.FILTER_OFF}&${S.layers(layers)}`)
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const width = new Map([...document.querySelectorAll('[id="link-arcs"] > *')].map(l => [l.__data__, +l.getAttribute('stroke-width')]))
@@ -341,7 +339,7 @@ test.describe('label layers: labels for the hovered node and its path', () => {
                 const errors = collectErrors(page)
                 const opts = { [layer]: { invisible: false, hideOnDrag: false, maxLabels: 3, [option]: true } }
                 if (layer === 'labels-force') opts.labels = { invisible: true }
-                await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&filter=off&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+                await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
                 await waitForStable(page)
                 const shown = () => page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] text`)].map(t => t.__data__.mergeId), layer)
                 const before = await shown()

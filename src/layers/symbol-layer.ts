@@ -1,14 +1,13 @@
 import * as d3             from 'd3'
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { showsState, StateDisplay } from './state-display'
 
-export interface SymbolLayerArgs extends ILayerArgs
+export interface SymbolLayerArgs extends StateLayerArgs
 {
     transform?: (d:N)=> string,
-    hover?:     StateDisplay,   // how hover is shown: 'path' (default), 'node' or false
-    selection?: StateDisplay,   // how selection is shown: 'path' (default), 'node' or false
 }
 
 var symbol = d3.symbol().size(.0012)

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// layout.multirowHighDegreeNodes (src/models/n/fan-weight.ts): the leaf children of a
+// layout.options.berge.multirow (src/models/n/fan-weight.ts): the leaf children of a
 // node with many of them in several rows (a staircase, fanRun(k) leaves per run); the
 // node needs the angle of its runs (columns), not of its leaves. Default true; false:
 // one row, every leaf its own angle.
@@ -17,11 +17,11 @@ const state = page => page.evaluate(() => {
         binaryL: binary.children.map(c => c.layout.wedge.L),
     }
 })
-const off = `layout=${encodeURIComponent(JSON.stringify({ multirowHighDegreeNodes: false }))}`
+const off = `${S.layout({ options: { berge: { multirow: false } } })}`
 
 test('multirow (default): a fan weighs its columns, the leaf weights stay', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, 'gen=fan&n=100&depth=3&filter=off')
+    await openTree(page, `gen=fan&n=100&depth=3&${S.FILTER_OFF}`)
     const s = await state(page)
     expect(s.fan.run).toBe(11)
     expect(s.fan.angle).toBe(10)                       // ceil(100 / 11) runs
@@ -34,7 +34,7 @@ test('multirow (default): a fan weighs its columns, the leaf weights stay', asyn
 })
 
 test('multirow: the first row at the link length, every further row .15 link lengths out', async ({ page }) => {
-    await openTree(page, 'gen=fan&n=100&depth=3&filter=off')
+    await openTree(page, `gen=fan&n=100&depth=3&${S.FILTER_OFF}`)
     const s = await state(page)
     s.L.forEach((L, i) => expect(L).toBeCloseTo(.15 * (i % 11), 9))
     // inner children are not part of a staircase
@@ -42,7 +42,7 @@ test('multirow: the first row at the link length, every further row .15 link len
 })
 
 test('multirowHighDegreeNodes false: one row, every leaf its own angle', async ({ page }) => {
-    await openTree(page, `gen=fan&n=100&depth=3&filter=off&${off}`)
+    await openTree(page, `gen=fan&n=100&depth=3&${S.FILTER_OFF}&${off}`)
     const s = await state(page)
     expect(s.fan.angle).toBe(100)
     expect(s.fan.width / s.binary.width).toBeCloseTo(100 / 8, 5)
@@ -52,7 +52,7 @@ test('multirowHighDegreeNodes false: one row, every leaf its own angle', async (
 
 test('small fans: two leaves as until v1 (each its angle, .1 apart), three leaves two columns', async ({ page }) => {
     const weights = async n => {
-        await openTree(page, `gen=fan&n=${n}&depth=1&filter=off`)
+        await openTree(page, `gen=fan&n=${n}&depth=1&${S.FILTER_OFF}`)
         return page.evaluate(() => {
             const [fan, binary] = harness.ht.data.children
             return { fan: fan.precalc.angleWeight, binary: binary.precalc.angleWeight, L: fan.children.map(c => c.layout.wedge.L) }

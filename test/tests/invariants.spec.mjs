@@ -23,7 +23,7 @@ const check = (page, afterLoading) => page.evaluate(afterLoading => {
     const unculled = cache.unculledNodes
     const set = new Set(unculled)
     const all = ht.data.descendants()
-    const range = ht.args.filter.weightFilter && ht.args.filter.weightFilter.rangeNodes
+    const range = ht.args.filter.culling.weightFilter && ht.args.filter.culling.weightFilter.rangeNodes
     const finite = c => c && isFinite(c.re) && isFinite(c.im)
 
     if (unculled[0] !== ht.data) problems.push('the first visible node is not the root')

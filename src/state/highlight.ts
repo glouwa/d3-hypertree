@@ -1,24 +1,26 @@
 // The highlighted node: what the node under the mouse or the center node shows (the
 // node state n.hovered, the hover path, the hover label, the highlight marker,
-// onNodeHover / onHoverNodeChange). The options of model.interaction:
+// highlight.onChange). The options of model.interaction.highlight (HighlightOptions):
 //
-//   highlightNode           'mousehover' | 'center' | 'none'   where it comes from
-//   highlightUpdate         'live' | 'settled'                 when it is set
-//   highlightDelay          ms                                 rest before 'settled' sets it
-//   highlightLabelFallback  'none' | 'ancestor'                a node without a label
+//   node            'mousehover' | 'center' | 'none'   where it comes from
+//   update          'live' | 'settled'                 when it is set
+//   delay           ms                                 rest before 'settled' sets it
+//   labelFallback   'none' | 'ancestor'                a node without a label
 //
 // The sources offer a node: the mouse on every move (interaction-layer.ts), the center
 // node on every change, from inside the frame that found it (Hypertree.update.centernode).
 // 'live' sets it at once; 'settled' when the view stands still (no drag, pinch, wheel or
-// animation) and the offers have rested for highlightDelay ms.
+// animation) and the offers have rested for highlight.delay ms.
 
 import { N }              from '../data/n'
 import { HypertreeArgs }  from '../config/schema'
+import { HypertreeState } from './model-state'
 import * as selection     from './selection'
 
 /** What the highlight needs of the hypertree. */
 export interface HighlightHost {
     args:            HypertreeArgs
+    state:           HypertreeState
     data:            N
     update:          { pathes: ()=> void }
     isInitializing:  boolean
@@ -35,7 +37,7 @@ export class Highlight
     private candidate : N | undefined = undefined
     private candidateAt = 0
     private settling = false
-    // the node that shows its ancestor's label (highlightLabelFallback) and its own values
+    // the node that shows its ancestor's label (highlight.labelFallback) and its own values
     private lent : { n:N, saved:{ [key:string]: any } } | null = null
 
     constructor(private ht:HighlightHost) {}
@@ -45,7 +47,7 @@ export class Highlight
      * frame's layers draw the new state, no redraw here.
      */
     offer(n:N | undefined, inFrame = false) {
-        if (this.ht.args.interaction.highlightUpdate === 'settled') {
+        if (this.ht.args.interaction.highlight.update === 'settled') {
             this.candidate = n
             this.candidateAt = performance.now()
             this.settle()
@@ -62,19 +64,18 @@ export class Highlight
     }
 
     /**
-     * Highlights n: when it changes the label fallback and the callbacks onNodeHover /
-     * onHoverNodeChange, then the hover path (n.hovered). redraw: a style frame.
+     * Highlights n: when it changes the label fallback and the callback
+     * highlight.onChange, then the hover path (n.hovered). redraw: a style frame.
      */
     set(n:N | undefined, redraw = true) {
-        const i = this.ht.args.interaction
+        const h = this.ht.args.interaction.highlight
         if (n !== this.node) {
             this.node = n
             this.lendLabel(n)
-            if (i.onNodeHover)       i.onNodeHover(n)
-            if (i.onHoverNodeChange) i.onHoverNodeChange(n)
+            if (h.onChange) h.onChange(n)
         }
         // unchanged: only if the hover path went away (selectQuery clears the paths)
-        else if (!n || this.ht.args.objects.pathes.some(p=> p.type === 'HoverPath' && p.head === n))
+        else if (!n || this.ht.state.pathes.some(p=> p.type === 'HoverPath' && p.head === n))
             return
         selection.setPathHead(this.ht, undefined, n)
         if (redraw) this.ht.update.pathes()
@@ -94,7 +95,7 @@ export class Highlight
     }
 
     // 'settled': checks on every animation frame until the view stands still and the
-    // offers rested highlightDelay ms (counted from the later of both)
+    // offers rested highlight.delay ms (counted from the later of both)
     private settle() {
         if (this.settling) return
         this.settling = true
@@ -102,7 +103,7 @@ export class Highlight
         const tick = ()=> {
             const now = performance.now()
             if (this.ht.isInitializing || this.ht.isAnimationRunning()) busyAt = now
-            const rest = this.ht.args.interaction.highlightDelay || 0
+            const rest = this.ht.args.interaction.highlight.delay || 0
             if (busyAt === now || now - Math.max(this.candidateAt, busyAt) < rest) {
                 requestAnimationFrame(tick)
                 return
@@ -113,7 +114,7 @@ export class Highlight
         requestAnimationFrame(tick)
     }
 
-    // highlightLabelFallback 'ancestor': a highlighted node without a label shows the
+    // highlight.labelFallback 'ancestor': a highlighted node without a label shows the
     // label of its nearest ancestor with one, with its measured widths (precalc.*len:
     // the same text), and gives it back when the highlight moves on. It counts as a
     // labelOnHover label: never a permanent one, only as the hover label.
@@ -122,7 +123,7 @@ export class Highlight
             Object.assign(this.lent.n.precalc, this.lent.saved)
             this.lent = null
         }
-        if (!n || !n.precalc || n.precalc.label || this.ht.args.interaction.highlightLabelFallback !== 'ancestor') return
+        if (!n || !n.precalc || n.precalc.label || this.ht.args.interaction.highlight.labelFallback !== 'ancestor') return
         let a = n.parent
         while (a && !(a.precalc && a.precalc.label)) a = a.parent
         if (!a) return

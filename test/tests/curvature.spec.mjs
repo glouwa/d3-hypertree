@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { openTree, waitForStable } from './helpers.mjs'
+import { openTree, waitForStable, S } from './helpers.mjs'
 
-// geometry.linkCurvature '-' (the default) is the image of the hyperbolic geodesic in
+// draw.link.curvature '-' (the default) is the image of the hyperbolic geodesic in
 // every projection, '+' its mirror image. Until 2026-11-27 the projections that draw a
 // link as a quadratic curve through the image of the disk arc's midpoint mirrored for
 // '-': by default they drew the mirror image, and '+' looked like the disk.
@@ -14,7 +14,7 @@ const KINDS = ['poincare', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-ba
 
 for (const kind of KINDS) {
     test(`${kind}: '-' is the geodesic, '+' its mirror image`, async ({ page }) => {
-        await openTree(page, `gen=nTree&depth=6&childs=3&size=1200x600&geometry=${encodeURIComponent(JSON.stringify({ projection: kind }))}`)
+        await openTree(page, `gen=nTree&depth=6&childs=3&size=1200x600&${S.view({ projection: kind })}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
             const ht = harness.ht, p = ht.projection
@@ -59,7 +59,7 @@ for (const kind of KINDS) {
                 n++
             }
             svg.remove()
-            return { n, minus, plus, onLine, same, kind: p.kind, default: ht.args.geometry.linkCurvature }
+            return { n, minus, plus, onLine, same, kind: p.kind, default: ht.args.draw.link.curvature }
         })
         expect(r.default).toBe('-')
         expect(r.n).toBeGreaterThan(10)

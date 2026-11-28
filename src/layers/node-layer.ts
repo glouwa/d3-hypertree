@@ -1,20 +1,19 @@
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { showsState, StateDisplay } from './state-display'
 
-export interface NodeLayerArgs extends ILayerArgs
+export interface NodeLayerArgs extends StateLayerArgs
 {
     className?:  string,
-    r?:          (d:N)=> number,       // the radius; default geometry.nodeRadius
-    transform?:  (d:N)=> string,       // default: the node's position, scaled by geometry.nodeScale
+    r?:          (d:N)=> number,       // the radius; default draw.node.radius
+    transform?:  (d:N)=> string,       // default: the node's position, scaled by draw.node.scale
     fill?:       (d)=> any,
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> any,
-    show?:       'leaves' | 'all' | ((n:N)=> boolean),   // which nodes get a disk: 'leaves' (leaves, the root and nodes with hidden children: geometry.nodeFilter), 'all', or a function
-    hover?:      StateDisplay,     // how hover is shown: 'path' (default), 'node' or false
-    selection?:  StateDisplay,     // how selection is shown: 'path' (default), 'node' or false
+    show?:       'leaves' | 'all' | ((n:N)=> boolean),   // which nodes get a disk: 'leaves' (leaves, the root and nodes with hidden children: draw.node.filter), 'all', or a function
     // nodes with hidden children (the filter hid some of them: n.hasOutChildren, class
     // lazy, red in the themes) are drawn this much larger
     lazyScale?:  number,
@@ -29,8 +28,8 @@ export class NodeLayer implements ILayer
             hideOnDrag:  false,
             className:   'node',
             show:        'leaves',
-            r:           (d:N)=> ctx.model.geometry.nodeRadius(ctx.unitdisk, d),
-            transform:   (d:N)=> d.transformStrCache + ` scale(${ctx.model.geometry.nodeScale(d)})`,
+            r:           (d:N)=> ctx.model.draw.node.radius(ctx.unitdisk, d),
+            transform:   (d:N)=> d.transformStrCache + ` scale(${ctx.model.draw.node.scale(d)})`,
             fill:        n=> undefined,
             stroke:      n=> undefined,
             strokeWidth: n=> undefined,

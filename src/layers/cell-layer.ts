@@ -53,7 +53,7 @@ export class CellLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            clip:              '#circle-clip' + this.view.model.geometry.clipRadius,
+            clip:              '#circle-clip' + this.view.model.view.clipRadius,
             data:              ()=> layerData(this.view, this.args.data, this),
             name:              this.name,
             className:         'cell',

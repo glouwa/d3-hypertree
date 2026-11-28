@@ -4,9 +4,9 @@ import { Path } from '../state/path';
 
 export interface NodePrecalulations {
     layoutWeight:       number
-    angleWeight?:       number      // the part of the parent's wedge (layout.multirowHighDegreeNodes, fan-weight.ts)
+    angleWeight?:       number      // the part of the parent's wedge (layout.options.berge.multirow, fan-weight.ts)
     fanRun?:            number      // leaves per run of the staircase of the leaf children (multirowHighDegreeNodes; 1: one row)
-    linkFactor?:        number      // the length of the link to the parent in λ (layout.rootLinkLength)
+    linkFactor?:        number      // the length of the link to the parent in λ (layout.options.berge.rootLinkLength)
     cullingWeight:      number
     visWeight:          number
     

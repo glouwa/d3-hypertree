@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// interaction.keepTreeInView (interaction/view-bounds.ts): the center of the view never
+// interaction.bounds.keepTreeInView (interaction/view-bounds.ts): the center of the view never
 // lies beyond the tip of the tree. A narrow tree (a 90° wedge) zoomed out, so that
 // dragging the root against the tree's growth pulls the tips short of the center.
 
-const wedge = encodeURIComponent(JSON.stringify({ rootWedge: { orientation: 3 * Math.PI / 2, angle: Math.PI / 2 } }))
+const wedge = S.layout({ rootWedge: { orientation: 3 * Math.PI / 2, angle: Math.PI / 2 } })
 const λ = .06
 async function open(page, interaction) {
-    await openTree(page, `gen=nTree&depth=6&childs=2&filter=off&layout=${wedge}` + (interaction ? `&interaction=${encodeURIComponent(JSON.stringify(interaction))}` : ''))
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${wedge}` + (interaction ? `&${S.interaction(interaction)}` : ''))
     await page.evaluate(λ => harness.ht.api.gotoλ(λ), λ)
     await page.waitForTimeout(100)
 }
@@ -38,7 +38,7 @@ const rootMargin = page => page.evaluate(() => {
     const r = Math.hypot(root.re, root.im)
     if (r < 1e-4) return 1
     const o = w.orientation + Math.PI
-    const p = ht.args.geometry.transformation.transformPoint({ re: .02 * Math.cos(o), im: .02 * Math.sin(o) })
+    const p = ht.state.transformation.transformPoint({ re: .02 * Math.cos(o), im: .02 * Math.sin(o) })
     const dx = p.re - root.re, dy = p.im - root.im, d = Math.hypot(dx, dy)
     const cos = (-root.re * dx - root.im * dy) / r / d
     return Math.acos(Math.max(-1, Math.min(1, cos))) - (2 * Math.PI - w.angle) / 2
@@ -82,7 +82,7 @@ test('dragging the tree away stops with its tip at the center; off, the tree is 
     expect(await margin(page)).toBeGreaterThanOrEqual(-1e-3)
     expectNoErrors(errors)
 
-    await open(page, { keepTreeInView: false })
+    await open(page, { bounds: { keepTreeInView: false } })
     await dragRoot(page, back)
     await page.mouse.up()
     expect(await margin(page)).toBeLessThan(-.1)
@@ -118,11 +118,11 @@ test('the wheel zooms out as far as λbounds allow, the tree stays in the view',
     // the mouse behind the root: zooming out there pulls the tree away from the center
     const m = await toScreen(page, { re: -dir.re * .8, im: -dir.im * .8 })
     await page.mouse.move(m.x, m.y)
-    const λ0 = await page.evaluate(() => harness.ht.args.geometry.transformation.state.λ)
-    const want = await page.evaluate(λ => harness.ht.clampλ(λ / Math.pow(harness.ht.args.interaction.wheelFactor, 4)), λ0)
+    const λ0 = await page.evaluate(() => harness.ht.state.transformation.state.λ)
+    const want = await page.evaluate(λ => harness.ht.clampλ(λ / Math.pow(harness.ht.args.interaction.zoom.wheelFactor, 4)), λ0)
     for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(60) }
     await page.waitForTimeout(300)
-    expect(await page.evaluate(() => harness.ht.args.geometry.transformation.state.λ)).toBeCloseTo(want, 6)
+    expect(await page.evaluate(() => harness.ht.state.transformation.state.λ)).toBeCloseTo(want, 6)
     expect(await margin(page)).toBeGreaterThanOrEqual(-1e-3)
 })
 
@@ -147,7 +147,7 @@ test('the root never passes the center into its stem gap; beside the center it c
     expect(r2.re * side.re + r2.im * side.im).toBeGreaterThan(.25)
     expectNoErrors(errors)
 
-    await open(page, { keepTreeInView: false })
+    await open(page, { bounds: { keepTreeInView: false } })
     await dragRoot(page, { re: dir.re * .5, im: dir.im * .5 })
     await page.mouse.up()
     expect(await rootMargin(page)).toBeLessThan(-.5)

@@ -1,6 +1,7 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { labelsWithHover } from '../filter/labels'
@@ -8,7 +9,7 @@ import { DEFAULT_MAX_LABELS } from '../filter/labels'
 import { sizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom } from './label-geometry'
 import { captionBox }      from './label-measure'
 
-export interface LabelLayerArgs extends ILayerArgs
+export interface LabelLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
     // 'text': the labels (precalc.label) beside their node; 'emoji': the emojis
@@ -17,12 +18,7 @@ export interface LabelLayerArgs extends ILayerArgs
     text?:       (d:N)=> string,
     delta?:      (d:N, i?, v?)=> C,    // the offset from the node (measured at the damped scale)
     color?:      (d:N)=> any,
-    background?: any,          // falsy, true (every label, CSS color) or a function of the node: falsy, true or a color
-    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times geometry.shrinkAtRim
-    maxLabels?:   number,      // at most this many labels
-    hoverLabel?:      boolean, // always a label for the node under the mouse (counts in maxLabels)
-    hoverPathLabels?: boolean, // labels on the path from the node under the mouse to the root, first in maxLabels
-    rootLabel?:   boolean,     // the root's label always (first in maxLabels, also with precalc.labelOnHover)
+    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times draw.caption.shrinkAtRim
     asImage?:    boolean,      // draw each distinct text once as a bitmap and reuse it
 }
 
@@ -99,7 +95,7 @@ export class LabelLayer implements ILayer
         this.name = name
     }
 
-    // the size: layer option scale times geometry.shrinkAtRim (sizeAt); the offset
+    // the size: layer option scale times draw.caption.shrinkAtRim (sizeAt); the offset
     // follows the rim factor; emojis twice as large
     private transform(d:N, i?, v?) : string {
         const f = offsetFactor(this.view, d), delta = this.args.delta(d, i, v)
@@ -175,7 +171,7 @@ export class LabelLayer implements ILayer
 const textImages = new Map<string, { href:string, x:number, y:number, w:number, h:number }>()
 
 // The font of a caption class, measured once per class and svg font size
-// (geometry.captionPx sets the svg's font size, caption-px.ts): the family, and the
+// (draw.caption.px sets the svg's font size, caption-px.ts): the family, and the
 // size of one canvas pixel in the units of the SVG (unit: the probe's box height by
 // the font's box height on the canvas at px). Until v2.0 every new emoji was measured
 // as SVG text with getBBox, a forced layout per emoji (9 ms each on a phone, with
@@ -342,12 +338,12 @@ function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, 
 }
 
 // The box of a label's text in its own coordinates (the text starts at x 0 on the
-// baseline; its transform places and scales it, so geometry.shrinkAtRim and the layer
+// baseline; its transform places and scales it, so draw.caption.shrinkAtRim and the layer
 // option scale are in the transform, the box is the same for 'none', 'damped' and
 // 'full'). Computed from what the initialization measured (label-measure.ts): the
 // width precalc.<layer>len and the line box (captionBox: its middle and height, the
 // distance of the lines), with no measuring in the DOM: getBBox forced a layout for
-// every newly highlighted label (with highlightNode 'center' on every change of the
+// every newly highlighted label (with highlight.node 'center' on every change of the
 // center node while dragging). Not measured (another text, no SVG yet): getBBox, once
 // per text, class and font size.
 const boxes = new WeakMap<SVGTextElement, { key:string, x:number, y:number, width:number, height:number }>()

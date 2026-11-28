@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } from './helpers.mjs'
 
 // The label layers that place labels away from their node:
 //   labels-force   relaxation (label-force-layer.ts)
@@ -10,7 +10,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox } from 
 
 const layerOpts = (layer, extra = {}) => ({ labels: { invisible: true }, [layer]: { invisible: false, hideOnDrag: false, maxLabels: 40, ...extra } })
 const open = (page, layer, extra, tree = 'file=fixtures/primates.treeml.xml&labels=name') =>
-    openTree(page, `${tree}&layers=${encodeURIComponent(JSON.stringify(layerOpts(layer, extra)))}`)
+    openTree(page, `${tree}&${S.layers(layerOpts(layer, extra))}`)
 
 // screen boxes of the drawn labels, overlaps between them, and per label its node
 const measure = (page, layer) => page.evaluate(layer => {
@@ -111,7 +111,7 @@ for (const layer of ['labels-force', 'labels-placed']) {
 // path to the node under the mouse (hoverLabel / hoverPathLabels)
 test('precalc.labelOnHover: only shown for the hovered node and its path', async ({ page }) => {
     const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 50, hoverLabel: true, hoverPathLabels: true } }
-    await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&filter=off&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
     await waitForStable(page)
     // inner nodes of depth 1..3: labels only on hover
     await page.evaluate(() => {
@@ -137,7 +137,7 @@ test('precalc.labelOnHover: only shown for the hovered node and its path', async
 // would take the whole limit
 test('rootLabel: the root always has its label, first in maxLabels', async ({ page }) => {
     const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 2, hoverLabel: true, hoverPathLabels: true } }
-    await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&filter=off&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
     await waitForStable(page)
     await page.evaluate(() => { harness.ht.data.precalc.labelOnHover = true; harness.ht.update.transformation() })
     // the mouse on a leaf: its path (depth 5 … 1) is longer than the limit
@@ -151,7 +151,7 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
     const labelled = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.depth))
     await expect.poll(async () => (await labelled()).length).toBe(2)
     expect(await labelled()).not.toContain(0)                       // without rootLabel: the path takes both
-    await page.evaluate(() => harness.ht.configure({ geometry: { layerOptions: { labels: { rootLabel: true } } } }))
+    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { rootLabel: true } } } }))
     await page.mouse.move(t.x + 8, t.y + 8)
     await page.mouse.move(t.x, t.y, { steps: 3 })
     await expect.poll(async () => (await labelled()).includes(0)).toBe(true)
@@ -162,7 +162,7 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
 // size at the rim, inside the view
 test('rootLabelHighlight: the root\'s label as the highlighted label, full size and inside the view also with the root at the rim', async ({ page }) => {
     const opts = { 'labels-force': { invisible: false, hideOnDrag: false, maxLabels: 5, rootLabel: true, rootLabelHighlight: true } }
-    await openTree(page, `gen=nTree&depth=6&childs=2&labels=1&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await openTree(page, `gen=nTree&depth=6&childs=2&labels=1&${S.layers(opts)}`)
     await waitForStable(page)
     const root = () => page.evaluate(() => {
         const t = [...document.querySelectorAll('[id="labels-force"] text')].find(e => e.__data__ && !e.__data__.parent)
@@ -177,7 +177,7 @@ test('rootLabelHighlight: the root\'s label as the highlighted label, full size 
     const atCenter = await root()
     expect(atCenter).toMatchObject({ highlighted: true, boxBehind: true, inside: true })
     // the root far out at the rim: same size, still inside the disk
-    await page.evaluate(() => { harness.ht.args.geometry.transformation.state.P = { re: .97, im: 0 }; harness.ht.update.transformation() })
+    await page.evaluate(() => { harness.ht.state.transformation.state.P = { re: .97, im: 0 }; harness.ht.update.transformation() })
     await waitForStable(page)
     const atRim = await root()
     expect(atRim).toMatchObject({ highlighted: true, boxBehind: true, inside: true })
@@ -335,11 +335,11 @@ for (const layer of ['labels', 'labels-force', 'labels-placed']) {
     })
 }
 
-// filter.labelScore: the weight when choosing the labels (default: subtree weight);
+// filter.labels.score: the weight when choosing the labels (default: subtree weight);
 // undefined for a node falls back to the subtree weight
-test('filter.labelScore decides which nodes get a label', async ({ page }) => {
+test('filter.labels.score decides which nodes get a label', async ({ page }) => {
     const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 8 } }
-    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
     const shown = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.mergeId).sort())
     const before = await shown()
@@ -347,43 +347,43 @@ test('filter.labelScore decides which nodes get a label', async ({ page }) => {
     const target = await page.evaluate(ids => {
         const n = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.precalc.label && !ids.includes(n.mergeId) && n.cachep.r < .9)
             .sort((a, b) => a.precalc.cullingWeight - b.precalc.cullingWeight)[0]
-        harness.ht.args.filter.labelScore = x => x === n ? 1e9 : 1
+        harness.ht.args.filter.labels.score = x => x === n ? 1e9 : 1
         harness.ht.update.transformation()
         return n.mergeId
     }, before)
     await expect.poll(shown).toContain(target)
-    // undefined everywhere: as without labelScore
-    await page.evaluate(() => { harness.ht.args.filter.labelScore = () => undefined; harness.ht.update.transformation() })
+    // undefined everywhere: as without labels.score
+    await page.evaluate(() => { harness.ht.args.filter.labels.score = () => undefined; harness.ht.update.transformation() })
     await expect.poll(shown).toEqual(before)
 })
 
-// filter.labelNearness: the score is labelScore × distScale^labelNearness; 2 (default)
+// filter.labels.nearness: the score is labels.score × distScale^labels.nearness; 2 (default)
 // prefers the middle, 0 takes the weight alone: the labels move outward
-test('filter.labelNearness 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
+test('filter.labels.nearness 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
     const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 8 } }
-    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
     // a score that grows toward the rim (deeper nodes heavier), so nearness matters
     const shown = () => page.evaluate(() => {
         const ns = [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__)
         return { ids: ns.map(n => n.mergeId).sort(), meanScale: ns.reduce((s, n) => s + n.distScale, 0) / ns.length }
     })
-    await page.evaluate(() => { harness.ht.args.filter.labelScore = n => 1 + n.depth; harness.ht.update.transformation() })
+    await page.evaluate(() => { harness.ht.args.filter.labels.score = n => 1 + n.depth; harness.ht.update.transformation() })
     await waitForStable(page)
     const near = await shown()
-    expect(await page.evaluate(() => harness.ht.args.filter.labelNearness)).toBe(2)
+    expect(await page.evaluate(() => harness.ht.args.filter.labels.nearness)).toBe(2)
     // the scores as the library computes them (exported labelPriority)
     const pr = await page.evaluate(() => {
         const ud = harness.ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
         const w = 1 + n.depth
-        harness.ht.configure({ filter: { labelNearness: 0 } })
+        harness.ht.configure({ filter: { labels: { nearness: 0 } } })
         const p0 = hyt.labelPriority(ud, n)
-        harness.ht.configure({ filter: { labelNearness: 2 } })
+        harness.ht.configure({ filter: { labels: { nearness: 2 } } })
         return { w, p0, p2: hyt.labelPriority(ud, n), d: n.distScale }
     })
     expect(pr.p0).toBeCloseTo(pr.w, 9)
     expect(pr.p2).toBeCloseTo(pr.w * pr.d * pr.d, 9)
-    await page.evaluate(() => harness.ht.configure({ filter: { labelNearness: 0 } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { labels: { nearness: 0 } } }))
     await waitForStable(page)
     const far = await shown()
     expect(far.ids).not.toEqual(near.ids)
@@ -391,9 +391,9 @@ test('filter.labelNearness 0: the weight alone decides, more labels toward the r
 })
 
 test('labels-placed in the rectangular view: no overlaps', async ({ page }) => {
-    const geometry = encodeURIComponent(JSON.stringify({ projection: 'cayley' }))
+    const geometry = S.view({ projection: 'cayley' })
     await page.setViewportSize({ width: 1300, height: 700 })
-    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&size=1200x600&geometry=${geometry}&layers=${encodeURIComponent(JSON.stringify(layerOpts('labels-placed')))}`)
+    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&size=1200x600&${geometry}&${S.layers(layerOpts('labels-placed'))}`)
     await waitForStable(page)
     const r = await measure(page, 'labels-placed')
     expect(r.count).toBeGreaterThan(10)

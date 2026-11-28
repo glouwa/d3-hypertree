@@ -72,7 +72,7 @@ test.describe('callbacks: mouse', () => {
         expect(await events(page, 'hold')).toEqual([])
     })
 
-    test('onNodeHover / onHoverNodeChange: fire once per change of the hovered node', async ({ page }) => {
+    test('highlight.onChange: fires once per change of the hovered node', async ({ page }) => {
         const errors = collectErrors(page)
         const [a, b] = await bigNodes(page)
         await page.mouse.move(a.x, a.y)
@@ -80,11 +80,10 @@ test.describe('callbacks: mouse', () => {
         await page.mouse.move(b.x, b.y)
         await page.waitForTimeout(200)
         expect((await events(page, 'hover')).map(e => e.id)).toEqual([a.id, b.id])
-        expect((await events(page, 'hoverchange')).map(e => e.id)).toEqual([a.id, b.id])
         expectNoErrors(errors)
     })
 
-    test('onNodeHover: leaving the tree reports undefined', async ({ page }) => {
+    test('highlight.onChange: leaving the tree reports undefined', async ({ page }) => {
         const [a] = await bigNodes(page)
         await page.mouse.move(a.x, a.y)
         await page.evaluate(() => {
@@ -151,9 +150,9 @@ test.describe('callbacks: API', () => {
         const r = await page.evaluate(() => {
             const n = harness.ht.data.children[0].children[1]
             harness.ht.api.toggleSelection(n)
-            const afterSelect = harness.ht.args.objects.selections.includes(n)
+            const afterSelect = harness.ht.state.selections.includes(n)
             harness.ht.api.toggleSelection(n)
-            return { id: n.mergeId, afterSelect, afterDeselect: harness.ht.args.objects.selections.includes(n) }
+            return { id: n.mergeId, afterSelect, afterDeselect: harness.ht.state.selections.includes(n) }
         })
         expect(r.afterSelect).toBe(true)
         expect(r.afterDeselect).toBe(false)

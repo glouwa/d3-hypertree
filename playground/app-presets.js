@@ -67,16 +67,28 @@
             weight:     (n) => (isLeaf(n) ? 1 : 0),
         },
         filter: {
-            labelScore:    (n) => n.data.importance === undefined ? undefined : Math.expm1(n.data.importance),
-            labelNearness: 0,
+            labels: {
+                score: (n) => n.data.importance === undefined ? undefined : Math.expm1(n.data.importance),
+                nearness: 0,
+            },
         },
-        geometry: {
-            nodeRadius:    (ud, d) => isLeaf(d) ? .0135 : nodeInitR(.0075)(ud, d),
-            linkWidth:     (d) => .02 * d.distScale * d.precalc.weightScale * Math.pow(3, d.precalc.weightScale),
-            stemRange:     .8,
-            captionFont:   '8px Roboto',
-            captionHeight: .05,
-            layerOptions: {
+        draw: {
+            stem: {
+                range: .8,
+            },
+            node: {
+                radius: (ud, d) => isLeaf(d) ? .0135 : nodeInitR(.0075)(ud, d),
+            },
+            link: {
+                width: (d) => .02 * d.distScale * d.precalc.weightScale * Math.pow(3, d.precalc.weightScale),
+            },
+            caption: {
+                font: '8px Roboto',
+                height: .05,
+            },
+        },
+        layers: {
+            options: {
                 'cells':        { invisible: false, hideOnDrag: false, strokeWidth: (n) => 0 },
                 'highlight-marker': {
                                   fill:   (n) => n && n.precalc.branchPage ? 'var(--htol-marker-link-fill)' : undefined,
@@ -90,10 +102,9 @@
             },
         },
         interaction: {
-            highlightLabelFallback: 'ancestor',
-            minFill:           .9,
-            animationDuration: 525,
-            animationEasing:   fastStart,
+            highlight: { labelFallback: 'ancestor' },
+            zoom: { minFill: .9 },
+            animation: { duration: 525, easing: fastStart },
         },
     })
 
@@ -103,37 +114,64 @@
             rootWedge:      { orientation: 3*π/2, angle: 1.8*π/2 },
         },
         filter: {
-            weightFilter:   { rangeNodes: { min: 750, max: 1000 } },
+            culling: {
+                weightFilter: { rangeNodes: { min: 750, max: 1000 } },
+            },
         },
-        geometry: {
-            startView:      (o.clade && startViews[o.clade]) || 'overview',
-            layerOptions: {
+        layers: {
+            options: {
                 'labels-force': { hoverPathLabels: true },
                 'cells':        { strokeWidth: (n) => undefined, fill: cellFill('branch') },
             },
         },
+        navigation: {
+            start: {
+                view: (o.clade && startViews[o.clade]) || 'overview',
+            },
+        },
         interaction: {
-            clickAction:    'goto',
-            λbounds:        [1/40, .55],
-            maxLinkLength:  .25,
+            click: {
+                action: 'goto',
+            },
+            zoom: { bounds: [1/40, .55], maxLinkLength: .25 },
         },
     })
 
     const views = {
-        disk:        () => ({ geometry: { projection: 'poincare', stemRange: Math.sin(10 * π / 180),
-                                          layerOptions: { 'stem-arc': { curvature: '+' } } } }),
-        rect:        () => ({
-            geometry:    { projection: 'schwarz-christoffel',
-                           layerOptions: { 'labels-force': { scale: 1.15 }, 'λ': { invisible: true }, 'emojis': { scale: .69 * 1.3 } } },
-            interaction: { maxLinkLength: .25 * 1.75 },
+        disk:        () => ({
+        view: {
+            projection: 'poincare',
+        },
+        draw: {
+            stem: {
+                range: Math.sin(10 * π / 180),
+            },
+        },
+        layers: {
+            options: { 'stem-arc': { curvature: '+' } },
+        },
         }),
-        glatzhofer:  () => ({ geometry: { projection: 'glatzhofer' } }),
-        band:        () => ({ geometry: { projection: 'band' } }),
-        'half-band': () => ({ geometry: { projection: 'half-band' } }),
+        rect:        () => ({
+            view: {
+                projection: 'schwarz-christoffel',
+            },
+            layers: {
+                options: { 'labels-force': { scale: 1.15 }, 'λ': { invisible: true }, 'emojis': { scale: .69 * 1.3 } },
+            },
+            interaction: { zoom: { maxLinkLength: .25 * 1.75 } },
+        }),
+        glatzhofer:  () => ({ view: { projection: 'glatzhofer' } }),
+        band:        () => ({ view: { projection: 'band' } }),
+        'half-band': () => ({ view: { projection: 'half-band' } }),
     }
 
     const phoneRect = () => ({
-        geometry: { diskSize: 1, layerOptions: { 'emojis': { scale: .69 } } },
+        view: {
+            diskSize: 1,
+        },
+        layers: {
+            options: { 'emojis': { scale: .69 } },
+        },
     })
 
     const main = () => ({
@@ -142,36 +180,44 @@
             rootWedge:      { orientation: 3*π/2, angle: .7*π/2 },
         },
         filter: {
-            weightFilter:   { rangeNodes: { min: 1000, max: 1500 } },
+            culling: {
+                weightFilter: { rangeNodes: { min: 1000, max: 1500 } },
+            },
         },
-        geometry: {
-            startView:      { P: { re: .025, im: .755 }, λ: .0525 },
-            layerOptions: {
+        layers: {
+            options: {
                 'labels-force': { maxLabels: 25, hoverPathLabels: true },
                 'cells':        { fill: cellFill('main') },
             },
         },
+        navigation: {
+            start: {
+                view: { P: { re: .025, im: .755 }, λ: .0525 },
+            },
+        },
         interaction: {
-            λbounds:        [1/40, 1/10],
-            maxLinkLength:  .08,
+            zoom: { bounds: [1/40, 1/10], maxLinkLength: .08 },
         },
     })
 
     const centerHighlight = (update = 'live') => ({
         interaction: {
-            highlightNode:   'center',
-            highlightUpdate: update,
+            highlight: { node: 'center', update: update },
         },
     })
 
     const phone = (page, highlight = centerHighlight()) =>
         compose({
             filter: {
-                weightFilter:   { rangeNodes: { min: 250, max: 400 } },
+                culling: {
+                    weightFilter: { rangeNodes: { min: 250, max: 400 } },
+                },
             },
-            geometry: {
-                diskSize:       1.05,
-                layerOptions: {
+            view: {
+                diskSize: 1.05,
+            },
+            layers: {
+                options: {
                     'labels-force':  { maxLabels: page === 'branch' ? 6 : 12 },
                 },
             },
@@ -181,7 +227,7 @@
         compose(hyt.presets.highlightCell(), base(), which === 'main' ? main() : branch(o), views[o.view || 'disk'](),
             o.phone ? phone(which, centerHighlight(o.highlight)) : {},
             o.phone && o.view === 'rect' ? phoneRect() : {},
-            o.captionPx ? { geometry: { captionPx: o.captionPx } } : {})
+            o.captionPx ? { draw: { caption: { px: o.captionPx } } } : {})
 
     const registered = {
         'treeOfLife.page':            (o = {}) => page(o.page || 'branch', o),

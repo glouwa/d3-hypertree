@@ -59,39 +59,44 @@ export const GROUPS = [
 // the layers reported (in this order); others are added when they cost something
 export const LAYERS = ['cells', 'link-arcs', 'nodes', 'labels-force', 'labels-placed', 'labels', 'emojis', 'emoji-backgrounds', 'highlight-marker', 'path-arcs', 'symbols']
 
-// the feature variants: `query` adds URL parameters of the harness (test/config.js),
-// otherwise the object is a model overlay for ht.configure after the load
+// the stack of the harness (test/config.js) as a URL parameter: own entries, presets
+const stack = (...entries) => 'stack=' + encodeURIComponent(JSON.stringify(entries))
+const own = (name, overlay) => ({ name, own: true, overlay })
+const projection = p => stack(own('view', { view: { projection: p } }))
+
+// the feature variants: `query` adds URL parameters of the harness (data parameters
+// or the stack), otherwise the object is a model overlay for ht.configure after the load
 export const FEATURES = {
     base:             null,
-    rectangle:        { query: 'geometry=' + encodeURIComponent('{"projection":"schwarz-christoffel"}') },
-    halfplane:        { query: 'geometry=' + encodeURIComponent('{"projection":"cayley"}') },
-    glatzhofer:       { query: 'geometry=' + encodeURIComponent('{"projection":"glatzhofer"}') },
-    band:             { query: 'geometry=' + encodeURIComponent('{"projection":"band"}') },
-    halfBand:         { query: 'geometry=' + encodeURIComponent('{"projection":"half-band"}') },
+    rectangle:        { query: projection('schwarz-christoffel') },
+    halfplane:        { query: projection('cayley') },
+    glatzhofer:       { query: projection('glatzhofer') },
+    band:             { query: projection('band') },
+    halfBand:         { query: projection('half-band') },
     icons:            { query: 'icons=1' },
     multiline:        { query: 'multiline=1' },
-    filterOff:        { query: 'filter=off' },
-    weightUniform:    { query: 'weight=uniform' },
-    colors:           { query: 'colors=1' },
-    noCells:          { geometry: { layerOptions: { cells: { invisible: true } } } },
-    cellsHideOnDrag:  { geometry: { layerOptions: { cells: { hideOnDrag: true } } } },
-    noLabels:         { geometry: { layerOptions: { 'labels-force': { invisible: true }, 'labels-placed': { invisible: true }, labels: { invisible: true } } } },
-    labelsPlaced:     { geometry: { layerOptions: { 'labels-force': { invisible: true }, 'labels-placed': { invisible: false, hideOnDrag: false } } } },
-    labelsPlain:      { geometry: { layerOptions: { 'labels-force': { invisible: true }, labels: { invisible: false, hideOnDrag: false } } } },
-    noHighlight:      { interaction: { highlightNode: 'none' } },
-    noMarker:         { geometry: { layerOptions: { 'highlight-marker': { invisible: true } } } },
-    noKeepInView:     { interaction: { keepTreeInView: false } },
-    straightLinks:    { geometry: { layerOptions: { 'link-arcs': { curvature: 'l' }, 'path-arcs': { curvature: 'l' } } } },
-    noNodes:          { geometry: { layerOptions: { nodes: { invisible: true } } } },
-    noLinks:          { geometry: { layerOptions: { 'link-arcs': { invisible: true } } } },
+    filterOff:        { query: stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, rangeNodes: { min: 1e9, max: 1e10 } } } } })) },
+    weightUniform:    { query: stack(own('weight uniform', { filter: { culling: { weightFilter: { weight: '@uniform' } } } })) },
+    colors:           { query: stack(own('colors', { layers: { options: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })) },
+    noCells:          { layers: { options: { cells: { invisible: true } } } },
+    cellsHideOnDrag:  { layers: { options: { cells: { hideOnDrag: true } } } },
+    noLabels:         { layers: { options: { 'labels-force': { invisible: true }, 'labels-placed': { invisible: true }, labels: { invisible: true } } } },
+    labelsPlaced:     { layers: { options: { 'labels-force': { invisible: true }, 'labels-placed': { invisible: false, hideOnDrag: false } } } },
+    labelsPlain:      { layers: { options: { 'labels-force': { invisible: true }, labels: { invisible: false, hideOnDrag: false } } } },
+    noHighlight:      { interaction: { highlight: { node: 'none' } } },
+    noMarker:         { layers: { options: { 'highlight-marker': { invisible: true } } } },
+    noKeepInView:     { interaction: { bounds: { keepTreeInView: false } } },
+    straightLinks:    { layers: { options: { 'link-arcs': { curvature: 'l' }, 'path-arcs': { curvature: 'l' } } } },
+    noNodes:          { layers: { options: { nodes: { invisible: true } } } },
+    noLinks:          { layers: { options: { 'link-arcs': { invisible: true } } } },
 }
 
-// the library's presets (src/config/presets.ts): URL parameters of the harness; `url`
-// replaces the tree (infovisFiles needs the file system fixture)
+// the library's presets (src/config/presets.ts): a stack entry each; `url` replaces
+// the tree (infovisFiles needs the file system fixture)
 export const PRESETS = {
-    infovis:       { query: 'preset=infovis&values=1' },
-    infovisEmoji:  { query: 'preset=infovisEmoji&values=1' },
-    infovisFiles:  { url: 'file=fixtures/filesystem.d3.json&preset=infovisFiles' },
-    highlightCell: { query: 'preset=highlightCell' },
-    highlightDisk: { query: 'preset=highlightDisk' },
+    infovis:       { query: stack({ name: 'infovis' }) + '&values=1' },
+    infovisEmoji:  { query: stack({ name: 'infovisEmoji' }) + '&values=1' },
+    infovisFiles:  { url: 'file=fixtures/filesystem.d3.json&' + stack({ name: 'infovisFiles' }) },
+    highlightCell: { query: stack({ name: 'highlightCell' }) },
+    highlightDisk: { query: stack({ name: 'highlightDisk' }) },
 }

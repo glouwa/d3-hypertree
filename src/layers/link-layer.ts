@@ -1,5 +1,6 @@
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { StateDisplay, showsState } from './state-display'
@@ -8,15 +9,15 @@ import { stemPath }        from './stem-path'
 
 export type { ArcCurvature }
 
-export interface ArcLayerArgs extends ILayerArgs
+export interface ArcLayerArgs extends StateLayerArgs
 {
     className?:  string,
     // 'links': the links of the tree; 'paths': the hover and selection paths (drawn
     // over the links, thicker, in the path's color)
     role?:       'links' | 'paths',
-    curvature?:  ArcCurvature,          // default geometry.linkCurvature
+    curvature?:  ArcCurvature,          // default draw.link.curvature
     stroke?:     (d)=> any,
-    strokeWidth?:(d)=> number,          // default geometry.linkWidth
+    strokeWidth?:(d)=> number,          // default draw.link.width
     hover?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the hover path
     selection?:  StateDisplay,   // same for the selection
 }
@@ -32,9 +33,9 @@ export class ArcLayer implements ILayer
             data:        'links',
             className:   'arc',
             role:        'links',
-            curvature:   ctx.model.geometry.linkCurvature,
+            curvature:   ctx.model.draw.link.curvature,
             stroke:      n=> undefined,
-            strokeWidth: (d:N)=> ctx.model.geometry.linkWidth(d),
+            strokeWidth: (d:N)=> ctx.model.draw.link.width(d),
             hover:       'path',
             selection:   'path',
         }),
@@ -47,9 +48,9 @@ export class ArcLayer implements ILayer
             data:        'paths',
             className:   'arc',
             role:        'paths',
-            curvature:   ctx.model.geometry.linkCurvature,
+            curvature:   ctx.model.draw.link.curvature,
             stroke:      n=> undefined,
-            strokeWidth: (d:N)=> ctx.model.geometry.linkWidth(d) + (.013 * d.dampedDistScale),
+            strokeWidth: (d:N)=> ctx.model.draw.link.width(d) + (.013 * d.dampedDistScale),
             hover:       'path',
             selection:   'path',
         }),
@@ -110,7 +111,7 @@ export class ArcLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            clip:              this.args.role === 'links' ? '#circle-clip' + this.view.model.geometry.clipRadius : undefined,
+            clip:              this.args.role === 'links' ? '#circle-clip' + this.view.model.view.clipRadius : undefined,
             data:              ()=> this.data(),
             name:              this.name,
             className:         this.args.className,

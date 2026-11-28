@@ -7,7 +7,7 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
 {
     className?: string,
     // radius at the center of the disk (a number or a function of the layer context, e.g.
-    // of geometry.captionHeight), times the rim factor (geometry.shrinkAtRim) where it is
+    // of draw.caption.height), times the rim factor (draw.caption.shrinkAtRim) where it is
     r?:         number | ((ctx:LayerContext)=> number),
     duration?:  number,       // ms of the way from the old to the new highlighted node (0: it jumps)
     // the colors, lambdas of the highlighted node (undefined: the theme's, class

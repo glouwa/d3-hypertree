@@ -1,23 +1,38 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, diskBox } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.mjs'
 
-// geometry.startView, api.gotoStart, and the detail frame after an animation.
+// navigation.start.view, api.gotoStart, and the detail frame after an animation.
 
-const open = (page, geometry) =>
-    openTree(page, `gen=nTree&depth=6&childs=3` + (geometry ? `&geometry=${encodeURIComponent(JSON.stringify(geometry))}` : ''))
-const view = page => page.evaluate(() => { const s = harness.ht.args.geometry.transformation.state; return { P: { re: s.P.re, im: s.P.im }, λ: s.λ } })
+const open = (page, navigation) =>
+    openTree(page, `gen=nTree&depth=6&childs=3` + (navigation ? `&${S.navigation(navigation)}` : ''))
+const view = page => page.evaluate(() => { const s = harness.ht.state.transformation.state; return { P: { re: s.P.re, im: s.P.im }, λ: s.λ } })
 const close = (a, b, eps = 1e-6) => Math.abs(a.P.re - b.P.re) < eps && Math.abs(a.P.im - b.P.im) < eps && Math.abs(a.λ - b.λ) < eps
 
 test('startView { P, λ }: the tree zooms up and moves there at the start (startPromise)', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, { startView: { P: { re: 0, im: .3 }, λ: .2 } })
+    await open(page, { start: { view: { P: { re: 0, im: .3 }, λ: .2 } } })
     await page.evaluate(() => harness.ht.startPromise)
     expect(close(await view(page), { P: { re: 0, im: .3 }, λ: .2 })).toBe(true)
     expectNoErrors(errors)
 })
 
+test('configure with a data effect (layout.rootWedge) keeps the view: the tree no longer stays a point', async ({ page }) => {
+    const errors = collectErrors(page)
+    await open(page, { start: { view: { P: { re: 0, im: .3 }, λ: .2 } } })
+    await page.evaluate(() => harness.ht.startPromise)
+    const before = await view(page)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        return { effect: ht.configure({ layout: { rootWedge: { orientation: 4.9 } } }), growth: ht.growth }
+    })
+    expect(r.effect).toBe('data')
+    expect(r.growth).toBe(1)
+    expect(close(await view(page), before)).toBe(true)
+    expectNoErrors(errors)
+})
+
 test('labels and emojis grow with the tree while it zooms up (growth), full size afterwards', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&icons=1&geometry=${encodeURIComponent(JSON.stringify({ startView: { P: { re: 0, im: .3 }, λ: .2 } }))}`)
+    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&icons=1&${S.navigation({ start: { view: { P: { re: 0, im: .3 }, λ: .2 } } })}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht
         await ht.startPromise
@@ -37,11 +52,11 @@ test('labels and emojis grow with the tree while it zooms up (growth), full size
 })
 
 test('startView "overview": the view of api.overview(), computed once', async ({ page }) => {
-    await open(page, { startView: 'overview' })
+    await open(page, { start: { view: 'overview' } })
     const r = await page.evaluate(async () => {
         const ht = harness.ht
         await ht.startPromise
-        const s = ht.args.geometry.transformation.state
+        const s = ht.state.transformation.state
         return { now: { P: { re: s.P.re, im: s.P.im }, λ: s.λ }, start: ht.startView(), same: ht.startView() === ht.startView() }
     })
     expect(close(r.now, r.start)).toBe(true)
@@ -49,7 +64,7 @@ test('startView "overview": the view of api.overview(), computed once', async ({
 })
 
 test('api.gotoStart goes back to the start view after dragging; without startView to the initial view', async ({ page }) => {
-    for (const geometry of [{ startView: { P: { re: .1, im: .4 }, λ: .15 } }, undefined]) {
+    for (const geometry of [{ start: { view: { P: { re: .1, im: .4 }, λ: .15 } } }, undefined]) {
         await open(page, geometry)
         await page.evaluate(() => harness.ht.startPromise)
         const start = await view(page)

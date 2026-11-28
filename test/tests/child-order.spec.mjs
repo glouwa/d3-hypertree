@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // layout.childOrder 'balanced' (src/models/n/children-order.ts): the heaviest child in
 // the middle, the others on the lighter side, so the heaviest path runs straight.
 
 const tree = 'file=fixtures/filesystem.d3.json&labels=name'
-const open = (page, childOrder) => openTree(page, `${tree}${childOrder ? `&layout=${encodeURIComponent(JSON.stringify({ childOrder }))}` : ''}`)
+const open = (page, childOrder) => openTree(page, `${tree}${childOrder ? `&${S.layout({ childOrder })}` : ''}`)
 
 // per node with >= 2 children: the weight (precalc.angleWeight, the part of the wedge)
 // left and right of the heaviest child
@@ -81,7 +81,7 @@ test('balanced: the heaviest child is in the middle, the sides weigh about the s
 
 test('balanced: the heaviest child goes on much straighter than with the data order', async ({ page }) => {
     // without the filter every node is laid out (culled nodes keep old positions)
-    const openAll = childOrder => openTree(page, `${tree}&filter=off${childOrder ? `&layout=${encodeURIComponent(JSON.stringify({ childOrder }))}` : ''}`)
+    const openAll = childOrder => openTree(page, `${tree}&${S.FILTER_OFF}${childOrder ? `&${S.layout({ childOrder })}` : ''}`)
     await openAll(null)
     await waitForStable(page)
     const data = await turning(page)

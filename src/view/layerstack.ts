@@ -11,7 +11,7 @@ export interface LayerStackArgs
     unitdisk: IUnitDisk
 }
 
-// The layers of a unit disk, built from the model's layer specs (geometry.layers,
+// The layers of a unit disk, built from the model's layer specs (layers.stack,
 // layerOptions), grouped in compositor planes, drawn by frame(reason).
 export class LayerStack
 {
@@ -81,8 +81,8 @@ export class LayerStack
     {
         this.layers = {}
         const model = this.args.unitdisk.args.model
-        const layerOptions = model.geometry.layerOptions || {}
-        for (const spec of <any[]>model.geometry.layers) {
+        const layerOptions = model.layers.options || {}
+        for (const spec of <any[]>model.layers.stack) {
             const layer = this.createLayer(spec, layerOptions)
             if (layer) this.layers[layer.name] = layer
         }

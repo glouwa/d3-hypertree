@@ -31,7 +31,7 @@ export class PoincareProjection implements Projection
     }
     rim(view:C) : number { return Math.hypot(view.re, view.im) }
 
-    // geometry.diskSize: the diameter of the disk in the square view (.96); above 1 it
+    // view.diskSize: the diameter of the disk in the square view (.96); above 1 it
     // reaches beyond the view (cut at its edges, e.g. on a phone)
     viewBox(width:number, height:number, diskSize:number) : ViewBox {
         return { viewBox: '0 0 1000 1000', transform: `translate(500,500) scale(${500 * diskSize})` }

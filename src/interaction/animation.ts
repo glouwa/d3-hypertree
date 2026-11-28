@@ -1,5 +1,5 @@
 // Animations of the view (goto, gotoλ, animateUp): one frame per animation frame,
-// progress 0..1 over interaction.animationDuration, cancelled by a pointer.
+// progress 0..1 over interaction.animation.duration, cancelled by a pointer.
 
 export interface AnimationHost {
     transition: Transition

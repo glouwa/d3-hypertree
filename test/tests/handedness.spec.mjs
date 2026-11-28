@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { openTree } from './helpers.mjs'
+import { openTree, S } from './helpers.mjs'
 
 // Every projection keeps the handedness of the disk (no mirror image): the Jacobian
 // determinant of toView is positive everywhere. A map that negated one view coordinate
@@ -32,7 +32,7 @@ const side = v => Math.abs(v.im) >= Math.abs(v.re) ? (v.im > 0 ? 'bottom' : 'top
 
 for (const kind of KINDS) {
     test(`${kind}: orientation-preserving (det J > 0); the gap and the opposite rim point in their places`, async ({ page }) => {
-        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&geometry=${encodeURIComponent(JSON.stringify({ projection: kind }))}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}`)
         const r = await page.evaluate(() => {
             const p = harness.ht.projection, h = 1e-5
             const det = z => {

@@ -93,7 +93,7 @@ export class D3UpdatePattern
     {
         this.mainSvgGroup.selectAll('rect.caption-background').remove()
         var svgRootHere = this.mainSvgGroup
-        var geometry = this.args.layer.view.model.geometry
+        var draw = this.args.layer.view.model.draw
         var hypertree = this.args.layer.view.hypertree
 
         this.mainSvgGroup.selectAll("text")
@@ -104,9 +104,9 @@ export class D3UpdatePattern
             var view:any = v[i]
             var w = d.precalc[layername+'len'] || 0
             var lines = view.childElementCount || 1          // multi-line labels: one tspan per line
-            var ch = geometry.captionHeight
+            var ch = draw.caption.height
             var h = ch * lines
-            // the room around the text grows with captionHeight (paddingsFor); the box is
+            // the room around the text grows with caption.height (paddingsFor); the box is
             // centered on the text (captionBox: measured), not on a point a fixed .01 above
             // the baseline: a font larger than the one that was calibrated for sat high
             // in its box (the main page of the Tree of Life: 2.5 px above, 5 below)

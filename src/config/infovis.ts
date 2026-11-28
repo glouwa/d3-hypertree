@@ -126,22 +126,33 @@ export function infovisModel(o:InfovisOptions = {}) : any {
     const radius = sizeBy(toValue(o.radiusValue, value), radiusRange, scale)
     const width = sizeBy(toValue(o.widthValue, value), widthRange, scale)
     return {
-        geometry: {
-            nodeRadius: (ud, n:N)=> radius(n),
-            linkWidth:  (n:N)=> width(n) * n.distScale,
-            shrinkAtRim: 'full',     // labels shrink like the links and disks
-            layerOptions: {
+        layers: {
+            // labels shrink like the links and disks
+            options: {
                 'nodes':     { show: 'all', fill: colorOf('nodes'), hover: 'node' },
                 'link-arcs': { stroke: colorOf('links') },
                 'cells':     { invisible: false, fill: cells ? (p)=> cells(p && p.data) : undefined },
                 'labels':    { background: colorOf('labels', .25) || false },
-            }
+            },
+        },
+        draw: {
+            node: {
+                radius: (ud, n:N)=> radius(n),
+            },
+            link: {
+                width: (n:N)=> width(n) * n.distScale,
+            },
+            caption: {
+                shrinkAtRim: 'full',   // labels shrink like the links and disks
+            },
         },
         interaction: {
-            clickAction:   'select',   // a click toggles the selection
-            selection:     'multi',
-            maxSelections: 5,
-        }
+            click: {
+                action: 'select',   // a click toggles the selection
+            },
+            // a click toggles the selection
+            selection: { mode: 'multi', max: 5 },
+        },
     }
 }
 
@@ -171,10 +182,10 @@ export function infovisFilesModel(o:InfovisOptions = {}) : any {
             labels: false,
         },
     }, o))
-    model.langInitBFS = (ht, n:N)=> {
+    model.lang = Object.assign({}, model.lang, { initBFS: (ht, n:N)=> {
         const d = n.data || {}
         n.precalc.label = d.type === 'dir' && typeof d.size === 'number' ? `${d.name}\n${formatBytes(d.size)}` : d.name
-    }
+    } })
     return model
 }
 
@@ -188,22 +199,32 @@ export function infovisEmojiModel(o:InfovisOptions = {}) : any {
     const color = colorBy(toValue(o.colorValue, value), o.interpolator, 1, scale)
     const width = sizeBy(value, widthRange, scale)
     return {
-        geometry: {
-            linkWidth:     (n:N)=> width(n) * n.distScale,
-            linkCurvature: '0',      // straight links
-            shrinkAtRim:   'none',   // the emoji size shows the value only, not the distance
-            layerOptions: {
+        layers: {
+            // the emoji size shows the value only, not the distance
+            options: {
                 'nodes':     { fill: color },
                 'link-arcs': { stroke: color },
                 'path-arcs': { hover: 'none' },          // no hover path
                 'emojis':    { invisible: false, scale: sizeBy(value, [.7, 1.8], scale) },
                 'images':    { invisible: false },       // nodes with precalc.imageHref
                 'labels':    { background: false },
-            }
+            },
+        },
+        draw: {
+            link: {
+                width: (n:N)=> width(n) * n.distScale,
+                curvature: '0',   // straight links
+            },
+            caption: {
+                // straight links
+                shrinkAtRim: 'none',   // the emoji size shows the value only, not the distance
+            },
         },
         interaction: {
-            clickAction:   'select',
-            selection:     'single',   // a new selection replaces the old one
-        }
+            click: {
+                action: 'select',
+            },
+            selection: { mode: 'single' },   // a new selection replaces the old one
+        },
     }
 }

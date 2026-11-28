@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // Red nodes (class lazy, n.hasOutChildren): the filter hid some of their children.
 // They are drawn larger (nodes layer option lazyScale, default 1.5), and the class
@@ -13,7 +13,7 @@ const state = page => page.evaluate(() => {
         const n = c.__data__
         const isLazy = c.classList.contains('lazy')
         if (isLazy !== !!n.hasOutChildren) out.wrongClass++
-        const r = harness.ht.args.geometry.nodeRadius(ud, n), drawn = +c.getAttribute('r')
+        const r = harness.ht.args.draw.node.radius(ud, n), drawn = +c.getAttribute('r')
         if (isLazy) {
             out.lazy++
             // some child is not visible
@@ -28,8 +28,8 @@ const state = page => page.evaluate(() => {
 test('red nodes: exactly the drawn nodes with hidden children, 1.5 times as large', async ({ page }) => {
     const errors = collectErrors(page)
     // a tree too large for rangeNodes: the filter hides children
-    const filterOpt = encodeURIComponent(JSON.stringify({ weightFilter: { rangeNodes: { min: 60, max: 120 } } }))
-    await openTree(page, `gen=nTree&depth=7&childs=3&filterOpt=${filterOpt}`)
+    const filterOpt = S.filter({ culling: { weightFilter: { rangeNodes: { min: 60, max: 120 } } } })
+    await openTree(page, `gen=nTree&depth=7&childs=3&${filterOpt}`)
     await waitForStable(page)
     const s = await state(page)
     expect(s.lazy).toBeGreaterThan(5)
@@ -53,13 +53,13 @@ test('red nodes: exactly the drawn nodes with hidden children, 1.5 times as larg
 })
 
 test('nodes option lazyScale: 1 draws them as large as the others', async ({ page }) => {
-    const filterOpt = encodeURIComponent(JSON.stringify({ weightFilter: { rangeNodes: { min: 60, max: 120 } } }))
-    const layers = encodeURIComponent(JSON.stringify({ nodes: { lazyScale: 1 } }))
-    await openTree(page, `gen=nTree&depth=7&childs=3&filterOpt=${filterOpt}&layers=${layers}`)
+    const filterOpt = S.filter({ culling: { weightFilter: { rangeNodes: { min: 60, max: 120 } } } })
+    const layers = S.layers({ nodes: { lazyScale: 1 } })
+    await openTree(page, `gen=nTree&depth=7&childs=3&${filterOpt}&${layers}`)
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const ud = harness.ht.unitdisk
-        return [...document.querySelectorAll('[id="nodes"] circle.lazy')].map(c => +c.getAttribute('r') / harness.ht.args.geometry.nodeRadius(ud, c.__data__))
+        return [...document.querySelectorAll('[id="nodes"] circle.lazy')].map(c => +c.getAttribute('r') / harness.ht.args.draw.node.radius(ud, c.__data__))
     })
     expect(r.length).toBeGreaterThan(0)
     for (const x of r) expect(x).toBeCloseTo(1, 9)

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // The path the selection starts from (filter/culling.ts pathToLastVisible): the
 // ancestors of the center node within the culling radius. A wheel step changes λ and
@@ -18,8 +18,8 @@ const toScreen = (page, c) => page.evaluate(c => {
 test('wheel zoom deep in the tree at a node of another branch keeps the tree', async ({ page }) => {
     const errors = collectErrors(page)
     // a big wheel step: the displacement of a node laid out from a stale parent grows with
-    // the depth and the λ change (Mammalia needs depth ~30 at the default wheelFactor)
-    await openTree(page, `gen=nTree&depth=12&childs=2&interaction=${encodeURIComponent(JSON.stringify({ λbounds: [.02, .9], wheelFactor: 1.7 }))}`)
+    // the depth and the λ change (Mammalia needs depth ~30 at the default zoom.wheelFactor)
+    await openTree(page, `gen=nTree&depth=12&childs=2&${S.interaction({ zoom: { bounds: [.02, .9], wheelFactor: 1.7 } })}`)
     // deeper in steps (the layout is lazy: only visible nodes have a position): to the
     // deepest visible node of depth <= 8 away from the center, until one of depth 8 is centered
     for (let i = 0; i < 6; i++) {
@@ -54,7 +54,7 @@ test('wheel zoom deep in the tree at a node of another branch keeps the tree', a
         await page.waitForTimeout(150)
         const r = await page.evaluate(id => {
             const ht = harness.ht, n = ht.data.descendants().find(n => n.mergeId === id), c = ht.unitdisk.cache.centerNode
-            return { visible: ht.unitdisk.cache.unculledNodes.length, re: n.cache.re, im: n.cache.im, λ: ht.args.geometry.transformation.state.λ, centerDepth: c && c.depth }
+            return { visible: ht.unitdisk.cache.unculledNodes.length, re: n.cache.re, im: n.cache.im, λ: ht.state.transformation.state.λ, centerDepth: c && c.depth }
         }, t.id)
         // the tree is still there (it was gone: 0 visible, the root the center) and the
         // node under the pointer stays in place

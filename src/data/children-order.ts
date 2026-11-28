@@ -25,7 +25,7 @@ import { N } from './n'
 //     left on even depths, right on odd depths (the branches alternate from level to
 //     level).
 
-// The order the data gave (after dataInitBFS), per node: every childOrder starts from
+// The order the data gave (after data.initBFS), per node: every childOrder starts from
 // it, so changing the option (configure) never stacks one order on another.
 const dataOrder = new WeakMap<N, N[]>()
 
@@ -33,7 +33,7 @@ const dataOrder = new WeakMap<N, N[]>()
  * Orders the children of every node by layout.childOrder: 'data' as given, 'balanced'
  * (balanceChildren), 'alternating' as given on odd heights, reversed on even heights
  * (n.height: the distance to the deepest leaf; the old rule of the Tree of Life, whose
- * branches then alternate from level to level). Called after dataInitBFS and when the
+ * branches then alternate from level to level). Called after data.initBFS and when the
  * option changes.
  */
 export function orderChildren(root:N, mode:'data' | 'balanced' | 'alternating') {

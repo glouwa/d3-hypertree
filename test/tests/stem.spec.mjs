@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { openTree, waitForStable } from './helpers.mjs'
+import { openTree, waitForStable, S } from './helpers.mjs'
 
 // The root's stem (layers/stem-path.ts): the geodesic from the root into the gap of
 // the root wedge, in every projection and under any transformation. Checked
@@ -13,7 +13,7 @@ const STATES = [[{ re: .3, im: .3 }, 0], [{ re: -.5, im: .2 }, 0], [{ re: .2, im
 
 for (const kind of KINDS) {
     test(`${kind}: the stem is the geodesic from the root into the gap, dragged and rotated`, async ({ page }) => {
-        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&geometry=${encodeURIComponent(JSON.stringify({ projection: kind }))}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}`)
         const r = await page.evaluate(async states => {
             const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
             const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path')
@@ -90,12 +90,12 @@ for (const kind of KINDS) {
     })
 }
 
-// geometry.stemRange: the stem's end across the growth direction (x here) at most
+// draw.stem.range: the stem's end across the growth direction (x here) at most
 // stemRange × the rim's half width from the middle; beyond, it stays at that point of
 // the rim, the stem still a geodesic (to that point); within, unchanged
 for (const kind of ['schwarz-christoffel', 'poincare']) {
     test(`${kind}: stemRange bounds the stem's end across the growth direction, and it stays there`, async ({ page }) => {
-        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&geometry=${encodeURIComponent(JSON.stringify({ projection: kind }))}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}`)
         const r = await page.evaluate(async () => {
             const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
             const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path')
@@ -108,7 +108,7 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
             }
             const center = (lo + hi) / 2, half = (hi - lo) / 2
             const draw = async (P, range) => {
-                ht.configure({ geometry: { stemRange: range } })
+                ht.configure({ draw: { stem: { range: range } } })
                 t.state.P = P; t.state.θ = { re: 1, im: 0 }
                 ht.update.transformation()
                 await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
@@ -158,11 +158,11 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
 }
 
 test(`poincare: the stem layer's curvature '+' draws the arc to the same end, bent to the other side`, async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=4&childs=3&geometry=${encodeURIComponent(JSON.stringify({ stemRange: Math.sin(10 * Math.PI / 180) }))}`)
+    await openTree(page, `gen=nTree&depth=4&childs=3&${S.draw({ stem: { range: Math.sin(10 * Math.PI / 180) } })}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht, t = ht.unitdisk.args.transformation
         const draw = async curvature => {
-            ht.configure({ geometry: { layerOptions: { 'stem-arc': { curvature } } } })
+            ht.configure({ layers: { options: { 'stem-arc': { curvature } } } })
             t.state.P = { re: -.5, im: .2 }
             ht.update.transformation()
             await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))

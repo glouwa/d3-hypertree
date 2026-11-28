@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, counts, diskBox } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, counts, diskBox, S } from './helpers.mjs'
 
 test.describe('generated trees render', () => {
     test('binary tree (depth 10)', async ({ page }) => {
@@ -72,11 +72,11 @@ test.describe('interaction', () => {
         expectNoErrors(errors)
     })
 
-    // λ (the zoom) is limited to interaction.λbounds [min, max] everywhere: the
+    // λ (the zoom) is limited to interaction.zoom.bounds [min, max] everywhere: the
     // computed start zoom, mouse wheel, pinch and the API. Values outside are set
     // to the nearest bound.
     const λ = page => page.evaluate(() => harness.ht.unitdisk.args.transformation.state.λ)
-    const bounds = page => page.evaluate(() => harness.ht.args.interaction.λbounds)
+    const bounds = page => page.evaluate(() => harness.ht.args.interaction.zoom.bounds)
     const wheel = async (page, dy, steps) => {
         const box = await diskBox(page)
         await page.mouse.move(box.x + box.width / 2 + 50, box.y + box.height / 2 - 50)
@@ -91,7 +91,7 @@ test.describe('interaction', () => {
         const [, max] = await bounds(page)
         expect(await λ(page)).toBeCloseTo(max, 9)
         // custom bounds: a start below the minimum is raised to it
-        await openTree(page, 'gen=nTree&depth=5&childs=8&interaction={"λbounds":[0.8,0.9]}')
+        await openTree(page, `gen=nTree&depth=5&childs=8&${S.interaction({ zoom: { bounds: [0.8, 0.9] } })}`)
         expect(await λ(page)).toBeCloseTo(0.8, 9)
         expect((await counts(page)).nodes).toBeGreaterThan(10)
         expectNoErrors(errors)
@@ -199,7 +199,7 @@ test.describe('hover', () => {
         await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.4, { steps: 3 })
         await page.waitForTimeout(250)
         const hovered = () => page.evaluate(() => ({
-            paths: harness.ht.args.objects.pathes.filter(p => p.type === 'HoverPath').length,
+            paths: harness.ht.state.pathes.filter(p => p.type === 'HoverPath').length,
             elements: document.querySelectorAll('#cells .hovered, #nodes .hovered, #link-arcs .hovered').length }))
         expect((await hovered()).paths).toBe(1)
         await page.mouse.move(box.x + 4, box.y + 4, { steps: 6 })   // corner: in the component, outside the disk
@@ -242,7 +242,7 @@ test.describe('hover', () => {
     })
 
     test('selected nodes highlight their own cell only', async ({ page }) => {
-        await openTree(page, 'gen=nTree&depth=6&childs=2&filter=off')
+        await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`)
         const ids = await page.evaluate(() => {
             harness.ht.unitdisk.layerStack.layers.cells.args.invisible = false
             harness.ht.update.data()
@@ -258,7 +258,7 @@ test.describe('hover', () => {
     // events, callbacks and the hover path work as before.
     test('cells option hover: false shows no hover highlight, callbacks still fire', async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, 'gen=nTree&depth=10&childs=2&layers=' + encodeURIComponent('{"cells":{"invisible":false,"hover":false}}'))
+        await openTree(page, `gen=nTree&depth=10&childs=2&${S.layers({ cells: { invisible: false, hover: false } })}`)
         const t = await page.evaluate(() => {
             const c = [...document.querySelectorAll('#nodes circle')].filter(c => c.__data__ && c.__data__.depth >= 2)
                 .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0]
@@ -268,15 +268,15 @@ test.describe('hover', () => {
         await page.waitForTimeout(250)
         expect(await page.locator('#cells .hovered').count()).toBe(0)
         expect(await page.evaluate(() => harness.events.filter(e => e.type === 'hover').map(e => e.id))).toContain(t.id)
-        expect(await page.evaluate(() => harness.ht.args.objects.pathes.some(p => p.type === 'HoverPath'))).toBe(true)
+        expect(await page.evaluate(() => harness.ht.state.pathes.some(p => p.type === 'HoverPath'))).toBe(true)
         expectNoErrors(errors)
     })
 
     test('cells option selection: false shows no selection highlight', async ({ page }) => {
-        await openTree(page, 'gen=nTree&depth=6&childs=2&filter=off&layers=' + encodeURIComponent('{"cells":{"invisible":false,"selection":false}}'))
+        await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${S.layers({ cells: { invisible: false, selection: false } })}`)
         await page.evaluate(() => harness.ht.api.toggleSelection(harness.ht.data.children[0].children[1].leaves()[0]))
         await page.waitForTimeout(250)
-        expect(await page.evaluate(() => harness.ht.args.objects.selections.length)).toBe(1)
+        expect(await page.evaluate(() => harness.ht.state.selections.length)).toBe(1)
         expect(await page.locator('#cells .selected').count()).toBe(0)
     })
 })
@@ -342,12 +342,12 @@ test.describe('wheel burst', () => {
         // hover works right after the burst
         await page.mouse.move(box.x + box.width * 0.6 + 2, box.y + box.height * 0.45 + 2)
         await page.waitForTimeout(200)
-        expect(await page.evaluate(() => harness.ht.args.objects.pathes.some(p => p.type === 'HoverPath'))).toBe(true)
+        expect(await page.evaluate(() => harness.ht.state.pathes.some(p => p.type === 'HoverPath'))).toBe(true)
         expectNoErrors(errors)
     })
 
     test('the node under the pointer stays under the pointer', async ({ page }) => {
-        await openTree(page, 'gen=nTree&depth=8&childs=2&filter=off')
+        await openTree(page, `gen=nTree&depth=8&childs=2&${S.FILTER_OFF}`)
         await page.evaluate(() => harness.ht.api.gotoλ(0.3))
         await waitForStable(page)
         const box = await diskBox(page)

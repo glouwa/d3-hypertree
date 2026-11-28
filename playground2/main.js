@@ -1,12 +1,12 @@
 // Playground 2 (docs/dev/PLAYGROUND-2.md): the configuration as one tree in the tree
-// editor (../object-tree-editor). The first level: the stack's entries (presets, own
-// entries, the url entry) with what each sets, then Result, the resolved model
-// (read-only). Changes without reloading: ht.reconfigure for the stack (the data, the
-// view and the center node stay), setModel only for a new data source.
+// editor (../object-tree-editor). The first level: the stack's entries (presets and own
+// entries) with what each sets, then Result, the resolved model (read-only). Changes
+// without reloading: ht.reconfigure for the stack (the data, the view and the center
+// node stay), setModel only for a new data source.
 //
-// Phase 4 (this file so far): ribbon, one panel, the preset tree, the result node;
-// edits of the url entry. Phase 5: the override rule, patches of library and app
-// presets, function values by modes or own source, the URL of all of it.
+// Phase 4: ribbon, one panel, the preset tree, the result node. Phase 5: the override
+// rule, patches of library and app presets, own entries, function values by modes or
+// own source, the URL of all of it (stack=).
 
 import { createTreeEditor, monacoCodeEditor } from 'object-tree-editor'
 import 'object-tree-editor/src/style.css'
@@ -20,30 +20,30 @@ self.MonacoEnvironment = { getWorker: (_, label) => label === 'typescript' || la
 const CFG = window.hypertreeConfig, O = window.hytOptions
 const $ = id => document.getElementById(id)
 
-// --- the state: the URL's parameters (data and stack), as in playground 1 ---------------
+// --- the state: the URL's parameters (data and stack) -------------------------------------
 const params = new URLSearchParams(location.search)
 if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1') }
 if (!params.has('stack')) params.set('stack', JSON.stringify([{ name: 'playground' }]))
 const entries = ()=> CFG.parseStack(params)
 const saveEntries = list => {
-    const out = list.filter(e => !(e.name === 'url' && !Object.keys(e.overlay || {}).length)).map(e => {
+    const out = list.map(e => {
         const o = { name: e.name }
         if (e.options) o.options = e.options
         if (e.enabled === false) o.enabled = false
-        if (CFG.entryKind(e) === 'own') { o.own = true; o.overlay = e.overlay }
-        if (e.name === 'url') o.overlay = e.overlay
+        if (CFG.entryKind(e) === 'own') { o.own = true; o.overlay = e.overlay || {} }
+        if (e.patch && Object.keys(e.patch).length) o.patch = e.patch      // the edits of a preset
         return o
     })
     params.set('stack', JSON.stringify(out))
     history.replaceState(null, '', '?' + params.toString())
 }
-// the callbacks of the tree into the log (the stack's last entry 'harness', as playground 1)
+// the callbacks of the tree into the log (the stack's last entry 'harness')
 const nodeName = n => n ? (n.precalc && n.precalc.label) || (n.data && (n.data.name || n.data.id)) || `#${n.mergeId}` : '—'
 const callbacks = {
-    onNodeClick:        n => log('onNodeClick', nodeName(n)),
-    onNodeSelect:       (n, s) => log('onNodeSelect', `${nodeName(n)} ${s ? 'selected' : 'deselected'}`),
-    onNodeHold:         n => log('onNodeHold', nodeName(n)),
+    click:              { onClick: n => log('onNodeClick', nodeName(n)) },
     onCenterNodeChange: n => { log('onCenterNodeChange', nodeName(n)); status() },
+    selection: { onChange: (n, s) => log('onNodeSelect', `${nodeName(n)} ${s ? 'selected' : 'deselected'}`) },
+    hold: { onHold: n => log('onNodeHold', nodeName(n)) },
 }
 const stack = ()=> CFG.buildStack(params, { fileBase: '../test/', interaction: callbacks })
 
@@ -55,12 +55,12 @@ function createTree() {
     window.ht = ht
     ht.initPromise.then(()=> { refresh(); status() }, e => { $('status').textContent = 'failed: ' + e.message })
 }
-// the stack changed (an entry on / off, moved, removed, a value of the url entry)
+// the stack changed (an entry on / off, moved, removed, added)
 function applyStack(what = 'stack') {
     const t0 = performance.now()
     const effect = ht.reconfigure(stack())
     const ms = performance.now() - t0
-    refresh()
+    scheduleRefresh()
     log('reconfigure', `${what} → ${effect} (${ms.toFixed(0)} ms)`)
     status(`reconfigure → ${effect}`)
 }
@@ -72,41 +72,141 @@ const modelSchema = hytSchema.build({
     defaultOf: path => path.split('.').reduce((v, k)=> v == null ? undefined : v[k], hyt.coreDefaults()),
 })
 const kindOf = e => CFG.entryKind(e)
-const editable = e => kindOf(e) === 'url' || kindOf(e) === 'own'
-// an entry's overlay as it applies: a preset from its factory, an own or the url entry as stored
-const overlayOf = e => kindOf(e) === 'library' || kindOf(e) === 'app' ? CFG.presetFactory(e.name)(e.options) : (e.overlay || {})
+const isPreset = e => kindOf(e) === 'library' || kindOf(e) === 'app'
+const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+// a value as stored (URL, download): JSON, function values as their source text
+const serial = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v, (k, x) => typeof x === 'function' ? x.toString() : x))
+const same = (a, b) => JSON.stringify(serial(a)) === JSON.stringify(serial(b))
+// b over a (objects merge, the rest replaces), without changing either
+const mergeOver = (a, b) => {
+    const out = Object.assign({}, a)
+    for (const [k, v] of Object.entries(b || {})) out[k] = isPlain(v) && isPlain(out[k]) ? mergeOver(out[k], v) : v
+    return out
+}
+// the overlay that turns base into a (a removed member: null, the option off)
+const diff = (a, base) => {
+    if (isPlain(a) && isPlain(base)) {
+        const out = {}
+        for (const [k, v] of Object.entries(a)) { const d = diff(v, base[k]); if (d !== undefined) out[k] = d }
+        for (const k of Object.keys(base)) if (!(k in a)) out[k] = null
+        return Object.keys(out).length ? out : undefined
+    }
+    return same(a, base) ? undefined : serial(a)
+}
+const presetOverlay = e => CFG.presetFactory(e.name)(e.options)
+// an entry's overlay as the editor shows it: a preset from its factory with its patch
+// (the edits), an own entry as stored
+const overlayOf = e => isPreset(e) ? mergeOver(presetOverlay(e), e.patch) : (e.overlay || {})
 
-// the resolved model for Result: the state (objects, the transformation, the filter's
-// threshold) as a short text, not the live objects
+// the override rule: a value can be edited where no later enabled entry sets its path
+// (or an ancestor of it to something else than an object). ctx: the entries and their
+// overlays at the last refresh (the editor asks per row).
+let ctx = { list: [], overlays: new Map() }
+const readCtx = ()=> { const list = entries(); ctx = { list, overlays: new Map(list.map(e => [e.name, overlayOf(e)])) } }
+// what an entry sets at a path: { value, at } (at: the path where it is set, a shorter
+// one when an ancestor is set to something else than an object, e.g. null), or null
+function setIn(name, path) {
+    let v = ctx.overlays.get(name)
+    for (let j = 0; j < path.length; j++) {
+        if (v === undefined) return null
+        if (!isPlain(v)) return { value: v, at: path.slice(0, j) }
+        v = v[path[j]]
+    }
+    return v === undefined ? null : { value: v, at: path }
+}
+// the model schema at a path (properties, else additionalProperties)
+const schemaAt = path => path.reduce((s, k) => !s ? null : s.properties && s.properties[k] ? s.properties[k]
+    : typeof s.additionalProperties === 'object' ? s.additionalProperties : null, modelSchema)
+// a path whose objects have members (not a value that is an object, as a range { min, max })
+const containerSchema = s => !!s && s.format !== 'range' && !s['x-function'] && !!(s.properties || s.additionalProperties)
+// two settings of a path override each other unless both are objects of a container (they merge)
+const clash = (a, b, path) => !(isPlain(a) && isPlain(b) && containerSchema(schemaAt(path)))
+const enabledIndex = name => { const i = ctx.list.findIndex(e => e.name === name); return i < 0 || ctx.list[i].enabled === false ? -1 : i }
+// the enabled entries before (dir −1) or after (+1) an entry that override its value at path
+function clashes(name, path, dir) {
+    const i = enabledIndex(name), mine = setIn(name, path)
+    if (i < 0 || !mine) return []
+    const others = dir < 0 ? ctx.list.slice(0, i) : ctx.list.slice(i + 1)
+    return others.filter(e => e.enabled !== false)
+        .map(e => ({ name: e.name, set: setIn(e.name, path) }))
+        .filter(o => o.set && clash(mine.value, o.set.value, path))
+}
+// the last later entry that overrides the value (the one that wins), or null
+function overriddenBy(name, path) {
+    const later = clashes(name, path, 1)
+    return later.length ? { name: later[later.length - 1].name, value: later[later.length - 1].set.value } : null
+}
+const at = (o, path) => path.reduce((v, k) => v === undefined || v === null ? undefined : v[k], o)
+// a row is read-only when a later entry overrides it (an object only when it is replaced
+// as a whole: else its members decide)
+function overridden(node) {
+    const [name, ...path] = node.path
+    if (name === 'Result' || name === 'defaults' || !path.length) return false
+    return !!overriddenBy(name, path)
+}
+const isContainer = node => isPlain(node.value) && containerSchema(node.schema)
+// where a value of Result comes from (asked for values, not containers): the last
+// enabled entry that sets it, else the
+// library's provenance (defaults; the data source and the test harness are entries of
+// the stack the editor does not show)
+function sourceOf(path) {
+    for (let i = ctx.list.length - 1; i >= 0; i--) {
+        const e = ctx.list[i]
+        if (e.enabled === false) continue
+        const s = setIn(e.name, path)
+        if (s) return { name: e.name, at: s.at }
+    }
+    const w = ht && ht.provenance ? hyt.whence(ht.provenance, path.join('.')) : undefined
+    return w && w !== 'configure' ? { name: w } : null
+}
+
+// the resolved model for Result (the configuration only: the state is ht.state)
 function resultValue() {
     if (!ht || !ht.args) return {}
-    const strip = (v, s) => {
-        if (s && s['x-state']) return v && v.constructor ? `(state: ${v.constructor.name})` : '(state)'
-        if (v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype) {
-            const out = {}
-            for (const [k, x] of Object.entries(v)) out[k] = strip(x, s && s.properties ? s.properties[k] : (s && typeof s.additionalProperties === 'object' ? s.additionalProperties : null))
-            return out
-        }
-        return v
-    }
-    return strip(ht.args, modelSchema)
+    const copy = v => isPlain(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v
+    return copy(ht.args)
 }
 
 function treeSchemaAndValue() {
-    const list = entries()
+    readCtx()
+    const list = ctx.list
     const properties = {}, value = {}
+    // the library's defaults first, like an entry at the bottom of the stack (read-only):
+    // the core defaults and every default layer's options (its type's defaults with
+    // the spec's options)
+    properties.defaults = Object.assign({}, modelSchema, { title: 'defaults', readOnly: true, 'x-icon': { text: '⚛', kind: 'defaults', title: 'the library\'s defaults' },
+                                                          description: 'the library\'s defaults: what the stack starts from' })
+    value.defaults = defaultsValue()
     for (const e of list) {
-        properties[e.name] = Object.assign({}, modelSchema, { title: e.name, readOnly: !editable(e), 'x-entry': true })
-        value[e.name] = overlayOf(e)
+        // the entries of the stack: their own, strongly highlighted sign (style.css)
+        const icon = kindOf(e) === 'own' ? { text: '✎', kind: 'preset', title: 'own entry' } : { text: '❖', kind: 'preset', title: `preset (${kindOf(e)})` }
+        properties[e.name] = Object.assign({}, modelSchema, { title: e.name, 'x-entry': true, 'x-icon': icon })
+        value[e.name] = ctx.overlays.get(e.name)
     }
-    properties.Result = Object.assign({}, modelSchema, { title: 'Result', readOnly: true, description: 'the resolved model: the defaults with every enabled entry, in order' })
+    properties.Result = Object.assign({}, modelSchema, { title: 'Result', readOnly: true, 'x-icon': { text: '→', kind: 'result', title: 'the resolved model' }, description: 'the resolved model: the defaults with every enabled entry, in order' })
     value.Result = resultValue()
-    return { schema: { type: 'object', properties }, value }
+    // every entry but defaults and Result can be removed (the − of the row)
+    return { schema: { type: 'object', properties, required: ['defaults', 'Result'] }, value }
+}
+// the defaults as an overlay: the core defaults, the default layers' options
+function defaultsValue() {
+    const d = hyt.coreDefaults()
+    const layerOptions = {}
+    const lctx = ht && ht.unitdisk ? { model: ht.args, hypertree: ht, unitdisk: ht.unitdisk, cache: ht.unitdisk.cache, projection: ht.projection } : null
+    for (const spec of hyt.defaultLayers()) {
+        const type = hyt.layerTypes[spec.type]
+        let o = {}
+        try { o = Object.assign({}, type && lctx ? type.defaults(lctx) : {}, spec.options || {}) } catch { o = Object.assign({}, spec.options || {}) }
+        delete o.data
+        layerOptions[spec.name] = o
+    }
+    d.layers = Object.assign({}, d.layers, { options: layerOptions })
+    return d
 }
 
-// a layer's row (…geometry.layerOptions.<name>): visible and hide on drag; in the url
-// entry editable (they set invisible / hideOnDrag), elsewhere shown: what the entry sets,
-// in Result what the layer does
+// a layer's row (…layers.options.<name>): visible and hide on drag, editable in
+// an entry (they set invisible / hideOnDrag): what the entry sets, in Result what the
+// layer does
 function layerActions(node, ed) {
     const [entry, , , name] = node.path
     const layer = ht && ht.unitdisk && ht.unitdisk.layerStack && ht.unitdisk.layerStack.layers[name]
@@ -129,26 +229,108 @@ function layerActions(node, ed) {
 
 // the polymorphic area of a row: an entry's (enabled, up, down, remove), a layer's
 function entryActions(node, ed) {
-    if (node.path.length === 4 && node.path[1] === 'geometry' && node.path[2] === 'layerOptions') return layerActions(node, ed)
+    if (node.path.length === 4 && node.path[1] === 'layers' && node.path[2] === 'options') return layerActions(node, ed)
     if (node.depth !== 0 || node.key === 'Result') return null
     const list = entries(), i = list.findIndex(e => e.name === node.key), e = list[i]
     if (!e) return null
     const btn = (text, title, fn, disabled) => { const b = document.createElement('button'); b.className = 'p2-btn'; b.textContent = text; b.title = title; b.disabled = !!disabled; b.onclick = fn; return b }
     const on = document.createElement('input'); on.type = 'checkbox'; on.checked = e.enabled !== false; on.title = 'applied'
     on.setAttribute('aria-label', 'applied')
-    on.onchange = ()=> { e.enabled = on.checked ? undefined : false; saveEntries(list); applyStack() }
-    const move = d => ()=> { const j = i + d; [list[i], list[j]] = [list[j], list[i]]; saveEntries(list); applyStack() }
-    const lastMovable = list.length - 1 - (list[list.length - 1].name === 'url' ? 1 : 0)
-    return [on,
-        btn('↑', 'up', move(-1), i === 0 || e.name === 'url'),
-        btn('↓', 'down', move(1), i >= lastMovable || e.name === 'url'),
-        btn('✕', 'remove from the stack', ()=> { list.splice(i, 1); saveEntries(list); applyStack() }, e.name === 'url')]
+    // (the stack read again at the click, by the name: a click before the redraw found old positions)
+    on.onchange = ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (!x) return; x.enabled = on.checked ? undefined : false; saveEntries(l); applyStack() }
+    const move = d => ()=> {
+        const l = entries(), a = l.findIndex(x => x.name === node.key), b = a + d
+        if (a < 0 || b < 0 || b > l.length - 1) return
+        ;[l[a], l[b]] = [l[b], l[a]]; saveEntries(l); applyStack(`${d < 0 ? '↑' : '↓'} ${node.key}`)
+    }
+    // (removing: the row's −, as every other member)
+    const out = [on,
+        btn('↑', 'up', move(-1), i === 0),
+        btn('↓', 'down', move(1), i >= list.length - 1)]
+    if (isPreset(e) && e.patch) out.push(btn('↺', 'reset: drop the edits of this preset', ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (x) { delete x.patch; saveEntries(l); applyStack(`reset ${x.name}`) } }))
+    return out
 }
+// a badge that links to the row of an entry (the value it names there)
+const linkBadge = (text, kind, title, path) => ({ text, kind, title, onClick: ()=> editor && editor.reveal(path) })
+// beside a row: an entry's kind; in an entry, per value, whom it overrides (earlier
+// entries) and by whom it is overridden (later ones; the last wins), as links; in
+// Result where each value comes from
 const entryBadge = node => {
-    if (node.depth !== 0) return null
-    if (node.key === 'Result') return 'read-only'
-    const e = entries().find(e => e.name === node.key)
-    return e ? (kindOf(e) === 'url' ? 'this link' : kindOf(e)) : null
+    const [name, ...path] = node.path
+    if (name === 'defaults') return node.depth === 0 ? ['library', 'read-only'] : null
+    if (name === 'Result') {
+        if (node.depth === 0) return 'read-only'
+        if (isContainer(node)) return null
+        const src = sourceOf(path)
+        if (!src) return null
+        return src.at ? linkBadge(`from ${src.name}`, 'source', `set by ${src.name} (${[...src.at].join('.') || 'the whole entry'})`, [src.name, ...src.at])
+                      : src.name === 'defaults' ? linkBadge('from defaults', 'source', 'the library default', ['defaults', ...path])
+                      : { text: `from ${src.name}`, kind: 'source', title: `set by the stack's ${src.name} entry` }
+    }
+    const e = ctx.list.find(e => e.name === name)
+    if (!e) return null
+    if (node.depth === 0) {
+        const kind = kindOf(e)
+        return isPreset(e) && e.patch ? [kind, 'changed'] : kind
+    }
+    const out = []
+    const target = o => [o.name, ...o.set.at]
+    for (const o of clashes(name, path, -1)) out.push(linkBadge(`overrides ${o.name}`, 'overrides', `replaces the value of ${o.name}`, target(o)))
+    const later = clashes(name, path, 1)
+    later.forEach((o, j) => out.push(linkBadge(`overridden by ${o.name}`, 'overridden',
+        j === later.length - 1 ? `${o.name} sets it last: its value is used` : `${o.name} sets it too (a later entry wins)`, target(o))))
+    if (isPreset(e) && e.patch && at(e.patch, path) !== undefined && !isPlain(at(e.patch, path))) out.push('changed')
+    return out
+}
+
+// a value as a short text: numbers with three decimals, a function by its source, the rest as JSON
+const shortValue = v => {
+    if (v === undefined) return '—'
+    if (typeof v === 'function') { const s = v.toString().replace(/\s+/g, ' '); return s.length > 80 ? s.slice(0, 80) + '…' : s }
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(3)
+    if (typeof v === 'string') return v.length > 80 ? JSON.stringify(v.slice(0, 80)) + '…' : JSON.stringify(v)
+    let s
+    try { s = JSON.stringify(v, (k, x) => typeof x === 'function' ? 'ƒ' : typeof x === 'number' && !Number.isInteger(x) ? +x.toFixed(3) : x) } catch { s = String(v) }
+    return s && s.length > 120 ? s.slice(0, 120) + '…' : s
+}
+// the override chain of a value (the details panel): the library's default, then every
+// entry of the stack that sets it, in order (the later wins; switched off ones dimmed),
+// then the result. Each entry's name links to its row. A container lists the entries
+// that set something below it.
+function chainView(node) {
+    if (!ht || node.depth < 1) return null
+    const [name, ...path] = node.path
+    const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e }
+    const box = el('div', 'p2-chain')
+    box.append(el('div', 'ote-tt-label', 'override chain'))
+    const link = (entry, at) => { const b = el('button', null, entry); b.type = 'button'; b.title = `go to ${entry}`; b.onclick = () => editor.reveal([entry, ...at]); return b }
+    if (isContainer(node)) {
+        const setters = ctx.list.filter(e => setIn(e.name, path))
+        box.append(el('div', 'p2-chain-note', setters.length ? 'set below by:' : 'no entry sets anything below'))
+        for (const e of setters) box.append(el('div', 'p2-chain-step' + (e.enabled === false ? ' off' : ''), el('span', 'p2-chain-who', link(e.name, setIn(e.name, path).at)), el('span', 'p2-chain-note', e.enabled === false ? 'off' : '')))
+        return box
+    }
+    const steps = []
+    const dflt = at(hyt.coreDefaults(), path)
+    const schemaDefault = schemaAt(path) && schemaAt(path).default
+    steps.push({ who: 'defaults', value: dflt !== undefined ? dflt : schemaDefault, off: false })
+    for (const e of ctx.list) {
+        const s = setIn(e.name, path)
+        if (!s) continue
+        steps.push({ who: e.name, at: s.at, value: s.at.length === path.length ? s.value : `(${s.at.join('.')} set to ${shortValue(s.value)})`, off: e.enabled === false })
+    }
+    const live = steps.filter(s => !s.off)
+    const winner = live[live.length - 1]
+    for (const s of steps) {
+        const cls = 'p2-chain-step' + (s.off ? ' off' : s === winner ? ' wins' : ' overridden') + (name === s.who ? ' here' : '')
+        const who = s.who === 'defaults' ? link('defaults', path) : link(s.who, s.at)
+        const note = s.off ? 'switched off' : s === winner ? 'used' : 'overridden'
+        box.append(el('div', cls, el('span', 'p2-chain-who', who), el('span', 'p2-chain-value', typeof s.value === 'string' && s.value.startsWith('(') ? s.value : shortValue(s.value)),
+            el('span', 'p2-chain-note', note + (name === s.who ? ' · this row' : ''))))
+    }
+    const result = at(ht.args, path)
+    box.append(el('div', 'p2-chain-step', el('span', 'p2-chain-who', 'Result'), el('span', 'p2-chain-value', shortValue(result)), el('span', 'p2-chain-note', 'the resolved model (with the data entry and configure)')))
+    return box
 }
 
 let editor = null
@@ -159,23 +341,73 @@ function refresh() {
             schema, value,
             actions: entryActions,
             badge: entryBadge,
-            open: n => n.depth < 0 || (n.depth === 0 && n.key !== 'Result'),
+            open: n => n.depth < 0 || (n.depth === 0 && n.key !== 'Result' && n.key !== 'defaults'),
+            readOnly: overridden,
             codeEditor: monacoCodeEditor(monaco),
             onChange: onEdit,
+            // focus + context: the selected row's details beside the editor, with the
+            // override chain of its value (the default the details' chain shows: no
+            // default badge in the rows)
+            detailsPanel: $('details'),
+            details: chainView,
+            defaultBadge: false,
         })
         window.editor = editor
     }
     else editor.setSchema(schema, value)
 }
-// an edit in the url entry (the only editable one in phase 4): into its overlay, then
-// reconfigure; the others are read-only in the editor
+// an edit of an entry: a preset keeps it as its patch (the difference to the preset), an
+// own entry as its overlay; all in the URL. A value replaced or added in
+// an enabled entry (and not overridden) goes in by configure, the rest by reconfigure
+// (docs/dev/PLAYGROUND-2.md, 6.1)
 function onEdit(patch) {
     const [name, ...path] = patch.path
-    const list = entries(), e = list.find(x => x.name === name)
-    if (!e || !editable(e)) return
-    e.overlay = JSON.parse(JSON.stringify(editor.value[name], (k, v)=> typeof v === 'function' ? undefined : v))
+    if (name === 'Result' || name === 'defaults') return
+    const list = entries(), i = list.findIndex(x => x.name === name), e = list[i]
+    if (!e) return
+    const what = `${patch.op} ${patch.path.join('.')}`
+    if (!path.length) {                                       // the entry itself: the row's −
+        if (patch.op !== 'remove') return
+        list.splice(i, 1)
+        saveEntries(list); applyStack(`− ${name}`); presetMenu()
+        return
+    }
+    const v = editor.value[name]
+    if (isPreset(e)) { const d = diff(v, presetOverlay(e)); if (d) e.patch = d; else delete e.patch }
+    else e.overlay = serial(v)
     saveEntries(list)
-    applyStack(`${patch.op} ${[name, ...path].join('.')}`)
+    const direct = (patch.op === 'replace' || patch.op === 'add') && e.enabled !== false
+        && !path.some(k => typeof k === 'number') && !overriddenBy(name, path)
+    if (direct) applyValue(path, patch.value, what)
+    else applyStack(what)
+}
+// one value by configure: its overlay with the modes resolved (playground/options.js)
+function applyValue(path, value, what) {
+    const o = {}
+    let t = o
+    for (const k of path.slice(0, -1)) t = t[k] = {}
+    t[path[path.length - 1]] = value
+    const t0 = performance.now()
+    const effect = ht.configure(O.resolveNamed(o))
+    const ms = performance.now() - t0
+    log('configure', `${what} → ${effect} (${ms.toFixed(0)} ms)`)
+    status(`configure → ${effect}`)
+    scheduleRefresh()
+}
+// the editor drawn again (Result, the badges) once the pointer is up: a redraw while a
+// slider is dragged would end the drag
+let refreshTimer = null, pointerDown = false, refreshPending = false
+// only a slider holds the redraw back: a pointerdown on a select (its native list) or a
+// button often has no pointerup at the document, and the editor stayed stale (the
+// entries' buttons with old positions)
+document.addEventListener('pointerdown', e => { pointerDown = !!(e.target && e.target.matches && e.target.matches('input[type=range]')) }, true)
+const pointerEnd = ()=> { if (!pointerDown) return; pointerDown = false; if (refreshPending) scheduleRefresh() }
+for (const t of ['pointerup', 'pointercancel', 'change']) document.addEventListener(t, pointerEnd, true)
+window.addEventListener('blur', pointerEnd)
+function scheduleRefresh() {
+    refreshPending = true
+    clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(()=> { if (pointerDown) return; refreshPending = false; refresh() }, 150)
 }
 
 // --- ribbon: the data -------------------------------------------------------------
@@ -249,25 +481,32 @@ function initCard() {
 }
 initCard()
 
-// Add preset: the library's, the application's (app-presets.js), own ones (localStorage)
+// Add preset: the library's, the application's (app-presets.js), or a new own entry
+// (empty; + adds the options it sets), at the end of the stack (it wins)
+const NEW_OWN = '\u0000own'
 function presetMenu() {
     const sel = $('add-preset'); sel.innerHTML = ''
     sel.append(new Option('choose…', ''))
     const names = CFG.presetNames(), taken = new Set(entries().map(e => e.name))
-    let own = {}
-    try { own = JSON.parse(localStorage.getItem('hyt-playground-presets') || '{}') } catch {}
-    for (const [label, list] of [['library', names.library], ['application', names.app], ['own', Object.keys(own)]]) {
+    sel.append(new Option('new own entry', NEW_OWN))
+    for (const [label, list] of [['library', names.library], ['application', names.app]]) {
         if (!list.length) continue
         const g = document.createElement('optgroup'); g.label = label
         for (const n of list) { const o = new Option(n, n); o.disabled = taken.has(n); g.append(o) }
         sel.append(g)
     }
     sel.onchange = ()=> {
-        const name = sel.value
+        let name = sel.value
         if (!name) return
         const list = entries()
-        const e = own[name] ? { name, own: true, overlay: own[name] } : { name }
-        list.splice(list.length - 1, 0, e)          // before the url entry
+        let e = { name }
+        if (name === NEW_OWN) {
+            let k = 1
+            while (list.some(x => x.name === `own ${k}`)) k++
+            name = `own ${k}`
+            e = { name, own: true, overlay: {} }
+        }
+        list.push(e)
         saveEntries(list)
         applyStack(`+ ${name}`)
         presetMenu()
@@ -309,7 +548,7 @@ function apiCard() {
     const card = $('api-card'); card.innerHTML = '<h3>API</h3>'
     for (const f of API) {
         const box = document.createElement('div'); box.className = 'api-call'
-        const b = Object.assign(document.createElement('button'), { type: 'button' })
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'api-run', title: 'run this call' })
         let params = null
         if (f.params) {
             const host = document.createElement('div'); host.className = 'api-params'
@@ -359,10 +598,28 @@ function setTheme(t) {
 themeBtn.onclick = ()=> setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
 setTheme(params.get('theme') === 'dark' ? 'dark' : 'light')
 $('link-btn').onclick = ()=> navigator.clipboard.writeText(location.href).then(()=> status('link copied'))
+// Download: what the editor edits, as one JSON file: every entry of the stack in order
+// with its overlay as it applies (a preset with its edits), function values as their
+// source text; Result is left out (docs/dev/PLAYGROUND-2.md, section 9)
+$('download-btn').onclick = ()=> {
+    const stack = entries().map(e => {
+        const o = { name: e.name, kind: kindOf(e) }
+        if (e.enabled === false) o.enabled = false
+        if (e.options) o.options = e.options
+        o.overlay = serial(overlayOf(e))
+        if (isPreset(e) && e.patch) o.edits = e.patch
+        return o
+    })
+    const blob = new Blob([JSON.stringify({ format: 'd3-hypertree-stack', version: 1, stack }, null, 2)], { type: 'application/json' })
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'hypertree-presets.json' })
+    a.click(); setTimeout(()=> URL.revokeObjectURL(a.href), 1000)
+    log('download', `${stack.length} entries`)
+}
 
 const panel = $('panel'), splitter = $('splitter')
-const setWidth = w => { panel.style.width = `${Math.max(320, Math.min(window.innerWidth - 240, Math.round(w)))}px`; try { localStorage.setItem('p2-width', String(panel.style.width)) } catch {} }
-try { const w = localStorage.getItem('p2-width'); if (w) panel.style.width = w } catch {}
+const setWidth = w => { panel.style.width = `${Math.max(640, Math.min(window.innerWidth - 240, Math.round(w)))}px`; try { localStorage.setItem('p2-width-details', String(panel.style.width)) } catch {} }
+// (the width with the details panel: a key of its own, the old one was without it)
+try { const w = localStorage.getItem('p2-width-details'); if (w) panel.style.width = w } catch {}
 splitter.addEventListener('pointerdown', e => {
     e.preventDefault(); splitter.setPointerCapture(e.pointerId)
     const x0 = e.clientX, w0 = panel.getBoundingClientRect().width
@@ -370,7 +627,23 @@ splitter.addEventListener('pointerdown', e => {
     const up = ()=> { splitter.removeEventListener('pointermove', move); splitter.removeEventListener('pointerup', up) }
     splitter.addEventListener('pointermove', move); splitter.addEventListener('pointerup', up)
 })
-splitter.addEventListener('dblclick', ()=> setWidth(580))
+splitter.addEventListener('dblclick', ()=> setWidth(900))
+// the splitter between the editor and the details panel: the details' width (kept);
+// ← → when focused, a double click back to 320 px
+const details = $('details'), splitterDetails = $('splitter-details')
+const setDetailsWidth = w => { details.style.width = `${Math.max(200, Math.min(panel.getBoundingClientRect().width - 320, Math.round(w)))}px`; try { localStorage.setItem('p2-details-width', details.style.width) } catch {} }
+try { const w = localStorage.getItem('p2-details-width'); if (w) details.style.width = w } catch {}
+splitterDetails.addEventListener('pointerdown', e => {
+    e.preventDefault(); splitterDetails.setPointerCapture(e.pointerId)
+    const x0 = e.clientX, w0 = details.getBoundingClientRect().width
+    const move = m => setDetailsWidth(w0 - (m.clientX - x0))       // to the left: wider
+    const up = ()=> { splitterDetails.removeEventListener('pointermove', move); splitterDetails.removeEventListener('pointerup', up) }
+    splitterDetails.addEventListener('pointermove', move); splitterDetails.addEventListener('pointerup', up)
+})
+splitterDetails.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { setDetailsWidth(details.getBoundingClientRect().width + (e.key === 'ArrowLeft' ? 20 : -20)); e.preventDefault() }
+})
+splitterDetails.addEventListener('dblclick', ()=> setDetailsWidth(320))
 
 // the statistics: nodes, visible, λ, P, the center node, the last frame's layer time
 let lastMsg = ''
@@ -378,7 +651,7 @@ function status(msg) {
     if (msg) lastMsg = msg
     const c = ht && ht.unitdisk && ht.unitdisk.cache
     if (!c || !ht.data) { $('status').textContent = lastMsg; return }
-    const s = ht.args.geometry.transformation.state
+    const s = ht.state.transformation.state
     const meta = ht.unitdisk.layerStack && ht.unitdisk.layerStack.d3meta
     const layerMs = meta ? meta.Δ.reduce((a, b) => a + b, 0) : 0
     $('status').textContent = [

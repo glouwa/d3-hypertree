@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, expectScene, expectPlausibleScene } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, expectScene, expectPlausibleScene, S } from './helpers.mjs'
 
 // Data sources: every loader and file format renders right when initPromise
 // resolves (regression: asynchronously loaded files used to stay invisible
@@ -74,7 +74,7 @@ test('iconPercent: only that share of the nodes gets an icon, evenly spread', as
         await page.goto(`harness.html?gen=nTree&depth=4&childs=3&labels=1&icons=1${pct === undefined ? '' : '&iconPercent=' + pct}`)
         await page.waitForFunction(() => window.harness && harness.ht.data)
         return page.evaluate(() => {
-            const ns = []; harness.ht.data.each(n => ns.push(n))   // breadth-first, like dataInitBFS
+            const ns = []; harness.ht.data.each(n => ns.push(n))   // breadth-first, like data.initBFS
             return { n: ns.length, icons: ns.filter(n => n.precalc.icon).length,
                      firstHalf: ns.slice(0, ns.length / 2 | 0).filter(n => n.precalc.icon).length }
         })
@@ -91,11 +91,11 @@ test('iconPercent: only that share of the nodes gets an icon, evenly spread', as
 // width is the longest line; the background (labels-force) covers all lines.
 test('labels with \n render on several lines', async ({ page }) => {
     const errors = collectErrors(page)
-    await page.goto('harness.html?gen=nTree&depth=3&childs=2&filter=off')
+    await page.goto(`harness.html?gen=nTree&depth=3&childs=2&${S.FILTER_OFF}`)
     await page.waitForFunction(() => window.harness && harness.ht.data)
     const r = await page.evaluate(async () => {
         const ht = harness.ht
-        ht.args.langInitBFS = (ht, n) => { n.precalc.label = n.depth === 1 ? 'first line\nsecond, longer line\nthird' : 'one line' }
+        ht.args.lang.initBFS = (ht, n) => { n.precalc.label = n.depth === 1 ? 'first line\nsecond, longer line\nthird' : 'one line' }
         ht.updateLang_()
         ht.update.data()
         await new Promise(r => setTimeout(r, 300))

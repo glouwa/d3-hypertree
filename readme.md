@@ -90,7 +90,7 @@ see "Data Driven Configuration".
 Guess what: The hypertree configuration is structured like a hierarchy.
 The topmost objects component positioning configuration, 
 and the visualisation configuration, 
-containing configuration groups `layout`, `filter`, `interaction`, `geometry`.
+containing configuration groups `data`, `lang`, `layout`, `filter`, `view`, `layers`, `draw`, `navigation`, `interaction`.
 See section [Cheat Sheet](#options-cheat-sheet) for the complete structure.
 The following examples will only show some selected options.
 
@@ -103,9 +103,11 @@ mytree = new hyt.Hypertree(
         parent: document.body,        
     },
     {        
-        dataloader: hyt.loaders.fromFile('data/LDA128-ward.d3.json'),
-        //dataloader: ok=> ok(d3.hierarchy(...)),
-        //dataloader: ok=> ok(d3.stratify()...(table)),        
+        data: {
+            loader: hyt.loaders.fromFile('data/LDA128-ward.d3.json'),
+            //loader: ok=> ok(d3.hierarchy(...)),
+            //loader: ok=> ok(d3.stratify()...(table)),
+        },
     }
 )
 ```
@@ -148,26 +150,30 @@ and [d3-hierarchy]() for base functionality.
 Keep in mind, usually its the most simple way to print the object `n` to the console when working with data driven functions.
 
 #### User defined Node Initialization
-`dataInitBFS` and `langInitBFS` are called at startup in Breath first order.
+`data.initBFS` and `lang.initBFS` are called at startup in Breath first order.
 Use this functions to calculate static properties. 
 Some layers expect specific properties in `n.precalc` like `label`, `icon`, `imageHref`, `clickable`, `cell`.
 Label dimensions and layout weight will be stored by the hypertree component 
 in `n.precalc`.
 ```typescript
-    // dataInitBFS is called when data set changes.
+    // data.initBFS is called when data set changes.
     // node properties which do not change during runtime 
     // should be set in this function.
     // this way calculations are not necessary for each frame.
-    dataInitBFS: (ht, n)=> {
-        if (n.mergeId == 12)
-            n.precalc.imageHref = 'img/example.png'   
-    }, 
+    data: {
+        initBFS: (ht, n)=> {
+            if (n.mergeId == 12)
+                n.precalc.imageHref = 'img/example.png'
+        },
+    },
     // is called when data or language is changed, 
-    // otherwise similar to dataInitBFS.
+    // otherwise similar to data.initBFS.
     // typically node labels are calculated in this function.
-    langInitBFS: (ht, n)=> {                        
-        n.precalc.label = `Label ${n.mergeId} / ${n.precalc.layoutWeight}`
-    }
+    lang: {
+        initBFS: (ht, n)=> {
+            n.precalc.label = `Label ${n.mergeId} / ${n.precalc.layoutWeight}`
+        },
+    },
 ```
 
 ### Layer Configuration 
@@ -184,16 +190,20 @@ see [Cheat Sheet](#options-cheat-sheet) for a complete list of options.
 const mytree = new hyt.Hypertree(
     { parent: document.body },
     { 
-        dataloader: hyt.loaders.generators.nT1,
-        dataInitBFS: (ht, n)=> {
-            if (n.mergeId == 12)
-                n.precalc.imageHref = 'img/example.png'         
-        }, 
-        langInitBFS: (ht, n)=> {                        
-            n.precalc.label = `Label ${n.mergeId} / ${n.precalc.layoutWeight}`
-        },        
-        geometry: {                        
-            layerOptions:       {                
+        data: {
+            loader:  hyt.loaders.generators.nT1,
+            initBFS: (ht, n)=> {
+                if (n.mergeId == 12)
+                    n.precalc.imageHref = 'img/example.png'
+            },
+        },
+        lang: {
+            initBFS: (ht, n)=> {
+                n.precalc.label = `Label ${n.mergeId} / ${n.precalc.layoutWeight}`
+            },
+        },
+        layers: {
+            options:            {
                 'cells':       { invisible: true, hideOnDrag: true },                
                 'images':      { width: .1, height: .1 },
                 'link-arcs':   { 
@@ -214,7 +224,7 @@ const mytree = new hyt.Hypertree(
     }
 )
 ```
-It is possible to write [custom layer sets](https://github.com/glouwa/d3-hypertree/blob/master/src/models/hypertree/preset-layers.ts), and apply it by setting the `geometry.layers` property. 
+It is possible to write [custom layer sets](https://github.com/glouwa/d3-hypertree/blob/master/src/models/hypertree/preset-layers.ts), and apply it by setting the `layers.stack` property. 
 
 
 ### Non blocking API for Animations and Data updates
@@ -225,7 +235,7 @@ To start animations use the promise returning functions in `mytree.api` whereby 
 ```typescript
 const mytree = new hyt.Hypertree(
     { parent: document.body }, 
-    { dataloader: hyt.loaders.generators.nT1 }
+    { data: { loader: hyt.loaders.generators.nT1 } }
 )
 
 var animationNode1 = mytree.data.children[1]
@@ -255,22 +265,22 @@ Typical functions used in them:
 mytree = new hyt.Hypertree(
     { parent: document.body },
     { 
-        dataloader: hyt.loaders.generators.nT1,
+        data: { loader: hyt.loaders.generators.nT1 },
         interaction: {
 
             // the node click area is the voronoi cell in euclidean space.
             // this way, wherever the user clicks, a node can be associated.
-            onNodeClick: (n, m, l)=> { 
-                console.log(`#onNodeClick: Node=${n}, click coordinates=${m}, source layer=${l}`)
+            click: { onClick: (n, m, l)=> {
+                console.log(`#click: Node=${n}, click coordinates=${m}, source layer=${l}`)
 
                 mytree.api.goto({ re:-n.layout.z.re, im:-n.layout.z.im }, null)
-                    .then(()=> l.view.hypertree.drawDetailFrame())       
+                    .then(()=> l.view.hypertree.drawDetailFrame())
                 /*
                 var s = n.ancestors().find(e=> true)                
                 ud.view.hypertree.api.toggleSelection(s)
-                ud.view.hypertree.args.interaction.onNodeSelect(s)
+                ud.view.hypertree.args.interaction.selection.onChange(s)
                 */
-            },
+            } },
             
             // center node is defined as node with minimal distance to the center.
             onCenterNodeChange: n=> console.log(`#onCenterNodeChange: Node=${n}`)
@@ -298,39 +308,58 @@ new hyt.Hypertree(
         preserveAspectRatio:    'xMidYMid meet' | ...
     },
     {
-        dataloader?:            (ok:(root:N, t0:number, dl:number)=>void, err:(err)=>void)=> void   
-        dataInitBFS:            (ht:Hypertree, n:N)=> void
-        langInitBFS:            (ht:Hypertree, n:N)=> void         
-        langmap:                { [name:string]: string }  // labels by node name, applied once at initialization
-        iconmap:                { [name:string]: string }  // emojis by node name (or id), applied once
+        data: {
+            loader?:            (ok:(root:N, t0:number, dl:number)=>void, err:(err)=>void)=> void
+            initBFS:            (ht:Hypertree, n:N)=> void
+            iconmap:            { [name:string]: string }  // emojis by node name (or id), applied once
+        }
+        lang: {
+            loader?:            (ok:(langMap)=> void)=> void
+            initBFS:            (ht:Hypertree, n:N)=> void
+            map:                { [name:string]: string }  // labels by node name: the base, the loader's over it
+        }
         layout: {
             type:               (root:N, t?:number, noRecursion?:boolean) => void
             weight:             (n:N)=> number
-            initSize:           number                     // the start zoom fits the tree into this radius (default .97)
+            childOrder:         'data' | 'balanced' | 'alternating'
             rootWedge: {
                 orientation:    number
                 angle:          number
             }
+            options: {                                     // the options of a layout type
+                berge: {
+                    multirow:       boolean                // many leaf children in rows (default true)
+                    rootLinkLength: number | null          // shorter links near the root (default null)
+                }
+            }
         }
         filter: {
-            cullingRadius:      number
-            weightFilter:       null | {                   // null: no culling by weight
-                weight:         (n)=> number
-                rangeNodes:     { min:number, max:number }       // number of visible nodes (target)
-                alpha:          number                           // adaptation step per update
+            culling: {
+                radius:         number                     // nodes beyond it are hidden (default .99)
+                weightFilter:   null | {                   // null: no culling by weight
+                    weight:     (n)=> number
+                    rangeNodes: { min:number, max:number }   // number of visible nodes (target)
+                    alpha:      number                       // adaptation step per update
+                }
             }
-            focusExtension:     number
-            maxFocusRadius:     number            
-            labelScore?:        (n:N)=> number               // which nodes get a label (default: the subtree weight)
-            labelNearness:      number                       // score = labelScore × distScale^labelNearness: 2 (default) prefers the middle, 0 the weight alone (more labels at the rim)
-        }       
-        geometry: {
+            focus: {                                       // the focus circle: min(λ × extension, maxRadius)
+                extension:      number
+                maxRadius:      number
+            }
+            labels: {                                      // which nodes get a label
+                score?:         (n:N)=> number             // default: the subtree weight
+                nearness:       number                     // score × distScale^nearness: 2 (default) prefers the middle, 0 the weight alone (more labels at the rim)
+            }
+        }
+        view: {                                            // how the plane is shown
             projection:         'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection   // how the plane is drawn (default 'poincare')
             growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
-            stemRange:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)
-            layers:             LayerSpec[]                // { type, name, data, options }, see hyt.defaultLayers()
-            layerOptions: {
+            clipRadius:         number                     // the clip circle of the disk (default 1)
+        }
+        layers: {
+            stack:              LayerSpec[]                // { type, name, data, options }, see hyt.defaultLayers()
+            options: {
                 layerbase: {
                     invisible:  false
                     hideOnDrag: false                    
@@ -345,7 +374,7 @@ new hyt.Hypertree(
                 links: {
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
-                    linkCurvature:     '-' | '+' | '0' | 'l'   // '-' default (hyperbolic geodesic), '+' other side, '0' and 'l' straight
+                    curvature:         '-' | '+' | '0' | 'l'   // over draw.link.curvature for this layer
                 },
                 nodes: {
                     fill:              (n:N)=> color
@@ -369,43 +398,82 @@ new hyt.Hypertree(
                 'traces',
                 */
             }
-            nodeRadius:        (ud:IUnitDisk, n:N)=> number
-            nodeScale:         (n:N)=> number
-            nodeFilter:        (n:N)=> boolean
-            addLayer:          string[]                    // layer names to show, e.g. ['traces', 'labels']
-            removeLayer:       string[]                    // layer names to remove, e.g. ['stem-arc']
-            startPosition:     C                           // initial translation, e.g. { re:.3, im:0 }
+        }
+        draw: {                                            // what the layers draw with
+            node: {
+                radius:         (ud:IUnitDisk, n:N)=> number
+                scale:          (n:N)=> number
+                filter:         (n:N)=> boolean            // which nodes get a disk (nodes show 'leaves')
+            }
+            link: {
+                width:          (n:N)=> number
+                curvature:      '-' | '+' | '0' | 'l'      // '-' default (hyperbolic geodesic), '+' other side, '0' and 'l' straight
+            }
+            caption: {                                     // the labels' size
+                font:           string                     // only without an SVG to measure in
+                height:         number                     // a label line in disk units (default .04)
+                px:             number | null              // the labels in screen pixels (sets height)
+                ratio:          number                     // height = ratio × the font (with px)
+                shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
+            }
+            stem: {
+                range:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)
+            }
+        }
+        navigation: {
+            transformation:     (start)=> Transformation   // how the view navigates (default the hyperbolic one; the running one is ht.state.transformation)
+            start: {
+                view:           'overview' | { P:C, λ:number } | null   // the start animation's target
+                position:       C | null                   // initial translation, e.g. { re:.3, im:0 }
+                size:           number                     // the start zoom fits the tree into this radius (default .97)
+            }
         }
         interaction: {            
             // strategies: they set the node state n.hovered / n.selected; layers only show it
             // (layer options hover / selection: 'path' default, 'node' or 'none'; cells: true / false)
-            // the highlighted node (n.hovered, hover path and label, onNodeHover):
-            // default 'mousehover': the node under the mouse; 'center': the node nearest
-            // to the center, also while dragging (touch screens); 'none'
-            highlightNode:      'mousehover' | 'center' | 'none'
-            highlightUpdate:    'live' | 'settled'           // default 'live'; 'settled': when the view stands still
-            highlightDelay:     number                       // 'settled': ms of rest before it is set (default 0)
-            highlightLabelFallback: 'none' | 'ancestor'      // a node without a label: its nearest ancestor's (hover label only)
-            selection:          'none' | 'single' | 'multi'  // default 'multi'; 'single' replaces the old selection
-            maxSelections:      number                       // 'multi': the oldest is dropped beyond this (default 10)
-            clickAction:        'select' | 'goto' | 'none'   // besides onNodeClick (default 'none')
-            onNodeClick:        (n:N, m:C, l:ILayer)=> void
-            onNodeHold:         (n:N, m:C, l:ILayer)=> void  // pressed for holdDuration ms without moving; no click follows
-            holdDuration:       number                       // default 500
-            onNodeHover:        (n:N)=> void                 // highlighted node changed (mouse or center); undefined when leaving
-            onHoverNodeChange:  (n:N)=> void                 // same as onNodeHover
-            onNodeSelect:       (n:N, selected:boolean)=> void // every selection change, also replaced or dropped ones
+            highlight: {                                     // the highlighted node (n.hovered, hover path and label)
+                // default 'mousehover': the node under the mouse; 'center': the node nearest
+                // to the center, also while dragging (touch screens); 'none'
+                node:           'mousehover' | 'center' | 'none'
+                update:         'live' | 'settled'           // default 'live'; 'settled': when the view stands still
+                delay:          number                       // 'settled': ms of rest before it is set (default 0)
+                labelFallback:  'none' | 'ancestor'          // a node without a label: its nearest ancestor's (hover label only)
+                onChange:       (n:N)=> void                 // highlighted node changed (mouse or center); undefined when leaving
+            }
+            selection: {
+                mode:           'none' | 'single' | 'multi'  // default 'multi'; 'single' replaces the old selection
+                max:            number                       // 'multi': the oldest is dropped beyond this (default 10)
+                onChange:       (n:N, selected:boolean)=> void // every selection change, also replaced or dropped ones
+            }
+            hold: {
+                duration:       number                       // default 500
+                onHold:         (n:N, m:C, l:ILayer)=> void  // pressed for duration ms without moving; no click follows (default null)
+            }
+            zoom: {
+                bounds:         [ number, number ]           // [min, max] zoom; start zoom, wheel, pinch and gotoλ stay inside
+                minFill:        number | null                // the tree never fills less than this share of the disk (replaces bounds[0])
+                maxLinkLength:  number | null                // a link in the middle at most this long (replaces bounds[1])
+                wheelFactor:    number                       // zoom step per wheel notch
+            }
+            animation: {
+                duration:       number                       // ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview (default 750)
+                easing:         (t:number)=> number          // the share of the way at a share of the time
+            }
+            click: {
+                action:         'select' | 'goto' | 'none'   // besides onClick (default 'none')
+                onClick:        (n:N, m:C, l:ILayer)=> void
+            }
+            bounds: {
+                keepTreeInView: boolean                      // default true: dragging, pinching and the wheel never leave the tree behind
+            }
             onCenterNodeChange: (n:N)=> void 
-            λbounds:            [ number, number ]           // [min, max] zoom; start zoom, wheel, pinch and gotoλ stay inside
-            keepTreeInView:     boolean                      // default true: dragging, pinching and the wheel never leave the tree behind
-            wheelFactor:        number                       // zoom step per wheel notch (was wheelSensitivity)
             mouseRadius:        number
         }
     }
 )
 ```
 
-Selection API (all go through `interaction.selection`): `api.toggleSelection(n)`,
+Selection API (all go through `interaction.selection.mode`): `api.toggleSelection(n)`,
 `api.select(n)`, `api.deselect(n)`, `api.clearSelection()`.
 
 Runtime configuration: `ht.configure(overlay)` merges an overlay into the model and

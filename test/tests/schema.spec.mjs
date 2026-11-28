@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { openTree } from './helpers.mjs'
+import fs from 'node:fs'
+import { collect, render } from '../../build/ts-types.mjs'
+
+// the TypeScript names of the editor's tooltips (playground/ts-types.js) follow the
+// sources: after a change of an option's type, npm run ts-types
+test('playground/ts-types.js is current (npm run ts-types)', () => {
+    const file = fs.readFileSync(new URL('../../playground/ts-types.js', import.meta.url), 'utf8')
+    expect(file).toBe(render(collect()))
+})
 
 // playground/schema.js: the JSON Schema of the configuration for the tree editor, built
 // from the descriptors (docs/dev/PLAYGROUND-2.md, section 4)
@@ -17,7 +26,7 @@ test('every described option is in the schema, at its path', async ({ page }) =>
         return { missing, top: Object.keys(s.properties).sort() }
     })
     expect(r.missing).toEqual([])
-    expect(r.top).toEqual(expect.arrayContaining(['layout', 'filter', 'geometry', 'interaction']))
+    expect(r.top).toEqual(expect.arrayContaining(['data', 'lang', 'layout', 'filter', 'view', 'layers', 'draw', 'navigation', 'interaction']))
 })
 
 test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ranges, functions with their modes, state', async ({ page }) => {
@@ -26,31 +35,40 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
         const at = path => path.split('.').reduce((n, k) => n && n.properties && n.properties[k], s)
         const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]))
         return {
-            cullingRadius: pick(at('filter.cullingRadius'), ['type', 'minimum', 'maximum', 'multipleOf', 'default']),
-            projection:    at('geometry.projection').enum.slice(0, 3),
-            growth:        at('geometry.growth').enum.includes(null),
-            rootLinkLength: at('layout.rootLinkLength').type,
-            startPosition: Object.keys(at('geometry.startPosition').properties),
-            rangeNodes:    Object.keys(at('filter.weightFilter.rangeNodes').properties),
-            ranges:        [at('filter.weightFilter.rangeNodes').format, at('filter.weightFilter.rangeNodes').maximum, at('interaction.λbounds').format, at('interaction.λbounds').type],
-            weightFilter:  at('filter.weightFilter').type,
-            linkWidth:     at('geometry.linkWidth')['x-function'],
-            linkWidthModes: at('geometry.linkWidth')['x-modes'],
+            projection:    at('view.projection').enum.slice(0, 3),
+            growth:        at('view.growth').enum.includes(null),
+            rootLinkLength: at('layout.options.berge.rootLinkLength').type,
+            rangeNodes:    Object.keys(at('filter.culling.weightFilter.rangeNodes').properties),
+            ranges:        [at('filter.culling.weightFilter.rangeNodes').format, at('filter.culling.weightFilter.rangeNodes').maximum, at('interaction.zoom.bounds').format, at('interaction.zoom.bounds').type],
+            linkWidthModes: at('draw.link.width')['x-modes'],
             layoutType:    at('layout.type')['x-modes'],
-            onNodeClick:   at('interaction.onNodeClick')['x-callback'],
-            transformation: at('geometry.transformation').readOnly,
+            onNodeClick:   at('interaction.click.onClick')['x-callback'],
+            // the state is ht.state, not part of the model (no schema); the
+            // transformation's factory is an option with its modes
+            transformation: !at('objects') && !!at('navigation.transformation')['x-function']
+                && at('navigation.transformation')['x-modes'].join() === 'hyperbolic,pan',
             orientation:   at('layout.rootWedge.orientation')['x-unit'],
+            culling: {
+                radius: pick(at('filter.culling.radius'), ['type', 'minimum', 'maximum', 'multipleOf', 'default']),
+                weightFilter: at('filter.culling.weightFilter').type,
+            },
+            start: {
+                position: Object.keys(at('navigation.start.position').properties),
+            },
+            link: {
+                width: at('draw.link.width')['x-function'],
+            },
         }
     })
-    expect(r.cullingRadius).toEqual({ type: 'number', minimum: .5, maximum: 1, multipleOf: .01, default: expect.any(Number) })
+    expect(r.culling.radius).toEqual({ type: 'number', minimum: .5, maximum: 1, multipleOf: .01, default: expect.any(Number) })
     expect(r.projection).toEqual(['poincare', 'cayley', 'schwarz-christoffel'])
     expect(r.growth).toBe(true)
     expect(r.rootLinkLength).toEqual(['number', 'null'])
-    expect(r.startPosition).toEqual(['re', 'im'])
+    expect(r.start.position).toEqual(['re', 'im'])
     expect(r.rangeNodes).toEqual(['min', 'max'])
     expect(r.ranges).toEqual(['range', 5000, 'range', 'array'])           // ranges as one value
-    expect(r.weightFilter).toEqual(['object', 'null'])
-    expect(r.linkWidth).toEqual({ returns: 'number' })
+    expect(r.culling.weightFilter).toEqual(['object', 'null'])
+    expect(r.link.width).toEqual({ returns: 'number' })
     expect(r.linkWidthModes).toEqual(expect.arrayContaining(['thin', 'by distance only']))
     expect(r.layoutType).toEqual(expect.arrayContaining(['berge', 'spiral', 'buchheim']))
     expect(r.onNodeClick).toBe(true)
@@ -61,13 +79,13 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
 test('the layer options: every default layer with the options of its type; the layer specs as polymorphic values', async ({ page }) => {
     const r = await page.evaluate(() => {
         const s = hytSchema.build({ model: () => harness.ht.args })
-        const lo = s.properties.geometry.properties.layerOptions
+        const lo = s.properties.layers.properties.options
         const wrong = hyt.defaultLayers().filter(spec => {
             const p = lo.properties[spec.name]
             const expected = Object.keys(hytOptions.layerOptionInfos(spec.type)).filter(k => k !== 'data' && k !== 'removed').sort()
             return !p || JSON.stringify(Object.keys(p.properties).sort()) !== JSON.stringify(expected)
         }).map(s => s.name)
-        const specs = s.properties.geometry.properties.layers.items
+        const specs = s.properties.layers.properties.stack.items
         return { wrong, count: Object.keys(lo.properties).length, layers: hyt.defaultLayers().length, own: !!lo.additionalProperties,
                  variants: specs.oneOf.map(v => v.title), discriminator: specs.discriminator.propertyName }
     })
@@ -79,15 +97,15 @@ test('the layer options: every default layer with the options of its type; the l
     expect(r.discriminator).toBe('type')
 })
 
-test('x-when asks the resolved model: highlightDelay only with highlightUpdate settled; a layer option by its layer', async ({ page }) => {
+test('x-when asks the resolved model: highlight.delay only with highlight.update settled; a layer option by its layer', async ({ page }) => {
     const r = await page.evaluate(() => {
         let model = harness.ht.args
         const s = hytSchema.build({ model: () => model, layer: n => harness.harness ? {} : (harness.ht.unitdisk.layerStack.layers[n] || {}).args || {} })
-        const delay = s.properties.interaction.properties.highlightDelay
+        const delay = s.properties.interaction.properties.highlight.properties.delay
         const live = delay['x-when']()
-        model = Object.assign({}, model, { interaction: Object.assign({}, model.interaction, { highlightUpdate: 'settled' }) })
+        model = Object.assign({}, model, { interaction: Object.assign({}, model.interaction, { highlight: Object.assign({}, model.interaction.highlight, { update: 'settled' }) }) })
         const settled = delay['x-when']()
-        const hover = s.properties.geometry.properties.layerOptions.properties['labels-force'].properties.hoverTransition
+        const hover = s.properties.layers.properties.options.properties['labels-force'].properties.hoverTransition
         return { live, settled, note: delay['x-note'], hoverWhen: typeof hover['x-when'] }
     })
     expect(r).toEqual({ live: false, settled: true, note: expect.stringContaining('settled'), hoverWhen: 'function' })

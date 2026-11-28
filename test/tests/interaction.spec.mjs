@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expectScene, expectPlausibleScene } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expectScene, expectPlausibleScene, S } from './helpers.mjs'
 
 // User interactions, each checked by state (level 1) and scene snapshot (level 2).
 // The filter decides which nodes are visible, so every interaction runs once with
@@ -7,7 +7,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expect
 // once with the default filter.
 
 const configs = [
-    ['filter-off', 'gen=nTree&depth=6&childs=2&filter=off'],
+    ['filter-off', `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`],
     ['filter-default', 'gen=nTree&depth=10&childs=2'],
 ]
 
@@ -180,7 +180,7 @@ test('the back and forward mouse buttons are left to the browser', async ({ page
         const target = document.querySelector('circle.mouse-circle')         // the interaction layer's capture circle
         const box = document.querySelector('.unitDisc').getBoundingClientRect()
         const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true, cancelable: true }
-        const P0 = { ...harness.ht.args.geometry.transformation.state.P }
+        const P0 = { ...harness.ht.state.transformation.state.P }
         const out = {}
         for (const button of [3, 4]) {
             const down = new MouseEvent('mousedown', { ...at, button, buttons: button === 3 ? 8 : 16 })
@@ -192,7 +192,7 @@ test('the back and forward mouse buttons are left to the browser', async ({ page
             out[button] = { down: down.defaultPrevented, up: up.defaultPrevented }
         }
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-        const P1 = harness.ht.args.geometry.transformation.state.P
+        const P1 = harness.ht.state.transformation.state.P
         // the left button still drags (and is cancelled)
         const left = new MouseEvent('mousedown', { ...at, button: 0, buttons: 1 })
         target.dispatchEvent(left)
@@ -243,7 +243,7 @@ test('layers with hideOnDrag are hidden while dragging and come back afterwards'
 // with hideOnDrag false (the playground's emoji layer) appeared during a drag.
 test('invisible layers stay hidden while dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, 'gen=nTree&depth=5&childs=4&labels=1&icons=1&layers={"emojis":{"invisible":true,"hideOnDrag":false},"link-arcs":{"invisible":true}}')
+    await openTree(page, `gen=nTree&depth=5&childs=4&labels=1&icons=1&${S.layers({ emojis: { invisible: true, hideOnDrag: false }, 'link-arcs': { invisible: true } })}`)
     const n = name => page.evaluate(name => document.getElementById(name).querySelectorAll('*').length, name)
     expect(await n('emojis')).toBe(0)
     const box = await diskBox(page)

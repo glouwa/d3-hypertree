@@ -36,13 +36,12 @@
         const record = type => (n, ...rest) => events.push({
             type, id: n ? n.mergeId : undefined, arg: typeof rest[0] === 'boolean' ? rest[0] : undefined,
         })
-        // the stack of named overlays (the provenance names them: data, the presets, url, harness)
+        // the stack of named overlays (the provenance names them: data, the stack's entries, harness)
         const stack = hypertreeConfig.buildStack(q, { interaction: {
-            onNodeClick:        record('click'),
-            onNodeHold:         record('hold'),
-            onNodeHover:        record('hover'),
-            onHoverNodeChange:  record('hoverchange'),
-            onNodeSelect:       record('select'),
+            click:              { onClick: record('click') },
+            hold:               { onHold: record('hold') },
+            highlight:          { onChange: record('hover') },
+            selection:          { onChange: record('select') },
             onCenterNodeChange: record('center'),
         } })
 
@@ -119,7 +118,7 @@
                 return {
                     λ: r4(s.λ), P: { re: r4(s.P.re), im: r4(s.P.im) },
                     nodes, layers, labels, linkColors,
-                    selections: ht.args.objects.selections.map(n => n.mergeId).sort((a, b) => a - b),
+                    selections: ht.state.selections.map(n => n.mergeId).sort((a, b) => a - b),
                 }
             },
         }

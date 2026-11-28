@@ -1,19 +1,21 @@
 // The selection and the paths (objects.selections, objects.pathes): the node state
 // n.selected / n.hovered and the path flags the layers show (n.pathes.*).
 //
-// Selection goes through the strategy interaction.selection ('none', 'single',
-// 'multi' with interaction.maxSelections); it keeps objects.selections and the node
-// state n.selected in sync and fires onNodeSelect for every change.
+// Selection goes through the strategy interaction.selection.mode ('none', 'single',
+// 'multi' with interaction.selection.max); it keeps objects.selections and the node
+// state n.selected in sync and fires selection.onChange for every change.
 
 import { N }                      from '../data/n'
 import { Path }                   from './path'
 import { HypertreeArgs }          from '../config/schema'
+import { HypertreeState }         from './model-state'
 import { stringhash, googlePalette } from '../util/ducd'
 
 /** What the selection needs of the hypertree. */
 export interface SelectionHost {
-    args: HypertreeArgs
-    data: N
+    args:  HypertreeArgs
+    state: HypertreeState
+    data:  N
     update: { pathes: ()=> void }
 }
 
@@ -25,18 +27,18 @@ function addIfNotIn<T>(arr:T[], newE:T, side:'unshift' | 'push') : T[] {
     return arr
 }
 
-/** Selects or deselects n according to interaction.selection, then redraws. */
+/** Selects or deselects n according to interaction.selection.mode, then redraws. */
 export function select(ht:SelectionHost, n:N, selected:boolean) {
-    const mode = ht.args.interaction.selection
+    const mode = ht.args.interaction.selection.mode
     if (!n || mode === 'none') return
-    if (selected === ht.args.objects.selections.includes(n)) return
+    if (selected === ht.state.selections.includes(n)) return
     if (selected) {
         if (mode === 'single')
-            for (const s of [...ht.args.objects.selections]) setSelected(ht, s, false)
+            for (const s of [...ht.state.selections]) setSelected(ht, s, false)
         setSelected(ht, n, true)
-        const max = ht.args.interaction.maxSelections
-        while (mode === 'multi' && ht.args.objects.selections.length > max)
-            setSelected(ht, ht.args.objects.selections[0], false)   // the oldest
+        const max = ht.args.interaction.selection.max
+        while (mode === 'multi' && ht.state.selections.length > max)
+            setSelected(ht, ht.state.selections[0], false)   // the oldest
     }
     else
         setSelected(ht, n, false)
@@ -45,24 +47,24 @@ export function select(ht:SelectionHost, n:N, selected:boolean) {
 
 /** The single place that changes the selection state of a node. */
 export function setSelected(ht:SelectionHost, n:N, selected:boolean) {
-    const selections = ht.args.objects.selections
+    const selections = ht.state.selections
     if (selected === selections.includes(n)) return
     if (selected) {
         selections.push(n)
         addPath(ht, 'SelectionPath', n)
     }
     else {
-        ht.args.objects.selections = selections.filter(e=> e !== n)
+        ht.state.selections = selections.filter(e=> e !== n)
         removePath(ht, 'SelectionPath', n)
     }
     n.selected = selected
-    if (ht.args.interaction.onNodeSelect)
-        ht.args.interaction.onNodeSelect(n, selected)
+    if (ht.args.interaction.selection.onChange)
+        ht.args.interaction.selection.onChange(n, selected)
 }
 
 /** Deselects every node and redraws. */
 export function clearSelection(ht:SelectionHost) {
-    for (const s of [...ht.args.objects.selections]) setSelected(ht, s, false)
+    for (const s of [...ht.state.selections]) setSelected(ht, s, false)
     ht.update.pathes()
 }
 
@@ -74,7 +76,7 @@ export function setPathHead(ht:SelectionHost, path:Path, n:N) {
     const pt = path ? path.type : 'HoverPath'
 
     const oldPathId = pathId(pt, n)
-    const oldPath = ht.args.objects.pathes.find(e=> e.id === oldPathId)
+    const oldPath = ht.state.pathes.find(e=> e.id === oldPathId)
 
     if (oldPath) {
         removePath(ht, pt, oldPath.head)
@@ -96,7 +98,7 @@ export function selectQuery(ht:SelectionHost, query:string) {
         n.pathes.finalcolor = undefined
         n.pathes.isPartOfAnyQuery = false
     })
-    ht.args.objects.pathes = []
+    ht.state.pathes = []
     ht.data.each(n=> {
         if (n.data) {
             if (n.data.name.toLowerCase().includes(lq))
@@ -126,7 +128,7 @@ export function addPath(ht:SelectionHost, pathType:string, n:N) : Path {
         color:     color,
     }
 
-    ht.args.objects.pathes.push(newpath)
+    ht.state.pathes.push(newpath)
     n.pathes.headof = newpath
     if (pathType !== 'HoverPath')
         n.pathes.finalcolor = n.pathes.labelcolor = newpath.color
@@ -144,7 +146,7 @@ export function addPath(ht:SelectionHost, pathType:string, n:N) : Path {
 export function removePath(ht:SelectionHost, pathType:string, n:N) {
     const id = pathId(pathType, n)
 
-    ht.args.objects.pathes = ht.args.objects.pathes.filter(e=> e.id !== id)
+    ht.state.pathes = ht.state.pathes.filter(e=> e.id !== id)
     n.pathes.headof = undefined
     if (pathType !== 'HoverPath')
         n.pathes.labelcolor = undefined
