@@ -78,16 +78,51 @@ export function layoutSpiral(root)
     return root
 }
 
-export function layoutBuchheim(root) {
-    root = tree().size([2 * Math.PI, 0.9])(root)
-    dfs(root, n=> {
-        const a = n.x - Math.PI/2
-        setZ(n, { 
-            re:n.y * Math.cos(a), 
-            im:n.y * Math.sin(a) 
-        })
+// The tidy tree of Buchheim, Jünger and Leipert ("Improving Walker's Algorithm to Run
+// in Linear Time", Graph Drawing 2002, LNCS 2528, 344–353; Reingold–Tilford for
+// n-ary trees in O(n), as d3.tree implements it), radial and hyperbolic
+// (docs/dev/MORE-LAYOUT.md):
+//
+// - the tidy algorithm gives every node its angle (layout.tidyθ): the leaves in their
+//   order around the root wedge (layout.rootWedge), every parent centered over its
+//   children, neighboring subtrees as close as their contours allow (siblings 1,
+//   cousins 2, divided by the depth: the radial variant of d3's documentation);
+// - the distance from the root follows λ: depth d at the hyperbolic distance
+//   d · 2 artanh λ, the disk radius tanh(d · artanh λ). The root's children are λ
+//   from the center, as a link at the center in layoutBergé.
+//
+// Like every layout function it lays out one node with noRecursion (the filter and
+// the zoom lay out node by node: filter/culling.ts layoutNode, hypertree.ts
+// updateLayoutPath_), the subtree without. Until v2 it ran d3.tree on the node's own
+// subtree on every call: with noRecursion the node became a root at the center (the
+// tree fell apart as soon as the filter or the wheel laid out a node); it ignored λ
+// (zooming did nothing) and the root wedge.
+export function layoutBuchheim(n:N, λ:number, noRecursion=false) {
+    const root = <N>n.ancestors().pop()
+    if (!noRecursion || !n.layout || (<any>n.layout).tidyθ === undefined) tidyAngles(root)
+    const a = Math.atanh(Math.min(Math.max(λ, 1e-9), .999999))
+    const place = (m:N)=> {
+        const θ = (<any>m.layout).tidyθ, r = Math.tanh(m.depth * a)
+        setZ(m, { re: r * Math.cos(θ), im: r * Math.sin(θ) })
+    }
+    if (noRecursion) place(n)
+    else n.each(place)
+    return n
+}
+
+// the angles of the tidy tree in the root wedge (root.layout.wedge, set from
+// layout.rootWedge when the data is initialized; the whole circle without one)
+function tidyAngles(root:N) {
+    const w = root.layout && root.layout.wedge
+    const α = w ? w.α : -π
+    const width = w ? (((w.Ω - w.α) % (2 * π)) + 2 * π) % (2 * π) || 2 * π : 2 * π
+    // d3.tree writes x (0..1 across the leaves, half a separation free at both ends:
+    // the first and the last leaf don't meet on a whole circle) and y
+    tree<N>().size([1, 1]).separation((p, q)=> (p.parent === q.parent ? 1 : 2) / Math.max(1, p.depth))(<any>root)
+    root.each(m=> {
+        m.layout = m.layout || <any>{}
+        ;(<any>m.layout).tidyθ = α + (<any>m).x * width
     })
-    return root
 }
 
 export function layoutLamping(n, wedge = { p:{ re:0, im:0 }, m:{ re:0, im:1 }, α:Math.PI }) {
