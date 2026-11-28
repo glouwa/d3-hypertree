@@ -12,6 +12,7 @@ import { computeWeights }      from './data/weights'
 import { orderChildren }       from './data/children-order'
 import { setZ }                from './layout/layouts'
 import { applyλBounds, findInitλ } from './layout/fit'
+import { settleMagic }         from './filter/culling'
 import { overview, OverviewOptions, OverviewView } from './layout/overview'
 import { πify }                from './geometry/hyperbolic-math'
 import { C }                   from './geometry/hyperbolic-math'
@@ -286,6 +287,7 @@ export class Hypertree
         mergeInto(this.args, overlay, 'configure', this.provenance)
         const paths = pathsOf(overlay)
         const effect = this.applyEffects(paths.map(effectOf))
+        this.settleFilter(paths, effect)
         // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
         if (this.data && paths.some(p=> p === 'draw.caption.px' || p === 'draw.caption.ratio')) sizeCaptions(this)
         return effect
@@ -318,11 +320,25 @@ export class Hypertree
         Object.assign(old, next)
         this.provenance = resolved.provenance
         const effect = this.applyEffects(paths.map(effectOf))
+        this.settleFilter(paths, effect)
         if (anchor && anchorAt && effect !== 'data') this.keepAt(anchor, anchorAt)
         // the labels in screen pixels: caption.height is derived from caption.px at run time
         // (layers/caption-px.ts), the new model has the overlay's value again
         if (this.data && this.args.draw.caption.px !== null && this.args.draw.caption.px !== undefined) sizeCaptions(this)
         return effect
+    }
+
+    // A changed filter option (e.g. filter.relatedness) can change how many nodes are
+    // visible without changing rangeNodes. The frame of the effect ran adjustMagic with
+    // the count from before (in the range: no step) and nothing followed: the tree stayed
+    // below rangeNodes.min until the next interaction. So magic settles at once (the
+    // steps without drawing, as settleMagic after a wheel burst), then one frame shows it.
+    // (A 'data' effect settles in its initialization.)
+    private settleFilter(paths:string[], effect:Effect) {
+        if (!this.data || !this.unitdisk || effect === 'data' || !this.args.filter.culling.weightFilter) return
+        if (!paths.some(p=> p === 'filter' || p.startsWith('filter.'))) return
+        settleMagic(this.unitdisk, this.unitdisk.cache, 50)
+        this.update.transformation()
     }
 
     // the effects of changed options: 'data' initializes everything; the others do not

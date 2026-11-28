@@ -10,6 +10,7 @@ window.hytTsTypes = {
         "filter.culling": "CullingOptions",
         "filter.focus": "FocusOptions",
         "filter.labels": "LabelChoiceOptions",
+        "filter.relatedness": "RelatednessOptions | null",
         "view": "ViewOptions",
         "draw": "DrawOptions",
         "layers": "LayersOptions",

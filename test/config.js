@@ -51,6 +51,8 @@
     // the data
 
     const DATA_PARAMS = ['gen', 'depth', 'childs', 'n', 'arms', 'file', 'lang', 'labels', 'multiline', 'icons', 'iconPercent', 'values']
+    const APP_BRANCH_PAGE = [{ name: 'highlightCell' }, { name: 'treeOfLife.base' }, { name: 'treeOfLife.branch' }, { name: 'treeOfLife.view.rect' },
+        { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
     const SOURCES = [
         ['gen:nTree', 'Generator: n-ary tree'],
         ['gen:star', 'Generator: star'],
@@ -59,8 +61,11 @@
         ['gen:fan', 'Generator: fan and binary subtree'],
         ['file:fixtures/flare.csv', 'File: flare.csv (CSV, dot paths)'],
         ['file:fixtures/filesystem.d3.json', 'File: filesystem.d3.json (10k nodes, sizes; preset infovisFiles)'],
-        ['file:fixtures/primates.d3.json', 'File: primates.d3.json (Tree of Life, 1.1k nodes, depth 19)'],
-        ['file:fixtures/embryophyta.d3.json', 'File: embryophyta.d3.json (Tree of Life, land plants: 46k nodes, depth 88)'],
+        // the Tree of Life files with the presets the app composes a branch page of
+        // (hypertree-of-life treeOfLife.page: highlightCell, base, branch, the rectangle
+        // view, the label size of settings.labelPx)
+        ['file:fixtures/primates.d3.json', 'File: primates.d3.json (Tree of Life, 1.1k nodes, depth 19)', APP_BRANCH_PAGE],
+        ['file:fixtures/embryophyta.d3.json', 'File: embryophyta.d3.json (Tree of Life, land plants: 46k nodes, depth 88)', APP_BRANCH_PAGE],
         // the presets of hypertree-of-life as a tree: each path from the root a page's
         // composition (treeOfLife.page; the app's e2e presets-copy test keeps it so); a
         // click opens the playground with the presets of the node's path (its data.href)

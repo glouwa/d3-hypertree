@@ -4,6 +4,7 @@ import { dfs2, dfsFlat2, dfsFlat }  from '../geometry/hyperbolic-math'
 import { TransformationCache }      from './frame-cache'
 import { C, CptoCk, CktoCp, πify }  from '../geometry/hyperbolic-math'
 import { CassignC }                 from '../geometry/hyperbolic-math'
+import { RelatednessOptions }       from '../config/schema'
 
 import { doVoronoiStuff }           from './labels'
 import { doLabelStuff }             from './labels'
@@ -143,13 +144,82 @@ function settle(ud:IUnitDisk) {
     })
 }
 
+// Experimental: the relation in the tree to the center node (filter.relatedness,
+// docs/dev/WEIGHTS-CONCEPT.md). up: how many levels above the center node the node's
+// branch leaves the path; down: how far below that branch point it lies. The path's nodes
+// (ancestors of the center, and the center) are 1; the center's subtree by `below`, the
+// other branches by `up` (beyond its table × `beyond` per level). Set on the node in the
+// culling walk (n.relUp, n.relDown, n.relatedness: from the parent, O(1)).
+// r: the node's distance from the center of the view (for rel.boostRadius)
+export function relatednessFactor(rel:RelatednessOptions, up:number, down:number, r = 0) : number {
+    if (down === 0) return 1
+    if (up === 0) {
+        // the reference's subtree: boosted while within boostRadius of the center of the
+        // view (× boost in the middle, fading to × 1 at boostRadius), else by levels
+        if (rel.boostRadius) return 1 + ((rel.boost || 1) - 1) * Math.max(0, 1 - r / rel.boostRadius)
+        return down < rel.below.length ? rel.below[down] : 1
+    }
+    const t = rel.up
+    const f = up < t.length ? t[up] : t[t.length - 1] * Math.pow(rel.beyond, up - t.length + 1)
+    // the floor: far relatives less likely, never impossible (on long chains beyond^up
+    // reached 1e-20: no magic brought them back, rangeNodes was out of reach)
+    return Math.max(f, rel.min || 0)
+}
+function commonAncestor(a:N, b:N) : N {
+    while (a.depth > b.depth) a = a.parent
+    while (b.depth > a.depth) b = b.parent
+    while (a !== b) { a = a.parent; b = b.parent }
+    return a
+}
+// The node the relation is measured from. rel.reference 'middle': the lowest common
+// ancestor of the last frame's visible nodes within rel.middleRadius (default .5) of the
+// center of the view; when the middle is empty space between branches it is a node
+// further up, and a small move changes it little (the nearest node jumped between tiny
+// side branches, and with it the visibility of many nodes). Else the center node.
+function referenceNode(rel:RelatednessOptions, center:N, last:N[] | undefined) : N {
+    if (rel.reference !== 'middle' || !last || !last.length) return center
+    const R = rel.middleRadius || .5
+    let lca:N = null
+    for (const n of last) if (n.cachep && n.cachep.r < R) lca = lca ? commonAncestor(lca, n) : n
+    return lca || center
+}
+// up of the reference's ancestors (and the reference: 0). rel.named: only the named
+// ancestors (precalc.label) count as a level: the Open Tree has many unnamed MRCA levels
+// between two named groups, so a sister order was "cousin" 3–5 levels up.
+function referenceUps(rel:RelatednessOptions, ref:N) : Map<N, number> {
+    const ups = new Map<N, number>()
+    let k = 0
+    for (let a = ref; a; a = a.parent) {
+        ups.set(a, k)
+        if (!rel.named || a.precalc.label) k++
+    }
+    return ups
+}
+// up / down of n from its parent (visited before it in this frame's walk), else by its
+// nearest ancestor on the reference's path; n.cachep must be set (the boost by radius)
+let relFrame = 0
+function setRelatedness(rel:RelatednessOptions, n:N, ups:Map<N, number>) {
+    const m = <any>n, p = <any>n.parent
+    const up = ups.get(n)
+    if (up !== undefined) { m.relUp = up; m.relDown = 0 }
+    else if (p && p.relFrame === relFrame) { m.relUp = p.relUp; m.relDown = p.relDown + 1 }
+    else {
+        let a:N = n, d = 0
+        while (a && !ups.has(a)) { a = a.parent; d++ }
+        m.relUp = a ? ups.get(a) : 0; m.relDown = a ? d : 0
+    }
+    m.relFrame = relFrame
+    m.relatedness = relatednessFactor(rel, m.relUp, m.relDown, n.cachep ? n.cachep.r : 0)
+}
+
 function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 {
     const normλ =     ud.args.transformation.state.λ
     cache.focusR = Math.min(normλ * ud.args.model.filter.focus.extension, ud.args.model.filter.focus.maxRadius)
 
-    console.assert(cache.focusR < 1 && cache.focusR > 0)    
+    console.assert(cache.focusR < 1 && cache.focusR > 0)
     adjustMagic(ud, cache)
+    const lastVisible = cache.unculledNodes            // (filter.relatedness: the reference 'middle')
 
     // select visible nodes
     
@@ -166,15 +236,24 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // a node in it (for adjustMagic)
     let focusCount = 0
 
+    // filter.relatedness: measured from the center node (the last of the path, the start
+    // node) or the common ancestor of the middle (referenceNode)
+    const rel = ud.args.model.filter.relatedness
+    const relCulling = !!(rel && rel.culling)
+    const relUps = rel ? referenceUps(rel, referenceNode(rel, path[path.length - 1], lastVisible)) : null
+    relFrame++
+
     function abortfilter(n, idx, highway) { // return false to abort
         const wf = ud.args.model.filter.culling.weightFilter
         n.minWeight = wf === null ? 0                     // no weight culling
                     : highway[0].precalc.cullingWeight / ud.view.hypertree.state.magic / mf
         peocessNodeTransformation(ud, cache, n)
-        peocessNode(ud, cache, n, cache.focusR, n.minWeight)
+        if (rel) setRelatedness(rel, n, relUps)
+        const factor = relCulling ? n.relatedness : 1     // the culling weight × ρ
+        peocessNode(ud, cache, n, cache.focusR, n.minWeight, factor)
         if (!n.isOut && (!n.isOutλ || (n.parent && !n.parent.isOutλ))) focusCount++
-        if (n !== startNode && !n.isOut99 && n.precalc.cullingWeight > 0) {
-            const at = highway[0].precalc.cullingWeight / n.precalc.cullingWeight
+        if (n !== startNode && !n.isOut99 && n.precalc.cullingWeight * factor > 0) {
+            const at = highway[0].precalc.cullingWeight / (n.precalc.cullingWeight * factor)
             if (n.isOut && n.isOutWeight) {                                         // hidden by its weight
                 if (nextShowAt === null || at < nextShowAt) nextShowAt = at
             }
@@ -194,6 +273,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const t1 = performance.now()    
     // select visible nodes - rootnode extra
     if (ud.args.data) {
+        const root = <any>ud.args.data
+        root.relUp = root.relDown = undefined; root.relatedness = 1      // an ancestor of every node
         peocessNodeTransformation(ud, cache, ud.args.data)
         peocessNode(ud, cache, ud.args.data, cache.focusR, 0)
         // root ist nicht in uncullednodes! (gut)
@@ -239,6 +320,7 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
         }
         // go up and transform
         pathnodes.reverse().forEach(n=> {
+            (<any>n).relatedness = 1                                     // drawn anyway (a selected path)
             peocessNodeTransformation(ud, cache, n)
             peocessNode(ud, cache, n, cache.focusR, 0)
         })
@@ -446,14 +528,15 @@ function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
     n.cachep = CktoCp(n.cache)   
 }
 
-function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight) {    
+// factor: the culling weight's factor (filter.relatedness), 1 without
+function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, factor = 1) {
     n.strCache =                   `${n.cache.re} ${n.cache.im}`    
     n.transformStrCache =          ` translate(${n.strCache})`
     n.transformStrCacheZ =         ` translate(${n.layout.zStrCache})`
     
     n.isOutλ =                     n.cachep.r >= focusR
     n.isOut99 =                    n.cachep.r >= ud.args.model.filter.culling.radius
-    n.isOutWeight =                n.precalc.cullingWeight <= minWeight
+    n.isOutWeight =                n.precalc.cullingWeight * factor <= minWeight
     n.distScale =                  ud.args.transformation.transformDist(n.cache)
     n.dampedDistScale =            n.distScale * (.5 / n.distScale + .5)
     n.scaleStrText =               ` scale(${n.dampedDistScale})`

@@ -1,6 +1,8 @@
 import { N }                        from '../data/n'
 import { IUnitDisk }                from "../view/unitdisk"
 import { TransformationCache }      from './frame-cache'
+import { LabelRings }               from '../config/schema'
+import { relatednessFactor }        from './culling'
 
 // The parts of the frame after the culling: the voronoi cells, the label selection
 // and the images.
@@ -60,8 +62,10 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
     if (!args.hoverLabel && !args.hoverPathLabels && !root.length) return labelsFor(ud, args.maxLabels)
     const max = args.maxLabels === undefined || args.maxLabels === null ? DEFAULT_MAX_LABELS : args.maxLabels
     const hover = args.hoverLabel ? unculled.filter((n:N)=> n.hovered && shown(n) && !root.includes(n)) : []
-    const path = !args.hoverPathLabels ? [] : unculled
+    const onPath = !args.hoverPathLabels ? [] : unculled
         .filter((n:N)=> !hover.includes(n) && !root.includes(n) && n.pathes && n.pathes.isPartOfAnyHoverPath && shown(n))
+    const rings = ud.args.model.filter.labels.rings
+    const path = (rings ? withinRings(ud, onPath, rings) : onPath)
         .sort((a, b)=> b.depth - a.depth)                          // the hovered node (its head), then the nearest
         .slice(0, Math.max(0, max - hover.length - root.length))
     const taken = new Set([...root, ...hover, ...path])
@@ -71,6 +75,24 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
     const twice = base.filter(n=> taken.has(n)).length
     if (twice) base = labelsFor(ud, rest + twice)
     return base.filter(n=> !taken.has(n)).slice(0, rest).concat(root, hover, path)
+}
+
+/**
+ * filter.labels.rings (experimental): of the given nodes at most max[i] in ring i of the
+ * distance from the center of the view (n.cachep.r, in the disk), the ones with the
+ * highest label weight first. The order of the result is that of the input.
+ */
+function withinRings(ud:IUnitDisk, nodes:N[], rings:LabelRings) : N[] {
+    const count = rings.max.map(()=> 0), keep = new Set<N>()
+    const byWeight = [...nodes].sort((a, b)=> labelWeight(ud, b) - labelWeight(ud, a))
+    for (const n of byWeight) {
+        const r = n.cachep ? n.cachep.r : 0
+        let i = 0
+        while (i < rings.bounds.length && r >= rings.bounds[i]) i++
+        const m = i < rings.max.length ? rings.max[i] : Infinity
+        if (count[i] < m) { count[i]++; keep.add(n) }
+    }
+    return nodes.filter(n=> keep.has(n))
 }
 
 /**
@@ -92,7 +114,15 @@ export function labelWeight(ud:IUnitDisk, n:N) : number {
  */
 export function labelPriority(ud:IUnitDisk, n:N) : number {
     const p = ud.args.model.filter.labels.centerDistance
-    const w = labelWeight(ud, n)
+    // filter.relatedness (experimental): × the relation to the center node, set by the culling
+    const rel = ud.args.model.filter.relatedness
+    // (with rel.ancestors the ancestors of the center node weakened by their level as a
+    // sibling branch there, labels only: the culling needs the path to the center)
+    const m = <any>n
+    const ρ = !rel || !rel.labels || m.relatedness === undefined ? 1
+            : rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1)
+            : m.relatedness
+    const w = labelWeight(ud, n) * ρ
     return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
 }
 

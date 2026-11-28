@@ -28,11 +28,11 @@
         const defaultOf = ctx.defaultOf || (() => undefined)
 
         // the description: the doc, the unit, the values' docs
+        // (a small Markdown, rendered by the editor's details: the values' docs as a list)
         const describe = info => {
-            const parts = [info.doc]
-            if (info.unit) parts.push(`(${info.unit})`)
-            if (info.valueDocs) parts.push(Object.entries(info.valueDocs).map(([k, v]) => `${k}: ${v}`).join('; '))
-            return parts.filter(Boolean).join(' ')
+            const head = [info.doc, info.unit ? `(${info.unit})` : null].filter(Boolean).join(' ')
+            const values = info.valueDocs ? Object.entries(info.valueDocs).map(([k, v]) => `- \`${k}\`: ${v}`).join('\n') : ''
+            return [head, values].filter(Boolean).join('\n\n')
         }
         const nullable = (type, info) => info.nullable ? [type, 'null'] : type
         const bounds = info => {
@@ -55,6 +55,8 @@
                 case 'enum':     s = { enum: info.nullable ? [...info.values, null] : [...info.values] }; break
                 // ranges as one value (the editor's format 'range': two thumbs on one track)
                 case 'pair':     s = Object.assign({ type: nullable('array', info), format: 'range', items: { type: 'number' }, minItems: 2, maxItems: 2 }, bounds(info)); break
+                // a list of numbers (e.g. filter.relatedness.up: a factor per level)
+                case 'numbers':  s = { type: nullable('array', info), items: Object.assign({ type: 'number' }, bounds(info)) }; break
                 case 'range':    s = Object.assign({ type: nullable('object', info), format: 'range', properties: { min: { type: 'number' }, max: { type: 'number' } }, required: ['min', 'max'] }, bounds(info)); break
                 case 'point':    s = { type: nullable('object', info), properties: { re: number(info, { description: 'the real part: left (−) to right (+)' }), im: number(info, { description: 'the imaginary part: up (−) to down (+) in the disk' }) }, required: ['re', 'im'] }; break
                 case 'function':

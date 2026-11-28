@@ -61,6 +61,7 @@ export interface HypertreeArgs
         culling:            CullingOptions
         focus:              FocusOptions
         labels:             LabelChoiceOptions
+        relatedness:        RelatednessOptions | null   // experimental; null: off
     }
     view:                   ViewOptions
     draw:                   DrawOptions
@@ -213,6 +214,40 @@ export interface LabelChoiceOptions {
     // score alone, as many labels at the rim as there are heavy nodes there. No effect
     // with the Euclidean transformation (distScale 1). (Until 2026-11-28 nearness.)
     centerDistance: number
+    // experimental: the hover path's labels at most max[i] in ring i of the distance from
+    // the center of the view (r in the disk: ring 0 r < bounds[0], …, the last r >=
+    // bounds[last]), the path nodes with the highest score first; the path keeps its
+    // place before the other labels. null: no limit (docs/dev/WEIGHTS-CONCEPT.md)
+    rings:          LabelRings | null
+}
+
+/** Rings of the distance from the center of the view with a label quota each. */
+export interface LabelRings {
+    bounds:         number[]                         // ascending, in 0..1 (e.g. [.5, .75, .9])
+    max:            number[]                         // one more than bounds (e.g. [Infinity, Infinity, 2, 1])
+}
+
+/**
+ * Experimental: the relation in the tree to the center node (cache.centerNode) as a
+ * factor ρ on the culling weight and the label score (filter/culling.ts, filter/labels.ts;
+ * docs/dev/WEIGHTS-CONCEPT.md). up: how many levels above the center node a node's branch
+ * leaves the path to it (0: the center, its subtree, its ancestors); down: how far below
+ * that branch point the node lies. ρ = up 0 ? below[down] (beyond the table 1)
+ * : up[up], beyond the table its last value × beyond per level more.
+ */
+export interface RelatednessOptions {
+    up:             number[]                         // by up: 0 (1), 1 siblings, 2 cousins …
+    beyond:         number                           // per level beyond the up table
+    min:            number                           // the floor of ρ (far relatives less likely, never impossible), e.g. .01
+    below:          number[]                         // the center's subtree by down: the center, children, grandchildren …
+    culling:        boolean                          // the culling weight × ρ
+    labels:         boolean                          // the label score × ρ
+    ancestors?:     boolean                          // labels: the center's ancestors weakened by their level like a sibling branch there (the culling keeps them: the path)
+    named?:         boolean                          // up counts only the named ancestors (precalc.label), not every level (trees with many unnamed levels)
+    reference?:     'center' | 'middle'              // from what: the center node (default), or the common ancestor of the visible nodes within middleRadius of the center of the view (steadier)
+    middleRadius?:  number                           // for reference 'middle' (default .5)
+    boost?:         number                           // with boostRadius: the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
+    boostRadius?:   number                           // e.g. .5
 }
 
 /** The node disks (layer nodes). */
@@ -372,8 +407,10 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
         labels: {
             score:          null,
-            centerDistance:       2,
+            centerDistance: 2,
+            rings:          null,
         },
+        relatedness:        null,
     },
     view: {
         projection:         'poincare',
@@ -475,7 +512,9 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter':                     'frame',
     'filter.culling.weightFilter.weight': 'layout',     // the culling weights are summed with the layout weights
     'filter.labels.score':          'frame',
-    'filter.labels.centerDistance':       'frame',
+    'filter.labels.centerDistance': 'frame',
+    'filter.labels.rings':          'frame',
+    'filter.relatedness':           'frame',
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'layers':                     'layers',
     'draw':                       'frame',

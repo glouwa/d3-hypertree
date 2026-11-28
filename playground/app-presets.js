@@ -129,6 +129,8 @@
             culling: {
                 weightFilter: { rangeNodes: { min: 750, max: 1000 } },
             },
+            relatedness: { up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5,
+                           reference: 'middle', named: true, culling: true, labels: true, ancestors: true },
         },
         layers: {
             options: {
