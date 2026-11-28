@@ -699,3 +699,33 @@ test('layout: options on the left, the tree, the layer list in its own panel on 
     })
     expect(r).toEqual({ order: true, leftWidth: 389, rightWidth: 389, layersInRight: true, layersNotLeft: true, open: true })
 })
+
+test('the copy of the application presets (app-presets.js) can be added and composed like the application does', async ({ page }) => {
+    const errors = collectErrors(page)
+    const stack = [{ name: 'treeOfLife.page', options: { page: 'branch', view: 'rect' } }]
+    await page.goto(`../playground/?gen=nTree&depth=6&childs=2&labels=1&stack=${encodeURIComponent(JSON.stringify(stack))}`)
+    await ready(page)
+    const r = await page.evaluate(() => ({
+        app: hypertreeConfig.presetNames().app,
+        // every registered preset gives an overlay with options of the model
+        sets: Object.entries(window.hytPresets).map(([n, f]) => [n, hyt.pathsOf(f()).length > 0]),
+        kind: document.querySelector('.stack .entry[data-entry="treeOfLife.page"] .kind').textContent,
+        projection: ht.args.geometry.projection,
+        nearness: ht.args.filter.labelNearness,
+        maxLinkLength: ht.args.interaction.maxLinkLength,
+        options: [...document.querySelectorAll('#controls select optgroup[label="application"] option')].map(o => o.value),
+    }))
+    expect(r.app).toEqual(expect.arrayContaining(['treeOfLife.page', 'treeOfLife.base', 'treeOfLife.branch', 'treeOfLife.main',
+        'treeOfLife.phone', 'treeOfLife.phoneRect', 'treeOfLife.centerHighlight', 'treeOfLife.view.rect', 'treeOfLife.view.half-band']))
+    expect(r.sets.filter(([, ok]) => !ok)).toEqual([])
+    expect(r.kind).toBe('app')
+    expect(r.projection).toBe('schwarz-christoffel')
+    expect(r.nearness).toBe(0)
+    expect(r.maxLinkLength).toBeCloseTo(.25 * 1.75)
+    expect(r.options).toEqual(r.app)
+    // the harness ("Open as test") knows them too
+    await page.goto(`../test/harness.html?gen=nTree&depth=4&stack=${encodeURIComponent(JSON.stringify(stack))}`)
+    await page.waitForFunction(() => window.harness && window.harness.ht && window.harness.ht.args, null, { timeout: 15000 })
+    expect(await page.evaluate(() => window.harness.ht.args.geometry.projection)).toBe('schwarz-christoffel')
+    expectNoErrors(errors)
+})

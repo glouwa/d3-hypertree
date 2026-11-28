@@ -8,7 +8,8 @@
 //   gen=star&n=250                one root with n children
 //   gen=path&n=50                 a path of n nodes
 //   gen=deepStar&arms=4&depth=30  root with arms, each a path
-//   gen=data                      small inline tree via loaders.fromData
+//   gen=data                      small inline tree via loaders.fromData (tests only, not
+//                                 in the playground's sources)
 //   gen=fan&n=100&depth=3         root with a fan (node "fan" with n leaf children) and
 //                                 a full binary subtree "binary" with 2^depth leaves
 //   file=fixtures/flare.csv       loaders.fromFile (.d3.json, .csv, SKOS/TreeML .xml),
@@ -73,11 +74,7 @@
         ['gen:path', 'Generator: path'],
         ['gen:deepStar', 'Generator: deep star'],
         ['gen:fan', 'Generator: fan and binary subtree'],
-        ['gen:data', 'fromData: small inline tree'],
-        ['file:fixtures/small.d3.json', 'File: small.d3.json (d3 hierarchy)'],
         ['file:fixtures/flare.csv', 'File: flare.csv (CSV, dot paths)'],
-        ['file:fixtures/animals.skos.xml', 'File: animals.skos.xml (SKOS)'],
-        ['file:fixtures/primates.treeml.xml', 'File: primates.treeml.xml (TreeML)'],
         ['file:fixtures/filesystem.d3.json', 'File: filesystem.d3.json (10k nodes, sizes; preset infovisFiles)'],
         ['file:fixtures/primates.d3.json', 'File: primates.d3.json (Tree of Life, 1.1k nodes, depth 19)'],
         ['file:fixtures/embryophyta.d3.json', 'File: embryophyta.d3.json (Tree of Life, land plants: 46k nodes, depth 88)'],
@@ -104,7 +101,8 @@
         const loaders = {
             nTree:    ok => hyt.nTree(ok, num(q, 'depth', 10), num(q, 'childs', 2)),
             star:     hyt.star_(num(q, 'n', 250)),
-            path:     hyt.path_(num(q, 'n', 50)),
+            // n nodes like star (path_(len) makes len links below the root: len + 1 nodes)
+            path:     hyt.path_(num(q, 'n', 50) - 1),
             deepStar: ok => hyt.deepStar(ok, num(q, 'arms', 4), num(q, 'depth', 30)),
             data:     hyt.fromData(inlineData),
             fan:      ok => hyt.fromData(fanData(num(q, 'n', 100), num(q, 'depth', 3)))(ok),   // lazy: depth is also deepStar's
@@ -118,8 +116,11 @@
             model.langInitBFS = (ht, n) => { n.precalc.label = ht.langMap && ht.langMap[n.data.name] }
         }
         if (q.get('labels') === '1') {
+            // breadth-first numbers, from 0 at the root on every pass (the initialization
+            // runs again after a data or layout change; a counter kept across passes
+            // numbered the root "Node 251" on a path of 251 nodes)
             let i = 0
-            model.langInitBFS = (ht, n) => { n.precalc.label = 'Node ' + (i++) }
+            model.langInitBFS = (ht, n) => { if (!n.parent) i = 0; n.precalc.label = 'Node ' + (i++) }
         }
         if (q.get('labels') === 'name') {
             // the node's own name (CSV ids are dot paths: use the last segment)

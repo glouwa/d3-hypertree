@@ -584,10 +584,11 @@
                     : v === 'fan' ? `hyt.fromData(fan of ${d.n}, binary depth ${d.childs})`
                     : v === 'deepStar' ? `hyt.deepStar(${d.arms} arms, depth ${d.armDepth})`
                     : 'hyt.fromData(small inline tree)' })
-        const langStep = step('Load the language map', 'langloader',
+        // the language file belongs to small.d3.json, which is no longer a source of the
+        // playground (tests only): no checkbox, an old link with lang=1 still shows it
+        step('Load the language map', 'langloader',
             'Loads a map from node names to display texts, used by langInitBFS. Runs in parallel to the data loader.',
             () => d.lang ? "hyt.fromLangFile('fixtures/small.lang.json')" : 'none (empty map)')
-        dataCheck(langStep, 'Language file small.lang.json', 'lang', () => d.source === 'file:fixtures/small.d3.json')
         step('Set up the nodes', null, 'Internal: ids, empty precalc, the root wedge from layout.rootWedge (see Layout).')
         step('Sum the weights', 'layout.weight, filter.weightFilter.weight',
             'Weights per node, summed over each subtree: the layout weight shares the space among children, the culling weight decides what the filter hides (both in Layout and Filter).',
