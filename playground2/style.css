@@ -1,0 +1,71 @@
+/* playground 2: a ribbon at the top, one panel (the preset tree) on the left, the tree */
+/* Roboto (the copies in the editor's demo; resolved by the vite alias) */
+@font-face { font-family: 'Roboto'; font-style: normal; font-weight: 400; src: url('object-tree-editor/demo/fonts/Roboto-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Roboto'; font-style: normal; font-weight: 500 700; src: url('object-tree-editor/demo/fonts/Roboto-Medium.woff2') format('woff2'); }
+
+:root { --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec; --accent: #1e6fd9; color-scheme: light; }
+:root[data-theme="dark"] { --bg: #15181e; --panel: #1d2129; --text: #e6e9ef; --muted: #98a0b1; --line: #2e3440; --accent: #6ea8ff; color-scheme: dark; }
+
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 Roboto, system-ui, 'Segoe UI', sans-serif; }
+body { display: flex; flex-direction: column; }
+
+#ribbon { display: flex; align-items: center; gap: 14px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+#ribbon > * { flex: none; }
+#ribbon .spacer { flex: 1 1 0; }
+#source { max-width: 240px; }
+#add-preset { max-width: 180px; }
+#ribbon h1 { font-size: 15px; margin: 0; font-weight: 600; }
+#ribbon h1 span { color: var(--muted); font-weight: 400; }
+#ribbon label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+#ribbon select, #ribbon button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
+#ribbon button { cursor: pointer; }
+#ribbon .spacer { flex: 1; }
+#ribbon a { color: var(--muted); }
+
+main { flex: 1; display: flex; min-height: 0; }
+#panel { width: 580px; flex: none; display: flex; min-height: 0; background: var(--panel); }
+#editor { flex: 1; display: flex; min-height: 0; }
+#editor .ote { flex: 1; }
+#splitter { flex: none; width: 7px; cursor: col-resize; background: var(--line); border-left: 3px solid var(--bg); border-right: 3px solid var(--bg); box-sizing: border-box; }
+#splitter:hover, #splitter:focus { background: var(--accent); outline: none; }
+#stage { flex: 1; min-width: 0; display: flex; position: relative; overflow: hidden; }
+#tree { flex: 1; min-width: 0; position: relative; }
+#panel { position: relative; z-index: 1; }
+
+#status { padding: 3px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the ribbon: the generator's parameters, the cards (Init, API) */
+#source-params { display: flex; gap: 10px; }
+#source-params label { gap: 4px; }
+#source-params input { width: 64px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+#ribbon .menu { position: relative; }
+#ribbon .card {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 280px;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.18);
+}
+#ribbon .card[hidden] { display: none; }
+#ribbon .card h3 { margin: 0; font-size: 13px; }
+#ribbon .card p { margin: 0; color: var(--muted); font-size: 12px; }
+#ribbon .card label { color: var(--text); }
+#ribbon .card input[type=text] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+#ribbon .card button { text-align: left; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+/* the API card: a call per block, its parameters in a small tree editor */
+#ribbon #api-card { width: 440px; max-height: 75vh; overflow: auto; left: auto; right: 0; }   /* its button is at the right: opens to the left */
+.api-call { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.api-call > button { align-self: flex-start; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.api-params .ote { --ote-value-w: 170px; overflow: visible; border: 1px solid var(--line); border-radius: 4px; }
+.api-params .ote-pluscol { width: 0; margin-right: 4px; }
+
+/* the log: a strip at the bottom, collapsible */
+#log-box { border-top: 1px solid var(--line); background: var(--panel); }
+#log-box summary { cursor: pointer; padding: 3px 14px; color: var(--muted); font-size: 12px; }
+#log-box summary button { font: inherit; font-size: 11px; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; margin-left: 8px; cursor: pointer; }
+#log { max-height: 22vh; overflow: auto; margin: 0; padding: 0 14px 6px 40px; font: 12px ui-monospace, Consolas, monospace; }
+#log li { padding: 1px 0; }
+#log time { color: var(--muted); }
+#log b { color: var(--accent); font-weight: 600; }
+
+/* the entries' buttons in the preset tree */
+.p2-btn { font: inherit; padding: 0 6px; height: 20px; line-height: 18px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
+.p2-btn:disabled { opacity: .35; cursor: default; }
