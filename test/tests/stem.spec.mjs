@@ -89,3 +89,94 @@ for (const kind of KINDS) {
         await waitForStable(page)
     })
 }
+
+// geometry.stemRange: the stem's end across the growth direction (x here) at most
+// stemRange × the rim's half width from the middle; beyond, it stays at that point of
+// the rim, the stem still a geodesic (to that point); within, unchanged
+for (const kind of ['schwarz-christoffel', 'poincare']) {
+    test(`${kind}: stemRange bounds the stem's end across the growth direction, and it stays there`, async ({ page }) => {
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&geometry=${encodeURIComponent(JSON.stringify({ projection: kind }))}`)
+        const r = await page.evaluate(async () => {
+            const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
+            const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path')
+            svg.appendChild(path); document.body.appendChild(svg)
+            // the rim's extent in x
+            let lo = Infinity, hi = -Infinity
+            for (let i = 0; i < 360; i++) {
+                const v = p.toView({ re: .9999999 * Math.cos(i * Math.PI / 180), im: .9999999 * Math.sin(i * Math.PI / 180) })
+                if (isFinite(v.re) && Math.abs(v.re) < 50) { lo = Math.min(lo, v.re); hi = Math.max(hi, v.re) }
+            }
+            const center = (lo + hi) / 2, half = (hi - lo) / 2
+            const draw = async (P, range) => {
+                ht.configure({ geometry: { stemRange: range } })
+                t.state.P = P; t.state.θ = { re: 1, im: 0 }
+                ht.update.transformation()
+                await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+                const d = document.querySelector('[id="stem-link"] path').getAttribute('d')
+                path.setAttribute('d', d)
+                const e = path.getPointAtLength(path.getTotalLength())
+                // the stem's vertices on the geodesic from the root to its end (circle orthogonal to the rim)
+                const root = t.transformPoint({ re: 0, im: 0 }), end = p.toDisk({ re: e.x, im: e.y })
+                const det = root.re * end.im - root.im * end.re
+                const ka = (root.re ** 2 + root.im ** 2 + 1) / 2, kb = (end.re ** 2 + end.im ** 2 + 1) / 2
+                const c = { re: (ka * end.im - kb * root.im) / det, im: (kb * root.re - ka * end.re) / det }, R = Math.hypot(root.re - c.re, root.im - c.im)
+                const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g).map(Number)
+                let err = 0
+                for (let i = 0; i + 1 < nums.length; i += 2) {
+                    const z = p.toDisk({ re: nums[i], im: nums[i + 1] })
+                    if (!isFinite(z.re) || Math.hypot(z.re, z.im) > .99) continue
+                    err = Math.max(err, Math.abs(Math.abs(det) < 1e-9 ? 0 : Math.hypot(z.re - c.re, z.im - c.im) - R))
+                }
+                return { d, offset: (e.x - center) / half, endR: Math.hypot(end.re, end.im), err }
+            }
+            // far to the side: the free stem's end goes beyond .8 of the half width
+            const far = { re: -.85, im: .2 }, farther = { re: -.95, im: .15 }, near = { re: -.15, im: .05 }
+            const out = {
+                free:       await draw(far, null),
+                bounded:    await draw(far, .8),
+                farther:    await draw(farther, .8),
+                middle:     await draw(far, 0),
+                nearFree:   await draw(near, null),
+                nearBound:  await draw(near, .8),
+            }
+            svg.remove()
+            return out
+        })
+        expect(Math.abs(r.free.offset), JSON.stringify(r.free)).toBeGreaterThan(.8)
+        for (const s of [r.bounded, r.farther]) {
+            expect(Math.abs(s.offset), JSON.stringify(s)).toBeCloseTo(.8, 2)
+            expect(s.endR).toBeGreaterThan(.97)
+            expect(s.err).toBeLessThan(1e-6)
+        }
+        // it stays at the bound while one navigates further
+        expect(r.farther.offset).toBeCloseTo(r.bounded.offset, 2)
+        expect(Math.abs(r.middle.offset)).toBeLessThan(.01)
+        // within the bound nothing changes
+        expect(r.nearBound.d).toBe(r.nearFree.d)
+        await waitForStable(page)
+    })
+}
+
+test(`poincare: the stem layer's curvature '+' draws the arc to the same end, bent to the other side`, async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=4&childs=3&geometry=${encodeURIComponent(JSON.stringify({ stemRange: Math.sin(10 * Math.PI / 180) }))}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, t = ht.unitdisk.args.transformation
+        const draw = async curvature => {
+            ht.configure({ geometry: { layerOptions: { 'stem-arc': { curvature } } } })
+            t.state.P = { re: -.5, im: .2 }
+            ht.update.transformation()
+            await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+            const p = document.querySelector('[id="stem-link"] path'), L = p.getTotalLength()
+            const a = p.getPointAtLength(0), m = p.getPointAtLength(L / 2), e = p.getPointAtLength(L)
+            // which side of the chord root → end the middle lies on
+            const side = Math.sign((e.x - a.x) * (m.y - a.y) - (e.y - a.y) * (m.x - a.x))
+            return { d: p.getAttribute('d'), a: { x: a.x, y: a.y }, e: { x: e.x, y: e.y }, side }
+        }
+        return { minus: await draw('-'), plus: await draw('+') }
+    })
+    expect(r.plus.d).toMatch(/^M [^A]+ A /)
+    expect(r.plus.a.x).toBeCloseTo(r.minus.a.x, 4)
+    expect(r.plus.e.x).toBeCloseTo(r.minus.e.x, 3)
+    expect(r.plus.e.y).toBeCloseTo(r.minus.e.y, 3)
+    expect(r.plus.side).toBe(-r.minus.side)
+})

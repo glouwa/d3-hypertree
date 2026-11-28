@@ -328,6 +328,7 @@ new hyt.Hypertree(
             projection:         'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection   // how the plane is drawn (default 'poincare')
             growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
+            stemRange:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)
             layers:             LayerSpec[]                // { type, name, data, options }, see hyt.defaultLayers()
             layerOptions: {
                 layerbase: {
@@ -405,6 +406,13 @@ new hyt.Hypertree(
 Selection API (all go through `interaction.selection`): `api.toggleSelection(n)`,
 `api.select(n)`, `api.deselect(n)`, `api.clearSelection()`.
 
+Runtime configuration: `ht.configure(overlay)` merges an overlay into the model and
+updates what it affects; `ht.reconfigure(overlay | [{ name, overlay }])` replaces the
+configuration (resolved again from the defaults, e.g. another view's presets: what the
+old overlay set and the new one does not returns to its default) and keeps the data,
+the view (the node in the center stays where it was) and the selection. Both return the strongest effect (`'data'`, `'layout'`,
+`'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'`, `'none'`).
+
 ---
 
-Created 2017-11-01 · Last edit 2026-11-27
+Created 2017-11-01 · Last edit 2026-11-28

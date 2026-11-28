@@ -114,6 +114,12 @@ export interface HypertreeArgs
         nodeFilter:         (n:N)=> boolean                   // which nodes get a disk (layer nodes, show 'leaves')
         linkWidth:          (n:N)=> number
         linkCurvature:      ArcCurvature
+        // how far the stem's end may move from the middle (layers/stem-path.ts): its
+        // offset across the growth direction at most stemRange × the rim's half width
+        // (the rectangle's, the disk's radius); beyond, the stem stays at that point of
+        // the rim. null: free, the geodesic into the gap wherever it is; 0: always the
+        // middle of the edge
+        stemRange:          number | null
         shrinkAtRim:        'none' | 'damped' | 'full'       // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
         captionFont:        string                            // only without an SVG to measure in (hypertree.ts captionMetrics)
         captionHeight:      number
@@ -254,6 +260,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         nodeFilter:         hasCircle,
         linkWidth:          (d:N)=> .025 * d.distScale * d.precalc.weightScale,
         linkCurvature:      '-',
+        stemRange:          null,
         shrinkAtRim:        'damped',
         captionFont:        '6.5px Roboto',
         captionHeight:      .04,
@@ -304,7 +311,9 @@ export const coreDefaults = () : HypertreeArgs => ({
  *   style:   the hover and selection styles only
  *   none:    read at the next use
  */
-export type Effect = 'data' | 'layout' | 'labels' | 'layers' | 'frame' | 'style' | 'none'
+// 'bounds': the zoom bounds are computed again from the loaded tree (layout/fit.ts
+// applyλBounds) and λ is clamped to them; applied besides the strongest other effect
+export type Effect = 'data' | 'layout' | 'layers' | 'labels' | 'bounds' | 'frame' | 'style' | 'none'
 export const affects : { [pathPrefix:string]: Effect } = {
     'dataloader':                 'data',
     'langloader':                 'data',
@@ -334,9 +343,11 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'geometry.linkCurvature':     'layers',     // the arc layers take it as their default when they are created
     'interaction':                'none',
     'interaction.mouseRadius':    'layers',     // the interaction layer takes it when it is created
-    'interaction.λbounds':        'frame',
-    'interaction.minFill':        'data',
-    'interaction.maxLinkLength':  'data',
+    'interaction.λbounds':        'bounds',     // minFill / maxLinkLength apply over it, λ clamped
+    // the zoom bounds depend on the loaded tree only: computed again, λ clamped (until
+    // 2026-11-28 'data': the tree was loaded again)
+    'interaction.minFill':        'bounds',
+    'interaction.maxLinkLength':  'bounds',
 }
 
 /** The effect of a changed option path (e.g. 'geometry.captionHeight'). */

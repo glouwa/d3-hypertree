@@ -18,6 +18,8 @@ import { πify }                from './geometry/hyperbolic-math'
 import { C }                   from './geometry/hyperbolic-math'
 import { CassignC }            from './geometry/hyperbolic-math'
 import { CaddC, CsubC, CmulR } from './geometry/hyperbolic-math'
+import { compose, shift }      from './geometry/hyperbolic-math'
+import { diskPos }             from './geometry/cayley'
 import { IUnitDisk, UnitDisk } from './view/unitdisk'
 import { measureLabels }       from './layers/label-measure'
 import { sizeCaptions, watchCaptionSize } from './layers/caption-px'
@@ -51,7 +53,29 @@ const hypertreehtml =
     </div>`
 
 // the order of the effects of configure(): the strongest wins
-const effectOrder : Effect[] = ['data', 'layout', 'labels', 'layers', 'frame', 'style', 'none']
+const effectOrder : Effect[] = ['data', 'layout', 'layers', 'labels', 'bounds', 'frame', 'style', 'none']
+
+// the same value for reconfigure: plain objects and arrays by their content, functions
+// by their source text (presets create them anew), everything else by identity
+function sameValue(a:any, b:any) : boolean {
+    if (a === b) return true
+    if (typeof a === 'function' && typeof b === 'function') return a.toString() === b.toString()
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i)=> sameValue(x, b[i]))
+    const plain = (o:any)=> o !== null && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype
+    if (plain(a) && plain(b)) {
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+        for (const k of keys) if (!sameValue(a[k], b[k])) return false
+        return true
+    }
+    return false
+}
+const valueAt = (o:any, path:string)=> path.split('.').reduce((v, k)=> v === undefined || v === null ? undefined : v[k], o)
+
+// the option paths whose values differ between two resolved models
+function changedPaths(a:any, b:any) : string[] {
+    const paths = new Set([...pathsOf(a), ...pathsOf(b)])
+    return [...paths].filter(p=> !sameValue(valueAt(a, p), valueAt(b, p)))
+}
 
 /**
  * The hypertree: wires the stages (config, data, layout, filter, projection, layers,
@@ -247,13 +271,92 @@ export class Hypertree
     public configure(overlay:ModelOverlay) : Effect {
         const migrated = migrate(overlay)
         mergeInto(this.args, migrated, 'configure', this.provenance)
-        const effects = pathsOf(migrated).map(effectOf)
-        const effect = effectOrder.find(e=> effects.includes(e)) || 'none'
-        this.applyEffect(effect)
+        const paths = pathsOf(migrated)
+        const effect = this.applyEffects(paths.map(effectOf))
         // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
-        const g = migrated && migrated.geometry
-        if (g && this.data && ('captionPx' in g || 'captionRatio' in g)) sizeCaptions(this)
+        if (this.data && paths.some(p=> p === 'geometry.captionPx' || p === 'geometry.captionRatio')) sizeCaptions(this)
         return effect
+    }
+
+    /**
+     * Replaces the configuration: the model is resolved again from the library defaults
+     * and the given overlays (like the constructor), and only what the changed options
+     * affect is updated. The data, the view (P, θ, λ, clamped to the new zoom bounds),
+     * the selection and the weight filter's state stay. For a configuration that also
+     * takes options back (an overlay of another view: what the old one set and the new
+     * one does not returns to its default), where configure() can only add.
+     * Function values count as unchanged when their source text is the same (presets
+     * create them anew); returns the strongest effect.
+     */
+    public reconfigure(model:ModelOverlay | NamedOverlay[]) : Effect {
+        const stack:NamedOverlay[] = Array.isArray(model) ? model : [{ name: 'app', overlay: model }]
+        const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: migrate(o.overlay) })))
+        const old = this.args, next = resolved.model
+        // the state that lives in the model: the view, the selection and paths, the
+        // weight filter's magic (the zoom bounds are computed again by the effect)
+        next.geometry.transformation = old.geometry.transformation
+        next.objects = old.objects
+        if (next.filter.weightFilter && old.filter.weightFilter && old.filter.weightFilter.magic !== undefined)
+            next.filter.weightFilter.magic = old.filter.weightFilter.magic
+        const paths = changedPaths(old, next)
+        // the node in the center and where it is in the disk: put back there after the
+        // update (a new λ, a new layout, another projection), as the wheel keeps the
+        // node under the pointer
+        const anchor:N = this.data && old.geometry.transformation.cache.centerNode
+        const anchorAt:C = anchor && diskPos(anchor) ? { re: diskPos(anchor).re, im: diskPos(anchor).im } : null
+        // in place: the unit disk and the layers hold this object
+        for (const key of Object.keys(old)) delete (old as any)[key]
+        Object.assign(old, next)
+        this.provenance = resolved.provenance
+        const effect = this.applyEffects(paths.map(effectOf))
+        if (anchor && anchorAt && effect !== 'data') this.keepAt(anchor, anchorAt)
+        // the labels in screen pixels: captionHeight is derived from captionPx at run time
+        // (layers/caption-px.ts), the new model has the overlay's value again
+        if (this.data && this.args.geometry.captionPx !== null && this.args.geometry.captionPx !== undefined) sizeCaptions(this)
+        return effect
+    }
+
+    // the effects of changed options: 'data' initializes everything; the others do not
+    // contain each other (a new layer stack does not measure the labels, measuring does
+    // not rebuild the layers, neither computes the zoom bounds), so each one present is
+    // applied, in this order; a plain frame or style update only when nothing else
+    // draws. Returns the strongest (effectOrder).
+    private applyEffects(effects:Effect[]) : Effect {
+        const has = (e:Effect)=> effects.includes(e)
+        const strongest = effectOrder.find(has) || 'none'
+        if (has('data')) { this.applyEffect('data'); return 'data' }
+        if (has('layout')) this.applyEffect('layout')
+        if (has('bounds')) this.updateBounds()
+        if (has('layers')) this.applyEffect('layers')
+        if (has('labels')) this.applyEffect('labels')
+        if (!has('layout') && !has('layers') && !has('labels')) {
+            if (has('bounds') || has('frame')) this.applyEffect('frame')
+            else if (has('style')) this.applyEffect('style')
+        }
+        return strongest
+    }
+
+    // node n back at the disk position at (the center node after a reconfigure): its path
+    // laid out for the current λ, then the translation that moves it there (as the
+    // wheel does, interaction-layer.ts)
+    private keepAt(n:N, at:C) {
+        const state = this.args.geometry.transformation.state
+        this.updateLayoutPath_(n)
+        state.P = compose(state, shift(state, { re: 0, im: 0 }, at)).P
+        this.update.transformation()
+    }
+
+    // the zoom bounds again (layout/fit.ts: minFill and maxLinkLength over λbounds) and λ
+    // clamped to them
+    private updateBounds() {
+        if (!this.data) return
+        applyλBounds(this)
+        const state = this.args.geometry.transformation.state
+        const λ = this.clampλ(state.λ)
+        if (λ !== state.λ) {
+            state.λ = λ
+            this.args.layout.type(this.data, λ)
+        }
     }
 
     private applyEffect(effect:Effect) {

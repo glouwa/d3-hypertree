@@ -79,6 +79,7 @@
         'geometry.nodeFilter':      { kind: 'function', returns: 'boolean', when: (m, layer) => layer('nodes').show !== 'all', note: 'the nodes layer shows all nodes', doc: 'which nodes get a disk when the nodes layer shows "leaves": leaves, the root and nodes with hidden children' },
         'geometry.linkWidth':       { kind: 'function', returns: 'number', min: .0005, max: .03, step: .0005, doc: 'the width of a link: default .025 × the distance scale × the weight scale' },
         'geometry.linkCurvature':   { kind: 'enum', values: ['-', '+', '0', 'l'], doc: 'the curvature of links, paths and the stem; a layer can override it. − hyperbolic geodesic (default), + the arc to the other side, 0 straight, l straight as SVG lines (looks like 0, a little more JavaScript per frame)' },
+        'geometry.stemRange':       { kind: 'number', min: 0, max: 1, step: .05, nullable: true, doc: 'how far the end of the root\'s stem may move from the middle of the edge: its offset across the growth direction at most this share of the rim\'s half width (the rectangle\'s, the disk\'s radius); beyond, the stem stays at that point of the rim while you navigate further. 0: always the middle. Off: free, the geodesic into the gap wherever it is' },
         'geometry.shrinkAtRim':     { kind: 'enum', values: ['none', 'damped', 'full'], doc: 'the size of labels, force labels and emojis toward the rim: constant, 1 to .5 (default), or like the links (to 0). A layer binds its own size to the data with its option scale, times this factor' },
         'geometry.captionFont':     { kind: 'string', when: () => false, note: 'only without an SVG to measure in; the playground measures in the SVG', doc: 'the font the labels are measured in (only without an SVG to measure in)' },
         'geometry.captionHeight':   { kind: 'number', min: .01, max: .12, step: .005, when: m => m.geometry.captionPx === null || m.geometry.captionPx === undefined, note: 'captionPx sets it (captionRatio × the font)', doc: 'the height of a label line in disk units' },
@@ -157,7 +158,7 @@
             selection:   Object.assign({ doc: 'how the selection is shown', when: selecting, note: 'nothing is selected (interaction.selection)' }, stateDisplay),
         },
         'stem': {
-            curvature: Object.assign({ doc: 'the stem: 0 or l a straight line, else the geodesic into the gap (default geometry.linkCurvature)' }, curvature),
+            curvature: Object.assign({ doc: 'the stem: − the geodesic into the gap, + the projection\'s arc to the same end bent to the other side, 0 or l a straight line (default geometry.linkCurvature)' }, curvature),
             width:     { kind: 'function', returns: 'number', min: .001, max: .05, step: .0005, doc: 'the width of the stem; default geometry.linkWidth' },
         },
         'symbols': {

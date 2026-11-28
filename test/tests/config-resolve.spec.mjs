@@ -107,6 +107,78 @@ test('configure(): changes options at runtime and updates what they affect', asy
     expectNoErrors(errors)
 })
 
+test('configure maxLinkLength: the zoom bounds again (effect bounds), λ clamped, the tree not loaded again', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=6&childs=2&interaction=${encodeURIComponent(JSON.stringify({ maxLinkLength: .5 }))}`)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht, data = ht.data, state = ht.args.geometry.transformation.state
+        state.λ = .45
+        const effect = ht.configure({ interaction: { maxLinkLength: .3 } })
+        return { effect, same: ht.data === data, λ: state.λ, max: ht.args.interaction.λbounds[1] }
+    })
+    expect(r.effect).toBe('bounds')
+    expect(r.same).toBe(true)
+    expect(r.max).toBe(.3)
+    expect(r.λ).toBeLessThanOrEqual(.3)
+    expectNoErrors(errors)
+})
+
+test('reconfigure: the configuration replaced; what the old overlay set returns to its default; data and view stay', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=nTree&depth=5&childs=3&labels=1')
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht
+        // a loader that counts its calls: the tree must not be loaded again
+        let loads = 0
+        const loader = ok => { loads++; hyt.nTree(ok, 5, 3) }
+        const base = { dataloader: loader, geometry: { layerOptions: { 'labels-force': { invisible: false } } } }
+        const rect = { geometry: { projection: 'schwarz-christoffel', layerOptions: { 'labels-force': { scale: 1.5 } } }, interaction: { maxLinkLength: .5 } }
+        await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
+        await new Promise(ok => setTimeout(ok, 300))
+        const data1 = ht.data
+        // (setModel created a new model and transformation)
+        const state = ht.args.geometry.transformation.state
+        // a zoom the disk does not allow (above its λ bound), and a grandchild of the
+        // root a little beside the center
+        state.λ = .45
+        ht.args.layout.type(ht.data, state.λ)
+        const g = ht.data.children[0].children[1], z = g.layout.z
+        state.P = { re: -z.re + .04, im: -z.im - .03 }
+        ht.update.transformation()
+        await new Promise(ok => setTimeout(ok, 500))
+        const anchor = ht.unitdisk.cache.centerNode, pos = n => n.cacheDisk || n.cache
+        const anchorAt = { re: pos(anchor).re, im: pos(anchor).im }
+        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale, max: ht.args.interaction.λbounds[1] }
+        // the disk: no projection, no scale, no maxLinkLength in the new overlay
+        const effect = ht.reconfigure([{ name: 'base', overlay: base }, { name: 'view', overlay: {} }])
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        return {
+            effect, loads, sameData: ht.data === data1,
+            before,
+            after: { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale,
+                     max: ht.args.interaction.λbounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'geometry.projection'),
+                     // the center node where it was in the disk (λ clamped, the layout changed)
+                     anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
+                     layersFrom: hyt.whence(ht.provenance, 'geometry.layerOptions.labels-force.invisible') },
+            drawn: document.querySelectorAll('#tree #link-arcs path').length,
+        }
+    })
+    expect(r.before).toEqual({ projection: 'schwarz-christoffel', scale: 1.5, max: .5 })
+    expect(r.effect).toBe('layers')
+    expect(r.loads).toBe(1)                                 // loaded by setModel only
+    expect(r.sameData).toBe(true)
+    expect(r.after.projection).toBe('poincare')
+    expect(r.after.scale).toBe(1)                           // the layer's default again
+    expect(r.after.max).toBeLessThan(.5)                    // λbounds of the defaults, no maxLinkLength
+    expect(r.after.λ).toBeLessThanOrEqual(r.after.max)              // clamped to the disk's bound
+    expect(Math.hypot(r.after.anchorAt.re, r.after.anchorAt.im)).toBeGreaterThan(.01)   // a real test: off the center
+    expect(r.after.anchorMoved).toBeLessThan(1e-6)
+    expect(r.after.from).toBe('defaults')
+    expect(r.after.layersFrom).toBe('base')
+    expect(r.drawn).toBeGreaterThan(20)
+    expectNoErrors(errors)
+})
+
 test('geometry.layers as data: an own stack with a spec per layer, options and removed', async ({ page }) => {
     const errors = collectErrors(page)
     await page.goto('harness.html?gen=nTree&depth=4&childs=3&labels=1')

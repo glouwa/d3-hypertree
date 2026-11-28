@@ -22,7 +22,7 @@
     "watch": "node build/watch.mjs",
     "dev": "node build/watch.mjs --playground",
     "run": "node build/watch.mjs",
-    "playground": "browser-sync start --server --port 3100 --ui-port 3101 --startPath /playground/ --files \"dist/*.js\" \"dist/*.css\" \"playground/*\" \"test/config.js\" --no-open --no-notify",
+    "playground": "browser-sync start --server --port 3100 --ui-port 3101 --startPath /playground/ --files \"dist/*.js\" \"dist/*.css\" \"playground/*\" \"test/config.js\" --no-open --no-notify --no-ghost-mode",
     "lint": "eslint src",
     "perf": "node test/perf/run.mjs",
     "perf:quick": "node test/perf/run.mjs --quick",

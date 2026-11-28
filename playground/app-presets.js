@@ -73,6 +73,7 @@
         geometry: {
             nodeRadius:    (ud, d) => isLeaf(d) ? .0135 : nodeInitR(.0075)(ud, d),
             linkWidth:     (d) => .02 * d.distScale * d.precalc.weightScale * Math.pow(3, d.precalc.weightScale),
+            stemRange:     .8,
             captionFont:   '8px Roboto',
             captionHeight: .05,
             layerOptions: {
@@ -119,7 +120,8 @@
     })
 
     const views = {
-        disk:        () => ({ geometry: { projection: 'poincare' } }),
+        disk:        () => ({ geometry: { projection: 'poincare', stemRange: Math.sin(10 * π / 180),
+                                          layerOptions: { 'stem-arc': { curvature: '+' } } } }),
         rect:        () => ({
             geometry:    { projection: 'schwarz-christoffel',
                            layerOptions: { 'labels-force': { scale: 1.15 }, 'λ': { invisible: true }, 'emojis': { scale: .69 * 1.3 } } },
@@ -170,7 +172,6 @@
             geometry: {
                 diskSize:       1.05,
                 layerOptions: {
-                    'cells':         { invisible: true },
                     'labels-force':  { maxLabels: page === 'branch' ? 6 : 12 },
                 },
             },

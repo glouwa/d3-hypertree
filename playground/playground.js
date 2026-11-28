@@ -830,7 +830,7 @@
         { name: 'Labels', test: n => /^labels/.test(n), note: 'the label layers: labels, force-placed and map-placed labels; above them what all of them use: the size, which nodes get a label',
           shared: ['geometry.captionHeight', 'geometry.captionPx', 'geometry.captionRatio', 'geometry.captionFont', 'geometry.shrinkAtRim', 'filter.labelScore', 'filter.labelNearness'] },
         { name: 'Links', test: n => /-arcs?$/.test(n), note: 'the edges between nodes: all links, the hover and selection paths, and the stem to the root; above them their default width and curvature',
-          shared: ['geometry.linkWidth', 'geometry.linkCurvature'] },
+          shared: ['geometry.linkWidth', 'geometry.linkCurvature', 'geometry.stemRange'] },
         { name: 'Nodes', test: n => ['nodes', 'symbols', 'images', 'emoji-backgrounds', 'emojis'].includes(n), note: 'what is drawn at a node: disk, symbol, image, emoji and the disk under it; above them the disks\' default size and which nodes get one',
           shared: ['geometry.nodeRadius', 'geometry.nodeScale', 'geometry.nodeFilter'] },
         { name: 'Root', test: n => n === '(0,0)' || n === 'center-node', note: 'the origin (0,0) and the disk behind the node next to it' },
