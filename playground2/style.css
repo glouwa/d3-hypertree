@@ -9,12 +9,13 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 Roboto, system-ui, 'Segoe UI', sans-serif; }
 body { display: flex; flex-direction: column; }
 
-#ribbon { display: flex; align-items: center; gap: 14px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+/* two lines: the title, then the controls from Data on (the title takes a whole line) */
+#ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px 10px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
 #ribbon > * { flex: none; }
 #ribbon .spacer { flex: 1 1 0; }
 #source { max-width: 240px; }
 #add-preset { max-width: 180px; }
-#ribbon h1 { font-size: 15px; margin: 0; font-weight: 600; }
+#ribbon h1 { flex-basis: 100%; font-size: 17px; margin: 0; font-weight: 600; }   /* a line of its own */
 #ribbon h1 span { color: var(--muted); font-weight: 400; }
 #ribbon label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
 /* (not the tree editor's own controls in the API card: its triangle, + and − keep their
@@ -61,13 +62,30 @@ main { flex: 1; display: flex; min-height: 0; }
 .p2-chain-who { justify-self: start; }
 .p2-chain-value { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
 .p2-chain-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
-#splitter, .splitter { flex: none; width: 1em; cursor: col-resize; background: var(--line); border-left: 3px solid var(--bg); border-right: 3px solid var(--bg); box-sizing: border-box; }
-#splitter:hover, #splitter:focus, .splitter:hover, .splitter:focus { background: var(--accent); outline: none; }
+/* the gutters: transparent, the shadow of the panel before it is their sign; a light
+   accent when pointed at or focused (dragging) */
+#splitter, .splitter { flex: none; width: 1em; cursor: col-resize; background: transparent; border: 0; box-sizing: border-box; }
+/* (between the editor and the details: the details' white, the editor's shadow runs into it) */
+#splitter-details { background: #ffffff; }
+:root[data-theme="dark"] #splitter-details { background: #1d2129; }
+#splitter:hover, #splitter:focus, .splitter:hover, .splitter:focus { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
+#splitter-details:hover, #splitter-details:focus { background: color-mix(in srgb, var(--accent) 18%, #ffffff); }
+:root[data-theme="dark"] #splitter-details:hover, :root[data-theme="dark"] #splitter-details:focus { background: color-mix(in srgb, var(--accent) 18%, #1d2129); }
 /* between the editor and the details: its border is the splitter */
 #details.ote-details { border-left: 0; }
 #stage { flex: 1; min-width: 0; display: flex; position: relative; overflow: hidden; }
 #tree { flex: 1; min-width: 0; position: relative; }
+#tree[hidden] { display: none; }
+/* the theme's CSS in place of the tree (the CSS button) */
+#css-pane { flex: 1; min-width: 0; }
+#css-pane[hidden] { display: none; }
 #panel { position: relative; z-index: 1; }
+/* shadows: the ribbon over everything below it, the two panels (the tree editor, the
+   details) over the splitters and the tree */
+#ribbon { position: relative; z-index: 3; box-shadow: 0 2px 8px rgba(0, 0, 0, .16); }
+#editor, #details { position: relative; z-index: 1; box-shadow: 5px 0 14px -2px rgba(0, 0, 0, .28); }
+:root[data-theme="dark"] #ribbon { box-shadow: 0 2px 10px rgba(0, 0, 0, .55); }
+:root[data-theme="dark"] #editor, :root[data-theme="dark"] #details { box-shadow: 5px 0 16px -2px rgba(0, 0, 0, .7); }
 
 #status { padding: 3px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; background: var(--panel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

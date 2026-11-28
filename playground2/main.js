@@ -15,7 +15,11 @@ import * as monaco from 'monaco-editor'
 // (the workers by their file: through the alias the dependency optimizer took them for plain modules)
 import EditorWorker from '../../object-tree-editor/node_modules/monaco-editor/esm/vs/editor/editor.worker.js?worker'
 import TsWorker from '../../object-tree-editor/node_modules/monaco-editor/esm/vs/language/typescript/ts.worker.js?worker'
-self.MonacoEnvironment = { getWorker: (_, label) => label === 'typescript' || label === 'javascript' ? new TsWorker() : new EditorWorker() }
+import CssWorker from '../../object-tree-editor/node_modules/monaco-editor/esm/vs/language/css/css.worker.js?worker'
+self.MonacoEnvironment = { getWorker: (_, label) =>
+    label === 'typescript' || label === 'javascript' ? new TsWorker()
+    : label === 'css' || label === 'scss' || label === 'less' ? new CssWorker()     // the CSS editor (the CSS button)
+    : new EditorWorker() }
 
 const CFG = window.hypertreeConfig, O = window.hytOptions
 const $ = id => document.getElementById(id)
@@ -653,6 +657,12 @@ function apiCard() {
 }
 apiCard()
 $('test-btn').onclick = ()=> window.open('../test/harness.html?' + params.toString(), '_blank')
+// Reset: the page without parameters (the start: the n-ary tree, the preset playground);
+// the stack with its edits lives only in the URL, so it asks first
+$('reset-btn').onclick = ()=> {
+    if (!confirm('Reset the playground? The stack, its edits and the data settings are dropped (copy the link first to keep them).')) return
+    location.search = ''
+}
 
 // --- the log -------------------------------------------------------------------------
 const logEl = $('log')
@@ -673,6 +683,44 @@ function setTheme(t) {
     $('theme').setAttribute('href', `../dist/d3-hypertree-${t}.css`)
     themeBtn.textContent = t === 'dark' ? 'light' : 'dark'
     monaco.editor.setTheme(t === 'dark' ? 'vs-dark' : 'vs')
+    applyCss()
+    if (cssEditor) loadCss()
+}
+
+// CSS: the theme's CSS (dist/d3-hypertree-<theme>.css) in a Monaco editor in place of
+// the tree; every change applies at once (a <style> instead of the theme's link). The
+// edits per theme, for this page (a reload starts from the files again). The button
+// says Vis while the CSS is shown: back to the tree.
+const cssEdits = { light: null, dark: null }
+const cssStyle = document.createElement('style'); cssStyle.id = 'css-edit'; document.head.append(cssStyle)
+let cssEditor = null, cssShown = false
+const themeName = ()=> document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+function applyCss() {
+    const edit = cssEdits[themeName()]
+    $('theme').disabled = edit !== null
+    cssStyle.textContent = edit !== null ? edit : ''
+}
+async function loadCss() {
+    const t = themeName()
+    const text = cssEdits[t] !== null ? cssEdits[t] : await fetch(`../dist/d3-hypertree-${t}.css`).then(r => r.text())
+    // (loading is no edit: the theme's file stays in use until the text is changed)
+    if (themeName() === t && cssEditor.getValue() !== text) { loadingCss = true; cssEditor.setValue(text); loadingCss = false }
+}
+let loadingCss = false
+$('css-btn').onclick = async ()=> {
+    cssShown = !cssShown
+    $('css-btn').textContent = cssShown ? 'Vis' : 'CSS'
+    $('css-btn').title = cssShown ? 'back to the tree' : 'edit the theme\'s CSS in place of the tree (back: Vis)'
+    $('tree').hidden = cssShown
+    $('css-pane').hidden = !cssShown
+    if (cssShown && !cssEditor) {
+        cssEditor = monaco.editor.create($('css-pane'), { value: '', language: 'css', automaticLayout: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false })
+        cssEditor.onDidChangeModelContent(()=> { if (loadingCss) return; cssEdits[themeName()] = cssEditor.getValue(); applyCss() })
+        window.cssEditor = cssEditor
+        await loadCss()
+    }
+    // back to the tree: its size may have changed meanwhile (a frame for the layers)
+    if (!cssShown && ht) ht.update.data()
 }
 themeBtn.onclick = ()=> setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
 setTheme(params.get('theme') === 'dark' ? 'dark' : 'light')

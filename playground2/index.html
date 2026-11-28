@@ -18,6 +18,8 @@
         <div class="menu"><button type="button" data-card="api-card">API ▾</button>
             <div class="card" id="api-card" hidden></div></div>
         <span class="spacer"></span>
+        <button id="reset-btn" type="button" title="back to the start: the n-ary tree and the preset playground, without edits or own entries">Reset</button>
+        <button id="css-btn" type="button" title="edit the theme's CSS in place of the tree (back: Vis)">CSS</button>
         <button id="theme-btn" type="button">dark</button>
         <button id="download-btn" type="button" title="every entry of the stack with its edits as one JSON file (function values as source text)">Download</button>
         <button id="link-btn" type="button">Copy link</button>
@@ -26,7 +28,7 @@
     <main>
         <section id="panel"><div id="editor"></div><div id="splitter-details" class="splitter" role="separator" aria-orientation="vertical" aria-label="resize the details" tabindex="0"></div><aside id="details" aria-label="details of the selected row"></aside></section>
         <div id="splitter" role="separator" aria-orientation="vertical" tabindex="0"></div>
-        <section id="stage"><div id="tree"></div></section>
+        <section id="stage"><div id="tree"></div><div id="css-pane" hidden></div></section>
     </main>
     <details id="log-box"><summary>Log <span id="log-count"></span> <button id="log-clear" type="button">clear</button></summary><ol id="log" reversed></ol></details>
     <footer id="status"></footer>

@@ -8,8 +8,8 @@
 // What the copy cannot bring along works without harm on the playground's trees:
 // n.data.importance (the felt importance of the Wikidata pipeline; without it the
 // subtree size decides), n.precalc.branchPage (a group with its own branch page; never
-// set here) and the app theme's colors (var(--htol-*); undefined here, the library's
-// colors apply).
+// set here). The app theme's colors (var(--htol-*)) come along: this file defines them
+// (THEME below).
 //
 // Entries (the options as JSON in the stack entry's options field):
 //   treeOfLife.page             the whole composition of a page, options
@@ -23,6 +23,22 @@
 //   treeOfLife.centerHighlight  the node nearest to the center highlighted, options { update }
 
 (function () {
+    // the app theme's colors the presets use (var(--htol-*): cells, the link label, the
+    // marker), as in ../hypertree-of-life/src/css/index-browser-light.scss and -dark.scss.
+    // Undefined, an SVG fill with them falls back to black (the filtered cells of a branch
+    // page were black areas). The app's test presets-copy.spec.mjs compares the values.
+    const THEME = {
+        light: { 'branch-cell': 'rgba(100, 181, 246, .075)', 'filtered-cell': 'rgba(255, 167, 38, .08)', 'branch-link-cell': 'rgba(76, 175, 80, .12)',
+                 'link-label': '#2e7d32', 'marker-link-fill': 'rgba(76, 175, 80, .55)', 'highlight-link-cell': 'rgba(76, 175, 80, .55)' },
+        dark:  { 'branch-cell': 'rgba(255, 255, 255, .075)', 'filtered-cell': 'rgba(255, 255, 255, .035)', 'branch-link-cell': 'rgba(129, 199, 132, .12)',
+                 'link-label': '#81c784', 'marker-link-fill': 'rgba(129, 199, 132, .6)', 'highlight-link-cell': 'rgba(129, 199, 132, .6)' },
+    }
+    window.hytAppTheme = THEME
+    const vars = t => Object.entries(THEME[t]).map(([k, v]) => `--htol-${k}: ${v};`).join(' ')
+    const style = document.createElement('style')
+    style.textContent = `:root { ${vars('light')} } :root[data-theme="dark"] { ${vars('dark')} }`
+    document.head.append(style)
+
     const π = Math.PI
     const compose = hyt.composeOverlays
     const isLeaf = (n) => !n.children || !n.children.length
