@@ -47,7 +47,8 @@
         'filter.focusExtension':    { kind: 'number', min: .5, max: 4, step: .05, doc: 'focus radius = min(λ × focusExtension, maxFocusRadius), so it grows when you zoom in (Layers › Indicators › focus-r draws it). Inside it the filter hides nothing' },
         'filter.maxFocusRadius':    { kind: 'number', min: .1, max: .99, step: .01, doc: 'the largest focus radius' },
         'filter.wikiRadius':        { kind: 'number', min: .1, max: 1, step: .01, doc: 'the radius of the labels-r-𝐖 indicator: an application radius, e.g. for showing details of the nodes within it' },
-        'filter.labelScore':        { kind: 'function', returns: 'number', nullable: true, doc: 'the weight of a node when the label layers choose which nodes get a label (times the squared display scale). Off: the subtree weight' },
+        'filter.labelScore':        { kind: 'function', returns: 'number', nullable: true, doc: 'the weight of a node when the label layers choose which nodes get a label (times distScale^labelNearness). Off: the subtree weight' },
+        'filter.labelNearness':     { kind: 'number', min: 0, max: 4, step: .25, doc: 'how much the labels prefer the middle: score = labelScore × distScale^labelNearness (distScale 1 in the middle, toward 0 at the rim). 2: heavy nodes near the middle first; 0: the weight alone, more labels at the rim' },
 
         'geometry.projection':      { kind: 'enum', values: ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-band', 'klein', 'equal-area', 'equidistant', 'gans', 'stretch', 'squircle', 'sector'],
                                       valueDocs: { poincare: 'disk', cayley: 'halfplane', 'schwarz-christoffel': 'rectangle', glatzhofer: 'compressed-halfplane', band: 'band', 'half-band': 'half-band',

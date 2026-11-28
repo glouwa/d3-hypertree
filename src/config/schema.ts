@@ -82,10 +82,16 @@ export interface HypertreeArgs
         maxFocusRadius:     number
         wikiRadius:         number
         // the weight of a node when the label layers choose which nodes get a label
-        // (times the squared display scale): default its subtree weight
+        // (times distScale^labelNearness): default its subtree weight
         // (precalc.cullingWeight); e.g. a felt importance from the data. A function
         // returning undefined or null for a node falls back to the subtree weight.
         labelScore:         ((n:N)=> number) | null
+        // how much the labels prefer the middle of the view: a node's score is
+        // labelScore × distScale^labelNearness (distScale: the node's display scale,
+        // 1 in the middle, toward 0 at the rim). 2 (default): heavy nodes near the
+        // middle first; 0: the weight alone, as many labels at the rim as there are
+        // heavy nodes there; between: in between.
+        labelNearness:      number
     }
     geometry: {
         // the projection of the hyperbolic plane onto the screen (projection/): the
@@ -222,6 +228,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         maxFocusRadius:     .85,
         wikiRadius:         .85,
         labelScore:         null,
+        labelNearness:      2,
     },
     geometry: {
         projection:         'poincare',
@@ -307,6 +314,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter':                     'frame',
     'filter.weightFilter.weight': 'layout',     // the culling weights are summed with the layout weights
     'filter.labelScore':          'frame',
+    'filter.labelNearness':       'frame',
     'geometry':                   'frame',
     'geometry.projection':        'layers',
     'geometry.layers':            'layers',

@@ -322,6 +322,7 @@ new hyt.Hypertree(
             focusExtension:     number
             maxFocusRadius:     number            
             labelScore?:        (n:N)=> number               // which nodes get a label (default: the subtree weight)
+            labelNearness:      number                       // score = labelScore × distScale^labelNearness: 2 (default) prefers the middle, 0 the weight alone (more labels at the rim)
         }       
         geometry: {
             projection:         'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection   // how the plane is drawn (default 'poincare')

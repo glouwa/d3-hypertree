@@ -7,7 +7,7 @@ import { setLabelText, markHoveredLabel } from './label-layer'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, sizeAt } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
-import { labelsWithHover, labelWeight, DEFAULT_MAX_LABELS } from '../filter/labels'
+import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
 
 export interface LabelPlacementLayerArgs extends ILayerArgs
 {
@@ -109,7 +109,7 @@ export class LabelPlacementLayer implements ILayer
         if (n.hovered) return 3e15
         if (n.pathes && n.pathes.isPartOfAnyHoverPath) return 2e15 + (1e3 - n.depth)
         if (!n.parent) return 1e15
-        return labelWeight(this.view.unitdisk, n) * n.distScale * n.distScale
+        return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labelNearness)
     }
 
     // candidate box centers with ids: the rest position, 8 directions next to the

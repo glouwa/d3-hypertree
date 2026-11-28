@@ -76,6 +76,18 @@ export function labelWeight(ud:IUnitDisk, n:N) : number {
     return s === undefined || s === null || isNaN(s) ? (n.precalc.cullingWeight || 1) : s
 }
 
+/**
+ * The score of a node when choosing labels and when placed labels compete for room:
+ * its weight (labelWeight) times its display scale (1 at the center, 0 at the rim) to
+ * the power filter.labelNearness. By default squared: heavy nodes near the center
+ * first; 0: the weight alone.
+ */
+export function labelPriority(ud:IUnitDisk, n:N) : number {
+    const p = ud.args.model.filter.labelNearness
+    const w = labelWeight(ud, n)
+    return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
+}
+
 function selectLabels(ud:IUnitDisk, cache:TransformationCache, max:number) : N[] {
     // the label layers draw precalc.label: nodes with only an icon are drawn by the emoji layer
     // (half-plane view: not the nodes far above the view; precalc.labelOnHover: only
@@ -83,9 +95,8 @@ function selectLabels(ud:IUnitDisk, cache:TransformationCache, max:number) : N[]
     const candidates = cache.unculledNodes.filter((n:N)=> n.precalc.label && !n.outOfView && !n.precalc.labelOnHover)
     const root = candidates.find(n=> !n.parent)
     const others = candidates.filter(n=> n !== root)
-    // score: the node's weight (labelWeight) times the squared display scale (1 at the
-    // center, 0 at the rim): heavy nodes near the center first
-    const score = (n:N)=> labelWeight(ud, n) * n.distScale * n.distScale
+    // score: labelPriority (by default heavy nodes near the center first)
+    const score = (n:N)=> labelPriority(ud, n)
     if (others.length > max)
         others.sort((a, b)=> score(b) - score(a))
     const n = Math.max(0, root ? max - 1 : max)

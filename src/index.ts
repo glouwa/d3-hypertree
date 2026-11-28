@@ -71,4 +71,4 @@ export var loaders = loaders_
 export var layouts = layouts_
 
 export { bboxCenter, bboxOval, labelOffset, sizeAt, rimScale } from './layers/label-geometry'
-export { labelsWithHover, labelsFor, labelWeight, DEFAULT_MAX_LABELS } from './filter/labels'
+export { labelsWithHover, labelsFor, labelWeight, labelPriority, DEFAULT_MAX_LABELS } from './filter/labels'

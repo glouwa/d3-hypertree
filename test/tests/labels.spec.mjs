@@ -306,6 +306,39 @@ test('filter.labelScore decides which nodes get a label', async ({ page }) => {
     await expect.poll(shown).toEqual(before)
 })
 
+// filter.labelNearness: the score is labelScore × distScale^labelNearness; 2 (default)
+// prefers the middle, 0 takes the weight alone: the labels move outward
+test('filter.labelNearness 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
+    const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 8 } }
+    await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&layers=${encodeURIComponent(JSON.stringify(opts))}`)
+    await waitForStable(page)
+    // a score that grows toward the rim (deeper nodes heavier), so nearness matters
+    const shown = () => page.evaluate(() => {
+        const ns = [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__)
+        return { ids: ns.map(n => n.mergeId).sort(), meanScale: ns.reduce((s, n) => s + n.distScale, 0) / ns.length }
+    })
+    await page.evaluate(() => { harness.ht.args.filter.labelScore = n => 1 + n.depth; harness.ht.update.transformation() })
+    await waitForStable(page)
+    const near = await shown()
+    expect(await page.evaluate(() => harness.ht.args.filter.labelNearness)).toBe(2)
+    // the scores as the library computes them (exported labelPriority)
+    const pr = await page.evaluate(() => {
+        const ud = harness.ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
+        const w = 1 + n.depth
+        harness.ht.configure({ filter: { labelNearness: 0 } })
+        const p0 = hyt.labelPriority(ud, n)
+        harness.ht.configure({ filter: { labelNearness: 2 } })
+        return { w, p0, p2: hyt.labelPriority(ud, n), d: n.distScale }
+    })
+    expect(pr.p0).toBeCloseTo(pr.w, 9)
+    expect(pr.p2).toBeCloseTo(pr.w * pr.d * pr.d, 9)
+    await page.evaluate(() => harness.ht.configure({ filter: { labelNearness: 0 } }))
+    await waitForStable(page)
+    const far = await shown()
+    expect(far.ids).not.toEqual(near.ids)
+    expect(far.meanScale).toBeLessThan(near.meanScale)       // further out on average
+})
+
 test('labels-placed in the rectangular view: no overlaps', async ({ page }) => {
     const geometry = encodeURIComponent(JSON.stringify({ projection: 'cayley' }))
     await page.setViewportSize({ width: 1300, height: 700 })
