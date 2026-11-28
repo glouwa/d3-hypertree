@@ -83,7 +83,9 @@
 
         'draw.caption.px':       { kind: 'number', min: 6, max: 30, step: .5, unit: 'px', nullable: true, doc: 'the labels in screen pixels: the font of the labels is scaled so a caption has this size on the screen, kept when the tree\'s element changes its size; captionHeight is set to captionRatio × the font. Off: in the units of the disk (as large as the disk)' },
         'draw.caption.ratio':    { kind: 'number', min: 1, max: 2, step: .05, when: m => m.draw.caption.px !== null && m.draw.caption.px !== undefined, note: 'with captionPx only', doc: 'with captionPx: captionHeight (the label boxes) this many times the font size' },
-        'navigation.start.view':       { kind: 'object', doc: 'the start view: \'overview\' (api.overview: the root at the bottom, the main branchings in the middle) or { P, λ }. The tree zooms up to it and moves there at the start; api.gotoStart() goes back (a home button). Off: no start animation' },
+        'navigation.start.view':       { kind: 'object', members: {
+                                            P: { kind: 'point', min: -.95, max: .95, step: .005, doc: 'the translation of the start view: where the root sits in the disk' },
+                                            λ: { kind: 'number', min: .001, max: 1, step: .0005, doc: 'the zoom of the start view (the link length λ)' } }, doc:'the start view: \'overview\' (api.overview: the root at the bottom, the main branchings in the middle) or { P, λ }. The tree zooms up to it and moves there at the start; api.gotoStart() goes back (a home button). Off: no start animation' },
 
         'interaction.mouseRadius':  { kind: 'number', min: .3, max: 1, step: .01, doc: 'the radius within which the mouse picks nodes (hover, click)' },
         'interaction.highlight.node': { kind: 'enum', values: ['mousehover', 'center', 'none'], doc: 'which node is highlighted (hovered: the hover path, cell and label): the node under the mouse, the node nearest to the center (also while dragging; for touch screens), or none. Strategies set the node state (hovered, selected); the layers only decide how they show it' },
@@ -101,8 +103,8 @@
         'interaction.onCenterNodeChange': { kind: 'callback', doc: 'the node in the center changed (node, path string)' },
         'interaction.bounds.keepTreeInView': { kind: 'boolean', when: m => m.view.projection !== 'cayley', note: 'not in the half-plane view (its focus is no visible point)', doc: 'the center of the view never lies beyond the tip of the tree: dragging, pinching and the wheel keep the translation on the boundary (the tree slides along it); the zoom and animations are not limited' },
         'interaction.zoom.bounds':      { kind: 'pair', min: .001, max: 1, step: .005, when: m => m.interaction.zoom.minFill === null || m.interaction.zoom.maxLinkLength === null, note: 'minFill and maxLinkLength replace both bounds', doc: 'the zoom λ stays within [min, max]; minFill replaces min, maxLinkLength max' },
-        'interaction.zoom.minFill':      { kind: 'number', min: .3, max: 1, step: .01, nullable: true, doc: 'the tree never fills less than this share of the disk radius: the lower λ bound is computed per tree after loading, replacing λbounds[0]' },
-        'interaction.zoom.maxLinkLength': { kind: 'number', min: .1, max: 1, step: .01, nullable: true, doc: 'a normal link with its parent in the middle of the disk is at most this long (share of the radius): the upper λ bound, replacing λbounds[1]' },
+        'interaction.zoom.minFill':      { kind: 'number', min: .3, max: 1, step: .01, nullable: true, doc: 'the tree never fills less than this share of the disk radius: the lower λ bound is computed per tree after loading, replacing zoom.bounds[0]' },
+        'interaction.zoom.maxLinkLength': { kind: 'number', min: .1, max: 1, step: .01, nullable: true, doc: 'a normal link with its parent in the middle of the disk is at most this long (share of the radius): the upper λ bound, replacing zoom.bounds[1]' },
         'interaction.animation.duration': { kind: 'number', min: 0, max: 3000, step: 25, unit: 'ms', doc: 'ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview' },
         'interaction.animation.easing': { kind: 'function', returns: 'number', when: m => m.interaction.animation.duration > 0, note: 'the animations are off (duration 0)', doc: 'the curve of those animations: share of the way at share t of the time, 0..1 (default: symmetric tanh sigmoid)' },
         'interaction.zoom.wheelFactor':  { kind: 'number', min: 1.01, max: 2, step: .005, doc: 'the zoom per wheel step' },
@@ -428,7 +430,51 @@
     }
     const defaultTypeOf = name => { const s = hyt.defaultLayers().find(s => s.name === name); return s && s.type }
 
+    // what the sections and groups of the model are for (the editor's details; the
+    // options themselves are described above)
+    const groupDocs = {
+        'data':                         'the hierarchy: where it comes from (the loader) and what each node gets once it is loaded (icon, image, clickable, cell)',
+        'lang':                         'the labels\' language: the language map (node name → text), its loader and what each node gets from it (label, wiki)',
+        'layout':                       'where the nodes go: the layout type, the weights that share out the wedges, the order of the children, the root\'s wedge and the options of a layout type',
+        'layout.rootWedge':             'the wedge the root\'s children go into; the gap opposite is where the stem goes',
+        'layout.options':               'the options of a layout type, by its name',
+        'layout.options.berge':         'the Bergé layout\'s options: rows for many leaf children, shorter links near the root',
+        'navigation':                   'how the view moves and where it starts: the transformation (hyperbolic or pan) and the start view, position and zoom',
+        'navigation.start':             'where the tree starts: a start view the tree zooms up to, or a position and the start zoom',
+        'filter':                       'which nodes are drawn: culling beyond a radius and by weight (the number of visible nodes), the focus circle, which nodes get a label',
+        'filter.culling':               'culling: nodes beyond the radius are hidden; the weight filter keeps the number of visible nodes within a range',
+        'filter.focus':                 'the focus circle around the center: inside it the weight filter hides nothing; it grows when you zoom in',
+        'filter.labels':                'which nodes get a label: their score (default the subtree weight) times the nearness to the middle',
+        'view':                         'how the plane is shown on the screen: the projection, the growth direction, the disk\'s size and its clip circle',
+        'draw':                         'what the layers draw with, shared by several of them: the node disks, the links, the labels\' size, the root\'s stem',
+        'draw.node':                    'the node disks: their radius, their scale and which nodes get one',
+        'draw.link':                    'the links: their width and curvature (a layer can override the curvature)',
+        'draw.caption':                 'the labels\' size: the font, the line height in disk units or in screen pixels, how they shrink toward the rim',
+        'draw.stem':                    'the root\'s stem: how far its end may move from the middle of the edge',
+        'layers':                       'the layer stack in drawing order and the options of each layer (visible, hide on drag, its own options)',
+        'interaction':                  'what the pointer, the wheel and touch do: the highlighted and the selected nodes, hold, click, zoom, the view\'s bounds, the animations',
+        'interaction.highlight':        'the highlighted node (the hover path, cell and label): the node under the mouse or the center node, when it is set, the label fallback',
+        'interaction.selection':        'the selected nodes: none, one or several, at most how many, the callback on every change',
+        'interaction.hold':             'holding the pointer on a node: after how long, and the callback (none: a long press is a click)',
+        'interaction.click':            'a click on a node: select it, move it to the center or nothing, and the callback',
+        'interaction.zoom':             'the zoom λ: its bounds (fixed or from the tree: min fill, max link length) and the wheel step',
+        'interaction.bounds':           'where the view may go: never beyond the tip of the tree nor into the stem gap',
+        'interaction.animation':        'the animations of goto and its kin: duration and easing curve',
+    }
+
+    // what the library's presets (and the playground's own) are for
+    const presetDocs = {
+        modelBase:     'the library\'s defaults as a preset (changes nothing; for reading them)',
+        infovis:       'information visualization: values of the nodes as sizes and colors of nodes, links, cells and label backgrounds, with d3-scales; a click toggles the selection (options: value, colorValue, interpolator, ...)',
+        infovisEmoji:  'information visualization with emojis: their size bound to the value, labels without background, links and disks colored by the value',
+        infovisFiles:  'a file system tree: the size as cell color and node size, the number of files as link width and color, folders labeled with their size',
+        highlightCell: 'the highlighted node shown by its voronoi cell, no moving disk',
+        highlightDisk: 'the highlighted node shown by a disk that moves along the tree to the next one (layer highlight-marker)',
+        playground:    'the playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center',
+    }
+
     window.hytOptions = {
+        groupDocs, presetDocs,
         options, layerOptions, layerDocs, noHideOnDrag, optionInfo, layerOptionInfos, layerOptionInfo,
         named, namedFor, interpolators, scaleTypes, valueNames, isScaleSpec, isSource, resolveValue, resolveNamed, defaultTypeOf, palette,
     }

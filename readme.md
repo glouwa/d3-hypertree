@@ -333,6 +333,14 @@ new hyt.Hypertree(
                 }
             }
         }
+        navigation: {
+            transformation:     (start)=> Transformation   // how the view navigates (default the hyperbolic one; the running one is ht.state.transformation)
+            start: {
+                view:           'overview' | { P:C, λ:number } | null   // the start animation's target
+                position:       C | null                   // initial translation, e.g. { re:.3, im:0 }
+                size:           number                     // the start zoom fits the tree into this radius (default .97)
+            }
+        }
         filter: {
             culling: {
                 radius:         number                     // nodes beyond it are hidden (default .99)
@@ -356,6 +364,27 @@ new hyt.Hypertree(
             growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
             clipRadius:         number                     // the clip circle of the disk (default 1)
+        }
+        draw: {                                            // what the layers draw with
+            node: {
+                radius:         (ud:IUnitDisk, n:N)=> number
+                scale:          (n:N)=> number
+                filter:         (n:N)=> boolean            // which nodes get a disk (nodes show 'leaves')
+            }
+            link: {
+                width:          (n:N)=> number
+                curvature:      '-' | '+' | '0' | 'l'      // '-' default (hyperbolic geodesic), '+' other side, '0' and 'l' straight
+            }
+            caption: {                                     // the labels' size
+                font:           string                     // only without an SVG to measure in
+                height:         number                     // a label line in disk units (default .04)
+                px:             number | null              // the labels in screen pixels (sets height)
+                ratio:          number                     // height = ratio × the font (with px)
+                shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
+            }
+            stem: {
+                range:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)
+            }
         }
         layers: {
             stack:              LayerSpec[]                // { type, name, data, options }, see hyt.defaultLayers()
@@ -397,35 +426,6 @@ new hyt.Hypertree(
                 'labels', 'labels-force', 
                 'traces',
                 */
-            }
-        }
-        draw: {                                            // what the layers draw with
-            node: {
-                radius:         (ud:IUnitDisk, n:N)=> number
-                scale:          (n:N)=> number
-                filter:         (n:N)=> boolean            // which nodes get a disk (nodes show 'leaves')
-            }
-            link: {
-                width:          (n:N)=> number
-                curvature:      '-' | '+' | '0' | 'l'      // '-' default (hyperbolic geodesic), '+' other side, '0' and 'l' straight
-            }
-            caption: {                                     // the labels' size
-                font:           string                     // only without an SVG to measure in
-                height:         number                     // a label line in disk units (default .04)
-                px:             number | null              // the labels in screen pixels (sets height)
-                ratio:          number                     // height = ratio × the font (with px)
-                shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
-            }
-            stem: {
-                range:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)
-            }
-        }
-        navigation: {
-            transformation:     (start)=> Transformation   // how the view navigates (default the hyperbolic one; the running one is ht.state.transformation)
-            start: {
-                view:           'overview' | { P:C, λ:number } | null   // the start animation's target
-                position:       C | null                   // initial translation, e.g. { re:.3, im:0 }
-                size:           number                     // the start zoom fits the tree into this radius (default .97)
             }
         }
         interaction: {            

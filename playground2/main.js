@@ -180,13 +180,21 @@ function treeSchemaAndValue() {
     for (const e of list) {
         // the entries of the stack: their own, strongly highlighted sign (style.css)
         const icon = kindOf(e) === 'own' ? { text: '✎', kind: 'preset', title: 'own entry' } : { text: '❖', kind: 'preset', title: `preset (${kindOf(e)})` }
-        properties[e.name] = Object.assign({}, modelSchema, { title: e.name, 'x-entry': true, 'x-icon': icon })
+        properties[e.name] = Object.assign({}, modelSchema, { title: e.name, 'x-entry': true, 'x-icon': icon, description: entryDoc(e) })
         value[e.name] = ctx.overlays.get(e.name)
     }
     properties.Result = Object.assign({}, modelSchema, { title: 'Result', readOnly: true, 'x-icon': { text: '→', kind: 'result', title: 'the resolved model' }, description: 'the resolved model: the defaults with every enabled entry, in order' })
     value.Result = resultValue()
     // every entry but defaults and Result can be removed (the − of the row)
     return { schema: { type: 'object', properties, required: ['defaults', 'Result'] }, value }
+}
+// what an entry is for: a preset's doc (the library's and the playground's in
+// playground/options.js presetDocs, the application's in app-presets.js hytPresetDocs),
+// an own entry's
+function entryDoc(e) {
+    if (kindOf(e) === 'own') return 'an own entry: options that no preset sets, over the entries before it (+ adds them)'
+    const doc = (O.presetDocs && O.presetDocs[e.name]) || (window.hytPresetDocs && window.hytPresetDocs[e.name])
+    return (doc || `the preset ${e.name}`) + (e.patch ? ' (with your edits: ↺ drops them)' : '')
 }
 // the defaults as an overlay: the core defaults, the default layers' options
 function defaultsValue() {
@@ -257,30 +265,87 @@ const linkBadge = (text, kind, title, path) => ({ text, kind, title, onClick: ()
 // Result where each value comes from
 const entryBadge = node => {
     const [name, ...path] = node.path
-    if (name === 'defaults') return node.depth === 0 ? ['library', 'read-only'] : null
-    if (name === 'Result') {
-        if (node.depth === 0) return 'read-only'
-        if (isContainer(node)) return null
-        const src = sourceOf(path)
-        if (!src) return null
-        return src.at ? linkBadge(`from ${src.name}`, 'source', `set by ${src.name} (${[...src.at].join('.') || 'the whole entry'})`, [src.name, ...src.at])
-                      : src.name === 'defaults' ? linkBadge('from defaults', 'source', 'the library default', ['defaults', ...path])
-                      : { text: `from ${src.name}`, kind: 'source', title: `set by the stack's ${src.name} entry` }
-    }
+    // (the kind of an entry, library / application / own, shows in its name and icon: no badge)
+    if (name === 'defaults') return node.depth === 0 ? 'read-only' : null
+    // (who overrides whom and where Result's value comes from: the details panel, chainPath)
+    if (name === 'Result') return node.depth === 0 ? 'read-only' : null
+    // (changed: a superscript * at the name, changedMark; overridden: the colors of the
+    // chain in the details, the row read-only)
+    return null
+}
+// a * beside the name of a preset with edits and of every node on the path to an edited
+// value (its patch holds the path); an own entry has nothing to differ from
+const changedMark = node => {
+    const [name, ...path] = node.path
     const e = ctx.list.find(e => e.name === name)
-    if (!e) return null
-    if (node.depth === 0) {
-        const kind = kindOf(e)
-        return isPreset(e) && e.patch ? [kind, 'changed'] : kind
+    if (!e || !isPreset(e) || !e.patch) return null
+    return path.length === 0 || at(e.patch, path) !== undefined ? '*' : null
+}
+
+// the status of an entry's value at a leaf path, as in the chain: 'wins' (its value is
+// used), 'overridden' (a later entry wins), 'defaults' (the defaults, overridden), 'off'
+// (the entry is switched off)
+function statusAt(who, path) {
+    const setters = ctx.list.filter(e => e.enabled !== false && setIn(e.name, path))
+    const winner = setters.length ? setters[setters.length - 1].name : 'defaults'
+    if (who !== 'defaults' && ctx.list.find(e => e.name === who && e.enabled === false)) return 'off'
+    return who === winner ? 'wins' : who === 'defaults' ? 'defaults' : 'overridden'
+}
+// the statuses of an entry's values below a container path (its leaves: the values that
+// are no container; the defaults' leaves from their overlay): { set, counts }
+function statusesBelow(who, path) {
+    const counts = new Map()
+    const root = who === 'defaults' ? at(defaultsValue(), path) : (setIn(who, path) || {}).value
+    const walk = (v, p) => {
+        if (isPlain(v) && containerSchema(schemaAt(p)) && Object.keys(v).length) { for (const [k, x] of Object.entries(v)) if (x !== undefined) walk(x, [...p, k]); return }
+        const s = statusAt(who, p)
+        counts.set(s, (counts.get(s) || 0) + 1)
     }
-    const out = []
-    const target = o => [o.name, ...o.set.at]
-    for (const o of clashes(name, path, -1)) out.push(linkBadge(`overrides ${o.name}`, 'overrides', `replaces the value of ${o.name}`, target(o)))
-    const later = clashes(name, path, 1)
-    later.forEach((o, j) => out.push(linkBadge(`overridden by ${o.name}`, 'overridden',
-        j === later.length - 1 ? `${o.name} sets it last: its value is used` : `${o.name} sets it too (a later entry wins)`, target(o))))
-    if (isPreset(e) && e.patch && at(e.patch, path) !== undefined && !isPlain(at(e.patch, path))) out.push('changed')
-    return out
+    if (root !== undefined) walk(root, path)
+    return { set: new Set(counts.keys()), counts }
+}
+// a badge in the colors of its statuses: one color plain, several as a diagonal hatching
+// of all of them (the colors of the short chain's badges)
+const STATUS_BG = { wins: 'rgba(46, 125, 50, .28)', overridden: 'rgba(239, 108, 0, .32)', defaults: '#ffe6a8', off: 'rgba(120, 120, 120, .22)' }
+const STATUS_FG = { wins: '#2e7d32', overridden: '#c25e00', defaults: '#8a5a00', off: '#777' }
+function hatch(badge, st) {
+    const list = ['wins', 'overridden', 'defaults', 'off'].filter(k => st.set.has(k))
+    if (!list.length) return badge
+    badge.style.color = STATUS_FG[list[0]]
+    badge.style.background = list.length === 1 ? STATUS_BG[list[0]]
+        : `repeating-linear-gradient(135deg, ${list.map((k, i) => `${STATUS_BG[k]} ${i * 5}px ${(i + 1) * 5}px`).join(', ')})`
+    badge.title += ' (' + list.map(k => ({ wins: 'used', overridden: 'overridden', defaults: 'defaults overridden', off: 'switched off' })[k]).join(', ') + ' below)'
+    return badge
+}
+// the override chain in one line (the details, right after the description): who sets
+// the value, in order, as links; the one whose value is used marked, overridden ones
+// struck through, switched off ones dimmed, this row's entry underlined. A container:
+// the entries that set something below it.
+function chainPath(node) {
+    if (!ht || node.depth < 1) return null
+    const [name, ...path] = node.path
+    const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; for (const k of kids) if (k != null) x.append(k); return x }
+    // (the badges' own classes: the same font, size and shape as the badges in the rows)
+    const link = (entry, target, cls, title) => { const b = el('button', 'ote-badge ote-badge-link p2-path-step ' + cls, entry); b.type = 'button'; b.title = title; b.onclick = () => editor.reveal([entry, ...target]); return b }
+    const box = el('div', 'p2-path')
+    if (isContainer(node)) {
+        // (it starts with the defaults too: they set every member); each entry hatched
+        // with the colors its values below have (statusesBelow)
+        const setters = ctx.list.filter(e => setIn(e.name, path))
+        box.append(el('span', 'p2-path-label', 'set below by '), hatch(link('defaults', path, '', 'the library\'s defaults'), statusesBelow('defaults', path)))
+        for (const e of setters) { box.append(el('span', 'p2-path-sep', ' → ')); box.append(hatch(link(e.name, setIn(e.name, path).at, '', `${e.name} sets something below`), statusesBelow(e.name, path))) }
+        return box
+    }
+    const steps = [{ who: 'defaults', at: path, off: false }]
+    for (const e of ctx.list) { const s = setIn(e.name, path); if (s) steps.push({ who: e.name, at: s.at, off: e.enabled === false }) }
+    const live = steps.filter(s => !s.off), winner = live[live.length - 1]
+    steps.forEach((s, i) => {
+        if (i) box.append(el('span', 'p2-path-sep', ' → '))
+        const cls = (s.off ? 'off' : s === winner ? 'wins' : s.who === 'defaults' ? 'defaults' : 'overridden') + (s.who === name ? ' here' : '')
+        const title = s.off ? `${s.who}: switched off` : s === winner ? `${s.who}: its value is used` : `${s.who}: overridden by a later entry`
+        box.append(link(s.who, s.at, cls, title))
+    })
+    return box
 }
 
 // a value as a short text: numbers with three decimals, a function by its source, the rest as JSON
@@ -293,21 +358,27 @@ const shortValue = v => {
     try { s = JSON.stringify(v, (k, x) => typeof x === 'function' ? 'ƒ' : typeof x === 'number' && !Number.isInteger(x) ? +x.toFixed(3) : x) } catch { s = String(v) }
     return s && s.length > 120 ? s.slice(0, 120) + '…' : s
 }
-// the override chain of a value (the details panel): the library's default, then every
-// entry of the stack that sets it, in order (the later wins; switched off ones dimmed),
-// then the result. Each entry's name links to its row. A container lists the entries
-// that set something below it.
+// the override chain in detail (the details panel, below the short chain): each level's
+// value as text, from the library's default through every entry of the stack that sets
+// it, in order; the entry as the short chain's badge (green counts, orange overridden,
+// switched off dimmed), a link to its row. A container lists the entries that set
+// something below it.
 function chainView(node) {
     if (!ht || node.depth < 1) return null
     const [name, ...path] = node.path
     const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e }
     const box = el('div', 'p2-chain')
     box.append(el('div', 'ote-tt-label', 'override chain'))
-    const link = (entry, at) => { const b = el('button', null, entry); b.type = 'button'; b.title = `go to ${entry}`; b.onclick = () => editor.reveal([entry, ...at]); return b }
+    // (the names as the badges of the short chain: the same classes and colors)
+    const link = (entry, at, cls = '') => { const b = el('button', 'ote-badge ote-badge-link p2-path-step ' + cls, entry); b.type = 'button'; b.title = `go to ${entry}`; b.onclick = () => editor.reveal([entry, ...at]); return b }
     if (isContainer(node)) {
+        // each entry hatched with the colors of its values below, and how many of them it sets
         const setters = ctx.list.filter(e => setIn(e.name, path))
-        box.append(el('div', 'p2-chain-note', setters.length ? 'set below by:' : 'no entry sets anything below'))
-        for (const e of setters) box.append(el('div', 'p2-chain-step' + (e.enabled === false ? ' off' : ''), el('span', 'p2-chain-who', link(e.name, setIn(e.name, path).at)), el('span', 'p2-chain-note', e.enabled === false ? 'off' : '')))
+        for (const who of ['defaults', ...setters.map(e => e.name)]) {
+            const st = statusesBelow(who, path), at_ = who === 'defaults' ? path : setIn(who, path).at
+            const counts = [...st.counts].map(([k, n]) => `${n} ${{ wins: 'used', overridden: 'overridden', defaults: 'overridden', off: 'switched off' }[k]}`).join(', ')
+            box.append(el('div', 'p2-chain-step', el('span', 'p2-chain-who', hatch(link(who, at_), st)), el('span', 'p2-chain-value', counts || '—')))
+        }
         return box
     }
     const steps = []
@@ -323,13 +394,13 @@ function chainView(node) {
     const winner = live[live.length - 1]
     for (const s of steps) {
         const cls = 'p2-chain-step' + (s.off ? ' off' : s === winner ? ' wins' : ' overridden') + (name === s.who ? ' here' : '')
-        const who = s.who === 'defaults' ? link('defaults', path) : link(s.who, s.at)
-        const note = s.off ? 'switched off' : s === winner ? 'used' : 'overridden'
+        const badge = s.off ? 'off' : s === winner ? 'wins' : s.who === 'defaults' ? 'defaults' : 'overridden'
+        const who = link(s.who, s.who === 'defaults' ? path : s.at, badge + (name === s.who ? ' here' : ''))
+        // (used / overridden: the badge's color says it, the green one counts; only a
+        // switched off entry gets a note)
         box.append(el('div', cls, el('span', 'p2-chain-who', who), el('span', 'p2-chain-value', typeof s.value === 'string' && s.value.startsWith('(') ? s.value : shortValue(s.value)),
-            el('span', 'p2-chain-note', note + (name === s.who ? ' · this row' : ''))))
+            s.off ? el('span', 'p2-chain-note', 'switched off') : null))
     }
-    const result = at(ht.args, path)
-    box.append(el('div', 'p2-chain-step', el('span', 'p2-chain-who', 'Result'), el('span', 'p2-chain-value', shortValue(result)), el('span', 'p2-chain-note', 'the resolved model (with the data entry and configure)')))
     return box
 }
 
@@ -341,6 +412,7 @@ function refresh() {
             schema, value,
             actions: entryActions,
             badge: entryBadge,
+            nameMark: changedMark,
             open: n => n.depth < 0 || (n.depth === 0 && n.key !== 'Result' && n.key !== 'defaults'),
             readOnly: overridden,
             codeEditor: monacoCodeEditor(monaco),
@@ -349,6 +421,9 @@ function refresh() {
             // override chain of its value (the default the details' chain shows: no
             // default badge in the rows)
             detailsPanel: $('details'),
+            detailsSummary: chainPath,
+            // the option's path without the entry (interaction.highlight.node); an entry its name
+            detailsTitle: n => n.path.length > 1 ? n.path.slice(1).join('.') : String(n.key),
             details: chainView,
             defaultBadge: false,
         })
@@ -419,7 +494,13 @@ function reloadData(what) {
     ht.api.setModel(stack()).then(()=> { refresh(); log('setModel', `${what} (${(performance.now() - t0).toFixed(0)} ms)`); status(what) })
 }
 const sourceSel = $('source')
-for (const [value, label] of CFG.SOURCES) sourceSel.append(new Option(label, value))
+// grouped as Add preset: the generators and the files (by the value's prefix gen: / file:),
+// the label without its "Generator: " / "File: "
+for (const [group, prefix, cut] of [['generators', 'gen:', /^Generator:\s*/], ['files', 'file:', /^File:\s*/]]) {
+    const g = document.createElement('optgroup'); g.label = group
+    for (const [value, label] of CFG.SOURCES) if (value.startsWith(prefix)) g.append(new Option(label.replace(cut, ''), value))
+    if (g.children.length) sourceSel.append(g)
+}
 const sourceValue = ()=> params.get('file') ? 'file:' + params.get('file') : 'gen:' + (params.get('gen') || 'nTree')
 sourceSel.value = sourceValue()
 // the parameters of a generator (playground 1's data section)
@@ -547,8 +628,11 @@ const API = [
 function apiCard() {
     const card = $('api-card'); card.innerHTML = '<h3>API</h3>'
     for (const f of API) {
+        // one framed box per call: its parameters (a tree editor), then a blue row with
+        // the call's button, right-aligned
         const box = document.createElement('div'); box.className = 'api-call'
         const b = Object.assign(document.createElement('button'), { type: 'button', className: 'api-run', title: 'run this call' })
+        const run = document.createElement('div'); run.className = 'api-run-row'; run.append(b)
         let params = null
         if (f.params) {
             const host = document.createElement('div'); host.className = 'api-params'
@@ -556,8 +640,9 @@ function apiCard() {
             const value = {}
             for (const [k, s] of Object.entries(f.params.properties)) value[k] = s.default !== undefined ? s.default : initial[k]
             params = createTreeEditor(host, { schema: f.params, value, open: ()=> true, onChange: ()=> { b.textContent = label() } })
-            box.append(b, host)
-        } else box.append(b)
+            box.append(host)
+        }
+        box.append(run)
         // the button shows the call with its current arguments
         function label() { return `${f.name}(${params ? Object.values(params.value).map(v => JSON.stringify(v)).join(', ') : ''})` }
         b.textContent = label()

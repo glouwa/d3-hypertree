@@ -25,20 +25,41 @@ body { display: flex; flex-direction: column; }
 main { flex: 1; display: flex; min-height: 0; }
 #panel { width: 900px; flex: none; display: flex; min-height: 0; background: var(--panel); }
 #editor { flex: 1; display: flex; min-height: 0; min-width: 0; }
-#editor .ote { flex: 1; }
+/* the scrollbars always there: the content does not jump when it starts or stops overflowing */
+#editor .ote { flex: 1; overflow-y: scroll; }
+#details { overflow-y: scroll; }
 /* focus + context: the selected row's details beside the editor (object-tree-editor
    detailsPanel), with the override chain of its value (main.js chainView) */
 #details { width: 320px; flex: none; min-height: 0; }
-.p2-chain { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+/* the override chain in one line, right after the description */
+/* as badges: rounded; the defaults in the default badge's color, an overridden entry
+   orange, the entry whose value is used green, a switched off one dimmed; this row's
+   entry outlined */
+.p2-path { font-size: 12px; line-height: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+.p2-path-label, .p2-path-sep { color: var(--muted); padding: 0 3px; }
+/* (shape and font: the editor's .ote-badge, as the badges in the rows; only the colors here;
+   the line height of the badges in the rows: the buttons took the chain's) */
+#details .p2-path-step { line-height: 1.4; }
+#details .p2-path-step.defaults   { color: #8a5a00; background: #fff3d6; }
+#details .p2-path-step.overridden { color: #c25e00; background: rgba(239, 108, 0, .14); }
+#details .p2-path-step.wins       { color: #2e7d32; background: rgba(46, 125, 50, .14); font-weight: 600; }
+#details .p2-path-step.off        { color: var(--muted); background: var(--line); opacity: .6; }
+#details .p2-path-step.here       { box-shadow: 0 0 0 1px currentColor; }
+:root[data-theme="dark"] #details .p2-path-step.defaults   { color: #ffcc80; background: #3a2f1c; }
+:root[data-theme="dark"] #details .p2-path-step.overridden { color: #ffb74d; background: rgba(255, 183, 77, .16); }
+:root[data-theme="dark"] #details .p2-path-step.wins       { color: #81c784; background: rgba(129, 199, 132, .16); }
+/* a line between the short chain (one row of badges) and this detail view */
+.p2-chain { display: flex; flex-direction: column; gap: 3px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
 .p2-chain-step { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; padding: 3px 6px; border-radius: 4px; border-left: 3px solid var(--line); }
-.p2-chain-step.wins { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+/* the detail view of the short chain: each level's value as text; the entry as its badge
+   (the same colors: defaults, overridden orange, used green) */
+.p2-chain-step.wins { border-left-color: #2e7d32; background: rgba(46, 125, 50, .07); }
+.p2-chain-step.overridden { border-left-color: #ef6c00; }
 .p2-chain-step.off { opacity: .5; }
-.p2-chain-step.overridden .p2-chain-value { text-decoration: line-through; text-decoration-color: var(--muted); }
-.p2-chain-who { font-weight: 600; }
-.p2-chain-who button { font: inherit; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.p2-chain-who { justify-self: start; }
 .p2-chain-value { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
 .p2-chain-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
-#splitter, .splitter { flex: none; width: 7px; cursor: col-resize; background: var(--line); border-left: 3px solid var(--bg); border-right: 3px solid var(--bg); box-sizing: border-box; }
+#splitter, .splitter { flex: none; width: 1em; cursor: col-resize; background: var(--line); border-left: 3px solid var(--bg); border-right: 3px solid var(--bg); box-sizing: border-box; }
 #splitter:hover, #splitter:focus, .splitter:hover, .splitter:focus { background: var(--accent); outline: none; }
 /* between the editor and the details: its border is the splitter */
 #details.ote-details { border-left: 0; }
@@ -66,12 +87,19 @@ main { flex: 1; display: flex; min-height: 0; }
 #ribbon .card button { text-align: left; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 /* the API card: a call per block, its parameters in a small tree editor */
 #ribbon #api-card { width: 440px; max-height: 75vh; overflow: auto; left: auto; right: 0; }   /* its button is at the right: opens to the left */
-.api-call { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-.api-call > button { align-self: flex-start; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* a call: one framed box, its parameters, then a blue row with the button at the right */
+.api-call { flex: none; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.api-call > * { flex: none; }
+.api-run-row { display: flex; justify-content: flex-end; padding: 5px 6px; background: var(--accent); }
+#ribbon #api-card .api-run-row > button { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px;
+                                          overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* the presets of the stack: the same size as every type sign, set apart by its colors
    alone (x-icon kind 'preset') */
 #editor .ote-icon[data-kind=preset] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #ff8f00, #e65100); }
 :root[data-theme="dark"] #editor .ote-icon[data-kind=preset] { --ote-icon-fg: #1a1000; --ote-icon-bg: linear-gradient(135deg, #ffca28, #ff8f00); }
+/* a layer (layers.options.<name>, a spec of layers.stack): well visible, its own color */
+#editor .ote-icon[data-kind=layer] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #5c6bc0, #283593); }
+:root[data-theme="dark"] #editor .ote-icon[data-kind=layer] { --ote-icon-fg: #0d1030; --ote-icon-bg: linear-gradient(135deg, #9fa8da, #5c6bc0); }
 /* the library's defaults (blue-gray) and Result (teal): the same style, their own colors */
 #editor .ote-icon[data-kind=defaults] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #78909c, #455a64); }
 #editor .ote-icon[data-kind=result]   { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #26a69a, #00695c); }
@@ -85,13 +113,11 @@ main { flex: 1; display: flex; min-height: 0; }
 :root[data-theme="dark"] #editor .ote-badge[data-kind=overrides]  { color: #81c784; background: rgba(129, 199, 132, .15); }
 :root[data-theme="dark"] #editor .ote-badge[data-kind=overridden] { color: #ef9a9a; background: rgba(239, 154, 154, .14); }
 :root[data-theme="dark"] #editor .ote-badge[data-kind=source]     { color: #bcaaa4; background: rgba(188, 170, 164, .14); }
-/* the buttons that run a call: in the accent color, a ▶ before the call */
-#ribbon #api-card .api-run { background: var(--accent); color: #fff; border-color: var(--accent); font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; }
+/* the button that runs a call: the normal button style (the ribbon's), the call in mono
+   with a ▶ before it */
+#ribbon #api-card .api-run { font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; }
 #ribbon #api-card .api-run::before { content: '▶ '; font-size: 10px; }
-#ribbon #api-card .api-run:hover { filter: brightness(1.12); }
-#ribbon #api-card .api-run:active { filter: brightness(.9); }
-:root[data-theme="dark"] #ribbon #api-card .api-run { color: #0d1626; }
-.api-params .ote { --ote-value-w: 170px; overflow: visible; border: 1px solid var(--line); border-radius: 4px; }
+.api-params .ote { --ote-value-w: 170px; overflow: visible; }
 .api-params .ote-pluscol { width: 0; margin-right: 4px; }
 
 /* the log: a strip at the bottom, collapsible */

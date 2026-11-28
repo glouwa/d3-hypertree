@@ -48,20 +48,23 @@ export interface LangOptions {
     map?:           {} | null                         // node name -> label text: the base of the language map, the loader's over it
 }
 
+// the sections in the order of the render pipeline: the data and its labels, the
+// layout, the navigation (the transformation), the filter, the projection, what the
+// layers draw with, the layers, the interaction
 export interface HypertreeArgs
 {
     data:                   DataOptions
     lang:                   LangOptions
     layout:                 LayoutOptions
+    navigation:             NavigationOptions
     filter: {
         culling:            CullingOptions
         focus:              FocusOptions
         labels:             LabelChoiceOptions
     }
     view:                   ViewOptions
-    layers:                 LayersOptions
     draw:                   DrawOptions
-    navigation:             NavigationOptions
+    layers:                 LayersOptions
     interaction: {
         mouseRadius:        number
         // strategies that set the node state (n.hovered, n.selected); layers only show it
@@ -339,6 +342,14 @@ export const coreDefaults = () : HypertreeArgs => ({
             },
         },
     },
+    navigation: {
+        transformation:     (start:T)=> new HyperbolicTransformation(start),
+        start: {
+            view:           null,
+            position:       null,
+            size:           .97,
+        },
+    },
     filter: {
         culling: {
             radius:         .99,
@@ -362,10 +373,6 @@ export const coreDefaults = () : HypertreeArgs => ({
         growth:             null,
         diskSize:           .96,
         clipRadius:         1,
-    },
-    layers: {
-        stack:              [],                   // filled by resolve.ts from the layer types
-        options:            {},
     },
     draw: {
         node: {
@@ -396,13 +403,9 @@ export const coreDefaults = () : HypertreeArgs => ({
             range:          null,
         },
     },
-    navigation: {
-        transformation:     (start:T)=> new HyperbolicTransformation(start),
-        start: {
-            view:           null,
-            position:       null,
-            size:           .97,
-        },
+    layers: {
+        stack:              [],                   // filled by resolve.ts from the layer types
+        options:            {},
     },
     interaction: {
         mouseRadius:        .9,

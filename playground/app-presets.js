@@ -1,8 +1,9 @@
 // A copy of the hypertree-of-life presets (../hypertree-of-life/src/presets.ts, as of
-// 2026-11-28, app commit eb53c9d), registered as the playground's application presets
-// (window.hytPresets, docs/dev/PLAYGROUND.md 5.1). Playground only: the library bundle
-// knows nothing of them. A copy, not a link: when the application's presets change, this
-// file is updated by hand (same names, same values, plain JS instead of TS).
+// 2026-11-28, app commit 5a6f382), registered as the playground's application presets
+// (window.hytPresets, docs/dev/PLAYGROUND-2.md), with a doc each (window.hytPresetDocs).
+// Playground only: the library bundle knows nothing of them. A copy, not a link: when the
+// application's presets change, this file changes with them (same names, same values,
+// plain JS instead of TS); the app's test e2e/tests/presets-copy.spec.mjs compares both.
 //
 // What the copy cannot bring along works without harm on the playground's trees:
 // n.data.importance (the felt importance of the Wikidata pipeline; without it the
@@ -240,4 +241,25 @@
     }
     for (const v of Object.keys(views)) registered['treeOfLife.view.' + v] = () => views[v]()
     window.hytPresets = Object.assign(window.hytPresets || {}, registered)
+
+    // what each preset is for (the playground's details panel; the app's test
+    // presets-copy.spec.mjs checks that every preset has one)
+    const viewDocs = {
+        disk:        'the Poincaré disk; the stem leaves the rim at most 10° from the bottom middle, bent to the other side',
+        rect:        'the rectangle (Schwarz–Christoffel): labels 15 % and emojis 30 % larger, no λ circle, zooming in 75 % further',
+        glatzhofer:  'the compressed half-plane (glatzhofer projection)',
+        band:        'the band: the half-plane as a horizontal strip',
+        'half-band': 'the half band: the strip closed at the right end',
+    }
+    const docs = {
+        'treeOfLife.page':            'a whole page of the Tree of Life, as the app composes it: highlightCell, base, the main or a branch page, its view, the phone version if asked, the label size (options: page, view, phone, highlight, captionPx, childOrder, clade)',
+        'treeOfLife.base':            'what both pages share: labels by felt importance, the leaves\' disks larger, links weighted by the subtree, 8 px Roboto labels, cells in the theme\'s colors, the label fallback to the nearest named ancestor, a tree that fills at least 90 % of the disk, faster goto animations',
+        'treeOfLife.branch':          'a branch page (one clade): the heaviest child in the middle, a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, hover path labels, a click centers the node (options: childOrder, clade)',
+        'treeOfLife.main':            'the main page (the overview of all branches): a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree)',
+        'treeOfLife.phone':           'the phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted (options: page, highlight)',
+        'treeOfLife.phoneRect':       'the rectangle on a phone (over view.rect and phone): exactly as wide as the screen, the emojis as in the disk',
+        'treeOfLife.centerHighlight': 'no mouse: the node nearest to the center is highlighted, as the node under the mouse on the desktop (options: update live | settled)',
+    }
+    for (const v of Object.keys(views)) docs['treeOfLife.view.' + v] = 'a view of a branch page: ' + (viewDocs[v] || v)
+    window.hytPresetDocs = Object.assign(window.hytPresetDocs || {}, docs)
 })()

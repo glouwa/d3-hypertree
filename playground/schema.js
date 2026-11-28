@@ -56,7 +56,7 @@
                 // ranges as one value (the editor's format 'range': two thumbs on one track)
                 case 'pair':     s = Object.assign({ type: nullable('array', info), format: 'range', items: { type: 'number' }, minItems: 2, maxItems: 2 }, bounds(info)); break
                 case 'range':    s = Object.assign({ type: nullable('object', info), format: 'range', properties: { min: { type: 'number' }, max: { type: 'number' } }, required: ['min', 'max'] }, bounds(info)); break
-                case 'point':    s = { type: nullable('object', info), properties: { re: number(info), im: number(info) }, required: ['re', 'im'] }; break
+                case 'point':    s = { type: nullable('object', info), properties: { re: number(info, { description: 'the real part: left (−) to right (+)' }), im: number(info, { description: 'the imaginary part: up (−) to down (+) in the disk' }) }, required: ['re', 'im'] }; break
                 case 'function':
                 case 'callback': {
                     const modes = Object.keys(O.namedFor(path))
@@ -66,7 +66,10 @@
                     if (info.nullable) s.type = ['null']
                     break
                 }
-                case 'object':   s = { type: nullable('object', info), additionalProperties: true }; break
+                // (with members: their descriptors, e.g. navigation.start.view { P, λ })
+                case 'object':   s = info.members
+                                     ? { type: nullable('object', info), properties: Object.fromEntries(Object.entries(info.members).map(([k, m]) => [k, leaf(m, `${path}.${k}`)])) }
+                                     : { type: nullable('object', info), additionalProperties: true }; break
                 default:         s = {}
             }
             const d = describe(info)
@@ -97,7 +100,9 @@
                 const when = info.when ? () => info.when(model(), layerArgs(name), n => layerArgs(n)) : null
                 props[k] = leaf(info, `layers.options.${name || type}.${k}`, when)
             }
-            return { type: 'object', title: type, 'x-typename': TS.layerTypes[type], description: O.layerDocs[type] || '', properties: props }
+            // a layer: its own sign (x-icon kind 'layer', the playground colors it)
+            return { type: 'object', title: type, 'x-typename': TS.layerTypes[type], 'x-icon': { text: '☰', kind: 'layer', title: `layer (${type})` },
+                     description: O.layerDocs[type] || '', properties: props }
         }
         const layerOptionsSchema = () => {
             const props = {}
@@ -116,15 +121,16 @@
         }
         const layerSpecSchema = () => ({
             title: 'LayerSpec', 'x-typename': 'LayerSpec',
+            description: 'a layer of the stack: the name of a default layer, or a spec { type, name, options }',
             oneOf: [
                 { type: 'string', title: 'default layer', enum: hyt.defaultLayers().map(s => s.name), description: 'the name of a default layer (its spec)' },
                 ...types.map(t => ({
-                    type: 'object', title: t,
+                    type: 'object', title: t, description: `a layer of the type ${t}: ${O.layerDocs[t] || ''}`,
                     properties: {
-                        type:    { const: t },
-                        name:    { type: 'string' },
-                        removed: { type: 'boolean' },
-                        options: layerSchema(t, null),
+                        type:    { const: t, description: 'the layer type (hyt.layerTypes)' },
+                        name:    { type: 'string', description: 'the layer\'s name: its options in layers.options go by it, its SVG group has it as id' },
+                        removed: { type: 'boolean', description: 'taken out of the stack (layers.options[name].invisible hides it instead)' },
+                        options: Object.assign(layerSchema(t, null), { description: `the layer's own options, over the defaults of the type ${t}` }),
                     },
                     required: ['type'],
                 })),
@@ -141,9 +147,11 @@
             for (let i = 0; i < segs.length - 1; i++) {
                 node.properties = node.properties || {}
                 // a group without a descriptor of its own (filter.culling, interaction.zoom, ...):
-                // its TypeScript name (CullingOptions, ZoomOptions, ...)
+                // its TypeScript name (CullingOptions, ZoomOptions, ...) and its doc (groupDocs)
                 const groupPath = segs.slice(0, i + 1).join('.')
-                if (!node.properties[segs[i]]) node.properties[segs[i]] = Object.assign({ type: 'object', properties: {} }, TS.core[groupPath] ? { 'x-typename': TS.core[groupPath] } : {})
+                if (!node.properties[segs[i]]) node.properties[segs[i]] = Object.assign({ type: 'object', properties: {} },
+                    TS.core[groupPath] ? { 'x-typename': TS.core[groupPath] } : {},
+                    O.groupDocs && O.groupDocs[groupPath] ? { description: O.groupDocs[groupPath] } : {})
                 node = node.properties[segs[i]]
                 if (!node.properties) node.properties = {}
             }
@@ -156,7 +164,14 @@
             const existing = node.properties[key]
             node.properties[key] = existing && existing.properties ? Object.assign(s, { properties: Object.assign({}, existing.properties, s.properties || {}) }) : s
         }
-        // members described later than their object (sorted by depth: objects first)
+        // the sections in the order of the render pipeline: the data and its labels, the
+        // layout, the navigation (the transformation), the filter, the projection, what
+        // the layers draw with, the layers, the interaction (sections not listed after)
+        const PIPELINE = ['data', 'lang', 'layout', 'navigation', 'filter', 'view', 'draw', 'layers', 'interaction']
+        const keys = Object.keys(root.properties)
+        const ordered = {}
+        for (const k of [...PIPELINE.filter(k => keys.includes(k)), ...keys.filter(k => !PIPELINE.includes(k))]) ordered[k] = root.properties[k]
+        root.properties = ordered
         return root
     }
 
