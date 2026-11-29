@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.mjs'
 
 // Live updates (docs/dev/LIVE-UPDATES.md): every change goes into the running tree, the
 // tree is never created again. An effect implies others (config/schema.ts implies); after
@@ -69,6 +69,47 @@ for (const [name, base, change] of [
     })
 }
 
+// after a change the navigation works: the wheel zooms in and out, a drag moves the view
+// (reported 2026-11-29: after changing values one often could not navigate)
+for (const [name, change] of [
+    ['the layout type', { layout: { type: 'buchheim' } }],
+    ['minFill on', { navigation: { zoom: { minFill: .9 } } }],
+    ['the root wedge', { layout: { rootWedge: { angle: Math.PI / 2 } } }],
+    ['the projection', { view: { projection: 'equal-area' } }],
+    ['the spiral (not in wedges)', { layout: { type: 'spiral' } }],
+]) {
+    test(`navigation after a change: ${name}`, async ({ page }) => {
+        const errors = collectErrors(page)
+        await openTree(page, `${TREE}&labels=1`)
+        await page.evaluate(c => harness.ht.configure(c), change)
+        await page.waitForTimeout(300)
+        const box = await diskBox(page)
+        const cx = box.x + box.width / 2, cy = box.y + box.height / 2
+        const view = () => page.evaluate(() => { const s = harness.ht.state.transformation.state; return { re: s.P.re, im: s.P.im, λ: s.λ } })
+        await page.mouse.move(cx, cy)
+        const v0 = await view()
+        for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 120); await page.waitForTimeout(60) }
+        await page.waitForTimeout(400)
+        const out = await view()
+        for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(60) }
+        await page.waitForTimeout(400)
+        const inn = await view()
+        await page.mouse.move(cx, cy)
+        await page.mouse.down()
+        await page.mouse.move(cx + box.width * .1, cy + box.height * .05, { steps: 15 })
+        await page.mouse.up()
+        await page.waitForTimeout(300)
+        const dragged = await view()
+        const [lo, hi] = await page.evaluate(() => harness.ht.zoomBounds)
+        // the wheel moves λ in both directions unless it is at a bound already
+        if (v0.λ > lo + 1e-6) expect(out.λ).toBeLessThan(v0.λ)
+        expect(inn.λ).toBeGreaterThan(out.λ)
+        expect(inn.λ).toBeLessThanOrEqual(hi + 1e-9)
+        expect(Math.hypot(dragged.re - inn.re, dragged.im - inn.im)).toBeGreaterThan(1e-3)
+        expectNoErrors(errors)
+    })
+}
+
 test('data.initBFS live: the icons follow, the data is not loaded again, the view stays', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
@@ -104,5 +145,26 @@ test('navigation.start live: api.gotoStart goes to the new start view', async ({
     expect(r.effect).toBe('start')
     expect(r.P).toEqual({ re: .1, im: -.2 })
     expect(r.λ).toBe(.25)
+    expectNoErrors(errors)
+})
+
+test('lang.initBFS and lang.map live (effect lang): the labels follow, the data stays', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&labels=1`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, data = ht.data
+        const effect = ht.configure({ lang: { initBFS: (h, n) => { n.precalc.label = (h.langMap && h.langMap[n.data.name]) || 'x' + n.depth } } })
+        await new Promise(ok => setTimeout(ok, 50))
+        const byDepth = ht.data.descendants().filter(n => n.precalc.label === 'x' + n.depth).length
+        const name = ht.data.children[0].data.name
+        const map = ht.configure({ lang: { map: { [name]: 'mapped' } } })
+        await new Promise(ok => setTimeout(ok, 50))
+        return { effect, map, byDepth, mapped: ht.data.children[0].precalc.label, sameData: ht.data === data, nodes: ht.data.descendants().length }
+    })
+    expect(r.effect).toBe('lang')
+    expect(r.map).toBe('lang')
+    expect(r.byDepth).toBe(r.nodes)
+    expect(r.mapped).toBe('mapped')
+    expect(r.sameData).toBe(true)
     expectNoErrors(errors)
 })

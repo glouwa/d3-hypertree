@@ -33,7 +33,8 @@ function reachAt(ht:FitHost, λ:number) : number {
  * navigation.zoom.minFill: the lower λ bound at which the visible tree, with the root in
  * the middle, still reaches zoom.minFill of the disk radius (the radius grows with λ, so a
  * bisection). Zooming out further would leave the tree a small spot in the middle. A
- * tree that never reaches it gets zoom.bounds[1].
+ * tree that never reaches it (small, or bounded by maxLinkLength) must reach minFill of
+ * its largest reach (at the upper bound) instead, so the zoom keeps a range.
  * navigation.zoom.maxLinkLength: the upper bound. In layoutBergé a link whose parent is in
  * the middle is λ long (a normal link; leaves among many siblings get an extra length
  * L, staggered outward, and are not the measure: bounding those made the normal links
@@ -58,12 +59,17 @@ export function applyλBounds(ht:FitHost) : void {
     // the filter adapted since (a live change gives the bounds of a fresh tree)
     const magic = ht.state.magic
     ht.state.magic = MAGIC_START
+    // a tree that never reaches minFill (small, or bounded by maxLinkLength) must fill
+    // minFill of its largest reach instead: before, its lower bound became the upper one
+    // and the zoom was frozen (lo = hi)
+    const reachMax = reachAt(ht, max)
+    const target = reachMax >= fill ? fill : fill * reachMax
     let λ = max
-    if (reachAt(ht, max) > fill) {
+    if (reachMax > target) {
         let lo = 1e-5, hi = max
         for (let i = 0; i < 40; i++) {
             const mid = Math.sqrt(lo * hi)
-            if (reachAt(ht, mid) >= fill) hi = mid; else lo = mid
+            if (reachAt(ht, mid) >= target) hi = mid; else lo = mid
         }
         λ = hi
     }

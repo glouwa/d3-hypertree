@@ -15,14 +15,20 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&chil
         await waitForStable(page)
         const [min, max] = await page.evaluate(() => harness.ht.zoomBounds)
         expect(min).toBeGreaterThan(0)
-        // a small tree that never reaches 90 % gets the upper bound
-        expect(min).toBeLessThanOrEqual(max)
+        // the zoom keeps a range, also for a small tree that never reaches 90 % (it must
+        // fill 90 % of its largest reach; until 2026-11-29 its zoom was frozen, min = max)
+        expect(min).toBeLessThan(max)
+        await page.evaluate(() => harness.ht.api.gotoλ(1))
+        await waitForStable(page)
+        const reachMax = await reach(page)
         // zooming out as far as it goes: stops at the bound, the visible tree still
-        // reaches about 90 % of the radius (the filter adapts while zooming)
+        // reaches about 90 % of the radius, or of its largest reach (the filter adapts while zooming)
         await page.evaluate(() => harness.ht.api.gotoλ(.001))
         await waitForStable(page)
         expect(await page.evaluate(() => harness.ht.state.transformation.state.λ)).toBeCloseTo(min, 9)
-        if (min < max) expect(await reach(page)).toBeGreaterThan(.85)
+        // (the bounds are measured with the filter's start factor, the views here with the
+        // adapted one: a tolerance)
+        expect(await reach(page)).toBeGreaterThan(Math.min(.85, .75 * reachMax))
         expectNoErrors(errors)
     })
 }
