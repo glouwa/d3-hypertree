@@ -28,10 +28,9 @@ const $ = id => document.getElementById(id)
 const params = new URLSearchParams(location.search)
 if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1') }
 // the start: the presets the app composes a branch page in the rectangle view of
-// (hypertree-of-life treeOfLife.page on a desktop: highlight.cell, common, clade, the view,
-// the label size of settings.labelPx for Latin scripts, 13 px), each its own entry
-const START_STACK = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' },
-    { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
+// (hypertree-of-life treeOfLife.page on a desktop: highlight.cell, common (its label size,
+// 13 px), clade, the view), each its own entry
+const START_STACK = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' }]
 // the stack a data source brings (test/config.js SOURCES, the third member: e.g. the
 // preset tree's on-click links): it replaces the stack, on the start and when the source
 // is chosen in the Data card (its presets ticked)

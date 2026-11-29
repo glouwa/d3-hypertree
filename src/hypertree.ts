@@ -140,7 +140,7 @@ export class Hypertree
         // (setModel also starts the start animation, startPromise; first, then the label
         // size: its frame would show the full tree before it shrinks to a point)
         this.initPromise = this.api.setModel(args)
-        // draw.caption.px: the labels in screen pixels (layers/caption-px.ts)
+        // draw.caption.size: the labels in screen pixels (layers/caption-px.ts)
         this.initPromise.then(()=> sizeCaptions(this), ()=> {})
         watchCaptionSize(this)
     }
@@ -295,7 +295,7 @@ export class Hypertree
         const effect = this.applyEffects(paths.map(effectOf))
         this.settleFilter(paths, effect)
         // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
-        if (this.data && paths.some(p=> p === 'draw.caption.px' || p === 'draw.caption.ratio')) sizeCaptions(this)
+        if (this.data && paths.some(p=> p === 'draw.caption.size' || p === 'draw.caption.ratio')) sizeCaptions(this)
         if (effect !== 'data') this.validateView(paths)
         return effect
     }
@@ -329,9 +329,9 @@ export class Hypertree
         const effect = this.applyEffects(paths.map(effectOf))
         this.settleFilter(paths, effect)
         if (anchor && anchorAt && effect !== 'data') this.keepAt(anchor, anchorAt)
-        // the labels in screen pixels: caption.height is derived from caption.px at run time
+        // the labels in screen pixels: caption.height is derived from caption.size at run time
         // (layers/caption-px.ts), the new model has the overlay's value again
-        if (this.data && this.args.draw.caption.px !== null && this.args.draw.caption.px !== undefined) sizeCaptions(this)
+        if (this.data) sizeCaptions(this)
         if (effect !== 'data') this.validateView(paths)
         return effect
     }

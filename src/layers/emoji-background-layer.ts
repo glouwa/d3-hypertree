@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { sizeAt }          from './label-geometry'
-import { textImage }       from './label-layer'
+import { textImage, fontKey } from './label-layer'
 
 export interface EmojiBackgroundLayerArgs extends ILayerArgs
 {
@@ -81,11 +81,17 @@ export class EmojiBackgroundLayer implements ILayer
             name:              this.name,
             className:         this.args.className,
             elementType:       'circle',
-            create:            s=> s.each(function(d:N) { this.setAttribute('r', String($this.radius(this.parentNode, d))) })
+            // the radius for the svg's font now (the emoji's bitmap, fontKey); again when it
+            // changed (a window resize)
+            create:            s=> s.each(function(d:N) { this.__font = fontKey(this.parentNode); this.setAttribute('r', String($this.radius(this.parentNode, d))) })
                                     .style("fill",   d=> this.args.fill(d))
                                     .style("stroke", d=> this.args.stroke(d)),
             updateColor:       s=> s,
-            updateTransform:   s=> s.attr("transform", d=> this.transform(d)),
+            updateTransform:   s=> {
+                                    const first = s.node(), font = first ? fontKey(first.parentNode) : ''
+                                    return s.each(function(d:N) { if (this.__font !== font) { this.__font = font; this.setAttribute('r', String($this.radius(this.parentNode, d))) } })
+                                            .attr("transform", d=> this.transform(d))
+                                },
         })
     }
 }

@@ -25,8 +25,8 @@
           {
            "name": "mainpage",
            "page": "index.html",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.overview%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.overview%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%5D"
           },
           {
            "name": "phone",
@@ -39,8 +39,8 @@
             {
              "name": "mainpage-phone",
              "page": "index.html",
-             "adds": "caption, page",
-             "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.overview%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%2C%7B%22name%22%3A%22treeOfLife.phone%22%2C%22options%22%3A%7B%22page%22%3A%22main%22%7D%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+             "adds": "page",
+             "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.overview%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%2C%7B%22name%22%3A%22treeOfLife.phone%22%2C%22options%22%3A%7B%22page%22%3A%22main%22%7D%7D%5D"
             }
            ]
           }
@@ -61,8 +61,8 @@
           {
            "name": "branchpage-disk",
            "page": "otol.html",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%5D"
           },
           {
            "name": "phone",
@@ -75,8 +75,8 @@
             {
              "name": "branchpage-disk-phone",
              "page": "otol.html",
-             "adds": "caption, page",
-             "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%2C%7B%22name%22%3A%22treeOfLife.phone%22%2C%22options%22%3A%7B%22page%22%3A%22branch%22%7D%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+             "adds": "page",
+             "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.disk%22%7D%2C%7B%22name%22%3A%22treeOfLife.phone%22%2C%22options%22%3A%7B%22page%22%3A%22branch%22%7D%7D%5D"
             }
            ]
           }
@@ -90,8 +90,8 @@
           {
            "name": "branchpage-rect",
            "page": "otol.html",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.rect%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.rect%22%7D%5D"
           },
           {
            "name": "phone",
@@ -109,8 +109,8 @@
               {
                "name": "branchpage-rect-phone",
                "page": "otol.html",
-               "adds": "caption, page",
-               "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.rect%22%7D%2C%7B%22name%22%3A%22treeOfLife.phone%22%2C%22options%22%3A%7B%22page%22%3A%22branch%22%7D%7D%2C%7B%22name%22%3A%22treeOfLife.phone.rect%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+               "adds": "page",
+               "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.rect%22%7D%2C%7B%22name%22%3A%22treeOfLife.phone%22%2C%22options%22%3A%7B%22page%22%3A%22branch%22%7D%7D%2C%7B%22name%22%3A%22treeOfLife.phone.rect%22%7D%5D"
               }
              ]
             }
@@ -126,8 +126,8 @@
           {
            "name": "branchpage-ball",
            "page": "otol.html?view=ball",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.ball%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.ball%22%7D%5D"
           }
          ]
         },
@@ -139,8 +139,8 @@
           {
            "name": "branchpage-glatzhofer",
            "page": "otol.html?view=glatzhofer",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.glatzhofer%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.glatzhofer%22%7D%5D"
           }
          ]
         },
@@ -152,8 +152,8 @@
           {
            "name": "branchpage-band",
            "page": "otol.html?view=band",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.band%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.band%22%7D%5D"
           }
          ]
         },
@@ -165,8 +165,8 @@
           {
            "name": "branchpage-half-band",
            "page": "otol.html?view=half-band",
-           "adds": "caption, page",
-           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.half-band%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+           "adds": "page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlight.cell%22%7D%2C%7B%22name%22%3A%22treeOfLife.common%22%7D%2C%7B%22name%22%3A%22treeOfLife.clade%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.half-band%22%7D%5D"
           }
          ]
         }

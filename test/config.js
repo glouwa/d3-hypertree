@@ -51,8 +51,7 @@
     // the data
 
     const DATA_PARAMS = ['gen', 'depth', 'childs', 'n', 'arms', 'file', 'lang', 'labels', 'multiline', 'icons', 'iconPercent', 'values']
-    const APP_BRANCH_PAGE = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' },
-        { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
+    const APP_BRANCH_PAGE = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' }]
     const SOURCES = [
         ['gen:nTree', 'Generator: n-ary tree'],
         ['gen:star', 'Generator: star'],

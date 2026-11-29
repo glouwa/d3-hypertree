@@ -2,6 +2,7 @@ import { N }               from '../data/n'
 import { C, CaddC, CptoCk } from '../geometry/hyperbolic-math'
 import { Projection }      from '../projection/projection'
 import { LayerContext }    from '../view/layer'
+import { captionFactor }   from './caption-px'
 
 // Geometry shared by the label layers (labels, emojis, labels-force, labels-placed):
 // sizes toward the rim, offsets from the node, and the rest position of labels placed
@@ -28,18 +29,31 @@ export function paddingsFor(captionHeight:number) : { lr:number, tb:number } {
 // node, bound to the data; default 1) times the rim factor of draw.caption.shrinkAtRim:
 // 'none' constant, 'damped' (default) from 1 in the center to 0.5 at the rim,
 // 'full' like the links (to 0 at the rim). Times the growth of the tree while it zooms
-// up from a point (Hypertree.animateUp: from 0 to 1; else 1).
+// up from a point (Hypertree.animateUp: from 0 to 1; else 1). The rim factor is the
+// distance in the disk alone, before the projection (diskDistScale): a label has the
+// same size in every projection (until 2026-11-29 the rectangle's map scale at the
+// center was in it).
+const diskScale = (d:N)=> d.diskDistScale !== undefined ? d.diskDistScale : d.distScale
+const dampedDiskScale = (d:N)=> d.dampedDiskDistScale !== undefined ? d.dampedDiskDistScale : d.dampedDistScale
 export function rimScale(ctx:LayerContext, d:N) : number {
     const mode = ctx.model.draw.caption.shrinkAtRim
     const growth = ctx.hypertree ? ctx.hypertree.growth : 1
-    return (mode === 'none' ? 1 : mode === 'full' ? d.distScale : d.dampedDistScale) * growth
+    return (mode === 'none' ? 1 : mode === 'full' ? diskScale(d) : dampedDiskScale(d)) * growth
 }
 export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undefined, d:N) : number {
     const s = scale === undefined || scale === null ? 1 : typeof scale === 'function' ? scale(d) : scale
     return rimScale(ctx, d) * s
 }
+/**
+ * A text label's size: sizeAt times its size relative to the base font (draw.caption.size
+ * as a function of the node: some labels larger; caption-px.ts captionFactor). The
+ * label layers use it for the text and its box alike.
+ */
+export function labelSizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undefined, d:N) : number {
+    return sizeAt(ctx, scale, d) * captionFactor(<any>ctx.hypertree, d)
+}
 // offsets (delta) are measured at the damped scale: factor for the actual rim scale
-export const offsetFactor = (ctx:LayerContext, d:N)=> rimScale(ctx, d) / d.dampedDistScale
+export const offsetFactor = (ctx:LayerContext, d:N)=> rimScale(ctx, d) / dampedDiskScale(d)
 
 /** The offset that centers a label (its measured width precalc[cacheId]) on its node. */
 export var bboxCenter = (d:N, cacheId = 'labelslen')=> {

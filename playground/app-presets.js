@@ -13,7 +13,7 @@
 //
 // Entries (the options as JSON in the stack entry's options field):
 //   treeOfLife.page             the whole composition of a page, options
-//                               { page: 'main' | 'branch', view, phone, highlight, captionPx, childOrder, clade }
+//                               { page: 'main' | 'branch', view, phone, highlight, childOrder, clade }
 //   treeOfLife.common           what both pages share
 //   treeOfLife.clade            a branch page (one clade), options { childOrder, clade }
 //   treeOfLife.overview         the main page, the overview of all branches
@@ -105,10 +105,15 @@
             link: {
                 width: (d) => .02 * d.distScale * d.precalc.weightScale * Math.pow(3, d.precalc.weightScale),
             },
+            // 13 px times the script's factor from the app's CSS (--htol-label-script by
+            // :lang; the playground has none: 1)
+            caption: {
+                size: (n, css) => `${13 * css.var('--htol-label-script', 1)}px`,
+            },
         },
         layers: {
             options: {
-                'cells':        { invisible: false, hideOnDrag: false, strokeWidth: (n) => 0 },
+                'cells':        { invisible: false, hideOnDrag: false, strokeWidth: (n) => undefined, fill: cellFill('branch') },
                 'labels':       { invisible: true },
                 'labels-force': { invisible: false, hideOnDrag: false, hoverLabel: true, rootLabel: true, rootLabelHighlight: true, hoverTransition: false, background: false,
                                   color: (n) => n.hovered && n.precalc.branchPage ? 'var(--htol-link-label)' : undefined },
@@ -138,7 +143,6 @@
         layers: {
             options: {
                 'labels-force': { hoverPathLabels: true },
-                'cells':        { strokeWidth: (n) => undefined, fill: cellFill('branch') },
             },
         },
         navigation: {
@@ -173,7 +177,7 @@
                 projection: { type: 'schwarz-christoffel' },
             },
             layers: {
-                options: { 'labels-force': { scale: 1.15 }, 'λ': { invisible: true }, 'emojis': { scale: .69 * 1.3 } },
+                options: { 'λ': { invisible: true } },
             },
             navigation: { zoom: { maxLinkLength: .25 * 1.75 } },
         }),
@@ -186,9 +190,6 @@
     const phoneRect = () => ({
         view: {
             diskSize: 1,
-        },
-        layers: {
-            options: { 'emojis': { scale: .69 } },
         },
     })
 
@@ -239,8 +240,7 @@
     const page = (which, o = {}) =>
         compose(hyt.presets['highlight.cell'](), common(), which === 'main' ? overview() : clade(o), views[o.view || 'disk'](),
             o.phone ? phone(which, o.highlight) : {},
-            o.phone && o.view === 'rect' ? phoneRect() : {},
-            o.captionPx ? { draw: { caption: { px: o.captionPx } } } : {})
+            o.phone && o.view === 'rect' ? phoneRect() : {})
 
     const registered = {
         'treeOfLife.page':       (o = {}) => page(o.page || 'branch', o),
@@ -257,19 +257,19 @@
     // presets-copy.spec.mjs checks that every preset has one)
     const viewDocs = {
         disk:        'The Poincaré disk. The stem leaves the rim at most 10° from the bottom middle, bent to the other side (`curvature: -1`).',
-        rect:        'The rectangle (Schwarz–Christoffel): labels 15 % and emojis 30 % larger, no λ circle, zooming in 75 % further.',
+        rect:        'The rectangle (Schwarz–Christoffel): no λ circle, zooming in 75 % further; labels and emojis as in the disk.',
         ball:        'The ball, the equal-area disk (projection `equal-area`): drawn area = hyperbolic area for small areas, more room toward the rim.',
         glatzhofer:  'The compressed half-plane (projection `glatzhofer`).',
         band:        'The band: the half-plane as a horizontal strip.',
         'half-band': 'The half band: the strip closed at the right end.',
     }
     const docs = {
-        'treeOfLife.page':       'A whole page of the Tree of Life, as the app composes it: `highlight.cell`, `common`, the overview or a clade page, its view, the phone version if asked, the label size.\n\nOptions: `page`, `view`, `phone`, `highlight`, `captionPx`, `childOrder`, `clade`.',
-        'treeOfLife.common':     'What both pages share.\n\n- the heaviest child in the middle, the root at the bottom\n- labels by felt importance (the number of Wikipedias)\n- the leaves\' disks larger, links weighted by the subtree\n- cells in the theme\'s colors\n- the label fallback to the nearest named ancestor\n- a tree that fills at least 90 % of the disk\n- faster `goto` animations',
+        'treeOfLife.page':       'A whole page of the Tree of Life, as the app composes it: `highlight.cell`, `common`, the overview or a clade page, its view, the phone version if asked (the label size: `common`).\n\nOptions: `page`, `view`, `phone`, `highlight`, `childOrder`, `clade`.',
+        'treeOfLife.common':     'What both pages share.\n\n- the heaviest child in the middle, the root at the bottom\n- labels by felt importance (the number of Wikipedias)\n- the leaves\' disks larger, links weighted by the subtree\n- cells with the theme\'s thin border, groups with a branch page pale green, filtered ones lighter (the main page its own fill)\n- the label fallback to the nearest named ancestor\n- a tree that fills at least 90 % of the disk\n- faster `goto` animations',
         'treeOfLife.clade':      'A branch page (one clade): a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, labels on the hover path, a click centers the node.\n\nOptions: `childOrder`, `clade`.',
         'treeOfLife.overview':   'The main page, the overview of all branches: a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree).',
         'treeOfLife.phone':      'The phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted (no mouse: `interaction.highlight.node: center`; `highlight`: `live` also while dragging, `settled` when the view stands still).\n\nOptions: `page`, `highlight`.',
-        'treeOfLife.phone.rect': 'The rectangle on a phone (over `treeOfLife.view.rect` and `treeOfLife.phone`): exactly as wide as the screen, the emojis as in the disk.',
+        'treeOfLife.phone.rect': 'The rectangle on a phone (over `treeOfLife.view.rect` and `treeOfLife.phone`): exactly as wide as the screen (its edges are the rim).',
     }
     for (const v of Object.keys(views)) docs['treeOfLife.view.' + v] = 'A view of a branch page. ' + (viewDocs[v] || v)
     window.hytPresetDocs = Object.assign(window.hytPresetDocs || {}, docs)

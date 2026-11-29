@@ -6,7 +6,8 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { labelsWithHover } from '../filter/labels'
 import { DEFAULT_MAX_LABELS } from '../filter/labels'
-import { sizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom } from './label-geometry'
+import { sizeAt, labelSizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom } from './label-geometry'
+import { captionFactor }   from './caption-px'
 import { captionBox }      from './label-measure'
 
 export interface LabelLayerArgs extends LabelChoiceLayerArgs
@@ -95,11 +96,13 @@ export class LabelLayer implements ILayer
         this.name = name
     }
 
-    // the size: layer option scale times draw.caption.shrinkAtRim (sizeAt); the offset
-    // follows the rim factor; emojis twice as large
+    // the size: layer option scale times draw.caption.shrinkAtRim (sizeAt), a text label
+    // also times its draw.caption.size (labelSizeAt); the offset follows both; emojis
+    // twice as large
     private transform(d:N, i?, v?) : string {
-        const f = offsetFactor(this.view, d), delta = this.args.delta(d, i, v)
-        const k = sizeAt(this.view, this.args.scale, d) * (this.args.kind === 'emoji' ? 2 : 1)
+        const emoji = this.args.kind === 'emoji', delta = this.args.delta(d, i, v)
+        const f = offsetFactor(this.view, d) * (emoji ? 1 : captionFactor(<any>this.view.hypertree, d))
+        const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2 : labelSizeAt(this.view, this.args.scale, d)
         return ` translate(${d.cache.re + delta.re*f} ${d.cache.im + delta.im*f}) scale(${k})`
     }
 
@@ -112,6 +115,17 @@ export class LabelLayer implements ILayer
         if (this.args.asImage) {
             const className = this.args.className
             const linux = navigator.platform.includes('inux')
+            // the bitmap and its size for the svg's font now (fontKey); again when it changed
+            const setImage = (el:any, d:N, font:string)=> {
+                const image = textImage(el.parentNode, className + (linux && d.precalc.icon ? ' caption-icon' : ''), $this.args.text(d), $this.args.kind === 'emoji')
+                if (!image) return
+                el.__font = font
+                el.setAttribute('href', image.href)
+                el.setAttribute('x', String(image.x))
+                el.setAttribute('y', String(image.y))
+                el.setAttribute('width', String(image.w))
+                el.setAttribute('height', String(image.h))
+            }
             this.d3updatePattern = new D3UpdatePattern({
                 parent:            this.view.parent,
                 layer:             this,
@@ -119,17 +133,13 @@ export class LabelLayer implements ILayer
                 name:              this.name,
                 className:         this.args.className,
                 elementType:       'image',
-                create:            s=> s.each(function(d) {
-                                        const image = textImage(this.parentNode, className + (linux && d.precalc.icon ? ' caption-icon' : ''), $this.args.text(d), $this.args.kind === 'emoji')
-                                        if (!image) return
-                                        this.setAttribute('href', image.href)
-                                        this.setAttribute('x', String(image.x))
-                                        this.setAttribute('y', String(image.y))
-                                        this.setAttribute('width', String(image.w))
-                                        this.setAttribute('height', String(image.h))
-                                    }),
+                create:            s=> { const font = fontKey(s.node() && s.node().parentNode); return s.each(function(d) { setImage(this, d, font) }) },
                 updateColor:       s=> s,
-                updateTransform:   s=> s.attr("transform",       offset)
+                updateTransform:   s=> {
+                                        const first = s.node(), font = first ? fontKey(first.parentNode) : ''
+                                        return s.each(function(d) { if (this.__font !== font) setImage(this, d, font) })
+                                                .attr("transform", offset)
+                                    }
             })
             return
         }
@@ -171,7 +181,7 @@ export class LabelLayer implements ILayer
 const textImages = new Map<string, { href:string, x:number, y:number, w:number, h:number }>()
 
 // The font of a caption class, measured once per class and svg font size
-// (draw.caption.px sets the svg's font size, caption-px.ts): the family, and the
+// (draw.caption.size sets the svg's font size, caption-px.ts): the family, and the
 // size of one canvas pixel in the units of the SVG (unit: the probe's box height by
 // the font's box height on the canvas at px). Until v2.0 every new emoji was measured
 // as SVG text with getBBox, a forced layout per emoji (9 ms each on a phone, with
@@ -205,8 +215,16 @@ function classFont(group:Element, className:string) {
  * (the emojis: their middle exactly on the node). Otherwise it covers the text's box
  * at the text's own position (labels).
  */
+// the svg's font size (draw.caption.size sets it, caption-px.ts): a bitmap's size in SVG
+// units belongs to it; elements remember it and take a new one when it changed (a window
+// resize: until 2026-11-29 the emojis kept their first size in disk units and grew and
+// shrank with the window, the labels did not)
+export function fontKey(group:Element) : string {
+    const svg = group && (<SVGElement>group).ownerSVGElement
+    return (svg && svg.style.fontSize) || ''
+}
 export function textImage(group:Element, className:string, text:string, centered = false) {
-    const key = className + '\u0000' + text + (centered ? '\u0000c' : '')
+    const key = className + '\u0000' + text + (centered ? '\u0000c' : '') + '\u0000' + fontKey(group)
     let image = textImages.get(key)
     if (image) return image
     const font = classFont(group, className)

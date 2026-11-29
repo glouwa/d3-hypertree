@@ -5,7 +5,7 @@ import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
-import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, sizeAt } from './label-geometry'
+import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
@@ -94,7 +94,7 @@ export class LabelPlacementLayer implements ILayer
         this.name = name
     }
 
-    private size(n:N) { return sizeAt(this.view, this.args.scale, n) }
+    private size(n:N) { return labelSizeAt(this.view, this.args.scale, n) }
     private gap(n:N) { return .012 * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
     // the drawn box: centered on the drawn position, scaled by the growth

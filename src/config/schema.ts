@@ -19,6 +19,7 @@ import { IUnitDisk }           from '../view/unitdisk'
 import { ILayer }              from '../view/layer'
 import { Projection }          from '../projection/projection'
 import type { ProjectionName }  from '../projection/index'
+import type { CaptionSize }     from '../layers/caption-px'
 import type { Growth }          from '../projection/projection'
 
 export type { ArcCurvature } from '../projection/projection'
@@ -317,9 +318,11 @@ export interface LinkOptions {
 export interface CaptionOptions {
     font:           string                           // only without an SVG to measure in (hypertree.ts captionMetrics)
     height:         number                           // the height of a label line in disk units
-    // the labels in screen pixels (null: in the units of the disk): the font is scaled
-    // to it, height set to ratio times the font; kept on resize
-    px:             number | null
+    // the labels' font size as a CSS size ('13px', '0.9rem', '1.2em': resolved in the
+    // tree's element), or a function giving one per node (some labels larger); the
+    // projection does not change it, the rim shrink (shrinkAtRim) does. height is set to
+    // ratio times the font; kept on resize (layers/caption-px.ts)
+    size:           CaptionSize
     ratio:          number
     shrinkAtRim:    'none' | 'damped' | 'full'       // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
 }
@@ -503,7 +506,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         caption: {
             font:           '6.5px Roboto',
             height:         .04,
-            px:             null,
+            size:           '12px',
             ratio:          1.25,
             shrinkAtRim:    'damped',
         },
@@ -609,7 +612,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'draw':                       'frame',
     'draw.caption.font':          'labels',
     'draw.caption.height':        'labels',
-    'draw.caption.px':            'none',       // configure measures and sets caption.height (layers/caption-px.ts)
+    'draw.caption.size':          'none',       // configure measures and sets caption.height (layers/caption-px.ts)
     'draw.caption.ratio':         'none',
     'draw.link.curvature':        'layers',     // the arc layers take it as their default when they are created
     'navigation':                 'none',

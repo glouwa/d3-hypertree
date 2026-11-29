@@ -539,6 +539,10 @@ function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWe
     n.isOutWeight =                n.precalc.cullingWeight * factor <= minWeight
     n.distScale =                  ud.args.transformation.transformDist(n.cache)
     n.dampedDistScale =            n.distScale * (.5 / n.distScale + .5)
+    // the same before the projection changes them (labels and emojis shrink by the
+    // distance in the disk alone: label-geometry.ts rimScale)
+    n.diskDistScale =              n.distScale
+    n.dampedDiskDistScale =        n.dampedDistScale
     n.scaleStrText =               ` scale(${n.dampedDistScale})`
     n.isOut =                      !(!(n.isOut99 || n.isOutWeight) || !n.isOutλ || (n.parent && !n.parent.isOutλ))
 

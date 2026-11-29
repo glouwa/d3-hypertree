@@ -46,6 +46,8 @@ export interface NodeTransformation {
     scaleStrText?:        string,
     distScale?:           number,
     dampedDistScale?:     number,
+    diskDistScale?:       number,    // distScale before the projection (filter/culling.ts): the rim shrink of labels and emojis
+    dampedDiskDistScale?: number,
 
     isOutλ,
     isOut99,

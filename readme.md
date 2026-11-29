@@ -176,6 +176,29 @@ in `n.precalc`.
     },
 ```
 
+### Label Size
+The labels' font size is a CSS size, in screen pixels whatever the projection (it shrinks
+toward the rim by `draw.caption.shrinkAtRim`). A function of the node sizes single labels,
+e.g. by the data; its second argument reads CSS variables of the tree's element, so a
+factor per script can live in the CSS and follow the element's `lang`:
+
+```css
+#tree:lang(zh), #tree:lang(ja), #tree:lang(ko) { --label-script: 1.15; }
+#tree:lang(ar), #tree:lang(fa)                 { --label-script: 1.2; }
+```
+
+```js
+draw: {
+    caption: {
+        // '12px' (default), '0.9rem', '1.2em', ... or per node:
+        size: (n, css)=> `${13 * css.var('--label-script', 1) * (n.data.important ? 1.4 : 1)}px`,
+    },
+},
+```
+
+Setting `lang` on the tree's element (`document.getElementById('tree').lang = 'zh'`)
+resizes the labels; so does a new size by `configure`.
+
 ### Layer Configuration 
 This example shows how to add labels and images to nodes by
 enabling the according layers, 
@@ -412,9 +435,9 @@ new hyt.Hypertree(
             }
             caption: {                                     // the labels' size
                 font:           string                     // only without an SVG to measure in
-                height:         number                     // a label line in disk units (default .04)
-                px:             number | null              // the labels in screen pixels (sets height)
-                ratio:          number                     // height = ratio × the font (with px)
+                height:         number                     // a label line in disk units (set from size and ratio)
+                size:           string | (n, css)=> string // the font size as a CSS size ('12px' default, '0.9rem', '1.2em'), the same in every projection; a function per node (some labels larger; css.var(name, fallback): a CSS variable of the tree's element as a number)
+                ratio:          number                     // height = ratio × the font
                 shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
             }
             stem: {

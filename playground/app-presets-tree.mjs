@@ -3,13 +3,13 @@
 // treeOfLife.page gives a page (the app's e2e test presets-copy.spec.mjs checks it); each
 // node's href opens playground 2 with exactly the presets on its path (a click on the
 // node: interaction.click.action 'link', the entry "on-click open links" this data source loads along,
-// test/config.js SOURCES), on the primates fixture (a tree of the Tree of Life), a leaf
-// with the page's label size (13 px, settings.labelPx) as an own entry.
+// test/config.js SOURCES), on the primates fixture (a tree of the Tree of Life); the
+// label size comes with treeOfLife.common (draw.caption.size).
 //   node playground/app-presets-tree.mjs
 import { writeFile } from 'node:fs/promises'
 
 const p = (name, preset, children, options)=> ({ name, preset, options, children })
-const leaf = (name, page)=> ({ name, page, adds: 'caption, page' })
+const leaf = (name, page)=> ({ name, page, adds: 'page' })
 const phone = (page, children)=> p('phone', 'treeOfLife.phone', children, { page })
 
 const tree =
@@ -38,7 +38,7 @@ const tree =
     ]),
     ])
 
-const CAPTION = { name: 'caption', own: true, overlay: { draw: { caption: { px: 13 } } } }
+// (the label size is treeOfLife.common's: no own entry; until 2026-11-29 a caption entry with px 13)
 const href = stack => '?' + new URLSearchParams({ file: 'fixtures/primates.d3.json', labels: 'name', stack: JSON.stringify(stack) })
 // the node as data: its fields, the href of its path, the children
 const out = (n, path)=> {
@@ -47,7 +47,7 @@ const out = (n, path)=> {
     if (n.preset) o.preset = n.preset
     if (n.options) o.options = n.options
     if (n.page) { o.page = n.page; o.adds = n.adds }
-    o.href = href(n.page ? [...own, CAPTION] : own)
+    o.href = href(own)
     if (n.children) o.children = n.children.map(c => out(c, own))
     return o
 }

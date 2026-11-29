@@ -4,7 +4,8 @@ import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
-import { Box, outward, labelSize, restCenter, overlap, distanceToBox, sizeAt } from './label-geometry'
+import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt } from './label-geometry'
+import { captionFactor } from './caption-px'
 import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, DEFAULT_MAX_LABELS } from '../filter/labels'
@@ -138,9 +139,9 @@ export class LabelForceLayer implements ILayer
     private size(n:N) {
         if (this.pinned(n)) {
             const s = this.args.scale, k = s === undefined || s === null ? 1 : typeof s === 'function' ? s(n) : s
-            return k * (this.view.hypertree ? this.view.hypertree.growth : 1) * this.growth(n)
+            return k * captionFactor(<any>this.view.hypertree, n) * (this.view.hypertree ? this.view.hypertree.growth : 1) * this.growth(n)
         }
-        return sizeAt(this.view, this.args.scale, n) * this.growth(n)
+        return labelSizeAt(this.view, this.args.scale, n) * this.growth(n)
     }
     // the pinned root's label inside the view: moved toward the middle while a corner of
     // its box is beyond the rim (projection.rim)

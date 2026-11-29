@@ -32,9 +32,9 @@
             text-rendering: optimizeSpeed;
             //animation: fade-in 750ms ease-in-out;
         }
-        .caption:lang(zh) {
-            font-size: .0025em;            
-        }
+        // (no size per language here: draw.caption.size, a function of the node can read
+        // a factor per script from CSS, e.g. --label-script set by :lang rules; until
+        // 2026-11-29 .caption:lang(zh) .0025em)
 
         @keyframes fade-in {
             from { opacity: 0; }

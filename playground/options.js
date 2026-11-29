@@ -134,13 +134,13 @@
         'draw.caption.shrinkAtRim':     { kind: 'enum', values: ['none', 'damped', 'full'], doc: 'How labels, force labels and emojis shrink toward the rim. A layer binds its own size to the data with its option `scale`, times this factor.',
                                       valueDocs: { none: 'constant', damped: 'from 1 to .5 (default)', full: 'like the links, to 0' } },
         'draw.caption.font':     { kind: 'string', when: () => false, note: 'only without an SVG to measure in; the playground measures in the SVG', doc: 'The font the labels are measured in, only without an SVG to measure in.' },
-        'draw.caption.height':   { kind: 'number', min: .01, max: .12, step: .005, when: m => m.draw.caption.px === null || m.draw.caption.px === undefined, note: 'captionPx sets it (captionRatio × the font)', doc: 'The height of a label line, in disk units.' },
+        'draw.caption.height':   { kind: 'number', min: .01, max: .12, step: .005, when: () => false, note: 'set from caption.size (ratio × the font)', doc: 'The height of a label line, in disk units.' },
         'navigation.transformation':  { kind: 'typed', doc: 'How the view navigates: the map of the disk onto itself that dragging, pinching, the wheel and the animations change.\n\nAn own factory `(start)=> Transformation` can be the type too. The running transformation with the view is `ht.state.transformation`.',
                                         types: {
                                             hyperbolic: '**Hyperbolic** (default): the Möbius transformation, an isometry of the hyperbolic plane.' } },
 
-        'draw.caption.px':       { kind: 'number', min: 6, max: 30, step: .5, unit: 'px', nullable: true, doc: 'The labels in screen pixels: their font is scaled so a caption has this size on the screen, kept when the tree\'s element changes its size. `caption.height` is set to `caption.ratio ×` the font.\n\nOff: in disk units, as large as the disk.' },
-        'draw.caption.ratio':    { kind: 'number', min: 1, max: 2, step: .05, when: m => m.draw.caption.px !== null && m.draw.caption.px !== undefined, note: 'with captionPx only', doc: 'With `caption.px`: the label boxes (`caption.height`) this many times the font size.' },
+        'draw.caption.size':     { kind: 'string', doc: 'The labels\' font size as a CSS size: `12px` (default), `0.9rem`, `1.2em` (resolved in the tree\'s element). The projection does not change it; toward the rim it shrinks by `shrinkAtRim`.\n\nIn code also a function of the node, `(n, css)=> string`: some labels larger, e.g. bound to the data; `css.var(name, fallback)` reads a CSS variable of the tree\'s element as a number (a factor per script set by `:lang` rules). The playground edits it as a string.' },
+        'draw.caption.ratio':    { kind: 'number', min: 1, max: 2, step: .05, doc: 'The label boxes (`caption.height`) this many times the font size.' },
 
         'navigation.bounds.pointerRadius': { kind: 'number', min: .3, max: 1, step: .01, doc: 'Where the pointer acts, as a share of the disk radius: the capture circle of clicks, hover and drag, and the clamp of a drag point and of the pinch center (beyond, a hyperbolic shift grows without bound).\n\nLayers › Indicators › `mouse-r` draws it.' },
         'interaction.highlight.node': { kind: 'enum', values: ['mousehover', 'center', 'none'], doc: 'Which node is highlighted (`n.hovered`: its hover path, cell and label).\n\nThe strategies set the node state; the layers decide how they show it.',
@@ -508,7 +508,7 @@
         'draw':                         'What several layers draw with: the node disks, the links, the labels\' size, the root\'s stem.',
         'draw.node':                    'The node disks: their radius, their scale, and which nodes get one.',
         'draw.link':                    'The links: their width and curvature (a layer can override the curvature).',
-        'draw.caption':                 'The labels\' size: the font, the line height in disk units or in screen pixels, how they shrink toward the rim.',
+        'draw.caption':                 'The labels\' size: the font size (a CSS size, or a function of the node), the line box, how they shrink toward the rim.',
         'draw.stem':                    'The root\'s stem: how far its end may move from the middle of the edge.',
         'layers':                       'The layers in drawing order, and the options of each layer: visible, hidden while dragging, its own options.',
         'interaction':                  'What the pointer, the wheel and touch do.\n\n- `highlight`: the highlighted node\n- `selection`: the selected nodes\n- `hold`, `click`: a long press, a click\n- `wheelFactor`: the zoom step of the wheel\n- `animation`: the animations of `goto` and its kin',

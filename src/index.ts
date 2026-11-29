@@ -5,6 +5,7 @@ export { createState } from "./state/model-state"
 export type { HypertreeArgs, ModelOverlay, LayerSpec } from "./config/schema"
 export { coreDefaults, affects, effectOf, effectsOf, closeEffects, implies, effectDocs, effectOrder, startTypes, clickActionTypes } from './config/schema'
 export type { Effect } from './config/schema'
+export type { CaptionSize, CaptionCss } from './layers/caption-px'
 export { resolveModel, mergeInto, composeOverlays, whence, pathsOf, completeTyped } from './config/resolve'
 export { typedFamilies, registerTypedFamily } from './config/typed'
 export type { TypedFamily } from './config/typed'
@@ -79,5 +80,5 @@ import * as layouts_ from './layout/layouts'
 export var loaders = loaders_
 export var layouts = layouts_
 
-export { bboxCenter, bboxOval, labelOffset, sizeAt, rimScale } from './layers/label-geometry'
+export { bboxCenter, bboxOval, labelOffset, sizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
 export { labelsWithHover, labelsFor, labelWeight, labelPriority, DEFAULT_MAX_LABELS } from './filter/labels'
