@@ -963,8 +963,14 @@ function filterSection() {
     inactive.addEventListener('change', ()=> setShowInactive(inactive.checked))
     const kept = Object.assign(document.createElement('label'), { title: 'the values a typed option (layout, start, projection, click action, ...) keeps for its other types: a type switch keeps them, switching back brings them back; they have no effect' })
     kept.append(inactive, ' show inactive')
+    // every option an entry could set, also those it does not set (muted; a value set
+    // there goes into the entry)
+    const unset = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'show-options' })
+    unset.addEventListener('change', ()=> editor.setShowUnset(unset.checked))
+    const options = Object.assign(document.createElement('label'), { title: 'every option an entry could set, also those it does not set (muted rows with the default); a value set there goes into the entry' })
+    options.append(unset, ' show options')
     const box = Object.assign(document.createElement('div'), { id: 'tree-filter' })
-    box.append(input, label, kept)
+    box.append(input, label, kept, options)
     $('editor').prepend(box)
 }
 // an edit of an entry: a preset keeps it as its patch (the difference to the preset), an
