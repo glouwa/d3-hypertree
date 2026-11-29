@@ -68,10 +68,18 @@
                     if (info.nullable) s.type = ['null']
                     break
                 }
-                // (with members: their descriptors, e.g. navigation.start.view { P, λ })
+                // (with members: their descriptors, e.g. navigation.start.view { P, λ }; with
+                // alternatives: also these strings, a oneOf of each string and the object,
+                // e.g. navigation.start.view 'overview' | { P, λ } | null)
                 case 'object':   s = info.members
                                      ? { type: nullable('object', info), properties: Object.fromEntries(Object.entries(info.members).map(([k, m]) => [k, leaf(m, `${path}.${k}`)])) }
-                                     : { type: nullable('object', info), additionalProperties: true }; break
+                                     : { type: nullable('object', info), additionalProperties: true }
+                                 if (info.alternatives) s = {
+                                     type: info.nullable ? ['string', 'object', 'null'] : ['string', 'object'],
+                                     oneOf: [...info.alternatives.map(a => ({ type: 'string', const: a, title: a })),
+                                             Object.assign(s, { type: 'object', title: info.objectTitle || 'object' }, info.members ? { required: Object.keys(info.members) } : {})],
+                                 }
+                                 break
                 default:         s = {}
             }
             const d = describe(info)

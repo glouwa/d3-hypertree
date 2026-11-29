@@ -110,7 +110,7 @@
 
         'draw.caption.px':       { kind: 'number', min: 6, max: 30, step: .5, unit: 'px', nullable: true, doc: 'the labels in screen pixels: the font of the labels is scaled so a caption has this size on the screen, kept when the tree\'s element changes its size; captionHeight is set to captionRatio × the font. Off: in the units of the disk (as large as the disk)' },
         'draw.caption.ratio':    { kind: 'number', min: 1, max: 2, step: .05, when: m => m.draw.caption.px !== null && m.draw.caption.px !== undefined, note: 'with captionPx only', doc: 'with captionPx: captionHeight (the label boxes) this many times the font size' },
-        'navigation.start.view':       { kind: 'object', members: {
+        'navigation.start.view':       { kind: 'object', nullable: true, alternatives: ['overview'], objectTitle: '{ P, λ }', members: {
                                             P: { kind: 'point', min: -.95, max: .95, step: .005, doc: 'the translation of the start view: where the root sits in the disk' },
                                             λ: { kind: 'number', min: .001, max: 1, step: .0005, doc: 'the zoom of the start view (the link length λ)' } }, doc:'the start view: \'overview\' (api.overview: the root at the bottom, the main branchings in the middle) or { P, λ }. The tree zooms up to it and moves there at the start; api.gotoStart() goes back (a home button). Off: no start animation' },
 
