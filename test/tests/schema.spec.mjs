@@ -85,7 +85,7 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
     expect(r.rootLinkLength).toEqual(['number', 'null'])
     expect(r.start.position).toEqual(['re', 'im'])
     expect(r.start.types).toEqual(['fit', 'overview', 'view'])
-    expect(r.layout).toEqual({ types: ['berge', 'buchheim', 'spiral', 'unitLines', 'unitVectors'], kept: 'inactive', weight: true, inactive: ['berge'] })
+    expect(r.layout).toEqual({ types: ['berge', 'buchheim', 'spiral', 'unitLines', 'unitVectors'], kept: 'inactive', weight: true, inactive: ['berge', 'spiral'] })
     expect(r.clickLinkField).toBe('string')
     expect(r.rangeNodes).toEqual(['min', 'max'])
     expect(r.ranges).toEqual(['range', 5000, 'range', 'array'])           // ranges as one value

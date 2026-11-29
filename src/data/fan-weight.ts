@@ -19,15 +19,23 @@ import { N } from './n'
 // false: one row, every leaf its own angle (the weight: the leaves of the subtree).
 // precalc.layoutWeight (and the culling and label weights) always count the leaves.
 
-/** Leaves per run of the staircase of k leaf children (one or two leaves: no
+/**
+ * The staircase's options (Bergé's members layout.fanMin, layout.fanRunDivisor; their
+ * defaults here, layout-types.ts BergeLayout takes them): from min leaf children on a
+ * staircase, k / ln k / divisor leaves per run.
+ */
+export interface FanOptions { min:number, divisor:number }
+export const FAN_DEFAULTS : FanOptions = { min: 3, divisor: 2 }
+
+/** Leaves per run of the staircase of k leaf children (fewer than fan.min: no
  *  compression, each its own angle; the layout as until v1). */
-export function fanRun(k:number) : number {
-    return k < 3 ? 1 : Math.ceil(k / Math.log(k) / 2)
+export function fanRun(k:number, fan:FanOptions = FAN_DEFAULTS) : number {
+    return k < Math.max(2, fan.min) ? 1 : Math.max(1, Math.ceil(k / Math.log(k) / fan.divisor))
 }
 
 /** The number of runs (columns) of the staircase of k leaf children. */
-export function fanColumns(k:number) : number {
-    return k ? Math.ceil(k / fanRun(k)) : 0
+export function fanColumns(k:number, fan:FanOptions = FAN_DEFAULTS) : number {
+    return k ? Math.ceil(k / fanRun(k, fan)) : 0
 }
 
 /**
@@ -36,7 +44,7 @@ export function fanColumns(k:number) : number {
  * staircase, fanRun the leaves per run (undefined below 3 leaves: the layout as until
  * v1). Otherwise the subtree's layout weight and fanRun 1: one row.
  */
-export function angleWeights(root:N, ownWeight:(n:N)=> number, multirow = true) {
+export function angleWeights(root:N, ownWeight:(n:N)=> number, multirow = true, fan:FanOptions = FAN_DEFAULTS) {
     ;(root as any).eachAfter((n:N)=> {      // d3 hierarchy: children before their parent
         const children = n.children
         if (!multirow) {
@@ -55,7 +63,7 @@ export function angleWeights(root:N, ownWeight:(n:N)=> number, multirow = true) 
             if (c.children && c.children.length) inner += c.precalc.angleWeight
             else { leaves += c.precalc.angleWeight; k++ }
         }
-        n.precalc.fanRun = k >= 3 ? fanRun(k) : undefined
-        n.precalc.angleWeight = own + inner + (k ? leaves * fanColumns(k) / k : 0)
+        n.precalc.fanRun = k >= Math.max(2, fan.min) ? fanRun(k, fan) : undefined
+        n.precalc.angleWeight = own + inner + (k ? leaves * fanColumns(k, fan) / k : 0)
     })
 }

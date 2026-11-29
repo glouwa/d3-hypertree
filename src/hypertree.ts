@@ -12,6 +12,7 @@ import { computeWeights }      from './data/weights'
 import { orderChildren }       from './data/children-order'
 import { setZ }                from './layout/layouts'
 import { Layout, createLayout } from './layout/layout-types'
+import { keepTreeInView }      from './interaction/view-bounds'
 import { createTransformation } from './navigation/transformation'
 import { applyλBounds, findInitλ } from './layout/fit'
 import { settleMagic }         from './filter/culling'
@@ -295,6 +296,7 @@ export class Hypertree
         this.settleFilter(paths, effect)
         // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
         if (this.data && paths.some(p=> p === 'draw.caption.px' || p === 'draw.caption.ratio')) sizeCaptions(this)
+        if (effect !== 'data') this.validateView(paths)
         return effect
     }
 
@@ -330,6 +332,7 @@ export class Hypertree
         // the labels in screen pixels: caption.height is derived from caption.px at run time
         // (layers/caption-px.ts), the new model has the overlay's value again
         if (this.data && this.args.draw.caption.px !== null && this.args.draw.caption.px !== undefined) sizeCaptions(this)
+        if (effect !== 'data') this.validateView(paths)
         return effect
     }
 
@@ -364,6 +367,17 @@ export class Hypertree
         }
         if (dirty && this.data) this.update.data()
         return strongest
+    }
+
+    // a change of the geometry (effects tree, layout, bounds, layers) can leave the view
+    // where navigation.bounds.keepTreeInView would not let it go: made valid at once
+    // (from the frame just drawn), not by a jump at the next drag. After configure and
+    // reconfigure (there after keepAt).
+    private validateView(paths:string[]) {
+        if (!this.data || !this.unitdisk) return
+        const all = closeEffects(paths.map(effectOf))
+        if (!all.some(e=> e === 'tree' || e === 'layout' || e === 'bounds' || e === 'layers')) return
+        if (keepTreeInView(this.unitdisk as any, true)) this.update.transformation()
     }
 
     // node n back at the disk position at (the center node after a reconfigure): its path

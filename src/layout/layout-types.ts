@@ -10,9 +10,10 @@
 //   registerLayout(MyLayout)                     an own class: then layout: { type: 'mine', ... }
 
 import { N }                   from '../data/n'
-import { angleWeights }        from '../data/fan-weight'
+import { angleWeights, FAN_DEFAULTS } from '../data/fan-weight'
 import { registerTypedFamily } from '../config/typed'
-import { layoutBergé, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors } from './layouts'
+import { layoutBergé, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
+         BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS } from './layouts'
 
 /** An own layout as a function: positions n (and with single false its subtree) at the zoom λ. */
 export type LayoutFunction = (root:N, λ?:number, single?:boolean) => void
@@ -22,6 +23,14 @@ export abstract class Layout {
     static type:     string
     /** the defaults of the type's own members (not the base's: config/schema.ts) */
     static defaults: { [member:string]: any } = {}
+
+    /**
+     * Spreads the tree in wedges from the root (layout.rootWedge): the rules of
+     * navigation.bounds.keepTreeInView hold (the tree's tip, the root's gap). A layout
+     * that puts nodes elsewhere (around the root, on a spiral) gets no bound instead of
+     * a wrong one (interaction/view-bounds.ts).
+     */
+    readonly spreadsInWedges:boolean = false
 
     /** options: the resolved layout.* (the base's and the type's members) */
     constructor(readonly options:any) {}
@@ -42,6 +51,7 @@ export abstract class Layout {
  */
 export class BergeLayout extends Layout {
     static type = 'berge'
+    readonly spreadsInWedges = true
     static defaults = {
         // the leaf children of a node with many of them in several rows (a staircase), the
         // node the angle of its columns (true); false: one row, every leaf its own angle
@@ -50,10 +60,20 @@ export class BergeLayout extends Layout {
         // .1), the links to the leaves the whole one, linear in between (by the place
         // between root and leaves). null: the root's children half, all other links whole
         rootLinkLength: null as number | null,
+        // the link length of the root's children in λ when rootLinkLength is off
+        rootChildLength: BERGE_DEFAULTS.rootChildLength,
+        // the link length × linkDecay per level (1: every link λ)
+        linkDecay:      BERGE_DEFAULTS.linkDecay,
+        // the staircase (multirow): every further row fanStep link lengths further out,
+        // from fanMin leaf children on, k / ln k / fanRunDivisor leaves per run
+        fanStep:        BERGE_DEFAULTS.fanStep,
+        fanMin:         FAN_DEFAULTS.min,
+        fanRunDivisor:  FAN_DEFAULTS.divisor,
     }
     prepare(root:N) {
         // the angle per node and the rows of the leaf children (data/fan-weight.ts)
-        angleWeights(root, this.options.weight, this.options.multirow !== false)
+        angleWeights(root, this.options.weight, this.options.multirow !== false,
+                     { min: this.options.fanMin, divisor: this.options.fanRunDivisor })
         // the link lengths: from rootLinkLength at the root's children to 1 at the leaves
         const f0 = this.options.rootLinkLength
         if (f0 === undefined || f0 === null) return
@@ -63,18 +83,37 @@ export class BergeLayout extends Layout {
             n.precalc.linkFactor = f0 + (1 - f0) * t
         })
     }
-    place(n:N, λ:number, single = false) { layoutBergé(n, λ, single) }
+    place(n:N, λ:number, single = false) { layoutBergé(n, λ, single, this.options) }
 }
 
 /** The tidy tree (Buchheim, d3.tree) in the root wedge: rings of depth × λ. */
 export class BuchheimLayout extends Layout {
     static type = 'buchheim'
-    place(n:N, λ:number, single = false) { layoutBuchheim(n, λ, single) }
+    static defaults = {
+        // the gap between neighboring subtrees of different parents, in siblings' gaps
+        cousinSeparation: BUCHHEIM_DEFAULTS.cousinSeparation,
+        // the gaps divided by the depth (the radial variant)
+        depthDivides:     BUCHHEIM_DEFAULTS.depthDivides,
+    }
+    readonly spreadsInWedges = true
+    place(n:N, λ:number, single = false) { layoutBuchheim(n, λ, single, this.options) }
 }
-/** A spiral (independent of λ). */
+/**
+ * A spiral: fixed, or following the zoom (member zoom). It places the whole tree at
+ * once: a single node is placed with the tree when λ changed, else it stays.
+ */
 export class SpiralLayout extends Layout {
     static type = 'spiral'
-    place(n:N) { layoutSpiral(n) }
+    static defaults = {
+        nodesPerTurn: SPIRAL_DEFAULTS.nodesPerTurn,   // nodes per turn
+        zoom:         SPIRAL_DEFAULTS.zoom,           // follows λ (the hyperbolic radius λ√i)
+    }
+    private placedAt:number | null = null
+    place(n:N, λ:number, single = false) {
+        if (single && this.placedAt === λ && n.layout && n.layout.z) return
+        layoutSpiral(n.ancestors().pop(), λ, this.options)
+        this.placedAt = λ
+    }
 }
 /** Unit lines. */
 export class UnitLinesLayout extends Layout {

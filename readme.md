@@ -339,6 +339,13 @@ new hyt.Hypertree(
             }
             multirow:           boolean                    // berge: many leaf children in rows (default true)
             rootLinkLength:     number | null              // berge: shorter links near the root (default null)
+            rootChildLength:    number                     // berge: the root's children's link length in λ without rootLinkLength (default .5)
+            linkDecay:          number                     // berge: the link length × this per level (default 1)
+            fanStep, fanMin, fanRunDivisor: number         // berge: the staircase of many leaf children (defaults .15, 3, 2)
+            cousinSeparation:   number                     // buchheim: the gap of subtrees of different parents (default 2)
+            depthDivides:       boolean                    // buchheim: the gaps divided by the depth (default true)
+            nodesPerTurn:       number                     // spiral: nodes per turn (default 24)
+            zoom:               boolean                    // spiral: follows λ (default false)
         }
         navigation: {
             transformation:     { type: 'hyperbolic' | string | (start)=> Transformation }   // how the view navigates (the running one is ht.state.transformation)

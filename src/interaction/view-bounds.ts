@@ -54,6 +54,8 @@ export interface ViewBoundsHost {
     cache: { unculledNodes: N[] }
     isDraging: boolean
     isWheeling: boolean
+    // the layout in use: its rules hold only for a tree spread in wedges (layout-types.ts)
+    view?: { hypertree?: { layout?: { spreadsInWedges: boolean } } }
 }
 
 // a leaf is a tip when its parent lies within this angle of the direction away from
@@ -159,11 +161,15 @@ function currentTipMargin(ud:ViewBoundsHost) : number {
 
 /**
  * After an interaction set the transformation and the filter ran: corrects P if the
- * view is invalid. Returns true if P changed (the filter has to run again).
+ * view is invalid. Returns true if P changed (the filter has to run again). force: also
+ * without an interaction (after a change of the configuration: hypertree.ts applyEffects,
+ * so the view is valid at once, not corrected by a jump at the next drag).
  */
-export function keepTreeInView(ud:ViewBoundsHost) : boolean {
+export function keepTreeInView(ud:ViewBoundsHost, force = false) : boolean {
     if (!ud.args.model.navigation.bounds.keepTreeInView || !KEEP_IN_VIEW_KINDS.has(ud.args.projection.kind)) return false
-    if (!ud.isDraging && !ud.isWheeling) return false
+    const layout = ud.view && ud.view.hypertree && ud.view.hypertree.layout
+    if (layout && !layout.spreadsInWedges) return false
+    if (!force && !ud.isDraging && !ud.isWheeling) return false
     const root = ud.args.data
     if (!root || !root.cache) return false
     const rootViolated = currentRootMargin(ud) < -ANGLE_EPS

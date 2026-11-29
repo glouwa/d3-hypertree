@@ -59,16 +59,25 @@ export function layoutUnitLines(root:N, λ:number, noRecursion=false) {
     return root
 }
 
-export function layoutSpiral(root) 
+/**
+ * The spiral's own options (the members of layout type 'spiral'; defaults here):
+ *   nodesPerTurn: how many nodes make one turn
+ *   zoom:         the spiral follows λ: node i at the hyperbolic radius λ√i (about the
+ *                 same area per node); false: a fixed spiral, r = 2^(i/n) − 1
+ */
+export interface SpiralOptions { nodesPerTurn:number, zoom:boolean }
+export const SPIRAL_DEFAULTS : SpiralOptions = { nodesPerTurn: 24, zoom: false }
+
+export function layoutSpiral(root, λ = .3, o:SpiralOptions = SPIRAL_DEFAULTS)
 {
     const flatNodes = dfsFlat(root)
     const nrN = flatNodes.length
-    const nrRounds = Math.floor(nrN/24)
+    const nrRounds = Math.floor(nrN / Math.max(1, o.nodesPerTurn))
 
-    for (let i=0; i < nrN; i++) 
+    for (let i=0; i < nrN; i++)
     {
         const a = i/nrN * 2*Math.PI * (nrRounds+1)
-        const r = Math.pow(2, i/nrN)-1
+        const r = o.zoom ? Math.tanh(λ * Math.sqrt(i)) : Math.pow(2, i/nrN)-1
         setZ(flatNodes[i], { 
             re: r*Math.cos(a), 
             im: r*Math.sin(a) 
@@ -96,9 +105,18 @@ export function layoutSpiral(root)
 // subtree on every call: with noRecursion the node became a root at the center (the
 // tree fell apart as soon as the filter or the wheel laid out a node); it ignored λ
 // (zooming did nothing) and the root wedge.
-export function layoutBuchheim(n:N, λ:number, noRecursion=false) {
+/**
+ * Buchheim's own options (the members of layout type 'buchheim'; defaults here):
+ *   cousinSeparation: the gap between neighboring subtrees of different parents, in
+ *                     siblings' gaps (siblings 1)
+ *   depthDivides:     the gaps divided by the depth (the radial variant)
+ */
+export interface BuchheimOptions { cousinSeparation:number, depthDivides:boolean }
+export const BUCHHEIM_DEFAULTS : BuchheimOptions = { cousinSeparation: 2, depthDivides: true }
+
+export function layoutBuchheim(n:N, λ:number, noRecursion=false, o:BuchheimOptions = BUCHHEIM_DEFAULTS) {
     const root = <N>n.ancestors().pop()
-    if (!noRecursion || !n.layout || (<any>n.layout).tidyθ === undefined) tidyAngles(root)
+    if (!noRecursion || !n.layout || (<any>n.layout).tidyθ === undefined) tidyAngles(root, o)
     const a = Math.atanh(Math.min(Math.max(λ, 1e-9), .999999))
     const place = (m:N)=> {
         const θ = (<any>m.layout).tidyθ, r = Math.tanh(m.depth * a)
@@ -111,13 +129,13 @@ export function layoutBuchheim(n:N, λ:number, noRecursion=false) {
 
 // the angles of the tidy tree in the root wedge (root.layout.wedge, set from
 // layout.rootWedge when the data is initialized; the whole circle without one)
-function tidyAngles(root:N) {
+function tidyAngles(root:N, o:BuchheimOptions) {
     const w = root.layout && root.layout.wedge
     const α = w ? w.α : -π
     const width = w ? (((w.Ω - w.α) % (2 * π)) + 2 * π) % (2 * π) || 2 * π : 2 * π
     // d3.tree writes x (0..1 across the leaves, half a separation free at both ends:
     // the first and the last leaf don't meet on a whole circle) and y
-    tree<N>().size([1, 1]).separation((p, q)=> (p.parent === q.parent ? 1 : 2) / Math.max(1, p.depth))(<any>root)
+    tree<N>().size([1, 1]).separation((p, q)=> (p.parent === q.parent ? 1 : o.cousinSeparation) / (o.depthDivides ? Math.max(1, p.depth) : 1))(<any>root)
     root.each(m=> {
         m.layout = m.layout || <any>{}
         ;(<any>m.layout).tidyθ = α + (<any>m).x * width
@@ -168,13 +186,21 @@ function r2g(r) {
     return r/π * 360
 }
 
-// the distance of the rows of leaf children (in link lengths; layout
-// multirowHighDegreeNodes): the first row at the normal link length, every further
-// row this much further out
-const FAN_STEP = .15
+/**
+ * Bergé's own options (the members of layout type 'berge'; their defaults here,
+ * layout-types.ts BergeLayout takes them):
+ *   rootChildLength: the link length of the root's children in λ, when no linkFactor
+ *                    (layout.rootLinkLength) is set
+ *   linkDecay:       the link length × linkDecay per level (1: every link λ)
+ *   fanStep:         the rows of a staircase of leaf children (layout.multirow): every
+ *                    further row this many link lengths further out
+ */
+export interface BergeOptions { rootChildLength:number, linkDecay:number, fanStep:number }
+export const BERGE_DEFAULTS : BergeOptions = { rootChildLength: .5, linkDecay: 1, fanStep: .15 }
 
-export function layoutBergé(n:N, λ:number, noRecursion=false)
+export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions = BERGE_DEFAULTS)
 {
+    const FAN_STEP = o.fanStep
     let count = 0
     function layoutNode(n:N)
     { 
@@ -186,11 +212,13 @@ export function layoutBergé(n:N, λ:number, noRecursion=false)
             const bisectionAngle = wedge.α + (angleWidth / 2.0)
             
             // the link length in λ: precalc.linkFactor (layout.rootLinkLength (Bergé)), else the
-            // root's children half, all others 1
+            // root's children rootChildLength, all others 1; × linkDecay per level below
+            // the root's children (kept inside the disk)
             let deflen = n.precalc.linkFactor !== undefined ? n.precalc.linkFactor : 1
-            if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = .5
+            if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootChildLength
+            const decay = o.linkDecay === 1 ? 1 : Math.pow(o.linkDecay, n.depth - 1)
 
-            const nz1 = CptoCk({ θ:bisectionAngle, r:λ*(deflen+L||1) })
+            const nz1 = CptoCk({ θ:bisectionAngle, r:Math.min(.999, λ*decay*(deflen+L||1)) })
             setZ(n, h2e(makeT(n.parent.layout.z, one), nz1))
 
             // the translated wedge is only used to place the children: skip it for

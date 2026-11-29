@@ -83,7 +83,8 @@ export interface HypertreeArgs
  * layout, the members of the type (their defaults in its class); a switch of the type
  * keeps the other type's members in inactive.
  */
-export type LayoutOptions = BergeLayoutOptions | LayoutOptionsOf<'buchheim' | 'spiral' | 'unitLines' | 'unitVectors' | LayoutFunction | string>
+export type LayoutOptions = BergeLayoutOptions | BuchheimLayoutOptions | SpiralLayoutOptions
+                          | LayoutOptionsOf<'unitLines' | 'unitVectors' | LayoutFunction | string>
 
 /** The members of every layout type. */
 export interface LayoutBase {
@@ -112,8 +113,27 @@ export interface BergeLayoutOptions extends LayoutBase {
     multirow:       boolean
     // shorter links near the root: the root's children get this part of a link (e.g.
     // .1), the links to the leaves the whole one, linear in between (by the place
-    // between root and leaves). null: the root's children half, all other links whole
+    // between root and leaves). null: the root's children rootChildLength, all other links whole
     rootLinkLength: number | null
+    rootChildLength: number                          // the root's children's link length in λ without rootLinkLength
+    linkDecay:      number                           // the link length × this per level (1: every link λ)
+    fanStep:        number                           // the staircase: every further row this many link lengths out
+    fanMin:         number                           // a staircase from this many leaf children on
+    fanRunDivisor:  number                           // k / ln k / fanRunDivisor leaves per run of k leaf children
+}
+
+/** The tidy tree (layout-types.ts BuchheimLayout, its defaults there). */
+export interface BuchheimLayoutOptions extends LayoutBase {
+    type:             'buchheim'
+    cousinSeparation: number                         // the gap of neighboring subtrees of different parents (siblings: 1)
+    depthDivides:     boolean                        // the gaps divided by the depth (the radial variant)
+}
+
+/** The spiral (layout-types.ts SpiralLayout, its defaults there). */
+export interface SpiralLayoutOptions extends LayoutBase {
+    type:           'spiral'
+    nodesPerTurn:   number                           // nodes per turn
+    zoom:           boolean                          // follows λ: node i at the hyperbolic radius λ√i
 }
 
 /** How the plane is shown on the screen (projection/). */
