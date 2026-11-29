@@ -97,20 +97,27 @@ const mergeOver = (a, b) => {
     for (const [k, v] of Object.entries(b || {})) out[k] = isPlain(v) && isPlain(out[k]) ? mergeOver(out[k], v) : v
     return out
 }
-// the overlay that turns base into a (a removed member: null, the option off)
+// the overlay that turns base into a: a removed member as CFG.UNSET (the entry then does
+// not set it: the earlier entries and the defaults decide; an option switched off is a
+// value, null, and stays one)
 const diff = (a, base) => {
     if (isPlain(a) && isPlain(base)) {
         const out = {}
         for (const [k, v] of Object.entries(a)) { const d = diff(v, base[k]); if (d !== undefined) out[k] = d }
-        for (const k of Object.keys(base)) if (!(k in a)) out[k] = null
+        for (const k of Object.keys(base)) if (!(k in a)) out[k] = CFG.UNSET
         return Object.keys(out).length ? out : undefined
     }
     return same(a, base) ? undefined : serial(a)
 }
 const presetOverlay = e => CFG.presetFactory(e.name)(e.options)
 // an entry's overlay as the editor shows it: a preset from its factory with its patch
-// (the edits), an own entry as stored
-const overlayOf = e => isPreset(e) ? mergeOver(presetOverlay(e), e.patch) : (e.overlay || {})
+// (the edits; UNSET takes a key out, test/config.js applyUnset), an own entry as stored
+const overlayOf = e => {
+    if (!isPreset(e)) return e.overlay || {}
+    if (!e.patch) return presetOverlay(e)
+    const [b, p] = CFG.applyUnset(presetOverlay(e), e.patch)
+    return mergeOver(b, p)
+}
 
 // the override rule: a value can be edited where no later enabled entry sets its path
 // (or an ancestor of it to something else than an object). ctx: the entries and their
@@ -237,6 +244,7 @@ function layerActions(node, ed) {
         c.type = 'checkbox'; c.checked = !!checked; c.disabled = node.readOnly
         c.setAttribute('aria-label', label)
         c.onchange = ()=> onchange(c.checked)
+        if (node.readOnly) l.title = `${label}: read-only here (${entry === 'Result' ? 'Result shows the resolved value' : entry === 'defaults' ? 'the library\'s defaults' : 'set by a later entry'}); change it in an entry`
         l.append(c, ' ' + label)
         return l
     }
@@ -252,7 +260,8 @@ function entryActions(node, ed) {
     if (node.depth !== 0 || node.key === 'Result') return null
     const list = entries(), i = list.findIndex(e => e.name === node.key), e = list[i]
     if (!e) return null
-    const btn = (text, title, fn, disabled) => { const b = document.createElement('button'); b.className = 'p2-btn'; b.textContent = text; b.title = title; b.disabled = !!disabled; b.onclick = fn; return b }
+    // (off: the reason in the tooltip, offButton)
+    const btn = (text, title, fn, off, why) => { const b = document.createElement('button'); b.className = 'p2-btn'; b.textContent = text; b.title = title; b.onclick = fn; return offButton(b, !!off, why) }
     const on = document.createElement('input'); on.type = 'checkbox'; on.checked = e.enabled !== false; on.title = 'applied'
     on.setAttribute('aria-label', 'applied')
     // (the stack read again at the click, by the name: a click before the redraw found old positions)
@@ -264,8 +273,8 @@ function entryActions(node, ed) {
     }
     // (removing: the row's −, as every other member)
     const out = [on,
-        btn('↑', 'up', move(-1), i === 0),
-        btn('↓', 'down', move(1), i >= list.length - 1)]
+        btn('↑', 'up: earlier in the stack (later entries win)', move(-1), i === 0, 'up: not possible, the first entry of the stack'),
+        btn('↓', 'down: later in the stack (it wins over the earlier ones)', move(1), i >= list.length - 1, 'down: not possible, the last entry of the stack')]
     if (isPreset(e) && e.patch) out.push(btn('↺', 'reset: drop the edits of this preset', ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (x) { delete x.patch; saveEntries(l); applyStack(`reset ${x.name}`) } }))
     return out
 }
@@ -369,53 +378,488 @@ const shortValue = v => {
     try { s = JSON.stringify(v, (k, x) => typeof x === 'function' ? 'ƒ' : typeof x === 'number' && !Number.isInteger(x) ? +x.toFixed(3) : x) } catch { s = String(v) }
     return s && s.length > 120 ? s.slice(0, 120) + '…' : s
 }
-// the override chain in detail (the details panel, below the short chain): each level's
-// value as text, from the library's default through every entry of the stack that sets
-// it, in order; the entry as the short chain's badge (green counts, orange overridden,
-// switched off dimmed), a link to its row. A container lists the entries that set
-// something below it.
+// the override chain in detail (the details panel, below the short chain): every level,
+// the library's default and every entry of the stack in order, in two columns: the entry
+// (a badge with a light grey frame, a link to its row) with its value, then its button
+// (chainButton: Move here, Merge). A level that does not set the value is transparent; the
+// one whose value is used bold, a switched off one noted. A container: what each level
+// sets below it.
+// An entry of the stack (its row, depth 0): every value it sets, as a list (path, value),
+// before the type's structure; a click on a line goes to that value. Presets with their
+// edits, own entries as stored.
+// A node with children (a group in an entry, defaults or Result) too: the values below it,
+// their paths from the node on.
+function entryValuesView(node) {
+    // (defaults and Result too: their values as the editor shows them)
+    const [name, ...base] = node.path
+    const entry = ctx.list.find(x => x.name === name)
+    const e = entry || (name === 'defaults' || name === 'Result' ? { name } : null)
+    if (!e) return null
+    const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; for (const k of kids) if (k != null) x.append(k); return x }
+    const lines = []
+    const walk = (v, path) => {
+        if (isPlain(v) && Object.keys(v).length) { for (const [k, x] of Object.entries(v)) if (x !== undefined) walk(x, [...path, k]); return }
+        if (path.length) lines.push([path, v])
+    }
+    walk(entry ? at(overlayOf(entry), base) : node.value || {}, [])
+    const box = el('div', 'p2-chain p2-entry-values')
+    box.append(el('div', 'ote-tt-label', `values (${lines.length})`))
+    if (!lines.length) box.append(el('div', 'p2-entry-value', el('span', 'p2-chain-value', 'none')))
+    // (an entry: the values a merge into another entry would overwrite, orange, with the
+    // entries they conflict with; a range's min / max count with the range)
+    const conflictWith = new Map()
+    if (entry) for (const x of ctx.list) {
+        if (x === entry) continue
+        for (const p of compareEntries(entry, x).conflicts) { const k = p.join('.'); conflictWith.set(k, [...(conflictWith.get(k) || []), x.name]) }
+    }
+    const conflictsOf = path => { const k = path.join('.'); return [...conflictWith].filter(([c]) => k === c || k.startsWith(c + '.') || c.startsWith(k + '.')).flatMap(([, w]) => w) }
+    for (const [path, v] of lines) {
+        const full = [...base, ...path]
+        const valueEl = el('span', 'p2-chain-value', shortValue(v))
+        // (a break possible after every dot: a long path wraps at its parts, not inside a word)
+        // (the type sign before it, the same as the leaf's in the tree)
+        const icon = editor.icon([e.name, ...full]) || el('span')
+        const line = el('div', 'p2-entry-value', icon, el('span', 'p2-entry-path', path.join('.​')))
+        const cw = [...new Set(conflictsOf(full))]
+        line.title = `show ${e.name}.${full.join('.')} in the tree (opened, it flashes)` + (cw.length ? ` (a merge conflict with ${cw.join(', ')}: both set it differently)` : '')
+        if (cw.length) {
+            line.classList.add('p2-conflict')
+            // the entries it conflicts with, as badges before the value (a click goes to theirs)
+            const badges = el('span', 'p2-entry-conflicts')
+            for (const w of cw) {
+                const b = el('button', 'ote-badge ote-badge-link p2-path-step overridden', w); b.type = 'button'
+                b.title = `go to ${w}.${full.join('.')}: it sets it differently`
+                b.onclick = ev => { ev.stopPropagation(); editor.reveal([w, ...full]) }
+                badges.append(b)
+            }
+            line.append(badges)
+        } else line.append(el('span'))                        // (the badges' column, empty)
+        line.append(valueEl)
+        line.onclick = () => editor.reveal([e.name, ...full], { select: false })   // the path opened, the row flashing; the selection stays
+        box.append(line)
+    }
+    return box
+}
+// The legend at the end of the details: the badges' colors (the same classes as in the
+// chains), the hatching, a level that does not set it, a merge conflict, the selection bar.
+function legendView() {
+    const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; for (const k of kids) if (k != null) x.append(k); return x }
+    const badge = (cls, text) => el('span', 'ote-badge p2-path-step ' + cls, text)
+    const box = el('div', 'p2-chain p2-legend')
+    box.append(el('div', 'ote-tt-label', 'legend'))
+    const line = (sign, text) => box.append(el('div', 'p2-legend-line', el('span', 'p2-legend-sign', sign), el('span', 'p2-legend-text', text)))
+    line(badge('wins', 'entry'), 'its value applies (used)')
+    line(badge('overridden', 'entry'), 'a later entry overrides it')
+    line(badge('defaults', 'defaults'), 'the library\'s default')
+    line(badge('off', 'entry'), 'switched off (the entry is not applied)')
+    line(hatch(badge('', 'entry'), { set: new Set(['wins', 'overridden']) }), 'a group or entry whose values below have several of these (the colors of all, hatched)')
+    line(badge('unset', 'entry'), 'this level does not set it (only Move here, Create here)')
+    const conflict = el('span', 'p2-chain-btn p2-off p2-conflict', '1 conflict')
+    line(conflict, 'a merge would overwrite a value set differently (the value orange in the list, with the entry it conflicts with)')
+    line(el('span', 'p2-legend-bar'), 'the selected row, its level in the chains')
+    line(el('span', 'p2-legend-pulse'), 'a value shown in the tree (a click in a values list): three purple pulses')
+    return box
+}
+
+// --- the entries' chain (an entry selected, below its values) ------------------------------
+// the leaves of an overlay: [path, value] (objects walked unless a value of their own, as a
+// range { min, max }; lists and functions values)
+function overlayLeaves(o) {
+    const out = []
+    const walk = (v, path) => {
+        const s = path.length ? schemaAt(path) : null
+        if (isPlain(v) && Object.keys(v).length && (!path.length || !s || containerSchema(s))) { for (const [k, x] of Object.entries(v)) if (x !== undefined) walk(x, [...path, k]); return }
+        if (path.length) out.push([path, v])
+    }
+    walk(o, [])
+    return out
+}
+// what two entries both set: shared (leaves both set), equal, conflicts (both set, differently)
+function compareEntries(a, b) {
+    const ob = overlayOf(b), shared = [], equal = [], conflicts = []
+    for (const [path, v] of overlayLeaves(overlayOf(a))) {
+        const w = at(ob, path)
+        if (w === undefined) continue
+        shared.push(path); (same(v, w) ? equal : conflicts).push(path)
+    }
+    return { shared, equal, conflicts }
+}
+// the values of an entry that have no effect: overridden (a later enabled entry sets the path
+// or an ancestor), redundant (equal to what the defaults and the earlier enabled entries give)
+function ineffective(e) {
+    const i = ctx.list.indexOf(e)
+    const later = ctx.list.slice(i + 1).filter(x => x.enabled !== false)
+    let below = defaultsValue()
+    for (const x of ctx.list.slice(0, i)) if (x.enabled !== false) below = mergeOver(below, overlayOf(x))
+    const overridden = [], redundant = []
+    for (const [path, v] of overlayLeaves(overlayOf(e))) {
+        if (later.some(x => setIn(x.name, path))) overridden.push(path)
+        else if (same(at(below, path), v)) redundant.push(path)
+    }
+    return { overridden, redundant }
+}
+// the selected entry's values at these paths taken out (a preset: UNSET marks)
+function removeValues(name, paths, what) {
+    const list = entries(), e = list.find(x => x.name === name)
+    if (!e || !paths.length) return
+    const next = cloneTree(overlayOf(e))
+    for (const p of paths) deleteAt(next, p)
+    storeOverlay(e, next)
+    saveEntries(list)
+    applyStack(`${what}: ${paths.length} values of ${name}`)
+}
+// the selected entry before / after another in the stack
+function moveEntry(name, other, after) {
+    const list = entries(), e = list.find(x => x.name === name)
+    if (!e) return
+    list.splice(list.indexOf(e), 1)
+    const j = list.findIndex(x => x.name === other)
+    list.splice(after ? j + 1 : j, 0, e)
+    saveEntries(list)
+    applyStack(`${name} ${after ? 'after' : 'before'} ${other}`)
+}
+// the selected entry merged into another (only what it does not set: nothing overwritten),
+// then out of the stack
+function mergeEntryInto(name, other) {
+    const list = entries(), e = list.find(x => x.name === name), t = list.find(x => x.name === other)
+    if (!e || !t) return
+    storeOverlay(t, serialTree(mergeKeep(overlayOf(t), overlayOf(e))))
+    list.splice(list.indexOf(e), 1)
+    saveEntries(list)
+    applyStack(`${name} merged into ${other}`)
+    setTimeout(()=> editor.reveal([other]), 200)
+}
+// (function values as their source text, as the URL keeps them)
+const serialTree = v => isPlain(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, serialTree(x)])) : serial(v)
+// defaults or Result selected: every entry with what it sets compared (no buttons: neither
+// is an entry); defaults: how many of its values equal the defaults, how many differ;
+// Result: how many of them are used, how many a later entry overrides
+function baseChainView(node) {
+    const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; for (const k of kids) if (k != null) x.append(k); return x }
+    const box = el('div', 'p2-chain p2-entry-chain')
+    box.append(el('div', 'ote-tt-label', 'entries'))
+    const dv = defaultsValue()
+    for (const x of ctx.list) {
+        const leaves = overlayLeaves(overlayOf(x))
+        let value
+        if (node.key === 'defaults') {
+            const eq = leaves.filter(([p, v]) => same(at(dv, p), v)).length
+            value = `${leaves.length} value${leaves.length === 1 ? '' : 's'} · ${eq} equal to the defaults · ${leaves.length - eq} differ`
+        } else {
+            const i = ctx.list.indexOf(x), later = ctx.list.slice(i + 1).filter(y => y.enabled !== false)
+            const over = x.enabled === false ? leaves.length : leaves.filter(([p]) => later.some(y => setIn(y.name, p))).length
+            value = `${leaves.length} value${leaves.length === 1 ? '' : 's'} · ${leaves.length - over} used · ${over} overridden`
+        }
+        const badge = el('button', 'ote-badge ote-badge-link p2-path-step', x.name); badge.type = 'button'; badge.title = `go to ${x.name}`
+        badge.onclick = () => editor.reveal([x.name])
+        hatch(badge, statusesBelow(x.name, []))     // the colors of its values (used, overridden, …), as the other chains
+        const r = el('div', `p2-chain-step${x.enabled === false ? ' off' : ''}`,
+            el('span', 'p2-chain-main', el('span', 'p2-chain-who', badge), el('span', 'p2-entry-compare', value), x.enabled === false ? el('span', 'p2-chain-note', 'switched off') : null),
+            el('span', 'p2-chain-act'))
+        r.onclick = ev => { if (!ev.target.closest('button')) badge.click() }
+        box.append(r)
+    }
+    return box
+}
+function entryChainView(node) {
+    if (node.key === 'defaults' || node.key === 'Result') return baseChainView(node)
+    const e = ctx.list.find(x => x.name === node.key)
+    if (!e) return null
+    const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; for (const k of kids) if (k != null) x.append(k); return x }
+    const btn = (text, title, onclick, off, why) => { const b = el('button', 'p2-chain-btn', text); b.type = 'button'; b.title = title; b.onclick = onclick; return offButton(b, off, why) }
+    const box = el('div', 'p2-chain p2-entry-chain')
+    box.append(el('div', 'ote-tt-label', 'entries'))
+    // 7, 8: what has no effect, to clean up
+    const ie = ineffective(e)
+    const list = paths => paths.slice(0, 12).map(p => p.join('.')).join(', ') + (paths.length > 12 ? ', …' : '')
+    // (an empty first cell: the buttons stand in the button columns of the rows below)
+    box.append(el('div', 'p2-entry-clean', el('span'),
+        btn(`Remove overridden (${ie.overridden.length})`, ie.overridden.length ? `remove the values a later entry overrides anyway: ${list(ie.overridden)}` : '',
+            ()=> removeValues(e.name, ie.overridden, 'removed overridden'), !ie.overridden.length, 'nothing to remove: no value of it is overridden by a later entry'),
+        btn(`Remove redundant (${ie.redundant.length})`, ie.redundant.length ? `remove the values equal to what applies below anyway: ${list(ie.redundant)}` : '',
+            ()=> removeValues(e.name, ie.redundant, 'removed redundant'), !ie.redundant.length, 'nothing to remove: no value of it equals what applies below')))
+    // every level: the comparison (6), Move before / after (3), Merge into (1)
+    const mine = ctx.list.indexOf(e)
+    const levels = [{ name: 'defaults', defaults: true }, ...ctx.list]
+    for (const x of levels) {
+        const self = x === e
+        const badge = el('button', 'ote-badge ote-badge-link p2-path-step' + (self ? ' here' : ''), x.name); badge.type = 'button'; badge.title = `go to ${x.name}`
+        badge.onclick = () => editor.reveal([x.name])
+        hatch(badge, statusesBelow(x.name, []))     // the colors of its values (used, overridden, …), as the other chains
+        let value = '', act = null
+        if (x.defaults) {
+            const eq = overlayLeaves(overlayOf(e)).filter(([p, v]) => same(at(defaultsValue(), p), v)).length
+            value = `${eq} equal to the defaults`
+        } else if (!self) {
+            const c = compareEntries(e, x)
+            value = c.shared.length ? `${c.shared.length} shared · ${c.equal.length} equal · ${c.conflicts.length} conflict${c.conflicts.length === 1 ? '' : 's'}` : 'nothing shared'
+            const after = ctx.list.indexOf(x) > mine
+            const move = btn(after ? 'Move after' : 'Move before', `${e.name} ${after ? 'after' : 'before'} ${x.name} in the stack (${after ? 'it then overrides' : 'it is then overridden by'} ${x.name})`,
+                ()=> moveEntry(e.name, x.name, after))
+            const merge = btn(c.conflicts.length ? `${c.conflicts.length} conflict${c.conflicts.length === 1 ? '' : 's'}` : 'Merge into',
+                `${e.name}'s values added to ${x.name} where it has none (nothing overwritten), then ${e.name} leaves the stack`, ()=> mergeEntryInto(e.name, x.name),
+                c.conflicts.length > 0, `not possible: a merge would overwrite what ${x.name} sets: ${list(c.conflicts)}`)
+            if (c.conflicts.length) merge.classList.add('p2-conflict')
+            act = el('span', 'p2-chain-btns', move, merge)
+        }
+        const r = el('div', `p2-chain-step${self ? ' source here' : ''}${x.enabled === false ? ' off' : ''}`,
+            el('span', 'p2-chain-main', el('span', 'p2-chain-who', badge), el('span', 'p2-entry-compare', value), x.enabled === false ? el('span', 'p2-chain-note', 'switched off') : null),
+            el('span', 'p2-chain-act', act))
+        r.onclick = ev => { if (!ev.target.closest('button')) badge.click() }
+        box.append(r)
+    }
+    return box
+}
 function chainView(node) {
+    if (ht && node.depth === 0) {
+        // (the chain of the entries first, then the entry's values)
+        const v = entryValuesView(node), c = entryChainView(node)
+        if (!v && !c) return null
+        const box = document.createElement('div'); if (c) box.append(c); if (v) box.append(v); return box
+    }
     if (!ht || node.depth < 1) return null
     const [name, ...path] = node.path
     const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e }
     const box = el('div', 'p2-chain')
     box.append(el('div', 'ote-tt-label', 'override chain'))
-    // (the names as the badges of the short chain: the same classes and colors)
-    const link = (entry, at, cls = '') => { const b = el('button', 'ote-badge ote-badge-link p2-path-step ' + cls, entry); b.type = 'button'; b.title = `go to ${entry}`; b.onclick = () => editor.reveal([entry, ...at]); return b }
-    if (isContainer(node)) {
-        // each entry hatched with the colors of its values below, and how many of them it sets
-        const setters = ctx.list.filter(e => setIn(e.name, path))
-        for (const who of ['defaults', ...setters.map(e => e.name)]) {
-            const st = statusesBelow(who, path), at_ = who === 'defaults' ? path : setIn(who, path).at
-            const counts = [...st.counts].map(([k, n]) => `${n} ${{ wins: 'used', overridden: 'overridden', defaults: 'overridden', off: 'switched off' }[k]}`).join(', ')
-            box.append(el('div', 'p2-chain-step', el('span', 'p2-chain-who', hatch(link(who, at_), st)), el('span', 'p2-chain-value', counts || '—')))
-        }
-        return box
+    // (the badges of the short chain: the same classes and colors; a container's hatched
+    // with the colors of its values below; a level that does not set it only framed)
+    const link = (entry, at_, cls = '') => { const b = el('button', 'ote-badge ote-badge-link p2-path-step ' + cls, entry); b.type = 'button'; b.title = `go to ${entry}`; b.onclick = () => editor.reveal([entry, ...at_]); return b }
+    // (no buttons inside a list: its items have no path of their own in an entry)
+    const actions = !path.some(k => typeof k === 'number')
+    const source = actions ? chainSource(name, path) : null
+    // (the whole row goes to the level, as its badge does; its buttons do their own)
+    const row = (who, badge, state, value, note) => {
+        const r = el('div', `p2-chain-step ${state}${who === source ? ' source' : ''}${who === name ? ' here' : ''}`,
+            el('span', 'p2-chain-main', el('span', 'p2-chain-who', badge), el('span', 'p2-chain-value', value), note ? el('span', 'p2-chain-note', note) : null),
+            el('span', 'p2-chain-act', actions ? chainButton(who, source, path) : null))
+        // (a level that does not set it has no node to go to: only its buttons act)
+        if (state !== 'unset') { r.title = badge.title; r.onclick = e => { if (!e.target.closest('button')) badge.click() } }
+        box.append(r)
     }
-    const steps = []
+    // the badge of a level that does not set it: not a link (no node there)
+    const plain = who => el('span', 'ote-badge p2-path-step unset', who)
+    const levels = ['defaults', ...ctx.list.map(e => e.name)]
+    if (isContainer(node)) {
+        for (const who of levels) {
+            const s = who === 'defaults' ? { at: path } : setIn(who, path)
+            if (!s) { row(who, plain(who), 'unset', ''); continue }
+            const st = statusesBelow(who, path)
+            const counts = [...st.counts].map(([k, n]) => `${n} ${{ wins: 'used', overridden: 'overridden', defaults: 'overridden', off: 'switched off' }[k]}`).join(', ')
+            const e = ctx.list.find(x => x.name === who)
+            row(who, hatch(link(who, s.at), st), e && e.enabled === false ? 'off' : 'sets', counts || '—', e && e.enabled === false ? 'switched off' : null)
+        }
+        // (a node with children: this chain first, then the values below it)
+        const values = entryValuesView(node)
+        if (!values) return box
+        const both = document.createElement('div'); both.append(box, values); return both
+    }
     const dflt = at(hyt.defaults(), path)
     const schemaDefault = schemaAt(path) && schemaAt(path).default
-    steps.push({ who: 'defaults', value: dflt !== undefined ? dflt : schemaDefault, off: false })
+    const steps = [{ who: 'defaults', at: path, value: dflt !== undefined ? dflt : schemaDefault, off: false, sets: true }]
     for (const e of ctx.list) {
         const s = setIn(e.name, path)
-        if (!s) continue
-        steps.push({ who: e.name, at: s.at, value: s.at.length === path.length ? s.value : `(${s.at.join('.')} set to ${shortValue(s.value)})`, off: e.enabled === false })
+        steps.push(s ? { who: e.name, at: s.at, value: s.at.length === path.length ? s.value : `(${s.at.join('.')} set to ${shortValue(s.value)})`, off: e.enabled === false, sets: true }
+                     : { who: e.name, at: [], sets: false })
     }
-    const live = steps.filter(s => !s.off)
+    const live = steps.filter(s => s.sets && !s.off)
     const winner = live[live.length - 1]
     for (const s of steps) {
-        const cls = 'p2-chain-step' + (s.off ? ' off' : s === winner ? ' wins' : ' overridden') + (name === s.who ? ' here' : '')
+        if (!s.sets) { row(s.who, plain(s.who), 'unset', ''); continue }
+        const state = s.off ? 'off' : s === winner ? 'wins' : 'overridden'
         const badge = s.off ? 'off' : s === winner ? 'wins' : s.who === 'defaults' ? 'defaults' : 'overridden'
-        const who = link(s.who, s.who === 'defaults' ? path : s.at, badge + (name === s.who ? ' here' : ''))
-        // (used / overridden: the badge's color says it, the green one counts; only a
-        // switched off entry gets a note)
-        box.append(el('div', cls, el('span', 'p2-chain-who', who), el('span', 'p2-chain-value', typeof s.value === 'string' && s.value.startsWith('(') ? s.value : shortValue(s.value)),
-            s.off ? el('span', 'p2-chain-note', 'switched off') : null))
+        row(s.who, link(s.who, s.at, badge + (name === s.who ? ' here' : '')), state,
+            typeof s.value === 'string' && s.value.startsWith('(') ? s.value : shortValue(s.value), s.off ? 'switched off' : null)
     }
     return box
 }
 
 let editor = null
+// --- Data: the tree's structure analysed (below the preset tree) ---------------------------
+// The degree of a node: its number of children (a leaf 0). Basic numbers (nodes, leaves,
+// inner nodes, depth, max degree; mean, median, variance over all nodes and over the inner
+// nodes: over all nodes the mean is (n − 1) / n in every tree) and a histogram of the
+// degrees in bins (0, 1 … 5, 6–10, 11–20, 21–50, 51–100, 101–1000, > 1000), log scale (the
+// counts span orders of magnitude), one hue, a tooltip per bar. Computed once per tree.
+let statsFor = null
+const DEGREE_BINS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 10], [11, 20], [21, 50], [51, 100], [101, 1000], [1001, Infinity]]
+// mean, median and (population) variance of a list of numbers
+const describe = ds => {
+    if (!ds.length) return { mean: 0, median: 0, variance: 0 }
+    const s = [...ds].sort((a, b) => a - b), mean = s.reduce((a, b) => a + b, 0) / s.length
+    const median = s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2
+    return { mean, median, variance: s.reduce((a, d) => a + (d - mean) * (d - mean), 0) / s.length }
+}
+function degreeStats(root) {
+    const degrees = []
+    let depth = 0
+    root.each(n => { degrees.push(n.children ? n.children.length : 0); if (n.depth > depth) depth = n.depth })
+    const inner = degrees.filter(d => d > 0), max = Math.max(...degrees)
+    // the bins up to the one holding the largest degree (no empty tail)
+    const bins = DEGREE_BINS.filter(([lo]) => lo <= max).map(([lo, hi]) => ({ lo, hi, count: degrees.filter(d => d >= lo && d <= hi).length }))
+    return { nodes: degrees.length, leaves: degrees.length - inner.length, inner: inner.length, depth, max, all: describe(degrees), innerStats: describe(inner), bins, members: memberStats(root) }
+}
+// the unique member names of the nodes' data objects (n.data), with the number of nodes
+// that carry each and the value types seen, and for numbers mean / median / variance over
+// the nodes that carry a finite number there; sorted by that number, then by name
+function memberStats(root) {
+    const m = new Map()
+    root.each(n => {
+        if (!n.data || typeof n.data !== 'object') return
+        for (const [k, v] of Object.entries(n.data)) {
+            const e = m.get(k) || m.set(k, { count: 0, types: new Set(), numbers: [] }).get(k)
+            e.count++
+            e.types.add(v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
+            if (typeof v === 'number' && Number.isFinite(v)) e.numbers.push(v)
+        }
+    })
+    return [...m].map(([name, e]) => ({ name, count: e.count, types: [...e.types].sort(),
+            num: e.numbers.length ? describe(e.numbers) : null, hist: e.numbers.length ? miniHist(e.numbers) : null }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+}
+// a small histogram of numbers: 16 equal bins over min..max; over log(1 + v) when the
+// values are not negative and span more than two orders of magnitude (counts, sizes)
+const MINI_BINS = 16
+function miniHist(vs) {
+    let min = Infinity, max = -Infinity
+    for (const v of vs) { if (v < min) min = v; if (v > max) max = v }
+    const log = min >= 0 && max > 100 * Math.max(1, min)
+    const f = log ? v => Math.log10(1 + v) : v => v
+    const lo = f(min), span = f(max) - lo
+    const bins = new Array(MINI_BINS).fill(0)
+    for (const v of vs) bins[span ? Math.min(MINI_BINS - 1, Math.floor((f(v) - lo) / span * MINI_BINS)) : 0]++
+    return { bins, min, max, log }
+}
+const binLabel = b => {
+    const k = v => v >= 1000 ? (v / 1000) + 'k' : String(v)
+    return b.lo === b.hi ? String(b.lo) : b.hi === Infinity ? `>${k(b.lo - 1)}` : `${b.lo}–${k(b.hi)}`
+}
+let statsWidth = 0
+const statsResize = new ResizeObserver(entries => {
+    const w = Math.round(entries[0].contentRect.width)
+    if (w && Math.abs(w - statsWidth) > 4) { statsFor = null; renderDataStats() }
+})
+function renderDataStats() {
+    let box = $('data-stats')
+    if (!box) {
+        box = Object.assign(document.createElement('details'), { id: 'data-stats', open: true })
+        box.append(Object.assign(document.createElement('summary'), { textContent: 'Data' }), Object.assign(document.createElement('div'), { className: 'p2-stats-body' }))
+        // the splitter above it: drags the border between the tree and the statistics
+        const split = Object.assign(document.createElement('div'), { id: 'splitter-stats', tabIndex: 0 })
+        split.setAttribute('role', 'separator'); split.setAttribute('aria-orientation', 'horizontal'); split.setAttribute('aria-label', 'resize the statistics')
+        const edBox = $('editor')
+        const setStats = h => {
+            const H = edBox.getBoundingClientRect().height
+            edBox.style.setProperty('--stats-h', `${Math.round(Math.max(60, Math.min(H - 80, h)))}px`)
+        }
+        split.addEventListener('pointerdown', e => {
+            e.preventDefault(); split.setPointerCapture(e.pointerId)
+            const y0 = e.clientY, h0 = box.getBoundingClientRect().height
+            if (!box.open) box.open = true
+            const move = m => setStats(h0 - (m.clientY - y0))
+            const up = ()=> { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up) }
+            split.addEventListener('pointermove', move); split.addEventListener('pointerup', up)
+        })
+        split.addEventListener('keydown', e => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { setStats(box.getBoundingClientRect().height + (e.key === 'ArrowUp' ? 20 : -20)); e.preventDefault() }
+        })
+        // a double click: back to the golden section (the CSS default)
+        split.addEventListener('dblclick', ()=> edBox.style.removeProperty('--stats-h'))
+        edBox.append(split, box)
+        statsResize.observe(box.querySelector('.p2-stats-body'))
+    }
+    if (!ht || !ht.data || statsFor === ht.data) return
+    const body = box.querySelector('.p2-stats-body')
+    statsWidth = body.clientWidth - 24
+    if (statsWidth <= 0) return   // collapsed: rendered when it opens (the observer)
+    statsFor = ht.data
+    const s = degreeStats(ht.data)
+    const fmt = v => Number.isInteger(v) ? v.toLocaleString('en') : v.toLocaleString('en', { maximumFractionDigits: 2 })
+    const el = (tag, cls, ...kids) => { const x = document.createElement(tag); if (cls) x.className = cls; for (const k of kids) if (k != null) x.append(k); return x }
+    body.innerHTML = ''
+    // the basic numbers: tiles, then mean / median / variance for all and the inner nodes
+    const tiles = el('div', 'p2-stats-tiles')
+    for (const [label, v] of [['nodes', s.nodes], ['leaves', s.leaves], ['inner nodes', s.inner], ['max depth', s.depth], ['max degree', s.max]])
+        tiles.append(el('div', 'p2-stat', el('span', 'p2-stat-value', fmt(v)), el('span', 'p2-stat-label', label)))
+    body.append(tiles, el('hr', 'p2-sep'))
+    const table = el('table', 'p2-stats-table')
+    table.append(el('tr', null, el('th'), el('th', null, 'all nodes'), el('th', null, 'inner nodes')))
+    for (const [label, k] of [['mean degree', 'mean'], ['median degree', 'median'], ['degree variance', 'variance']])
+        table.append(el('tr', null, el('td', null, label), el('td', null, fmt(s.all[k])), el('td', null, fmt(s.innerStats[k]))))
+    body.append(table, el('hr', 'p2-sep'))
+    // the histogram: a bar per bin, its height log(1 + count), a tooltip per bar
+    const W = statsWidth, H = 140, padL = 30, padB = 22, padT = 6, n = s.bins.length, bw = (W - padL) / n
+    const maxLog = Math.log10(1 + Math.max(...s.bins.map(b => b.count)))
+    const y = c => H - padB - (maxLog ? Math.log10(1 + c) / maxLog : 0) * (H - padB - padT)
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'p2-hist'); svg.setAttribute('role', 'img')
+    svg.setAttribute('aria-label', 'histogram of the node degrees (log scale): ' + s.bins.map(b => `${binLabel(b)}: ${b.count}`).join(', '))
+    const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; svg.append(e); return e }
+    // the recessive grid at the powers of ten, labeled at the left
+    for (let v = 1; Math.log10(1 + v) <= maxLog + 1e-9; v *= 10) {
+        const yv = y(v)
+        add('line', { x1: padL, x2: W, y1: yv, y2: yv, class: 'p2-hist-grid' })
+        add('text', { x: padL - 4, y: yv + 3, class: 'p2-hist-axis', 'text-anchor': 'end' }, v >= 1000 ? (v / 1000) + 'k' : String(v))
+    }
+    add('line', { x1: padL, x2: W, y1: H - padB, y2: H - padB, class: 'p2-hist-base' })
+    const tip = el('div', 'p2-hist-tip'); tip.hidden = true
+    s.bins.forEach((b, i) => {
+        const label = binLabel(b)
+        const x = padL + i * bw + 1, w = Math.max(1, bw - 2), top = y(b.count), h = H - padB - top
+        // the bar, rounded at its data end (top), anchored to the baseline
+        if (b.count) add('path', { d: `M${x},${H - padB} V${top + Math.min(3, h)} Q${x},${top} ${x + Math.min(3, w / 2)},${top} H${x + w - Math.min(3, w / 2)} Q${x + w},${top} ${x + w},${top + Math.min(3, h)} V${H - padB} Z`, class: b.hi === 0 ? 'p2-hist-bar leaves' : 'p2-hist-bar' })
+        add('text', { x: x + w / 2, y: H - padB + 12, class: 'p2-hist-axis', 'text-anchor': 'middle' }, label)
+        // the hit target: the whole column, larger than the bar
+        const hit = add('rect', { x: padL + i * bw, y: padT, width: bw, height: H - padB - padT + 14, class: 'p2-hist-hit' })
+        hit.addEventListener('pointerenter', ()=> {
+            tip.textContent = `degree ${label}${b.hi === 0 ? ' (leaves)' : ''}:${b.count.toLocaleString('en')} node${b.count === 1 ? '' : 's'} (${(100 * b.count / s.nodes).toFixed(1)} %)`
+            tip.hidden = false
+            const r = hit.getBoundingClientRect(), br = body.getBoundingClientRect()
+            tip.style.left = `${Math.min(br.width - 170, Math.max(0, r.left - br.left + r.width / 2 - 85))}px`
+            tip.style.top = `${r.top - br.top - 26}px`
+        })
+        hit.addEventListener('pointerleave', ()=> { tip.hidden = true })
+    })
+    body.append(el('div', 'p2-hist-title', 'degrees (number of children), log scale'), svg, tip)
+    // the members: the unique names in the nodes' data objects
+    const members = el('table', 'p2-members')
+    // numbers: from 100 on whole, below with 2 decimals (3 significant below 1), from 100k
+    // compact (1.2M); the exact value in the tooltip
+    const num = v => {
+        const a = Math.abs(v)
+        const t = el('td', null, a >= 1e5 ? v.toLocaleString('en', { notation: 'compact', maximumSignificantDigits: 3 })
+            : a >= 100 ? v.toLocaleString('en', { maximumFractionDigits: 0 })
+            : a >= 1 || a === 0 ? v.toLocaleString('en', { maximumFractionDigits: 2 })
+            : v.toLocaleString('en', { maximumSignificantDigits: 3 }))
+        t.title = String(v)
+        return t
+    }
+    // the small histogram: no labels, the bar heights log(1 + count) like the big one; the
+    // range and the scale in the tooltip
+    const mini = h => {
+        const td = el('td', 'p2-mini-cell'), w = 64, hh = 16, bw = w / h.bins.length
+        const svgM = document.createElementNS(NS, 'svg')
+        svgM.setAttribute('viewBox', `0 0 ${w} ${hh}`); svgM.setAttribute('class', 'p2-mini'); svgM.setAttribute('aria-hidden', 'true')
+        const top = Math.log10(1 + Math.max(...h.bins))
+        h.bins.forEach((c, i) => {
+            if (!c) return
+            const bh = Math.max(1, Math.log10(1 + c) / top * hh)
+            const r = document.createElementNS(NS, 'rect')
+            for (const [k, v] of Object.entries({ x: i * bw + .5, y: hh - bh, width: Math.max(.5, bw - 1), height: bh })) r.setAttribute(k, v)
+            svgM.append(r)
+        })
+        td.title = `${h.min.toLocaleString('en')} – ${h.max.toLocaleString('en')}, bins ${h.log ? 'over log(1 + value)' : 'linear'}, heights log(1 + count)`
+        // the mark: how the values are binned (the heights are log in every histogram)
+        td.append(el('span', 'p2-mini-row', svgM, el('span', 'p2-mini-mark', h.log ? 'log' : 'lin')))
+        return td
+    }
+    members.append(el('tr', null, ...['member', 'nodes', 'type', 'mean', 'median', 'variance', ''].map(h => el('th', null, h))))
+    for (const mb of s.members)
+        members.append(el('tr', null, el('td', null, mb.name), el('td', null, `${fmt(mb.count)} (${(100 * mb.count / s.nodes).toFixed(mb.count === s.nodes ? 0 : 1)} %)`), el('td', 'p2-members-types', mb.types.join(', ')),
+            ...(mb.num ? [num(mb.num.mean), num(mb.num.median), num(mb.num.variance), mini(mb.hist)] : [el('td'), el('td'), el('td'), el('td')])))
+    body.append(el('div', 'p2-members-title',`members of the node data (${s.members.length} unique)`), members)
+}
+
 function refresh() {
     const { schema, value } = treeSchemaAndValue()
     if (!editor) {
@@ -424,7 +868,7 @@ function refresh() {
             actions: entryActions,
             badge: entryBadge,
             nameMark: changedMark,
-            open: n => n.depth < 0 || (n.depth === 0 && n.key !== 'Result' && n.key !== 'defaults'),
+            open: n => n.depth < 0,                   // (every entry closed at the start)
             codeEditor: monacoCodeEditor(monaco),
             onChange: onEdit,
             // focus + context: the selected row's details beside the editor, with the
@@ -433,13 +877,18 @@ function refresh() {
             detailsPanel: $('details'),
             detailsSummary: chainPath,
             // the option's path without the entry (interaction.highlight.node); an entry its name
-            detailsTitle: n => n.path.length > 1 ? n.path.slice(1).join('.') : String(n.key),
+            // (a break possible after every dot: a long path wraps at its parts)
+            detailsTitle: n => n.path.length > 1 ? n.path.slice(1).join('.​') : String(n.key),
+            // New / Move to, then the override chain
             details: chainView,
+            // the colors explained, at the very end of every row's details
+            detailsFooter: legendView,
             defaultBadge: false,
         })
         window.editor = editor
     }
     else editor.setSchema(schema, value)
+    renderDataStats()                             // (below the tree; computed again for a new tree only)
 }
 // an edit of an entry: a preset keeps it as its patch (the difference to the preset), an
 // own entry as its overlay; all in the URL. A value replaced or added in
@@ -466,6 +915,136 @@ function onEdit(patch) {
     if (direct) applyValue(path, patch.value, what)
     else applyStack(what)
 }
+// A button that cannot act now: aria-disabled instead of disabled (a disabled button gets
+// no mouse events in some browsers, so its tooltip with the reason never showed), looks
+// off (.p2-off), a click does nothing; the reason stays its title.
+function offButton(b, off, why) {
+    if (!off) return b
+    b.setAttribute('aria-disabled', 'true')
+    b.classList.add('p2-off')
+    b.onclick = e => { e.preventDefault(); e.stopPropagation() }
+    if (why) b.title = why
+    return b
+}
+
+// --- Move here / Merge: an option from one entry into another (the override chain) ----------
+// The override chain lists every level (the defaults, every entry of the stack); its second
+// column has the buttons. The source: the entry of the selected row when it sets the
+// option, else (defaults, Result, an entry that does not set it) the entry whose value is
+// used, else the default (copied, nothing taken out). A level that does not set it:
+// Move here (into it, out of the source). A level that sets it: Merge (the source's values
+// added where it has none, then out of the source); a merge never overwrites: a value both
+// set differently is a conflict, and then Merge is not possible (its tooltip names them).
+const cloneTree = v => isPlain(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cloneTree(x)])) : v
+const setAt = (o, path, v) => { let t = o; for (const k of path.slice(0, -1)) t = isPlain(t[k]) ? t[k] : (t[k] = {}); t[path[path.length - 1]] = v; return o }
+const deleteAt = (o, path) => {
+    const stack = [o]
+    for (const k of path.slice(0, -1)) { const t = stack[stack.length - 1][k]; if (!isPlain(t)) return o; stack.push(t) }
+    delete stack[stack.length - 1][path[path.length - 1]]
+    for (let i = stack.length - 1; i > 0; i--) if (!Object.keys(stack[i]).length) delete stack[i - 1][path[i - 1]]   // empty parents go too
+    return o
+}
+// an entry's overlay replaced by next: a preset keeps the difference as its patch (a key
+// taken out: UNSET), an own entry the overlay itself
+function storeOverlay(e, next) {
+    if (isPreset(e)) { const d = diff(next, presetOverlay(e)); if (d) e.patch = d; else delete e.patch }
+    else e.overlay = serial(next)
+}
+// the entry sets the path itself (its overlay has a value there)
+const setsIt = (e, path) => !!e && at(overlayOf(e), path) !== undefined
+// the paths where a merge of source into target would overwrite: both set a value there,
+// differently (two objects are merged member by member)
+function mergeConflicts(target, source, path = []) {
+    if (isPlain(target) && isPlain(source))
+        return Object.keys(source).flatMap(k => k in target ? mergeConflicts(target[k], source[k], [...path, k]) : [])
+    return same(target, source) ? [] : [path]
+}
+// source added to target where target has nothing (target's values stay)
+const mergeKeep = (target, source) => {
+    if (!isPlain(target) || !isPlain(source)) return target
+    const out = Object.assign({}, target)
+    for (const [k, v] of Object.entries(source)) out[k] = k in out ? mergeKeep(out[k], v) : v
+    return out
+}
+// the option's value out of the source entry: it no longer sets it (an own entry: gone; a
+// preset: its edit gone, its own value marked UNSET, test/config.js applyUnset)
+function takeOut(e, path) { storeOverlay(e, deleteAt(cloneTree(overlayOf(e)), path)) }
+// into target: the value (Move here) or merged (Merge); out of the source unless it is the default
+function moveInto(sourceName, targetName, path, merge) {
+    const list = entries()
+    const from = list.find(x => x.name === sourceName), to = list.find(x => x.name === targetName)
+    if (!to) return
+    const value = from ? at(overlayOf(from), path) : at(hyt.defaults(), path)
+    if (value === undefined) return
+    const next = cloneTree(overlayOf(to))
+    if (merge) {
+        const old = at(next, path)
+        if (mergeConflicts(old, value).length) return                  // (the button is off then)
+        setAt(next, path, serial(mergeKeep(old, value)))
+    } else setAt(next, path, serial(value))
+    storeOverlay(to, next)
+    if (from) takeOut(from, path)
+    saveEntries(list)
+    applyStack(`${merge ? 'merge' : 'move'} ${sourceName}.${path.join('.')} → ${targetName}`)
+    setTimeout(()=> editor.reveal([targetName, ...path]), 200)
+}
+// a copy into target (Create here): the source's value (or the default), the source unchanged
+function createIn(sourceName, targetName, path) {
+    const list = entries()
+    const from = sourceName && list.find(x => x.name === sourceName), to = list.find(x => x.name === targetName)
+    if (!to) return
+    const value = from ? at(overlayOf(from), path) : at(hyt.defaults(), path)
+    if (value === undefined) return
+    storeOverlay(to, setAt(cloneTree(overlayOf(to)), path, serial(value)))
+    saveEntries(list)
+    applyStack(`create ${targetName}.${path.join('.')}`)
+    setTimeout(()=> editor.reveal([targetName, ...path]), 200)
+}
+// the source of the chain's buttons (see above): an entry's name, or 'defaults'
+function chainSource(name, path) {
+    const own = ctx.list.find(e => e.name === name)
+    if (setsIt(own, path)) return name
+    const setters = ctx.list.filter(e => e.enabled !== false && setsIt(e, path))
+    return setters.length ? setters[setters.length - 1].name : 'defaults'
+}
+// the button of a level in the chain (second column): none for the defaults and the source
+// itself; Move here where the level does not set it; Merge where it does (off with the
+// conflicts as the reason)
+function chainButton(who, source, path) {
+    if (who === 'defaults' || who === source) return null
+    const e = ctx.list.find(x => x.name === who)
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-chain-btn' })
+    const from = source === 'defaults' ? 'the default' : source
+    if (!setsIt(e, path) && !setIn(who, path)) {
+        // Create here: a copy (the source keeps it); Move here: out of the source (the
+        // default: copied, so Move here only when an entry is the source)
+        const create = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-chain-btn', textContent: 'Create here',
+            title: `${path.join('.')} copied into ${who} with ${from}'s value (${from} keeps it)` })
+        create.onclick = ()=> createIn(source === 'defaults' ? null : source, who, path)
+        const wrap = document.createElement('span'); wrap.className = 'p2-chain-btns'
+        if (source !== 'defaults') {
+            b.textContent = 'Move here'
+            b.title = `${path.join('.')} into ${who}, out of ${from}`
+            b.onclick = ()=> moveInto(source, who, path, false)
+            wrap.append(b)
+        }
+        wrap.append(create)
+        return wrap
+    }
+    b.textContent = 'Merge'
+    const sv = source === 'defaults' ? at(hyt.defaults(), path) : at(overlayOf(ctx.list.find(x => x.name === source)), path)
+    const tv = at(overlayOf(e), path)
+    const conflicts = tv === undefined ? [[]] : mergeConflicts(tv, sv)
+    // (off: the button says how many conflicts, its tooltip which)
+    if (conflicts.length) { b.textContent = `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}`; b.classList.add('p2-conflict') }
+    if (conflicts.length) return offButton(b, true, tv === undefined
+        ? `not possible: ${who} sets ${setIn(who, path).at.join('.')} (on the way to ${path.join('.')}); a merge would overwrite it`
+        : `not possible: a merge would overwrite what ${who} sets: ${conflicts.map(c => [...path, ...c].join('.')).join(', ')}`)
+    b.title = `${from}'s ${path.join('.')} added to ${who}'s where it has none (nothing overwritten), then out of ${from}`
+    b.onclick = ()=> moveInto(source === 'defaults' ? null : source, who, path, true)
+    return b
+}
+
 // one value by configure: its overlay with the modes resolved (playground/options.js)
 function applyValue(path, value, what) {
     const o = {}
@@ -658,15 +1237,16 @@ function presetMenu() {
     const box = $('preset-list'); box.innerHTML = ''
     const names = CFG.presetNames(), taken = new Set(entries().map(e => e.name))
     const item = (value, text, title, disabled) => {
-        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', textContent: text, title, disabled })
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', textContent: text, title })
         b.onclick = ()=> addPreset(value)
+        offButton(b, disabled, title)
         box.append(b)
     }
     item(NEW_OWN, 'new own entry', 'an empty entry of your own at the end of the stack (+ adds the options it sets)', false)
     for (const [label, list] of [['library', names.library], ...appGroups(names.app)]) {
         if (!list.length) continue
         box.append(Object.assign(document.createElement('div'), { className: 'p2-source-group', textContent: label }))
-        for (const n of list) item(n, n, taken.has(n) ? `${n}: already in the stack` : entryDoc({ name: n }), taken.has(n))
+        for (const n of list) item(n, n, taken.has(n) ? `not available: ${n} is already in the stack (a preset can be in it once; edit it there, or add a new own entry)` : entryDoc({ name: n }), taken.has(n))
     }
 }
 function addPreset(name) {
@@ -776,7 +1356,7 @@ const themeBtn = $('theme-btn')
 function setTheme(t) {
     document.documentElement.dataset.theme = t
     $('theme').setAttribute('href', `../dist/d3-hypertree-${t}.css`)
-    themeBtn.textContent = t === 'dark' ? 'light' : 'dark'
+    themeBtn.textContent = t === 'dark' ? 'Light' : 'Dark'
     monaco.editor.setTheme(t === 'dark' ? 'vs-dark' : 'vs')
     applyCss()
     if (cssEditor) loadCss()

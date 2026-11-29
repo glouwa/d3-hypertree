@@ -204,6 +204,27 @@
      * @param options  { fileBase: prefix for file/lang paths (default ''),
      *                   interaction: callbacks to install (e.g. event recorders) }
      */
+    /** The mark in a preset's patch for "this entry does not set it" (playground 2's Delete, Move to). */
+    const UNSET = '@unset'
+    const plainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+    /**
+     * A preset's overlay and its patch with the UNSET marks applied: the marked keys taken
+     * out of a copy of the overlay (objects copied along the way, the rest kept), the
+     * marks taken out of a copy of the patch. Returns [overlay, patch].
+     */
+    function applyUnset(base, patch) {
+        const walk = (b, p) => {
+            const ob = plainObject(b) ? Object.assign({}, b) : b, op = {}
+            for (const [k, v] of Object.entries(p)) {
+                if (v === UNSET) { if (plainObject(ob)) delete ob[k]; continue }
+                if (plainObject(v) && plainObject(ob) && plainObject(ob[k])) { const [nb, np] = walk(ob[k], v); ob[k] = nb; if (Object.keys(np).length) op[k] = np }
+                else op[k] = v
+            }
+            return [ob, op]
+        }
+        return walk(base, patch)
+    }
+
     function buildStack(q, options = {}) {
         const stack = parseStack(q)
         const out = [{ name: 'data', overlay: dataOverlay(q, options.fileBase || '') }]
@@ -214,10 +235,15 @@
             if (e.enabled === false) continue
             const kind = entryKind(e)
             let overlay
-            // a preset with its edits (playground 2): the patch applied right after the preset's overlay
-            if (kind === 'library' || kind === 'app') overlay = e.patch
-                ? hyt.composeOverlays(presetFactory(e.name)(e.options), hytOptions.resolveNamed(e.patch, n => types[n]))
-                : presetFactory(e.name)(e.options)
+            // a preset with its edits (playground 2): the patch applied right after the preset's
+            // overlay; UNSET in the patch takes the key out of the preset's overlay (the entry
+            // then does not set it: the earlier entries and the defaults decide; null would
+            // switch the option off)
+            if (kind === 'library' || kind === 'app') {
+                const base = presetFactory(e.name)(e.options)
+                if (!e.patch) overlay = base
+                else { const [b, p] = applyUnset(base, e.patch); overlay = hyt.composeOverlays(b, hytOptions.resolveNamed(p, n => types[n])) }
+            }
             else if (kind === 'own') { collect(e.overlay); overlay = hytOptions.resolveNamed(e.overlay || {}, n => types[n]) }
             else throw new Error('unknown preset ' + e.name)
             collect(overlay)
@@ -232,5 +258,5 @@
         return hyt.composeOverlays(...buildStack(q, options).map(e => e.overlay))
     }
 
-    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, DATA_PARAMS, SOURCES }
+    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, applyUnset, UNSET, DATA_PARAMS, SOURCES }
 })()

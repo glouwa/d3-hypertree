@@ -27,7 +27,55 @@ body { display: flex; flex-direction: column; }
 
 main { flex: 1; display: flex; min-height: 0; }
 #panel { width: 900px; flex: none; display: flex; min-height: 0; background: var(--panel); }
-#editor { flex: 1; display: flex; min-height: 0; min-width: 0; }
+#editor { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+#editor .ote { min-height: 0; }
+/* Data: below the tree (the tree scrolls above it), collapsible */
+/* the statistics below the tree: at first the golden section, the larger part (61.8 %) for
+   the statistics; the splitter above it moves the border (--stats-h on #editor); closed it
+   shrinks to its summary */
+#data-stats { flex: none; height: var(--stats-h, 61.8%); box-sizing: border-box; overflow-y: auto; border-top: 1px solid var(--line); background: var(--panel); font-size: 12px; position: relative; }
+#data-stats > summary { cursor: pointer; padding: 6px 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+#data-stats:not([open]) { height: auto; }
+#splitter-stats { flex: none; height: 6px; margin-bottom: -6px; position: relative; z-index: 2; cursor: row-resize; background: transparent; }
+#splitter-stats:hover, #splitter-stats:focus { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
+.p2-stats-body { padding: 0 12px 12px; position: relative; }
+.p2-stats-tiles { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+.p2-stat { display: flex; flex-direction: column; align-items: center; }
+.p2-stat-value { font-size: 18px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.p2-stat-label { color: var(--muted); font-size: 11px; }
+.p2-stats-table { border-collapse: collapse;font-variant-numeric: tabular-nums; width: 100%; table-layout: fixed; }
+.p2-stats-table th { color: var(--muted); font-weight: normal; text-align: right; padding: 1px 0 1px 18px; }
+.p2-stats-table td { padding: 1px 0 1px 18px; text-align: right; color: var(--text); }
+.p2-stats-table td:first-child { padding-left: 0; text-align: left; color: var(--muted); }
+.p2-hist-title { color: var(--muted); font-size: 11px; margin-bottom: 1em; }
+/* separators: between the tiles, the mean/median table, the histogram and the members */
+.p2-sep { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+.p2-hist { width: 100%; display: block; }
+.p2-members-title { color: var(--muted); font-size: 11px; margin: 1em 0 4px; }
+.p2-members { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.p2-members th { color: var(--muted); font-weight: normal; text-align: left; padding: 2px 6px 2px 0; border-bottom: 1px solid var(--line); }
+.p2-members td { padding: 2px 6px 2px 0; color: var(--text); border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+/* the names left, the data a right-aligned block: the name column takes the free width,
+   the data columns are as wide as their content with the same gap (3em) between them */
+.p2-members th:not(:first-child), .p2-members td:not(:first-child) { text-align: right; padding-right: 0; padding-left: 3em; white-space: nowrap; }
+.p2-members th:first-child, .p2-members td:first-child { width: 100%; }
+.p2-members td:first-child { font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.p2-members td.p2-members-types { color: var(--muted); }
+.p2-members td.p2-mini-cell { vertical-align: middle; }
+.p2-mini-cell .p2-mini-row { justify-content: flex-end; }
+.p2-mini-row { display: flex; align-items: flex-end; gap: 2px; }
+.p2-mini { display: block; width: 64px; height: 16px; flex: none; }
+/* the mark turned by 90°, read from bottom to top, as high as the histogram */
+.p2-mini-mark { font-size: 8px; line-height: 1; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
+.p2-mini rect { fill: color-mix(in srgb, var(--accent) 55%, var(--panel)); }
+.p2-hist-bar { fill: color-mix(in srgb, var(--accent) 55%, var(--panel)); }
+.p2-hist-bar.leaves { fill: color-mix(in srgb, #43a047 55%, var(--panel)); }
+.p2-hist-grid { stroke: var(--line); stroke-width: 1; }
+.p2-hist-base { stroke: var(--muted); stroke-width: 1; }
+.p2-hist-axis { fill: var(--muted); font-size: 9px; font-family: inherit; }
+.p2-hist-hit { fill: transparent; cursor: default; }
+.p2-hist-hit:hover { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+.p2-hist-tip { position: absolute; z-index: 5; width: 170px; padding: 3px 6px; font-size: 11px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.15); pointer-events: none; }
 /* the scrollbars always there: the content does not jump when it starts or stops overflowing */
 #editor .ote { flex: 1; overflow-y: scroll; }
 #details { overflow-y: scroll; }
@@ -43,25 +91,94 @@ main { flex: 1; display: flex; min-height: 0; }
 /* (shape and font: the editor's .ote-badge, as the badges in the rows; only the colors here;
    the line height of the badges in the rows: the buttons took the chain's) */
 #details .p2-path-step { line-height: 1.4; }
+/* the details' caption: the option's name and its type twice the editor's size (the
+   tooltips keep theirs: the same classes) */
+#details .ote-tt-head { font-size: 28px; line-height: 1.2; gap: 0 12px; overflow-wrap: anywhere; }
+/* the type's section (the editor's): 1em before and after its line, as the chains' */
+#details .ote-tt-schema { margin-top: 1em; padding-top: 1em; }
+#details .ote-tt-head .ote-tt-typename { font-size: 24px; }
 #details .p2-path-step.defaults   { color: #8a5a00; background: #fff3d6; }
 #details .p2-path-step.overridden { color: #c25e00; background: rgba(239, 108, 0, .14); }
 #details .p2-path-step.wins       { color: #2e7d32; background: rgba(46, 125, 50, .14); font-weight: 600; }
 #details .p2-path-step.off        { color: var(--muted); background: var(--line); opacity: .6; }
-#details .p2-path-step.here       { box-shadow: 0 0 0 1px currentColor; }
+/* (the current level: no stroke of its own, every badge has the same; the chain marks it by the selection bar) */
 :root[data-theme="dark"] #details .p2-path-step.defaults   { color: #ffcc80; background: #3a2f1c; }
 :root[data-theme="dark"] #details .p2-path-step.overridden { color: #ffb74d; background: rgba(255, 183, 77, .16); }
 :root[data-theme="dark"] #details .p2-path-step.wins       { color: #81c784; background: rgba(129, 199, 132, .16); }
 /* a line between the short chain (one row of badges) and this detail view */
-.p2-chain { display: flex; flex-direction: column; gap: 3px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
-.p2-chain-step { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; padding: 3px 6px; border-radius: 4px; border-left: 3px solid var(--line); }
-/* the detail view of the short chain: each level's value as text; the entry as its badge
-   (the same colors: defaults, overridden orange, used green) */
-.p2-chain-step.wins { border-left-color: #2e7d32; background: rgba(46, 125, 50, .07); }
-.p2-chain-step.overridden { border-left-color: #ef6c00; }
+.p2-chain { display: flex; flex-direction: column; gap: 3px; font-size: 12px; border-top: 1px solid var(--line); padding-top: 1em; margin-top: 1em; }   /* a section: 1em before and after its line */
+/* every level in two columns: the entry (its badge in the short chain's colors, a container's hatched; a level that does not set the value only framed light grey) and its value,
+   then its button (Move here, Merge); a level that does not set the value transparent, the
+   one whose value is used bold, the source of the buttons marked */
+.p2-chain-step { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 3px 6px 3px 14px; border-radius: 4px; cursor: pointer; }   /* (room before the badges, beside the selection bar) */
+.p2-chain-step:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }   /* the whole row goes to the level */
+/* an entry's values (its row selected): path and value per line, a click goes to the value */
+.p2-entry-value { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+.p2-entry-value:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }
+.p2-entry-path { font-family: ui-monospace, Consolas, monospace; color: var(--muted); overflow-wrap: break-word; }
+/* the type sign in a column of its own: a wrapped path stays beside it */
+.p2-entry-value > .ote-icon { align-self: start; margin-right: -2px; }
+.p2-entry-value > .p2-chain-value:only-child { grid-column: 1 / -1; }
+/* the entries a value conflicts with: badges at the right end of its line */
+.p2-entry-conflicts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+/* a value that causes a merge conflict (another entry sets it differently): pale orange */
+.p2-entry-value.p2-conflict { background-color: #fff1e0; }
+.p2-entry-value.p2-conflict .p2-entry-path, .p2-entry-value.p2-conflict .p2-chain-value { color: #b45309; }
+.p2-entry-value.p2-conflict:hover { background-color: #ffe4c4; }
+:root[data-theme="dark"] .p2-entry-value.p2-conflict { background-color: #3a2a18; }
+:root[data-theme="dark"] .p2-entry-value.p2-conflict .p2-entry-path, :root[data-theme="dark"] .p2-entry-value.p2-conflict .p2-chain-value { color: #ffb74d; }
+.p2-entry-value .p2-chain-value { text-align: right; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the entries' chain (an entry selected): the clean-up buttons, then each level compared */
+
+/* one grid for the whole chain: the text column, then two button columns that every row
+   shares (subgrid), so Remove overridden stands flush over Move before/after and Remove
+   redundant over Merge into; the columns a little wider than the option chains' buttons
+   (7.2em of 11px), the longer clean-up labels wrap onto two lines (the rows' right padding
+   takes 6px off the last column) */
+.p2-entry-chain { display: grid; grid-template-columns: minmax(0, 1fr) 88px 94px; column-gap: 4px; }
+.p2-entry-clean .p2-chain-btn { white-space: normal; line-height: 1.25; padding: 2px 4px; }
+.p2-entry-chain > * { grid-column: 1 / -1; }
+.p2-entry-chain > .p2-chain-step, .p2-entry-chain > .p2-entry-clean { display: grid; grid-template-columns: subgrid; column-gap: 4px; }
+.p2-entry-chain .p2-chain-act, .p2-entry-chain .p2-chain-btns { display: contents; }
+.p2-entry-chain .p2-chain-main { margin-right: 4px; }
+.p2-entry-chain .p2-chain-btn, .p2-entry-chain .p2-chain-act .p2-chain-btn { width: auto; text-align: center; }
+.p2-entry-clean { align-items: center; padding: 0 6px 0 14px; margin: 2px 0 6px; }
+.p2-entry-compare { color: var(--muted); }
+/* the legend at the end of the details: a sign (badge, button, bar), its meaning */
+.p2-legend-line { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; align-items: center; padding: 2px 6px; }
+.p2-legend-sign { justify-self: start; }
+.p2-legend-text { color: var(--muted); }
+.p2-legend-bar { display: inline-block; width: 6px; height: 16px; background: var(--accent); border-radius: 1px; }
+.p2-legend-pulse { display: inline-block; width: 28px; height: 16px; background: #d9c2f5; box-shadow: inset 6px 0 #8e44ad; border-radius: 2px; }
+.p2-legend .p2-chain-btn { width: auto; cursor: default; }
+/* a level that does not set it: no node to go to, only its buttons act */
+.p2-chain-step.unset { cursor: default; }
+.p2-chain-step.unset:hover { background-color: transparent; }
+.p2-chain-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.p2-chain .p2-path-step.unset { color: var(--muted); background: transparent; font-weight: normal; }   /* the stroke: the badges' own, in the muted color */
+
+.p2-chain-step.unset { opacity: .45; }
+.p2-chain-step.unset:hover { opacity: .8; }
+.p2-chain-step.wins .p2-chain-value { font-weight: 600; }
 .p2-chain-step.off { opacity: .5; }
+.p2-chain-step.source { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+/* the level of the selected row: the editor's mark of the selected row (a blue bar at the left edge) */
+.p2-chain-step.here { box-shadow: inset 6px 0 var(--accent); }
 .p2-chain-who { justify-self: start; }
 .p2-chain-value { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
-.p2-chain-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.p2-chain-note { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+.p2-chain-act { justify-self: end; }
+.p2-chain-btns { display: inline-flex; gap: 4px; }
+.p2-chain-btn { font: inherit; font-size: 11px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+.p2-chain-btn:hover { border-color: var(--accent); }
+/* all buttons of the option chains as wide as the widest (Move before, Create here,
+   2 conflicts …); the entries' chain sizes its columns itself (above) */
+.p2-chain-act .p2-chain-btn { width: 7.2em; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.p2-chain-btn.p2-off { color: var(--muted); opacity: .55; cursor: help; }
+.p2-chain-btn.p2-off:hover { border-color: var(--line); }
+/* a merge with conflicts (off): pale orange, the count on it */
+.p2-chain-btn.p2-conflict, .p2-chain-btn.p2-conflict:hover { opacity: 1; color: #b45309; background: #fff1e0; border-color: #f5c99a; }
+:root[data-theme="dark"] .p2-chain-btn.p2-conflict, :root[data-theme="dark"] .p2-chain-btn.p2-conflict:hover { color: #ffb74d; background: #3a2a18; border-color: #6b4a24; }
 /* the gutters: transparent, the shadow of the panel before it is their sign; a light
    accent when pointed at or focused (dragging) */
 #splitter, .splitter { flex: none; width: 1em; cursor: col-resize; background: transparent; border: 0; box-sizing: border-box; }
@@ -96,11 +213,14 @@ main { flex: 1; display: flex; min-height: 0; }
 #source-params label { gap: 4px; }
 #data-card { min-width: 340px; }
 #preset-card { min-width: 260px; max-height: 75vh; overflow: auto; }
-#ribbon .card .p2-list .p2-source:disabled, #ribbon .card .p2-list .p2-source:disabled:hover { color: var(--muted); opacity: .55; cursor: default; background: transparent; }
+#ribbon .card .p2-list .p2-source:disabled, #ribbon .card .p2-list .p2-source:disabled:hover,
+#ribbon .card .p2-list .p2-source.p2-off, #ribbon .card .p2-list .p2-source.p2-off:hover { color: var(--muted); opacity: .55; cursor: help; background: transparent; }
 .p2-list { display: flex; flex-direction: column; gap: 1px; }
 .p2-list .p2-source-group { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 6px 0 2px; }
 .p2-list .p2-source-group:first-child { margin-top: 0; }
 #ribbon .card .p2-list .p2-source { text-align: left; font-family: inherit; font-size: 13px; border: 0; background: transparent; padding: 4px 8px; border-radius: 4px; }
+/* Add preset and Data: the entries under a group heading indented twice as far (new own entry, above the groups, not) */
+#ribbon #preset-list .p2-source-group ~ .p2-source, #ribbon #source-list .p2-source-group ~ .p2-source { padding-left: 16px; }
 #ribbon .card .p2-list .p2-source:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 #ribbon .card .p2-list .p2-source.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 500; }
 #source-params:not(:empty) { border-top: 1px solid var(--line); padding-top: 8px; }
@@ -131,7 +251,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* a call: one framed box, its parameters, then a blue row with the button at the right */
 .api-call { flex: none; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
 .api-call > * { flex: none; }
-.api-run-row { display: flex; justify-content: flex-end; padding: 5px 6px; background: var(--accent); }
+.api-run-row { display: flex; justify-content: flex-end; padding: 5px 6px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
 #ribbon #api-card .api-run-row > button { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px;
                                           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* the presets of the stack: the same size as every type sign, set apart by its colors
@@ -173,4 +293,4 @@ main { flex: 1; display: flex; min-height: 0; }
 
 /* the entries' buttons in the preset tree */
 .p2-btn { font: inherit; padding: 0 6px; height: 20px; line-height: 18px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
-.p2-btn:disabled { opacity: .35; cursor: default; }
+.p2-btn:disabled, .p2-btn.p2-off { opacity: .35; cursor: help; }
