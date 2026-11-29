@@ -87,7 +87,7 @@ export class RadialProjection extends MappedProjection
     }
     protected inView(v:C) : boolean { return this.kind !== 'gans' || Math.max(Math.abs(v.re), Math.abs(v.im)) < 1.3 }
 
-    // Klein: geodesics are straight lines
+    // Klein: geodesics are straight lines (a factor of a straight line stays straight)
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (this.kind === 'klein') return `M ${a.re} ${a.im} L ${b.re} ${b.im}`
         return super.geodesic(a, b, curvature)

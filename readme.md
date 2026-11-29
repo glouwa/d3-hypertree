@@ -386,7 +386,7 @@ new hyt.Hypertree(
             }
             link: {
                 width:          (n:N)=> number
-                curvature:      '-' | '+' | '0' | 'l'      // '-' default (hyperbolic geodesic), '+' other side, '0' and 'l' straight
+                curvature:      number                     // the geodesic's bulge × this: 1 default (hyperbolic geodesic), 0 straight, 2 twice as far, −1 the other side
             }
             caption: {                                     // the labels' size
                 font:           string                     // only without an SVG to measure in
@@ -416,7 +416,7 @@ new hyt.Hypertree(
                 links: {
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
-                    curvature:         '-' | '+' | '0' | 'l'   // over draw.link.curvature for this layer
+                    curvature:         number                  // over draw.link.curvature for this layer
                 },
                 nodes: {
                     fill:              (n:N)=> color
@@ -498,4 +498,4 @@ the view (the node in the center stays where it was) and the selection. Both ret
 
 ---
 
-Created 2017-11-01 · Last edit 2026-11-28
+Created 2017-11-01 · Last edit 2026-11-29

@@ -162,7 +162,7 @@
             },
         },
         layers: {
-            options: { 'stem-arc': { curvature: '+' } },
+            options: { 'stem-arc': { curvature: -1 } },
         },
         }),
         rect:        () => ({

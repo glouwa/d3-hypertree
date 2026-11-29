@@ -15,7 +15,7 @@ export interface ArcLayerArgs extends StateLayerArgs
     // 'links': the links of the tree; 'paths': the hover and selection paths (drawn
     // over the links, thicker, in the path's color)
     role?:       'links' | 'paths',
-    curvature?:  ArcCurvature,          // default draw.link.curvature
+    curvature?:  ArcCurvature,          // a factor of the geodesic's bulge, default draw.link.curvature
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> number,          // default draw.link.width
     hover?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the hover path
@@ -23,7 +23,8 @@ export interface ArcLayerArgs extends StateLayerArgs
 }
 
 // The links of the tree (or the hover and selection paths) as geodesics of the
-// projection: arcs in the disk, semicircles in the half-plane view, lines ('l').
+// projection: arcs in the disk, semicircles in the half-plane view, their bulge
+// scaled by the curvature (projection/bend.ts; 0 straight).
 export class ArcLayer implements ILayer
 {
     static links : LayerType<ArcLayerArgs> = {
@@ -115,20 +116,11 @@ export class ArcLayer implements ILayer
             data:              ()=> this.data(),
             name:              this.name,
             className:         this.args.className,
-            elementType:       this.args.curvature === 'l' ? 'line' : 'path',
+            elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
             updateColor:       style,
-            updateTransform:   s=> {
-                if (this.args.curvature == 'l')
-                    s.attr('x1',             d=> d.cache.re)
-                     .attr('y1',             d=> d.cache.im)
-                     .attr('x2',             d=> d.parent ? d.parent.cache.re : d.cache.re)
-                     .attr('y2',             d=> d.parent ? d.parent.cache.im : 1)
-                     .attr("stroke-width",   d=> this.args.strokeWidth(d))
-                else
-                    s.attr("d",              d=> this.path(d))
-                     .attr("stroke-width",   d=> this.args.strokeWidth(d))
-            },
+            updateTransform:   s=> s.attr("d",            d=> this.path(d))
+                                    .attr("stroke-width", d=> this.args.strokeWidth(d)),
         })
     }
 }

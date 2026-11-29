@@ -1,6 +1,7 @@
 import { N }                          from '../data/n'
 import { C }                          from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
+import { line, bentArc }              from './bend'
 import { toView, viewToDisk, mapToView, circleToView, infinityOf, BORDER_Y } from '../geometry/cayley'
 
 // The rectangular view: the half-plane model via the Cayley transform (cayley.ts).
@@ -24,15 +25,14 @@ export class CayleyProjection implements Projection
     toView(disk:C) : C { return toView(disk, this.g) }
 
     geodesic(a:C, b:C, curvature:ArcCurvature) : string {
-        if (curvature === '0' || curvature === 'l') return `M ${a.re} ${a.im} L ${b.re} ${b.im}`
+        if (curvature === 0) return line(a, b)
         const x1 = a.re, y1 = a.im - BORDER_Y, x2 = b.re, y2 = b.im - BORDER_Y
-        if (Math.abs(x1 - x2) < 1e-9 * (1 + Math.abs(x1)))
-            return `M ${x1} ${a.im} L ${x2} ${b.im}`
+        if (Math.abs(x1 - x2) < 1e-9 * (1 + Math.abs(x1))) return line(a, b)
         const c = (x1 * x1 + y1 * y1 - x2 * x2 - y2 * y2) / (2 * (x1 - x2))
         const r = Math.hypot(x1 - c, y1)
         // the arc hangs below the border: from left to right is counterclockwise on
-        // screen (sweep 0)
-        return `M ${x1} ${a.im} A ${r} ${r}, 0, 0, ${x1 < x2 ? 0 : 1}, ${x2} ${b.im}`
+        // screen (sweep 0); the factor scales its sagitta (projection/bend.ts)
+        return bentArc(a, b, r, x1 < x2 ? 0 : 1, curvature)
     }
 
     // the image of a disk circle (any center, e.g. the λ circle at the point of the

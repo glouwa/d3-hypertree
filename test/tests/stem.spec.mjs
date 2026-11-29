@@ -157,7 +157,7 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
     })
 }
 
-test(`poincare: the stem layer's curvature '+' draws the arc to the same end, bent to the other side`, async ({ page }) => {
+test(`poincare: the stem layer's curvature −1 draws the arc to the same end, bent to the other side`, async ({ page }) => {
     await openTree(page, `gen=nTree&depth=4&childs=3&${S.draw({ stem: { range: Math.sin(10 * Math.PI / 180) } })}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht, t = ht.unitdisk.args.transformation
@@ -172,7 +172,7 @@ test(`poincare: the stem layer's curvature '+' draws the arc to the same end, be
             const side = Math.sign((e.x - a.x) * (m.y - a.y) - (e.y - a.y) * (m.x - a.x))
             return { d: p.getAttribute('d'), a: { x: a.x, y: a.y }, e: { x: e.x, y: e.y }, side }
         }
-        return { minus: await draw('-'), plus: await draw('+') }
+        return { minus: await draw(1), plus: await draw(-1) }
     })
     expect(r.plus.d).toMatch(/^M [^A]+ A /)
     expect(r.plus.a.x).toBeCloseTo(r.minus.a.x, 4)

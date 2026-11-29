@@ -13,7 +13,7 @@ import { ArcCurvature } from '../projection/projection'
 // Until 2026-11-28 each projection approximated the stem (the point straight below
 // the root, the fixed gap point of the view, the half-plane's vertical ray), right
 // only when the transformation fixed g; the stem layer drew it with the mirrored
-// curvature '+', which hid the error (docs/dev/VIEW-ORIENTATION.md).
+// curvature (then '+', now −1), which hid the error (docs/dev/VIEW-ORIENTATION.md).
 
 const STEP = .12            // hyperbolic distance between samples (artanh units × 2)
 const MAX_STEPS = 160       // artanh(1 − 1e-9) / STEP ≈ 90: the rim is reached well before
@@ -59,9 +59,10 @@ function rimExtent(p:any, across:(v:C)=> number, ok:(v:C)=> boolean) : { center:
 }
 
 /**
- * The svg path of the root's stem (root: its view position). '-': the geodesic; '0' and
- * 'l': a straight line; '+': the projection's arc mirrored to the other side, from the
- * root to the stem's end (as the stem layer drew it until fb89c8f).
+ * The svg path of the root's stem (root: its view position). Curvature 1: the geodesic
+ * into the gap; 0: a straight line; any other factor: the projection's geodesic from
+ * the root to the stem's end, its bulge scaled (−1: mirrored to the other side, as the
+ * stem layer drew it until fb89c8f).
  */
 export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : string {
     const o = ctx.model.layout.rootWedge.orientation + Math.PI
@@ -124,7 +125,7 @@ export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : str
         segment(lastK, last, k, v, 0)
         last = v; lastK = k
     }
-    if (curvature === '0' || curvature === 'l') return `M ${v0.re} ${v0.im} L ${end.re} ${end.im}`
-    if (curvature === '+') return p.geodesic(v0, end, '+')
-    return d
+    if (curvature === 1) return d
+    if (curvature === 0) return `M ${v0.re} ${v0.im} L ${end.re} ${end.im}`
+    return p.geodesic(v0, end, curvature)
 }

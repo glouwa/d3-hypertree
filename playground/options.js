@@ -18,7 +18,7 @@
     'use strict'
     const π = Math.PI
     const stateDisplay = { kind: 'enum', values: ['path', 'node', 'none'] }
-    const curvature = { kind: 'enum', values: ['-', '+', '0', 'l'] }
+    const curvature = { kind: 'number', min: -20, max: 20, step: .1 }
     // conditions shared by several options
     const bergé = m => m.layout.type === hyt.layouts.layoutBergé
     const weightFilterOn = m => !!m.filter.culling.weightFilter
@@ -100,7 +100,7 @@
         'draw.node.scale':       { kind: 'function', returns: 'number', min: .1, max: 3, step: .05, doc: 'the scale of a node disk: default the distance scale, .8 for nodes with hidden children' },
         'draw.node.filter':      { kind: 'function', returns: 'boolean', when: (m, layer) => layer('nodes').show !== 'all', note: 'the nodes layer shows all nodes', doc: 'which nodes get a disk when the nodes layer shows "leaves": leaves, the root and nodes with hidden children' },
         'draw.link.width':       { kind: 'function', returns: 'number', min: .0005, max: .03, step: .0005, doc: 'the width of a link: default .025 × the distance scale × the weight scale' },
-        'draw.link.curvature':   { kind: 'enum', values: ['-', '+', '0', 'l'], doc: 'the curvature of links, paths and the stem; a layer can override it. − hyperbolic geodesic (default), + the arc to the other side, 0 straight, l straight as SVG lines (looks like 0, a little more JavaScript per frame)' },
+        'draw.link.curvature':   Object.assign({ doc: 'how far links, paths and the stem bend from their chord, a factor of the geodesic\'s bulge; a layer can override it. 1 the hyperbolic geodesic (default), 0 straight, 2 twice as far, −1 mirrored to the other side (in the disk the links arch outward like trajectories over a planet). In the ball view the geodesics are nearly straight: try −5 to −10' }, curvature),
         'draw.stem.range':       { kind: 'number', min: 0, max: 1, step: .05, nullable: true, doc: 'how far the end of the root\'s stem may move from the middle of the edge: its offset across the growth direction at most this share of the rim\'s half width (the rectangle\'s, the disk\'s radius); beyond, the stem stays at that point of the rim while you navigate further. 0: always the middle. Off: free, the geodesic into the gap wherever it is' },
         'draw.caption.shrinkAtRim':     { kind: 'enum', values: ['none', 'damped', 'full'], doc: 'the size of labels, force labels and emojis toward the rim: constant, 1 to .5 (default), or like the links (to 0). A layer binds its own size to the data with its option scale, times this factor' },
         'draw.caption.font':     { kind: 'string', when: () => false, note: 'only without an SVG to measure in; the playground measures in the SVG', doc: 'the font the labels are measured in (only without an SVG to measure in)' },
@@ -174,14 +174,14 @@
         },
         'arcs': {
             role:        { kind: 'enum', values: ['links', 'paths'], internal: true, doc: 'the links of the tree, or the hover and selection paths over them' },
-            curvature:   Object.assign({ doc: 'the curvature of the arcs; default draw.link.curvature' }, curvature),
+            curvature:   Object.assign({ doc: 'how far the arcs bend, a factor of the geodesic\'s bulge (1 the geodesic, 0 straight, −1 mirrored); default draw.link.curvature' }, curvature),
             stroke:      { kind: 'function', returns: 'color', doc: 'the stroke of an arc (default: the theme)' },
             strokeWidth: { kind: 'function', returns: 'number', min: .001, max: .05, step: .0005, doc: 'the width of an arc; default draw.link.width' },
             hover:       Object.assign({ doc: 'how hover is shown: the path to the root, the node\'s link only, not at all', when: highlighting, note: 'nothing is highlighted' }, stateDisplay),
             selection:   Object.assign({ doc: 'how the selection is shown', when: selecting, note: 'nothing is selected (interaction.selection.mode)' }, stateDisplay),
         },
         'stem': {
-            curvature: Object.assign({ doc: 'the stem: − the geodesic into the gap, + the projection\'s arc to the same end bent to the other side, 0 or l a straight line (default draw.link.curvature)' }, curvature),
+            curvature: Object.assign({ doc: 'the stem: 1 the geodesic into the gap, 0 a straight line, any other factor the projection\'s arc to the same end with its bulge scaled (−1 bent to the other side; default draw.link.curvature)' }, curvature),
             width:     { kind: 'function', returns: 'number', min: .001, max: .05, step: .0005, doc: 'the width of the stem; default draw.link.width' },
         },
         'symbols': {

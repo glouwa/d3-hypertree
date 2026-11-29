@@ -171,7 +171,7 @@ layers: {
 }
 draw: {
     node:            { radius: (ud, n)=> number, scale: (n)=> number },
-    link:            { width: (n)=> number, curvature: '-' | '+' | '0' | 'l' },
+    link:            { width: (n)=> number, curvature: number },
 }
 view: {
     clipRadius:      number,
@@ -186,7 +186,7 @@ navigation: {
 | layers.options  | `{}`          | Options per layer name; `invisible: false` enables an optional layer, `invisible: true` hides a default one. See [Layers](#layers) for details. |
 | draw.node.radius | relative to the link width | Defines the node size for a node. |
 | draw.link.width | `.025 × distScale × weightScale` | Defines the link width for a node. |
-| draw.link.curvature | `'-'`         | The curvature of links: `-` hyperbolic geodesic, `+` the arc to the other side, `0` straight, `l` straight as SVG lines. |
+| draw.link.curvature | `1`           | How far links bend from their chord, a factor of the geodesic's bulge: `1` the hyperbolic geodesic, `0` straight, `2` twice as far, `-1` mirrored to the other side (in the disk the links arch outward), any real number. |
 | view.clipRadius | `1`           | Component clipping circle radius. Circle center at 0,0. |
 | navigation.start.position | `null`        | The initial translation: where the root sits in the disk, e.g. `{ re: .3, im: 0 }`. |
 
@@ -302,4 +302,4 @@ Youtube:
 
 ---
 
-Created 2017-11-01 · Last edit 2026-11-28
+Created 2017-11-01 · Last edit 2026-11-29

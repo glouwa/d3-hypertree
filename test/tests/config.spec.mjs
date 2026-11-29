@@ -77,35 +77,61 @@ test.describe('layer options', () => {
         expectNoErrors(errors)
     })
 
-    // documented values: '+', '-', 'l' (a code comment also mentions '0', see below)
-    for (const curvature of ['+', '-', 'l']) {
-        test(`link curvature "${curvature}"`, async ({ page }, testInfo) => {
+    // the geodesic (1) and the mirrored arc (−1; the scenes of the former '-' and '+')
+    for (const curvature of [-1, 1]) {
+        test(`link curvature ${curvature}`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
             await openTree(page, `gen=nTree&depth=6&childs=2&${S.layers({ 'link-arcs': { curvature } })}`)
             const tag = await page.evaluate(() => { const e = document.getElementById('link-arcs').firstElementChild; return e && e.tagName })
-            expect(tag).toBe(curvature === 'l' ? 'line' : 'path')
+            expect(tag).toBe('path')
             await expectPlausibleScene(page)
-            await expectScene(page, testInfo, `curvature-${{ '+': 'plus', '-': 'minus', 'l': 'line' }[curvature]}`)
+            await expectScene(page, testInfo, `curvature-${curvature < 0 ? 'plus' : 'minus'}`)
             expectNoErrors(errors)
         })
     }
 
-    // Known bug: curvature '0' (mentioned in a comment in preset-layers.ts, not in the
-    // docs) crashes with "Cannot read properties of undefined (reading 'nodePosStr')".
-    // Regression: curvature '0' crashed (the path function was called without `this`).
-    // '0' draws straight lines as SVG paths ('l' draws them as SVG lines).
-    test('link curvature "0" draws straight lines', async ({ page }) => {
+    // the factor scales the arc's sagitta: 2 bends twice as far as 1 (a smaller radius),
+    // .5 half as far (a larger one), the end points stay
+    test('link curvature as a factor: the sagitta scales, the end points stay', async ({ page }) => {
         const errors = collectErrors(page)
-        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&${S.layers({ 'link-arcs': { curvature: '0' } })}`)
+        await openTree(page, `gen=nTree&depth=6&childs=2`)
+        const r = await page.evaluate(() => {
+            const sagitta = d => {
+                const m = /^M (\S+) (\S+) A (\S+) \S+, 0, (\d), (\d), (\S+) (\S+)$/.exec(d)
+                if (!m) return null
+                const [x1, y1, R, large, , x2, y2] = [+m[1], +m[2], +m[3], +m[4], +m[5], +m[6], +m[7]]
+                const h = Math.hypot(x2 - x1, y2 - y1) / 2, s = R - Math.sqrt(Math.max(0, R * R - h * h))
+                return { s: large ? 2 * R - s : s, ends: [x1, y1, x2, y2].map(v => v.toFixed(6)).join() }
+            }
+            const draw = k => { harness.ht.configure({ draw: { link: { curvature: k } } }); return [...document.querySelectorAll('#link-arcs path')].map(p => p.getAttribute('d')) }
+            const one = draw(1), two = draw(2), half = draw(.5)
+            let n = 0, ok = 0
+            for (let i = 0; i < one.length; i++) {
+                const a = sagitta(one[i]), b = sagitta(two[i]), c = sagitta(half[i])
+                if (!a || !b || !c || a.s < 1e-4) continue
+                n++
+                if (Math.abs(b.s / a.s - 2) < 1e-3 && Math.abs(c.s / a.s - .5) < 1e-3 && a.ends === b.ends && a.ends === c.ends) ok++
+            }
+            return { n, ok }
+        })
+        expect(r.n).toBeGreaterThan(10)
+        expect(r.ok).toBe(r.n)
+        expectNoErrors(errors)
+    })
+
+    // Regression: curvature 0 crashed once (the path function was called without `this`).
+    test('link curvature 0 draws straight lines', async ({ page }) => {
+        const errors = collectErrors(page)
+        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&${S.layers({ 'link-arcs': { curvature: 0 } })}`)
         await page.waitForFunction(() => window.harness && harness.ht.data && document.querySelectorAll('#link-arcs path').length > 10)
         const ds = await page.evaluate(() => [...document.querySelectorAll('#link-arcs path')].map(p => p.getAttribute('d')))
         expect(ds.every(d => /^M \S+ \S+ L \S+ \S+$/.test(d))).toBe(true)
         expectNoErrors(errors)
     })
 
-    test('draw.link.curvature "0" straightens both arc layers', async ({ page }) => {
+    test('draw.link.curvature 0 straightens both arc layers', async ({ page }) => {
         const errors = collectErrors(page)
-        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&${S.draw({ link: { curvature: '0' } })}`)
+        await page.goto(`harness.html?gen=nTree&depth=6&childs=2&${S.draw({ link: { curvature: 0 } })}`)
         await page.waitForFunction(() => window.harness && harness.ht.data && document.querySelectorAll('#link-arcs path').length > 10)
         expect(await page.evaluate(() => [...document.querySelectorAll('#link-arcs path')].some(p => p.getAttribute('d').includes(' A ')))).toBe(false)
         expectNoErrors(errors)

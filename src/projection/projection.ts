@@ -12,7 +12,13 @@
 import { N } from '../data/n'
 import { C } from '../geometry/hyperbolic-math'
 
-export type ArcCurvature = '+' | '0' | '-' | 'l'
+/**
+ * How far a link bends away from its chord, as a factor of the projection's geodesic:
+ * 1 the geodesic, 0 straight, 2 twice as far, −1 mirrored to the other side (in the
+ * disk the links then arch outward, like trajectories over a planet), any real number
+ * (projection/bend.ts).
+ */
+export type ArcCurvature = number
 
 export interface ViewBox {
     viewBox:    string      // the svg's viewBox

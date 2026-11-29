@@ -207,7 +207,10 @@ export class Hypertree
         setLangloader: (ok, err, ll)=> {
             this.args.lang.loader = ll
 
-            this.args.lang.loader((langMap, t1, dl)=> {
+            ll((langMap, t1, dl)=> {
+                // a loader set since (a language switched again before this one's files
+                // arrived): its map is stale, it would overwrite the newer language
+                if (this.args.lang.loader !== ll) return
                 // lang.map (labels by node name) the base, the loader's labels over it
                 this.langMap = Object.assign({}, this.args.lang.map || {}, langMap || {})
                 this.updateLang_(dl)

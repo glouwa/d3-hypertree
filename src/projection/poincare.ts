@@ -1,6 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CsubC, CktoCp, arcCenter } from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
+import { line, bentArc }              from './bend'
 
 // The Poincaré disk as it is: view positions are the disk positions, geodesics are
 // circular arcs orthogonal to the rim (hyperbolic-math.ts arcCenter).
@@ -14,13 +15,12 @@ export class PoincareProjection implements Projection
     toView(disk:C) : C { return disk }
 
     geodesic(a:C, b:C, curvature:ArcCurvature) : string {
-        if (curvature === '0' || curvature === 'l') return `M ${a.re} ${a.im} L ${b.re} ${b.im}`
+        if (curvature === 0) return line(a, b)
         const arc = arcCenter(a, b)
-        let r = CktoCp(CsubC(b, arc.c)).r
-        if (isNaN(r) || r > 1000) r = 0
-        // the sweep: '+' and '-' bend the arc to the other side
-        const f = (arc.d > 0) === (curvature === '+') ? '1' : '0'
-        return `M ${a.re} ${a.im} A ${r} ${r}, 0, 0, ${f}, ${b.re} ${b.im}`
+        const r = CktoCp(CsubC(b, arc.c)).r
+        if (isNaN(r) || r > 1000) return line(a, b)
+        // the geodesic's sweep; the factor scales its sagitta (projection/bend.ts)
+        return bentArc(a, b, r, arc.d > 0 ? 0 : 1, curvature)
     }
 
     circle(center:C, r:number) { return { cx: center.re, cy: center.im, r } }

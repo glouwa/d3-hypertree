@@ -23,7 +23,8 @@ import { Projection }          from '../projection/projection'
 import type { ProjectionName }  from '../projection/index'
 import type { Growth }          from '../projection/projection'
 
-export type ArcCurvature = '+' | '0' | '-' | 'l'
+export type { ArcCurvature } from '../projection/projection'
+import type { ArcCurvature } from '../projection/projection'
 
 /** A layer of the stack: its type (layerTypes), name, cache channel and options. */
 export interface LayerSpec {
@@ -260,7 +261,10 @@ export interface NodeOptions {
 /** The links (the arc layers, the stem). */
 export interface LinkOptions {
     width:          (n:N)=> number
-    curvature:      ArcCurvature                     // a layer can override it
+    // how far a link bends from its chord, a factor of the geodesic's bulge (projection/
+    // bend.ts): 1 the geodesic, 0 straight, 2 twice as far, −1 mirrored (in the disk the
+    // links arch outward), any real number; a layer can override it
+    curvature:      ArcCurvature
 }
 
 /** The labels' size (layers/label-measure.ts, layers/caption-px.ts). */
@@ -434,7 +438,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
         link: {
             width:          (d:N)=> .025 * d.distScale * d.precalc.weightScale,
-            curvature:      '-',
+            curvature:      1,
         },
         caption: {
             font:           '6.5px Roboto',

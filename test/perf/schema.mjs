@@ -86,7 +86,7 @@ export const FEATURES = {
     noHighlight:      { interaction: { highlight: { node: 'none' } } },
     noMarker:         { layers: { options: { 'highlight-marker': { invisible: true } } } },
     noKeepInView:     { interaction: { bounds: { keepTreeInView: false } } },
-    straightLinks:    { layers: { options: { 'link-arcs': { curvature: 'l' }, 'path-arcs': { curvature: 'l' } } } },
+    straightLinks:    { layers: { options: { 'link-arcs': { curvature: 0 }, 'path-arcs': { curvature: 0 } } } },
     noNodes:          { layers: { options: { nodes: { invisible: true } } } },
     noLinks:          { layers: { options: { 'link-arcs': { invisible: true } } } },
 }

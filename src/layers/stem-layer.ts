@@ -7,7 +7,7 @@ import { stemPath }        from './stem-path'
 export interface StemLayerArgs extends ILayerArgs
 {
     className?:  string,
-    curvature?:  ArcCurvature,       // '0' or 'l': a straight line, else the geodesic
+    curvature?:  ArcCurvature,       // 1 the geodesic into the gap, 0 straight, else the bulge scaled (stem-path.ts)
     width?:      (d:N)=> number,     // default draw.link.width
 }
 

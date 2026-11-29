@@ -1,6 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp, arcCenter }       from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
+import { line, bentQuad }             from './bend'
 import { infinityOf }                 from '../geometry/cayley'
 
 // The base of the projections given by a closed-form map of the disk into the plane
@@ -73,14 +74,11 @@ export abstract class MappedProjection implements Projection
         return { re: c.re + (m.re - c.re) * r / d, im: c.im + (m.im - c.im) * r / d }
     }
 
-    // a quadratic curve through the image of the disk arc's midpoint: the image of the
-    // geodesic for '-' (the default, as in the disk), mirrored for '+'
+    // a quadratic curve through the image of the disk arc's midpoint (curvature 1, the
+    // image of the geodesic), its bulge scaled by the curvature (projection/bend.ts)
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
-        if (curvature === '0' || curvature === 'l') return `M ${a.re} ${a.im} L ${b.re} ${b.im}`
-        const mid = this.map(this.arcMiddle(this.diskOf(a), this.diskOf(b)))
-        let cx = 2 * mid.re - (a.re + b.re) / 2, cy = 2 * mid.im - (a.im + b.im) / 2
-        if (curvature === '+') { cx = a.re + b.re - cx; cy = a.im + b.im - cy }
-        return `M ${a.re} ${a.im} Q ${cx} ${cy}, ${b.re} ${b.im}`
+        if (curvature === 0) return line(a, b)
+        return bentQuad(a, b, this.map(this.arcMiddle(this.diskOf(a), this.diskOf(b))), curvature)
     }
 
     // small circles (the focus, the λ circle): the image of the center, the radius by the local scale

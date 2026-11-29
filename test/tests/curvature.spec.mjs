@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { openTree, waitForStable, S } from './helpers.mjs'
 
-// draw.link.curvature '-' (the default) is the image of the hyperbolic geodesic in
-// every projection, '+' its mirror image. Until 2026-11-27 the projections that draw a
-// link as a quadratic curve through the image of the disk arc's midpoint mirrored for
-// '-': by default they drew the mirror image, and '+' looked like the disk.
+// draw.link.curvature 1 (the default) is the image of the hyperbolic geodesic in
+// every projection, −1 its mirror image (until 2026-11-29 '-' and '+'). Until 2026-11-27
+// the projections that draw a link as a quadratic curve through the image of the disk
+// arc's midpoint mirrored by default: they drew the mirror image.
 //
 //   poincare: the SVG arc's point at half its length is the geodesic's midpoint
 //   the curve projections: the quadratic's point at t = .5 is the image of that midpoint
@@ -13,7 +13,7 @@ const KINDS = ['poincare', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-ba
                'klein', 'equal-area', 'equidistant', 'gans', 'stretch', 'squircle', 'sector']
 
 for (const kind of KINDS) {
-    test(`${kind}: '-' is the geodesic, '+' its mirror image`, async ({ page }) => {
+    test(`${kind}: curvature 1 is the geodesic, −1 its mirror image`, async ({ page }) => {
         await openTree(page, `gen=nTree&depth=6&childs=3&size=1200x600&${S.view({ projection: kind })}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
@@ -44,7 +44,7 @@ for (const kind of KINDS) {
                 const a = node.cacheDisk || node.cache, b = node.parent.cacheDisk || node.parent.cache
                 if (Math.hypot(a.re, a.im) < .05 || Math.hypot(a.re - b.re, a.im - b.im) < .02) continue
                 const g = geodesicMid(a, b)
-                const dm = p.geodesic(node.cache, node.parent.cache, '-'), dp = p.geodesic(node.cache, node.parent.cache, '+')
+                const dm = p.geodesic(node.cache, node.parent.cache, 1), dp = p.geodesic(node.cache, node.parent.cache, -1)
                 if (p.kind === 'klein') {
                     // a straight segment: the image of the geodesic's middle lies on it
                     const A = node.cache, B = node.parent.cache
@@ -61,7 +61,7 @@ for (const kind of KINDS) {
             svg.remove()
             return { n, minus, plus, onLine, same, kind: p.kind, default: ht.args.draw.link.curvature }
         })
-        expect(r.default).toBe('-')
+        expect(r.default).toBe(1)
         expect(r.n).toBeGreaterThan(10)
         if (r.kind === 'klein') {
             expect(r.onLine).toBeLessThan(1e-9)     // geodesics are straight lines

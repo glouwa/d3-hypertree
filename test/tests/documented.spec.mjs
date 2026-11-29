@@ -52,10 +52,19 @@ test('readme: filter.culling.weightFilter null disables weight culling', async (
 
 // --- docs/readme.md (API reference) ---------------------------------------------
 
-// "Geometry and Layer Options": draw.link.curvature 'l' draws the links as SVG lines
-test('docs: draw.link.curvature "l" gives straight links as lines', async ({ page }) => {
-    await openTree(page, `${tree}&${m({ draw: { link: { curvature: 'l' } } })}`)
-    expect(await page.evaluate(() => document.querySelectorAll('[id="link-arcs"] line').length)).toBeGreaterThan(0)
+// "Geometry and Layer Options": draw.link.curvature 0 draws straight links, −1 the arcs
+// bent to the other side
+test('docs: draw.link.curvature 0 gives straight links, −1 mirrored arcs', async ({ page }) => {
+    await openTree(page, `${tree}&${m({ draw: { link: { curvature: 0 } } })}`)
+    const ds = await page.evaluate(() => [...document.querySelectorAll('[id="link-arcs"] path')].map(p => p.getAttribute('d')))
+    expect(ds.length).toBeGreaterThan(0)
+    expect(ds.every(d => / L /.test(d) && !/ A /.test(d))).toBe(true)
+    const flags = k => page.evaluate(k => { harness.ht.configure({ draw: { link: { curvature: k } } })
+        return [...document.querySelectorAll('[id="link-arcs"] path')].map(p => (/ A \S+ \S+, 0, \d, (\d),/.exec(p.getAttribute('d')) || [])[1]) }, k)
+    const one = await flags(1), mirrored = await flags(-1)
+    const arcs = one.map((f, i) => [f, mirrored[i]]).filter(([a, b]) => a !== undefined && b !== undefined)
+    expect(arcs.length).toBeGreaterThan(0)
+    expect(arcs.every(([a, b]) => a !== b)).toBe(true)          // the sweep flips
 })
 
 // "Geometry and Layer Options": a layer on or off by layerOptions[name].invisible

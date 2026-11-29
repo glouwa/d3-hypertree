@@ -213,7 +213,7 @@ export function infovisEmojiModel(o:InfovisOptions = {}) : any {
         draw: {
             link: {
                 width: (n:N)=> width(n) * n.distScale,
-                curvature: '0',   // straight links
+                curvature: 0,     // straight links
             },
             caption: {
                 // straight links

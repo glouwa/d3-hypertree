@@ -79,6 +79,29 @@ test('the model given to the component is an overlay: ht.args is the resolved mo
     expectNoErrors(errors)
 })
 
+// a language loader replaced before it delivered (a quick second language switch): its
+// late map is dropped, the newer one stays (hypertree.ts setLangloader)
+test('setLangloader: a superseded loader\'s late map does not overwrite the newer one', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=3&childs=2&labels=1`)
+    await waitForStable(page)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht
+        let lateOk = 0, newOk = 0
+        const slow = ok => setTimeout(() => ok({ 'Node 0': 'slow' }), 300)
+        const fast = ok => ok({ 'Node 0': 'fast' })
+        ht.api.setLangloader(() => lateOk++, () => {}, slow)
+        ht.api.setLangloader(() => newOk++, () => {}, fast)
+        await new Promise(r => setTimeout(r, 500))
+        return { name: ht.langMap['Node 0'], lateOk, newOk, loader: ht.args.lang.loader === fast }
+    })
+    expect(r.name).toBe('fast')
+    expect(r.lateOk).toBe(0)
+    expect(r.newOk).toBe(1)
+    expect(r.loader).toBe(true)
+    expectNoErrors(errors)
+})
+
 test('configure(): changes options at runtime and updates what they affect', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.layers({ labels: { background: true } })}`)
@@ -192,7 +215,7 @@ test('layers.stack as data: an own stack with a spec per layer, options and remo
         layers: {
             stack: [
             { type: 'background' },
-            { type: 'arcs', name: 'my-links', options: { curvature: '0' } },
+            { type: 'arcs', name: 'my-links', options: { curvature: 0 } },
             { type: 'nodes', name: 'nodes', options: { show: 'all' } },
             { type: 'labels', name: 'labels', removed: true },
             { type: 'interaction', name: 'interaction-2' },
@@ -205,7 +228,7 @@ test('layers.stack as data: an own stack with a spec per layer, options and remo
     })
     expect(r.names).toEqual(['background', 'my-links', 'nodes', 'interaction-2'])
     expect(r.straight).toBeGreaterThan(10)
-    expect(r.firstD).toMatch(/^M [^A]* L /)         // straight links (curvature '0')
+    expect(r.firstD).toMatch(/^M [^A]* L /)         // straight links (curvature 0)
     expect(r.circles).toBe(r.visible)               // show: 'all'
     expectNoErrors(errors)
 })

@@ -231,7 +231,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* the source in use (the choice is .active): a dot after its name */
 #ribbon .card .p2-list .p2-source.in-use::after { content: ' ●'; font-size: 9px; vertical-align: middle; color: var(--accent); }
 /* OK at the bottom right of a card */
-#ribbon .card .card-actions { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 8px; }
+#ribbon .card .card-actions { display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 #ribbon .card .card-actions button:not(.ote *) { font-family: inherit; font-size: 13px; text-align: center; min-width: 64px; background: var(--accent); color: #fff; border-color: var(--accent); }
 #source-params input[type=number] { width: 64px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
 #ribbon .menu { position: relative; }

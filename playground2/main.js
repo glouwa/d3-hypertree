@@ -1145,27 +1145,42 @@ function renderDataCard() {
     }
     const along = sourceStack(pending.value)
     if (along.length) {
-        box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'presets of this data (they replace the stack):' }))
+        box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'presets of this data:' }))
         for (const e of along) {
             const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: pending.along.has(e.name) })
-            c.onchange = ()=> { c.checked ? pending.along.add(e.name) : pending.along.delete(e.name) }
+            c.onchange = ()=> { c.checked ? pending.along.add(e.name) : pending.along.delete(e.name); dataActions(along) }
             const l = Object.assign(document.createElement('label'), { className: 'p2-source-preset', title: JSON.stringify(e) })
             l.append(c, ' ' + e.name)
             box.append(l)
         }
     } else if (!genOf(pending.value)) box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'no presets with this data' }))
+    dataActions(along)
 }
-// OK: the choice applied (a new tree only when something changed), the card closed
-function applyPending() {
+// the card's buttons: with presets ticked Add to / Replace current presets, with presets
+// but none ticked Keep current presets, without presets OK
+function dataActions(along) {
+    const ticked = along.some(e => pending.along.has(e.name))
+    $('data-ok').hidden = ticked
+    $('data-ok').textContent = along.length ? 'Keep current presets' : 'OK'
+    $('data-add').hidden = $('data-replace').hidden = !ticked
+}
+// OK / Replace / Add: the choice applied (a new tree only when something changed), the
+// card closed. mode 'replace': the ticked presets of the source replace the stack;
+// 'add': they join it (an entry of the same name is replaced in place, the others are
+// appended). None ticked (or none with the source): the stack stays, without the
+// presets of the source before.
+function applyPending(mode = 'replace') {
     const before = sourceValue(), value = pending.value
     const kind = value.slice(0, value.indexOf(':')), v = value.slice(kind.length + 1)
     const sameParams = GEN_KEYS.every(k => (params.get(k) || undefined) === pending.params[k])
-    // the stack: the ticked presets of the source replace it; none ticked (or none
-    // with the source): it stays, without the presets of the source before
     const list = entries()
     const ticked = sourceStack(value).filter(e => pending.along.has(e.name)).map(e => JSON.parse(JSON.stringify(e)))
     const drop = new Set(sourceStack(before).map(e => e.name))
-    const next = ticked.length ? ticked : list.filter(e => !drop.has(e.name))
+    const added = () => {
+        const out = list.map(e => ticked.find(t => t.name === e.name) || e)
+        return out.concat(ticked.filter(t => !list.some(e => e.name === t.name)))
+    }
+    const next = !ticked.length ? list.filter(e => !drop.has(e.name)) : mode === 'add' ? added() : ticked
     const sameStack = JSON.stringify(next) === JSON.stringify(list)
     $('data-card').hidden = true
     if (value === before && sameParams && sameStack) return
@@ -1177,7 +1192,9 @@ function applyPending() {
     dataButton()
     reloadData(sourceLabel(value) + (kind === 'gen' ? ' ' + Object.entries(pending.params).map(([k, x]) => `${k} ${x}`).join(', ') : ''))
 }
-$('data-ok').onclick = applyPending
+$('data-ok').onclick = ()=> applyPending('replace')
+$('data-replace').onclick = ()=> applyPending('replace')
+$('data-add').onclick = ()=> applyPending('add')
 // opening the card starts from the source in use (before the cards' own handler opens it)
 $('data-btn').addEventListener('click', ()=> { if ($('data-card').hidden) { resetPending(); renderDataCard() } })
 for (const b of sourceList.querySelectorAll('.p2-source')) b.onclick = ()=> choosePending(b.dataset.value)
