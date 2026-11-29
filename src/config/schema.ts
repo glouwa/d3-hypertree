@@ -526,26 +526,60 @@ export const coreDefaults = () : HypertreeArgs => ({
 })
 
 /**
- * What a change of an option needs (ht.configure): the longest matching path prefix
- * wins.
- *   data:    the tree is initialized again (weights, labels, start zoom)
- *   layout:  the layout weights and the layout
- *   labels:  the labels are measured again
- *   layers:  the layer stack is built again
- *   frame:   a frame (filter and layers)
- *   style:   the hover and selection styles only
- *   none:    read at the next use
+ * What a change of an option needs (ht.configure, ht.reconfigure): the longest matching
+ * path prefix of `affects` gives its effect; an effect implies others (`implies`), the
+ * closure is applied in the order of `effectOrder` (hypertree.ts applyEffects). The tree
+ * is never created again: every change goes into the running one, the view stays
+ * (docs/dev/LIVE-UPDATES.md).
  */
-// 'bounds': the zoom bounds are computed again from the loaded tree (layout/fit.ts
-// applyλBounds) and λ is clamped to them; applied besides the strongest other effect
-export type Effect = 'data' | 'layout' | 'layers' | 'labels' | 'bounds' | 'frame' | 'style' | 'none'
+export type Effect = 'data' | 'tree' | 'lang' | 'layout' | 'bounds' | 'layers' | 'labels' | 'start' | 'frame' | 'style' | 'none'
+
+/** What each effect does (the playground shows them with an option). */
+export const effectDocs : { [e in Effect]: string } = {
+    data:   'the data loaded again and the tree initialized anew (the view kept)',
+    tree:   'the loaded tree initialized again without loading: the root\'s wedge, data.initBFS, the icons, the weights, the child order, the labels, the start zoom (the view kept)',
+    lang:   'the language map loaded again, the labels again (the data stays)',
+    layout: 'the layout weights and the layout again (a new layout instance)',
+    bounds: 'the zoom bounds computed again from the loaded tree, λ clamped to them',
+    layers: 'the projection and the transformation created again, the layer stack built again',
+    labels: 'the labels measured again',
+    start:  'the start view computed again (api.gotoStart goes there)',
+    frame:  'a frame: the filter and the layers',
+    style:  'the hover and selection styles only',
+    none:   'read at its next use',
+}
+
+/** The effects an effect brings along (transitively): e.g. a new layout reaches elsewhere, so the zoom bounds. */
+export const implies : { [e in Effect]: Effect[] } = {
+    data:   [],                                   // (initializes everything itself)
+    tree:   ['layers', 'start'],                  // (initializes the layout, the labels and the bounds itself; the projection takes the root's wedge)
+    lang:   [],                                   // (the loader's callback measures the labels)
+    layout: ['bounds', 'start', 'frame'],         // minFill measures how far this layout reaches; an overview depends on it
+    bounds: ['frame'],
+    layers: ['frame'],
+    labels: ['frame'],
+    start:  [],
+    frame:  [],
+    style:  [],
+    none:   [],
+}
+
+/** The order the effects are applied in, the strongest first (configure returns the strongest). */
+export const effectOrder : Effect[] = ['data', 'tree', 'lang', 'layout', 'layers', 'labels', 'bounds', 'start', 'frame', 'style', 'none']
+
 export const affects : { [pathPrefix:string]: Effect } = {
-    'data':                       'data',
-    'lang':                       'data',
+    'data':                       'data',       // a new loader: the data loaded again
+    'data.initBFS':               'tree',       // the loaded nodes initialized again
+    'data.iconmap':               'tree',
+    'lang':                       'lang',
     'layout':                     'layout',
-    'layout.rootWedge':           'data',       // the root's wedge is set when the data is initialized
+    'layout.rootWedge':           'tree',       // the root's wedge is set when the tree is initialized
     'filter':                     'frame',
-    'filter.culling.weightFilter.weight': 'layout',     // the culling weights are summed with the layout weights
+    // with or without the weight filter the culling weights differ (data/weights.ts)
+    'filter.culling.weightFilter':            'layout',
+    'filter.culling.weightFilter.rangeNodes': 'frame',
+    'filter.culling.weightFilter.alpha':      'frame',
+    'filter.culling.weightFilter.weight':     'layout',   // the culling weights are summed with the layout weights
     'filter.labels.score':          'frame',
     'filter.labels.centerDistance': 'frame',
     'filter.labels.rings':          'frame',
@@ -558,7 +592,8 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'draw.caption.px':            'none',       // configure measures and sets caption.height (layers/caption-px.ts)
     'draw.caption.ratio':         'none',
     'draw.link.curvature':        'layers',     // the arc layers take it as their default when they are created
-    'navigation':                 'none',       // start: read at the start and by api.gotoStart
+    'navigation':                 'none',
+    'navigation.start':           'start',      // the start view is computed once per tree
     'navigation.transformation':  'layers',     // a new transformation (the view kept), the unit disk built again
     'interaction':                'none',
     'navigation.bounds.pointerRadius': 'layers',  // the interaction layer takes it when it is created (its capture circle)
@@ -569,7 +604,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'navigation.zoom.maxLinkLength':  'bounds',
 }
 
-/** The effect of a changed option path (e.g. 'draw.caption.height'). */
+/** The effect of a changed option path (e.g. 'draw.caption.height'), without what it implies. */
 export function effectOf(path:string) : Effect {
     // the kept members of another type of a typed option (config/typed.ts): no effect
     if (/(^|\.)inactive(\.|$)/.test(path)) return 'none'
@@ -578,3 +613,14 @@ export function effectOf(path:string) : Effect {
         if ((path === prefix || path.startsWith(prefix + '.')) && prefix.length > bestLen) { best = affects[prefix]; bestLen = prefix.length }
     return best
 }
+
+/** Effects with everything they imply, in the order they are applied (effectOrder). */
+export function closeEffects(effects:Effect[]) : Effect[] {
+    const all = new Set<Effect>()
+    const add = (e:Effect)=> { if (all.has(e)) return; all.add(e); for (const x of implies[e]) add(x) }
+    effects.forEach(add)
+    return effectOrder.filter(e=> all.has(e))
+}
+
+/** What a change of the path brings about: its effect and everything implied, in order. */
+export const effectsOf = (path:string) : Effect[] => closeEffects([effectOf(path)])

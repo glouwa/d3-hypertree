@@ -258,22 +258,22 @@
     // what each preset is for (the playground's details panel; the app's test
     // presets-copy.spec.mjs checks that every preset has one)
     const viewDocs = {
-        disk:        'the Poincaré disk; the stem leaves the rim at most 10° from the bottom middle, bent to the other side',
-        rect:        'the rectangle (Schwarz–Christoffel): labels 15 % and emojis 30 % larger, no λ circle, zooming in 75 % further',
-        ball:        'the ball, the equal-area disk (projection equal-area): drawn area = hyperbolic area for small areas, more room toward the rim',
-        glatzhofer:  'the compressed half-plane (glatzhofer projection)',
-        band:        'the band: the half-plane as a horizontal strip',
-        'half-band': 'the half band: the strip closed at the right end',
+        disk:        'The Poincaré disk. The stem leaves the rim at most 10° from the bottom middle, bent to the other side (`curvature: -1`).',
+        rect:        'The rectangle (Schwarz–Christoffel): labels 15 % and emojis 30 % larger, no λ circle, zooming in 75 % further.',
+        ball:        'The ball, the equal-area disk (projection `equal-area`): drawn area = hyperbolic area for small areas, more room toward the rim.',
+        glatzhofer:  'The compressed half-plane (projection `glatzhofer`).',
+        band:        'The band: the half-plane as a horizontal strip.',
+        'half-band': 'The half band: the strip closed at the right end.',
     }
     const docs = {
-        'treeOfLife.page':            'a whole page of the Tree of Life, as the app composes it: highlightCell, base, the main or a branch page, its view, the phone version if asked, the label size (options: page, view, phone, highlight, captionPx, childOrder, clade)',
-        'treeOfLife.base':            'what both pages share: the heaviest child in the middle, the root at the bottom, labels by felt importance, the leaves\' disks larger, links weighted by the subtree, cells in the theme\'s colors, the label fallback to the nearest named ancestor, a tree that fills at least 90 % of the disk, faster goto animations',
-        'treeOfLife.branch':          'a branch page (one clade): a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, hover path labels, a click centers the node (options: childOrder, clade)',
-        'treeOfLife.main':            'the main page (the overview of all branches): a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree)',
-        'treeOfLife.phone':           'the phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted (options: page, highlight)',
-        'treeOfLife.phoneRect':       'the rectangle on a phone (over view.rect and phone): exactly as wide as the screen, the emojis as in the disk',
-        'treeOfLife.centerHighlight': 'no mouse: the node nearest to the center is highlighted, as the node under the mouse on the desktop (options: update live | settled)',
+        'treeOfLife.page':            'A whole page of the Tree of Life, as the app composes it: highlightCell, base, the main or a branch page, its view, the phone version if asked, the label size.\n\nOptions: `page`, `view`, `phone`, `highlight`, `captionPx`, `childOrder`, `clade`.',
+        'treeOfLife.base':            'What both pages share.\n\n- the heaviest child in the middle, the root at the bottom\n- labels by felt importance (the number of Wikipedias)\n- the leaves\' disks larger, links weighted by the subtree\n- cells in the theme\'s colors\n- the label fallback to the nearest named ancestor\n- a tree that fills at least 90 % of the disk\n- faster `goto` animations',
+        'treeOfLife.branch':          'A branch page (one clade): a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, labels on the hover path, a click centers the node.\n\nOptions: `childOrder`, `clade`.',
+        'treeOfLife.main':            'The main page, the overview of all branches: a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree).',
+        'treeOfLife.phone':           'The phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted.\n\nOptions: `page`, `highlight`.',
+        'treeOfLife.phoneRect':       'The rectangle on a phone (over `view.rect` and `phone`): exactly as wide as the screen, the emojis as in the disk.',
+        'treeOfLife.centerHighlight': 'No mouse: the node nearest to the center is highlighted, as the node under the mouse on the desktop.\n\nOptions: `update` (`live` | `settled`).',
     }
-    for (const v of Object.keys(views)) docs['treeOfLife.view.' + v] = 'a view of a branch page: ' + (viewDocs[v] || v)
+    for (const v of Object.keys(views)) docs['treeOfLife.view.' + v] = 'A view of a branch page. ' + (viewDocs[v] || v)
     window.hytPresetDocs = Object.assign(window.hytPresetDocs || {}, docs)
 })()

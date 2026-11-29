@@ -76,7 +76,7 @@ test.describe('interaction', () => {
     // computed start zoom, mouse wheel, pinch and the API. Values outside are set
     // to the nearest bound.
     const λ = page => page.evaluate(() => harness.ht.unitdisk.args.transformation.state.λ)
-    const bounds = page => page.evaluate(() => harness.ht.args.navigation.zoom.bounds)
+    const bounds = page => page.evaluate(() => harness.ht.zoomBounds)
     const wheel = async (page, dy, steps) => {
         const box = await diskBox(page)
         await page.mouse.move(box.x + box.width / 2 + 50, box.y + box.height / 2 - 50)

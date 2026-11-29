@@ -1,7 +1,7 @@
 import * as d3                 from 'd3'
 import { HTML }                from './util/ducd'
 import { clone }               from './util/ducd'
-import { HypertreeArgs, ModelOverlay, Effect, effectOf } from './config/schema'
+import { HypertreeArgs, ModelOverlay, Effect, effectOf, effectOrder, closeEffects } from './config/schema'
 import { resolveModel, mergeInto, pathsOf, Provenance, completeTyped } from './config/resolve'
 import { defaults }            from './config/presets'
 import { Projection }          from './projection/projection'
@@ -28,7 +28,7 @@ import { sizeCaptions, watchCaptionSize } from './layers/caption-px'
 import { Animation, Transition } from './interaction/animation'
 import * as selection          from './state/selection'
 import { Highlight }           from './state/highlight'
-import { HypertreeState, createState } from './state/model-state'
+import { HypertreeState, createState, MAGIC_START } from './state/model-state'
 
 export { Transition, Frame } from './interaction/animation'
 
@@ -55,8 +55,6 @@ const hypertreehtml =
         </svg>
     </div>`
 
-// the order of the effects of configure(): the strongest wins
-const effectOrder : Effect[] = ['data', 'layout', 'layers', 'labels', 'bounds', 'frame', 'style', 'none']
 
 // the same value for reconfigure: plain objects and arrays by their content, functions
 // by their source text (presets create them anew), everything else by identity
@@ -271,7 +269,7 @@ export class Hypertree
         overview: (o?:OverviewOptions) : OverviewView=> {
             const state = this.state.transformation.state
             const v = overview(this.data, (n, λ)=> this.layout.place(n, λ), this.args.layout.rootWedge.orientation,
-                state.λ, this.args.navigation.zoom.bounds, o)
+                state.λ, this.zoomBounds, o)
             this.layout.place(this.data, state.λ)          // the layout of the current view again
             v.P = this.projection.overviewClamp(v.P)            // the root in the picture
             return v
@@ -348,23 +346,23 @@ export class Hypertree
         this.update.transformation()
     }
 
-    // the effects of changed options: 'data' initializes everything; the others do not
-    // contain each other (a new layer stack does not measure the labels, measuring does
-    // not rebuild the layers, neither computes the zoom bounds), so each one present is
-    // applied, in this order; a plain frame or style update only when nothing else
-    // draws. Returns the strongest (effectOrder).
+    // the effects of changed options with everything they imply (config/schema.ts
+    // implies), in effectOrder: 'data' initializes everything (asynchronously, the
+    // loaders); the others compute, and one frame at the end draws what changed ('layers'
+    // draws itself: the unit disk is built again). Returns the strongest of the given ones.
     private applyEffects(effects:Effect[]) : Effect {
-        const has = (e:Effect)=> effects.includes(e)
-        const strongest = effectOrder.find(has) || 'none'
-        if (has('data')) { this.applyEffect('data'); return 'data' }
-        if (has('layout')) this.applyEffect('layout')
-        if (has('bounds')) this.updateBounds()
-        if (has('layers')) this.applyEffect('layers')
-        if (has('labels')) this.applyEffect('labels')
-        if (!has('layout') && !has('layers') && !has('labels')) {
-            if (has('bounds') || has('frame')) this.applyEffect('frame')
-            else if (has('style')) this.applyEffect('style')
+        const strongest = effectOrder.find(e=> effects.includes(e)) || 'none'
+        const all = closeEffects(effects)
+        if (all.includes('data')) { this.applyEffect('data'); return 'data' }
+        let dirty = false, drew = false
+        for (const e of all) {
+            if (e === 'none') continue
+            if (e === 'style') { if (!dirty && !drew) this.applyEffect('style'); continue }
+            if (e === 'layers') { this.applyEffect('layers'); dirty = false; drew = true; continue }
+            this.applyEffect(e)
+            if (e !== 'start') dirty = true
         }
+        if (dirty && this.data) this.update.data()
         return strongest
     }
 
@@ -412,17 +410,38 @@ export class Hypertree
                 this.api.setLangloader(restore, ()=> {}, this.args.lang.loader)
                 break
             }
+            case 'tree': {
+                // the loaded tree initialized again, without loading (data.initBFS,
+                // data.iconmap, layout.rootWedge); the view stays, λ within the new bounds
+                const keep = { P: { ...state.P }, θ: { ...state.θ }, λ: state.λ }
+                this.initTree()
+                const s = this.state.transformation.state
+                s.P = { ...keep.P }; s.θ = { ...keep.θ }; s.λ = this.clampλ(keep.λ)
+                this.growTo = null
+                this.layout.place(this.data, s.λ)
+                break
+            }
+            case 'lang':
+                // the language map loaded again and the labels again (the data stays);
+                // the loader's callback measures and draws
+                this.api.setLangloader(()=> {}, ()=> {}, this.args.lang.loader)
+                break
             case 'layout':
                 // a new instance: the per-node layout cache (culling.ts layoutNode) renews
                 this.layout = createLayout(this.args.layout)
                 computeWeights(this.data, this.args, this.layout)
                 orderChildren(this.data, this.args.layout.childOrder)
                 this.layout.place(this.data, state.λ)
-                this.update.data()
+                break
+            case 'bounds':
+                this.updateBounds()
                 break
             case 'labels':
                 measureLabels(this)
-                this.update.data()
+                break
+            case 'start':
+                // the start view again at the next api.gotoStart (computed once per tree)
+                this.startView_ = null
                 break
             case 'layers':
                 this.useTransformation()
@@ -432,8 +451,7 @@ export class Hypertree
                 this.update.data()
                 break
             case 'frame':
-                this.update.data()
-                break
+                break                                   // (applyEffects draws once at the end)
             case 'style':
                 this.update.pathes()
                 break
@@ -566,7 +584,7 @@ export class Hypertree
         this.state.transformation.state.λ = .001
         this.state.transformation.state.P.re = 0
         this.state.transformation.state.P.im = 0
-        this.state.magic = 20
+        this.state.magic = MAGIC_START
         this.state.transformation.cache.centerNode = undefined
 
         this.state.selections = []
@@ -593,6 +611,25 @@ export class Hypertree
             })
         this.unitdisk.args.data = this.data
         this.state.transformation.cache.N = this.data.descendants().length
+        this.initTree(t0, t1, t2, ncount - 1, dl)
+        // with a start view the tree starts as a point (playStart zooms it up): already
+        // the first frame, else it showed the tree at the initial zoom for a moment
+        if (this.args.navigation.start.type !== 'fit') {
+            this.growTo = this.initλ
+            this.state.transformation.state.λ = .001
+        }
+    }
+
+    /**
+     * The loaded tree initialized: the root's wedge, the layout and its weights,
+     * data.initBFS, the child order, the icons, the labels, the zoom bounds and the start
+     * zoom. After loading (initData), and again without loading for the effect 'tree'
+     * (data.initBFS, data.iconmap, layout.rootWedge changed; the caller keeps the view).
+     */
+    private initTree(t0 = 0, t1 = 0, t2 = performance.now(), nodecount = this.data.descendants().length, dl = 0) {
+        // (again: what the last initialization set goes, e.g. the icons of an initBFS
+        // that is no longer there)
+        this.data.each((n:any)=> { n.precalc = {}; n.layout = null })
 
         // the root wedge (layout.rootWedge) and the root in the center
         const startAngle    = this.args.layout.rootWedge.orientation
@@ -623,7 +660,7 @@ export class Hypertree
         this.modelMeta = {
             Δ: [t1-t0, t2-t1, t3-t2, performance.now()-t3],
             filesize: dl,
-            nodecount: ncount-1
+            nodecount
         }
         // lang.initBFS (the labels) separately: the language can change alone
         this.updateLang_()
@@ -632,12 +669,6 @@ export class Hypertree
         findInitλ(this)
         this.initλ = this.state.transformation.state.λ
         this.startView_ = null
-        // with a start view the tree starts as a point (playStart zooms it up): already
-        // the first frame, else it showed the tree at the initial zoom for a moment
-        if (this.args.navigation.start.type !== 'fit') {
-            this.growTo = this.initλ
-            this.state.transformation.state.λ = .001
-        }
         this.data.each((n:N)=> n.layoutReference = clone(n.layout))
     }
 
@@ -717,9 +748,18 @@ export class Hypertree
         return this.growTo ? Math.min(1, this.state.transformation.state.λ / this.growTo) : 1
     }
 
-    /** λ limited to navigation.zoom.bounds [min, max] (inclusive). */
+    /**
+     * The zoom bounds in effect [min, max]: navigation.zoom.bounds with minFill and
+     * maxLinkLength applied for the loaded tree (ht.state.zoomBounds; before a tree is
+     * loaded the configured ones).
+     */
+    public get zoomBounds() : [number, number] {
+        return this.state.zoomBounds || this.args.navigation.zoom.bounds
+    }
+
+    /** λ limited to the zoom bounds in effect (zoomBounds, inclusive). */
     public clampλ(λ:number) : number {
-        const [min, max] = this.args.navigation.zoom.bounds
+        const [min, max] = this.zoomBounds
         return Math.min(max, Math.max(min, λ))
     }
 

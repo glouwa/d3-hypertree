@@ -3,7 +3,8 @@ export type { NamedOverlay } from "./hypertree"
 export type { HypertreeState } from "./state/model-state"
 export { createState } from "./state/model-state"
 export type { HypertreeArgs, ModelOverlay, LayerSpec } from "./config/schema"
-export { coreDefaults, affects, effectOf, startTypes, clickActionTypes } from './config/schema'
+export { coreDefaults, affects, effectOf, effectsOf, closeEffects, implies, effectDocs, effectOrder, startTypes, clickActionTypes } from './config/schema'
+export type { Effect } from './config/schema'
 export { resolveModel, mergeInto, composeOverlays, whence, pathsOf, completeTyped } from './config/resolve'
 export { typedFamilies, registerTypedFamily } from './config/typed'
 export type { TypedFamily } from './config/typed'

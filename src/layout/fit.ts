@@ -3,7 +3,7 @@
 
 import { N }                   from '../data/n'
 import { HypertreeArgs, startTypes } from '../config/schema'
-import { HypertreeState }      from '../state/model-state'
+import { HypertreeState, MAGIC_START } from '../state/model-state'
 import { IUnitDisk }           from '../view/unitdisk'
 import { sigmoid }             from '../geometry/hyperbolic-math'
 import { cacheUpdate, settleMagic } from '../filter/culling'
@@ -41,17 +41,23 @@ function reachAt(ht:FitHost, λ:number) : number {
  */
 export function applyλBounds(ht:FitHost) : void {
     if (!ht.data) return
-    const maxLink = ht.args.navigation.zoom.maxLinkLength
-    if (maxLink)
-        ht.args.navigation.zoom.bounds = [ht.args.navigation.zoom.bounds[0], maxLink]
-    const fill = ht.args.navigation.zoom.minFill
+    // always from the configured values (ht.args): the result goes into the state, so a
+    // later computation (another layout, minFill off) never starts from an earlier result
+    const zoom = ht.args.navigation.zoom
+    const configured:[number, number] = [zoom.bounds[0], zoom.maxLinkLength || zoom.bounds[1]]
+    const fill = zoom.minFill
     if (!fill) {
-        const [lo, hi] = ht.args.navigation.zoom.bounds
-        if (lo > hi) ht.args.navigation.zoom.bounds = [hi, hi]
+        const [lo, hi] = configured
+        ht.state.zoomBounds = lo > hi ? [hi, hi] : configured
         return
     }
-    const max = ht.args.navigation.zoom.bounds[1]
+    const max = configured[1]
     const λstart = ht.state.transformation.state.λ
+    // the reach is measured with the weight filter's start factor, as when a tree is
+    // loaded: the bounds then depend on the configuration and the tree only, not on how
+    // the filter adapted since (a live change gives the bounds of a fresh tree)
+    const magic = ht.state.magic
+    ht.state.magic = MAGIC_START
     let λ = max
     if (reachAt(ht, max) > fill) {
         let lo = 1e-5, hi = max
@@ -61,8 +67,8 @@ export function applyλBounds(ht:FitHost) : void {
         }
         λ = hi
     }
-    // a new array: zoom.bounds may be shared with a preset
-    ht.args.navigation.zoom.bounds = [λ, max]
+    ht.state.zoomBounds = [λ, max]
+    ht.state.magic = magic
     ht.state.transformation.state.λ = λstart
     ht.updateLayoutPath_(ht.data)
 }

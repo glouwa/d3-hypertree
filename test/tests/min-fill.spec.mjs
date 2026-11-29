@@ -13,7 +13,7 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&chil
         const errors = collectErrors(page)
         await openTree(page, `${tree}&${S.navigation({ zoom: { minFill: .9 } })}`)
         await waitForStable(page)
-        const [min, max] = await page.evaluate(() => harness.ht.args.navigation.zoom.bounds)
+        const [min, max] = await page.evaluate(() => harness.ht.zoomBounds)
         expect(min).toBeGreaterThan(0)
         // a small tree that never reaches 90 % gets the upper bound
         expect(min).toBeLessThanOrEqual(max)
@@ -35,7 +35,7 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'file=fixtures/filesyst
         await openTree(page, `${tree}&${S.navigation({ zoom: { maxLinkLength: .5, minFill: .9 } })}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
-            const ht = harness.ht, [min, max] = ht.args.navigation.zoom.bounds
+            const ht = harness.ht, [min, max] = ht.zoomBounds
             ht.layout.place(ht.data, max)
             // each link with its parent moved to the middle: (z - p) / (1 - conj(p) z)
             let longest = 0
@@ -58,5 +58,5 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'file=fixtures/filesyst
 test('without minFill λbounds stay as configured', async ({ page }) => {
     await openTree(page, `gen=nTree&depth=6&childs=3&${S.navigation({ zoom: { bounds: [.03, .5] } })}`)
     await waitForStable(page)
-    expect(await page.evaluate(() => harness.ht.args.navigation.zoom.bounds)).toEqual([.03, .5])
+    expect(await page.evaluate(() => harness.ht.zoomBounds)).toEqual([.03, .5])
 })

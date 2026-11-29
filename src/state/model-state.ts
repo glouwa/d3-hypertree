@@ -21,7 +21,14 @@ export interface HypertreeState
     // the weight filter's factor (filter/culling.ts): set at initialization so the
     // visible node count is within filter.culling.weightFilter.rangeNodes, then adapted per frame
     magic:           number
+    // the zoom bounds in effect: navigation.zoom.bounds with minFill and maxLinkLength
+    // applied for the loaded tree (layout/fit.ts applyλBounds); null before a tree is
+    // loaded. The configuration (ht.args) keeps the configured values.
+    zoomBounds:      [number, number] | null
 }
+
+/** The weight filter's factor at the start of a tree (resetData; the zoom bounds are measured with it, layout/fit.ts). */
+export const MAGIC_START = 20
 
 export function createState() : HypertreeState {
     return {
@@ -33,6 +40,7 @@ export function createState() : HypertreeState {
         selections:     [],
         pathes:         [],
         traces:         [],
-        magic:          20,
+        magic:          MAGIC_START,
+        zoomBounds:     null,
     }
 }

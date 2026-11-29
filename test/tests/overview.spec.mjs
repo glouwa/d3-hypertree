@@ -17,7 +17,7 @@ test('overview: the root below the middle on the trunk axis, the branches fill t
     expect(Math.abs(v.P.re)).toBeLessThan(1e-9)
     expect(v.P.im).toBeGreaterThan(.05)
     expect(v.P.im).toBeLessThan(.97)
-    const [lo, hi] = await page.evaluate(() => harness.ht.args.navigation.zoom.bounds)
+    const [lo, hi] = await page.evaluate(() => harness.ht.zoomBounds)
     expect(v.λ).toBeGreaterThanOrEqual(lo)
     expect(v.λ).toBeLessThanOrEqual(hi)
     // only computed: the view is unchanged

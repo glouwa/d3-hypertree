@@ -119,6 +119,14 @@ main { flex: 1; display: flex; min-height: 0; }
 /* an entry's values (its row selected): path and value per line, a click goes to the value */
 /* the values a typed option keeps for its other types: greyed; the switch in the head */
 .p2-entry-value.p2-kept { opacity: .55; }
+/* the effect of a change (hyt.effectsOf): the chain as badges, the first one in words */
+.p2-effect-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 2px 0 4px; }
+.p2-effect { font-family: var(--ote-mono, monospace); font-size: 11px; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--text); background: var(--panel); cursor: help; }
+.p2-effect.data, .p2-effect.tree { border-color: #e57373; }
+.p2-effect.layout, .p2-effect.layers, .p2-effect.lang { border-color: #ffb74d; }
+.p2-effect.none, .p2-effect.style, .p2-effect.frame, .p2-effect.start { border-color: #81c784; }
+.p2-effect-arrow { color: var(--muted); font-size: 11px; }
+.p2-effect-doc { color: var(--muted); font-size: 12px; }
 .p2-values-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .p2-values-inactive { display: flex; align-items: center; gap: 4px; font-weight: normal; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .p2-entry-value { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }

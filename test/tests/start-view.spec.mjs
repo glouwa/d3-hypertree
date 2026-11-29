@@ -16,16 +16,20 @@ test('startView { P, λ }: the tree zooms up and moves there at the start (start
     expectNoErrors(errors)
 })
 
-test('configure with a data effect (layout.rootWedge) keeps the view: the tree no longer stays a point', async ({ page }) => {
+// (until 2026-11-29 the root's wedge had the effect 'data': the data loaded again; now
+// 'tree': the loaded tree initialized again, the same data)
+test('configure of layout.rootWedge (effect tree) keeps the view and the data: the tree no longer stays a point', async ({ page }) => {
     const errors = collectErrors(page)
     await open(page, { start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })
     await page.evaluate(() => harness.ht.startPromise)
     const before = await view(page)
     const r = await page.evaluate(() => {
-        const ht = harness.ht
-        return { effect: ht.configure({ layout: { rootWedge: { orientation: 4.9 } } }), growth: ht.growth }
+        const ht = harness.ht, data = ht.data
+        return { effect: ht.configure({ layout: { rootWedge: { orientation: 4.9 } } }), growth: ht.growth, sameData: ht.data === data,
+                 wedge: ht.data.layout.wedge.α }
     })
-    expect(r.effect).toBe('data')
+    expect(r.effect).toBe('tree')
+    expect(r.sameData).toBe(true)
     expect(r.growth).toBe(1)
     expect(close(await view(page), before)).toBe(true)
     expectNoErrors(errors)

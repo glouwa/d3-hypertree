@@ -214,10 +214,14 @@ function treeSchemaAndValue() {
 // playground/options.js presetDocs, the application's in app-presets.js hytPresetDocs),
 // an own entry's
 function entryDoc(e) {
-    if (kindOf(e) === 'own') return 'an own entry: options that no preset sets, over the entries before it (+ adds them)'
+    if (kindOf(e) === 'own') return 'An own entry: options that no preset sets, over the entries before it (+ adds them).'
     const doc = (O.presetDocs && O.presetDocs[e.name]) || (window.hytPresetDocs && window.hytPresetDocs[e.name])
-    return (doc || `the preset ${e.name}`) + (e.patch ? ' (with your edits: ↺ drops them)' : '')
+    return (doc || `The preset ${e.name}.`) + (e.patch ? '\n\nWith your edits: ↺ drops them.' : '')
 }
+// a doc (the editor's small Markdown: paragraphs, "- " lists, `code`, **bold**) as one
+// line of plain text, for a tooltip
+const plainDoc = md => String(md).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')
+    .replace(/\n\s*\n- /g, ': ').replace(/\n- /g, '; ').replace(/\n\s*\n/g, ' ').replace(/\s*\n\s*/g, ' ')
 // the defaults as an overlay: the complete defaults (hyt.defaults: the core options and
 // the default layer stack; hyt.coreDefaults leaves the stack empty) and every default
 // layer's options
@@ -670,10 +674,11 @@ function chainView(node) {
             const e = ctx.list.find(x => x.name === who)
             row(who, hatch(link(who, s.at), st), e && e.enabled === false ? 'off' : 'sets', counts || '—', e && e.enabled === false ? 'switched off' : null)
         }
-        // (a node with children: this chain first, then the values below it)
-        const values = entryValuesView(node)
-        if (!values) return box
-        const both = document.createElement('div'); both.append(box, values); return both
+        // (a node with children: this chain first, then the values below it, then the
+        // effect of a change of its path)
+        const values = entryValuesView(node), fx = effectView(path)
+        if (!values && !fx) return box
+        const both = document.createElement('div'); both.append(box); if (values) both.append(values); if (fx) both.append(fx); return both
     }
     const dflt = at(hyt.defaults(), path)
     const schemaDefault = schemaAt(path) && schemaAt(path).default
@@ -692,6 +697,27 @@ function chainView(node) {
         row(s.who, link(s.who, s.at, badge + (name === s.who ? ' here' : '')), state,
             typeof s.value === 'string' && s.value.startsWith('(') ? s.value : shortValue(s.value), s.off ? 'switched off' : null)
     }
+    const fx = effectView(path)
+    if (!fx) return box
+    const both = document.createElement('div'); both.append(box, fx); return both
+}
+// what a change of the option brings about in the running tree (hyt.effectsOf: its
+// effect and the effects it implies, in the order they are applied; config/schema.ts)
+function effectView(path) {
+    if (!path.length || typeof hyt.effectsOf !== 'function' || path.some(k => typeof k === 'number')) return null
+    const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e }
+    const fx = hyt.effectsOf(path.join('.'))
+    const box = el('div', 'p2-chain p2-effects')
+    box.append(el('div', 'ote-tt-label', 'effect of a change'))
+    const chain = el('div', 'p2-effect-chain')
+    fx.forEach((e, i) => {
+        if (i) chain.append(el('span', 'p2-effect-arrow', '→'))
+        const b = el('span', 'p2-effect ' + e, e); b.title = hyt.effectDocs[e]
+        chain.append(b)
+    })
+    box.append(chain)
+    // the first one's meaning in words (the others as the badges' tooltips)
+    box.append(el('div', 'p2-effect-doc', hyt.effectDocs[fx[0]]))
     return box
 }
 
@@ -1260,12 +1286,28 @@ for (const b of document.querySelectorAll('#ribbon [data-card]')) b.addEventList
 })
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#ribbon .menu')) for (const c of document.querySelectorAll('#ribbon .card')) c.hidden = true })
 
+// the initialization callbacks of the data parameters into the running tree (configure:
+// the effects tree and lang, docs/dev/LIVE-UPDATES.md): the same data, the view stays.
+// (reconfigure would not see them: closures over the parameters with the same source
+// text count as unchanged.) Without a callback the library's default comes back.
+function reinitData(what) {
+    saveParams()
+    const d = CFG.dataOverlay(params, '../test/'), lib = hyt.coreDefaults()
+    const t0 = performance.now()
+    const effect = ht.configure({
+        data: { initBFS: (d.data && d.data.initBFS) || lib.data.initBFS },
+        lang: { initBFS: (d.lang && d.lang.initBFS) || lib.lang.initBFS },
+    })
+    log('configure', `${what} → ${effect} (${(performance.now() - t0).toFixed(0)} ms)`)
+    status(`configure → ${effect}`)
+    scheduleRefresh()
+}
 // Init: what the initialization callbacks give the nodes (data parameters)
 function initCard() {
-    const card = $('init-card'); card.innerHTML = '<h3>Initialization</h3><p>What dataInitBFS and langInitBFS give the nodes (a new tree).</p>'
+    const card = $('init-card'); card.innerHTML = '<h3>Initialization</h3><p>What dataInitBFS and langInitBFS give the nodes (into the running tree: the view stays).</p>'
     const check = (key, label, on, off, value = '1') => {
         const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: params.get(key) === value || (key === 'labels' && params.get('labels') === 'name') })
-        c.onchange = ()=> { c.checked ? params.set(key, on) : off ? params.set(key, off) : params.delete(key); reloadData(`${label} ${c.checked ? 'on' : 'off'}`) }
+        c.onchange = ()=> { c.checked ? params.set(key, on) : off ? params.set(key, off) : params.delete(key); reinitData(`${label} ${c.checked ? 'on' : 'off'}`) }
         const l = document.createElement('label'); l.append(c, ' ' + label); card.append(l)
     }
     check('labels', 'labels', params.get('file') || params.get('gen') === 'fan' ? 'name' : '1')
@@ -1276,7 +1318,7 @@ function initCard() {
     icons.onchange = ()=> {
         const v = +icons.value
         if (v === 0) { params.delete('icons'); params.delete('iconPercent') } else { params.set('icons', '1'); v === 100 ? params.delete('iconPercent') : params.set('iconPercent', String(v)) }
-        reloadData(`icons ${v} %`)
+        reinitData(`icons ${v} %`)
     }
     const l = document.createElement('label'); l.append('icons for ', icons, ' % of the nodes'); card.append(l)
 }
@@ -1314,7 +1356,7 @@ function presetMenu() {
     for (const [label, list] of [['library', names.library], ...appGroups(names.app)]) {
         if (!list.length) continue
         box.append(Object.assign(document.createElement('div'), { className: 'p2-source-group', textContent: label }))
-        for (const n of list) item(n, n, taken.has(n) ? `not available: ${n} is already in the stack (a preset can be in it once; edit it there, or add a new own entry)` : entryDoc({ name: n }), taken.has(n))
+        for (const n of list) item(n, n, taken.has(n) ? `not available: ${n} is already in the stack (a preset can be in it once; edit it there, or add a new own entry)` : plainDoc(entryDoc({ name: n })), taken.has(n))
     }
 }
 function addPreset(name) {

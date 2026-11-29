@@ -182,7 +182,7 @@ test('configure maxLinkLength: the zoom bounds again (effect bounds), λ clamped
         const ht = harness.ht, data = ht.data, state = ht.state.transformation.state
         state.λ = .45
         const effect = ht.configure({ navigation: { zoom: { maxLinkLength: .3 } } })
-        return { effect, same: ht.data === data, λ: state.λ, max: ht.args.navigation.zoom.bounds[1] }
+        return { effect, same: ht.data === data, λ: state.λ, max: ht.zoomBounds[1] }
     })
     expect(r.effect).toBe('bounds')
     expect(r.same).toBe(true)
@@ -216,7 +216,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         await new Promise(ok => setTimeout(ok, 500))
         const anchor = ht.unitdisk.cache.centerNode, pos = n => n.cacheDisk || n.cache
         const anchorAt = { re: pos(anchor).re, im: pos(anchor).im }
-        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale, max: ht.args.navigation.zoom.bounds[1] }
+        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale, max: ht.zoomBounds[1] }
         // the disk: no projection, no scale, no zoom.maxLinkLength in the new overlay
         const effect = ht.reconfigure([{ name: 'base', overlay: base }, { name: 'view', overlay: {} }])
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
@@ -224,7 +224,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
             effect, loads, sameData: ht.data === data1,
             before,
             after: { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale,
-                     max: ht.args.navigation.zoom.bounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
+                     max: ht.zoomBounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
                      // the center node where it was in the disk (λ clamped, the layout changed)
                      anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
                      layersFrom: hyt.whence(ht.provenance, 'layers.options.labels-force.invisible') },

@@ -350,7 +350,7 @@ new hyt.Hypertree(
                 bounds:         [ number, number ]         // [min, max] (default [1/40, .45])
                 minFill:        number | null              // the tree never fills less than this share of the disk (replaces bounds[0])
                 maxLinkLength:  number | null              // a link in the middle at most this long (replaces bounds[1])
-            }
+            }                                              // the bounds in effect for the loaded tree: ht.zoomBounds
             bounds: {
                 keepTreeInView: boolean                    // default true: dragging, pinching and the wheel never leave the tree behind
                 pointerRadius:  number                     // where the pointer acts: the capture circle, the clamp of drag and pinch (default .9)

@@ -29,10 +29,10 @@
 
         // the description: the doc, the unit, the values' docs
         // (a small Markdown, rendered by the editor's details: the values' docs as a list)
+        // (the doc's paragraphs, the values as a list, the unit last)
         const describe = info => {
-            const head = [info.doc, info.unit ? `(${info.unit})` : null].filter(Boolean).join(' ')
             const values = info.valueDocs ? Object.entries(info.valueDocs).map(([k, v]) => `- \`${k}\`: ${v}`).join('\n') : ''
-            return [head, values].filter(Boolean).join('\n\n')
+            return [info.doc, values, info.unit ? `Unit: ${info.unit}.` : null].filter(Boolean).join('\n\n')
         }
         const nullable = (type, info) => info.nullable ? [type, 'null'] : type
         const bounds = info => {
@@ -58,7 +58,7 @@
                 // a list of numbers (e.g. filter.relatedness.up: a factor per level)
                 case 'numbers':  s = { type: nullable('array', info), items: Object.assign({ type: 'number' }, bounds(info)) }; break
                 case 'range':    s = Object.assign({ type: nullable('object', info), format: 'range', properties: { min: { type: 'number' }, max: { type: 'number' } }, required: ['min', 'max'] }, bounds(info)); break
-                case 'point':    s = { type: nullable('object', info), properties: { re: number(info, { description: 'the real part: left (−) to right (+)' }), im: number(info, { description: 'the imaginary part: up (−) to down (+) in the disk' }) }, required: ['re', 'im'] }; break
+                case 'point':    s = { type: nullable('object', info), properties: { re: number(info, { description: 'The real part: left (−) to right (+).' }), im: number(info, { description: 'The imaginary part: up (−) to down (+) in the disk.' }) }, required: ['re', 'im'] }; break
                 case 'function':
                 case 'callback': {
                     const modes = Object.keys(O.namedFor(path))
@@ -131,16 +131,16 @@
         }
         const layerSpecSchema = () => ({
             title: 'LayerSpec', 'x-typename': 'LayerSpec',
-            description: 'a layer of the stack: the name of a default layer, or a spec { type, name, options }',
+            description: 'A layer of the stack: the name of a default layer, or a spec `{ type, name, options }`.',
             oneOf: [
-                { type: 'string', title: 'default layer', enum: hyt.defaultLayers().map(s => s.name), description: 'the name of a default layer (its spec)' },
+                { type: 'string', title: 'default layer', enum: hyt.defaultLayers().map(s => s.name), description: 'The name of a default layer: its spec.' },
                 ...types.map(t => ({
-                    type: 'object', title: t, description: `a layer of the type ${t}: ${O.layerDocs[t] || ''}`,
+                    type: 'object', title: t, description: 'A layer of the type `' + t + '`.\n\n' + (O.layerDocs[t] || ''),
                     properties: {
-                        type:    { const: t, description: 'the layer type (hyt.layerTypes)' },
-                        name:    { type: 'string', description: 'the layer\'s name: its options in layers.options go by it, its SVG group has it as id' },
-                        removed: { type: 'boolean', description: 'taken out of the stack (layers.options[name].invisible hides it instead)' },
-                        options: Object.assign(layerSchema(t, null), { description: `the layer's own options, over the defaults of the type ${t}` }),
+                        type:    { const: t, description: 'The layer type (`hyt.layerTypes`).' },
+                        name:    { type: 'string', description: 'The layer\'s name: its options in `layers.options` go by it, its SVG group has it as id.' },
+                        removed: { type: 'boolean', description: 'Taken out of the stack (`layers.options[name].invisible` only hides it).' },
+                        options: Object.assign(layerSchema(t, null), { description: 'The layer\'s own options, over the defaults of the type `' + t + '`.' }),
                     },
                     required: ['type'],
                 })),
@@ -193,7 +193,7 @@
             const names = Object.keys(info.types)
             const withMembers = names.filter(t => Object.keys(own(t)).length)
             const kept = t => ({
-                type: 'object', description: 'the values of the other types, kept when the type was switched (no effect; shown with "show inactive")',
+                type: 'object', description: 'The values of the other types, kept when the type was switched: no effect, back when you switch back (shown with "show inactive").',
                 properties: Object.fromEntries(withMembers.filter(u => u !== t).map(u => [u, { type: 'object', title: u, properties: own(u) }])),
             })
             parent.properties[key] = Object.assign({
@@ -201,7 +201,7 @@
                 discriminator: Object.assign({ propertyName: 'type' }, withMembers.length ? { 'x-inactive': 'inactive' } : {}),
                 oneOf: names.map(t => ({
                     type: 'object', title: t, description: info.types[t] || '', required: ['type'],
-                    properties: Object.assign({ type: { const: t, description: `the type: ${info.types[t] || t}` } }, base, own(t),
+                    properties: Object.assign({ type: { const: t, description: info.types[t] || t } }, base, own(t),
                                               withMembers.length ? { inactive: kept(t) } : {}),
                 })),
             }, TS.core[path] ? { 'x-typename': TS.core[path] } : {})

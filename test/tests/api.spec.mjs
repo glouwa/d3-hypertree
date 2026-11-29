@@ -72,7 +72,7 @@ for (const [name, query] of configs) {
             await openTree(page, query)
             await page.evaluate(() => harness.ht.api.goto({ re: 0, im: 0 }, 5))
             await waitForStable(page)
-            expect((await state(page)).λ).toBe(await page.evaluate(() => harness.ht.args.navigation.zoom.bounds[1]))
+            expect((await state(page)).λ).toBe(await page.evaluate(() => harness.ht.zoomBounds[1]))
         })
 
         test('goto: translation', async ({ page }, testInfo) => {
