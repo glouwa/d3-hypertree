@@ -17,7 +17,7 @@
 //   treeOfLife.base             what both pages share
 //   treeOfLife.branch           a branch page, options { childOrder, clade }
 //   treeOfLife.main             the main page
-//   treeOfLife.view.<view>      the views: disk, rect, glatzhofer, band, half-band
+//   treeOfLife.view.<view>      the views: disk, rect, ball, glatzhofer, band, half-band
 //   treeOfLife.phone            the phone version, options { page, highlight }
 //   treeOfLife.phoneRect        the rectangle on a phone (over view.rect and phone)
 //   treeOfLife.centerHighlight  the node nearest to the center highlighted, options { update }
@@ -174,6 +174,7 @@
             },
             interaction: { zoom: { maxLinkLength: .25 * 1.75 } },
         }),
+        ball:        () => ({ view: { projection: 'equal-area' } }),
         glatzhofer:  () => ({ view: { projection: 'glatzhofer' } }),
         band:        () => ({ view: { projection: 'band' } }),
         'half-band': () => ({ view: { projection: 'half-band' } }),
@@ -259,6 +260,7 @@
     const viewDocs = {
         disk:        'the Poincaré disk; the stem leaves the rim at most 10° from the bottom middle, bent to the other side',
         rect:        'the rectangle (Schwarz–Christoffel): labels 15 % and emojis 30 % larger, no λ circle, zooming in 75 % further',
+        ball:        'the ball, the equal-area disk (projection equal-area): drawn area = hyperbolic area for small areas, more room toward the rim',
         glatzhofer:  'the compressed half-plane (glatzhofer projection)',
         band:        'the band: the half-plane as a horizontal strip',
         'half-band': 'the half band: the strip closed at the right end',

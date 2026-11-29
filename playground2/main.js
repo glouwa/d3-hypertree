@@ -644,7 +644,7 @@ const NEW_OWN = '\u0000own'
 const APP_GROUPS = [
     ['application: pages', n => /^treeOfLife\.(page|base|branch|main)$/.test(n)],
     ['application: phone', n => /^treeOfLife\.(phone|phoneRect|centerHighlight)$/.test(n)],
-    ['application: views', n => /^treeOfLife\.view\.(disk|rect)$/.test(n)],
+    ['application: views', n => /^treeOfLife\.view\.(disk|rect|ball)$/.test(n)],
     ['application: additional views', n => n.startsWith('treeOfLife.view.')],
 ]
 const appGroups = names => {

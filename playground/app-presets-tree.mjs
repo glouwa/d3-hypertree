@@ -31,7 +31,7 @@ const tree =
                 leaf('branchpage-rect', 'otol.html'),
                 phone('branch', [p('phoneRect', 'treeOfLife.phoneRect', [leaf('branchpage-rect-phone', 'otol.html')])]),
             ]),
-            ...['glatzhofer', 'band', 'half-band'].map(v =>
+            ...['ball', 'glatzhofer', 'band', 'half-band'].map(v =>
                 p('view.' + v, 'treeOfLife.view.' + v, [leaf('branchpage-' + v, 'otol.html?view=' + v)])),
         ]),
     ]),

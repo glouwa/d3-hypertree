@@ -119,6 +119,19 @@
          ]
         },
         {
+         "name": "view.ball",
+         "preset": "treeOfLife.view.ball",
+         "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlightCell%22%7D%2C%7B%22name%22%3A%22treeOfLife.base%22%7D%2C%7B%22name%22%3A%22treeOfLife.branch%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.ball%22%7D%5D",
+         "children": [
+          {
+           "name": "branchpage-ball",
+           "page": "otol.html?view=ball",
+           "adds": "caption, page",
+           "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlightCell%22%7D%2C%7B%22name%22%3A%22treeOfLife.base%22%7D%2C%7B%22name%22%3A%22treeOfLife.branch%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.ball%22%7D%2C%7B%22name%22%3A%22caption%22%2C%22own%22%3Atrue%2C%22overlay%22%3A%7B%22draw%22%3A%7B%22caption%22%3A%7B%22px%22%3A13%7D%7D%7D%7D%5D"
+          }
+         ]
+        },
+        {
          "name": "view.glatzhofer",
          "preset": "treeOfLife.view.glatzhofer",
          "href": "?file=fixtures%2Fprimates.d3.json&labels=name&stack=%5B%7B%22name%22%3A%22highlightCell%22%7D%2C%7B%22name%22%3A%22treeOfLife.base%22%7D%2C%7B%22name%22%3A%22treeOfLife.branch%22%7D%2C%7B%22name%22%3A%22treeOfLife.view.glatzhofer%22%7D%5D",
