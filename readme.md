@@ -361,8 +361,8 @@ new hyt.Hypertree(
                 angle:          number
             }
             multirow:           boolean                    // berge: many leaf children in rows (default true)
-            rootLinkLength:     number | null              // berge: shorter links near the root (default null)
-            rootChildLength:    number                     // berge: the root's children's link length in λ without rootLinkLength (default .5)
+            rootLinkLength:     number                     // berge: the root's children's link length in λ (default .5)
+            rootLinkRamp:       boolean                    // berge: the links growing from rootLinkLength to whole ones at the leaves (default false)
             linkDecay:          number                     // berge: the link length × this per level (default 1)
             fanStep, fanMin, fanRunDivisor: number         // berge: the staircase of many leaf children (defaults .15, 3, 2)
             cousinSeparation:   number                     // buchheim: the gap of subtrees of different parents (default 2)
@@ -377,9 +377,9 @@ new hyt.Hypertree(
                 | { type: 'overview' }                     // zooms up to api.overview(); api.gotoStart() goes back
                 | { type: 'view', P: C, λ: number }        // zooms up to that view
             zoom: {                                        // where λ may be: the start zoom, the wheel, pinch and gotoλ stay inside
-                bounds:         [ number, number ]         // [min, max] (default [1/40, .45])
-                minFill:        number | null              // the tree never fills less than this share of the disk (replaces bounds[0])
-                maxLinkLength:  number | null              // a link in the middle at most this long (replaces bounds[1])
+                min:            number                     // how far out (default 1/40)
+                max:            number                     // how far in: the longest link in the middle (default .65)
+                minFill:        number | null              // the tree never fills less than this share of the disk (replaces min)
             }                                              // the bounds in effect for the loaded tree: ht.zoomBounds
             bounds: {
                 keepTreeInView: boolean                    // default true: dragging, pinching and the wheel never leave the tree behind
@@ -427,8 +427,7 @@ new hyt.Hypertree(
             node: {
                 radius:         (ud:IUnitDisk, n:N)=> number
                 scale:          (n:N)=> number
-                filter:         (n:N)=> boolean            // which nodes get a disk (nodes show 'leaves')
-            }
+            }                                              // which nodes get a disk: layer nodes, show: 'innerleaves' | 'leaves' | 'all' | (n)=> boolean
             link: {
                 width:          (n:N)=> number
                 curvature:      number                     // the arcs' curvature: 1 default (hyperbolic geodesic), −1 a sphere's great circle (arching outward), 0 straight

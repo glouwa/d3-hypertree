@@ -383,7 +383,8 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
 
     // groups of nodes
     cache.links =      cache.unculledNodes.slice(1)
-    cache.leafOrLazy = cache.unculledNodes.filter(ud.args.model.draw.node.filter)
+    // (the nodes with a disk: the nodes layer filters them itself, option show; until
+    // 2026-11-29 cache.leafOrLazy here, on every frame, also with the layer off)
     cache.paths =      cache.links.filter((n:N)=> n.pathes.partof && n.pathes.partof.length)
     cache.weights =    []
     

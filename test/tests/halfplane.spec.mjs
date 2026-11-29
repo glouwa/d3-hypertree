@@ -247,7 +247,7 @@ test('the infovis presets and the file system work in the rectangular view', asy
 // the view after zooming in. Every link must start at its node and end at its parent.
 test('every link connects its node and its parent, also after zooming in and dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.navigation({ zoom: { bounds: [.02, .9] } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.navigation({ zoom: { min: .02, max: .9 } })}`)
     await waitForStable(page)
     // like a Tree of Life branch page: centered on a deep node, the ancestors below.
     // Centering moves the ancestors to the opposite side: a node opposite to the
@@ -350,8 +350,8 @@ test('the view follows the size of its element, also without a window resize (a 
     await expect.poll(() => page.evaluate(() => document.querySelector('.unitdisk-nav > svg').getAttribute('viewBox'))).toBe('0 0 1000 1000')
 })
 
-test('layout.rootLinkLength (Bergé): short links at the root, whole ones at the leaves, growing between', async ({ page }) => {
-    const layout = S.layout({ rootLinkLength: .1 })
+test('layout.rootLinkLength with rootLinkRamp (Bergé): short links at the root, whole ones at the leaves, growing between', async ({ page }) => {
+    const layout = S.layout({ rootLinkLength: .1, rootLinkRamp: true })
     await openTree(page, `gen=nTree&depth=5&childs=2&size=1200x600&${geometry}&${layout}`)
     await waitForStable(page)
     const r = await page.evaluate(() => {

@@ -46,7 +46,7 @@ const snapshot = page => page.evaluate(() => {
 const TREE = 'gen=nTree&depth=5&childs=3'
 for (const [name, base, change] of [
     ['layout type (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { type: 'buchheim' } }],
-    ['Bergé rootLinkLength (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { rootLinkLength: .2 } }],
+    ['Bergé rootLinkLength with its ramp (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { rootLinkLength: .2, rootLinkRamp: true } }],
     ['the root wedge (effect tree)', {}, { layout: { rootWedge: { angle: Math.PI } } }],
     ['the weight filter switched off (the culling weights)', {}, { filter: { culling: { weightFilter: null } } }],
     ['minFill off after on (the configured bounds again)', { navigation: { zoom: { minFill: .9 } } }, { navigation: { zoom: { minFill: null } } }],

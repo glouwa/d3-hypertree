@@ -259,7 +259,7 @@ test.describe('layer highlight-marker', () => {
             return page.evaluate(() => {
                 const c = document.querySelector('circle.highlight-marker')
                 return { cell: document.querySelectorAll('.cell.hovered').length > 0, disk: !!c && c.style.display !== 'none',
-                         r: c ? +c.getAttribute('r') : 0, font: harness.ht.args.draw.caption.height / harness.ht.args.draw.caption.ratio }
+                         r: c ? +c.getAttribute('r') : 0, font: harness.ht.state.captionHeight / harness.ht.args.draw.caption.ratio }
             })
         }
         const cell = await show('highlight.cell')

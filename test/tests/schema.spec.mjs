@@ -57,7 +57,8 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
                 inactive: Object.keys(variant('layout', 'buchheim').properties.inactive.properties),
             },
             rangeNodes:    Object.keys(at('filter.culling.weightFilter.rangeNodes').properties),
-            ranges:        [at('filter.culling.weightFilter.rangeNodes').format, at('filter.culling.weightFilter.rangeNodes').maximum, at('navigation.zoom.bounds').format, at('navigation.zoom.bounds').type],
+            ranges:        [at('filter.culling.weightFilter.rangeNodes').format, at('filter.culling.weightFilter.rangeNodes').maximum],
+            zoom:          [at('navigation.zoom.min').type, at('navigation.zoom.max').maximum],
             linkWidthModes: at('draw.link.width')['x-modes'],
             onNodeClick:   at('interaction.click.onClick')['x-callback'],
             // the state is ht.state, not part of the model (no schema); the
@@ -79,16 +80,17 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
             },
         }
     })
-    expect(r.culling.radius).toEqual({ type: 'number', minimum: .5, maximum: 1, multipleOf: .01, default: expect.any(Number) })
+    expect(r.culling.radius).toEqual({ type: 'number', minimum: .5, maximum: .995, multipleOf: .005, default: expect.any(Number) })
     expect(r.projection).toEqual(['poincare', 'cayley', 'schwarz-christoffel'])
     expect(r.growth).toBe(true)
-    expect(r.rootLinkLength).toEqual(['number', 'null'])
+    expect(r.rootLinkLength).toBe('number')
     expect(r.start.position).toEqual(['re', 'im'])
     expect(r.start.types).toEqual(['fit', 'overview', 'view'])
     expect(r.layout).toEqual({ types: ['berge', 'buchheim', 'spiral', 'unitLines', 'unitVectors'], kept: 'inactive', weight: true, inactive: ['berge', 'spiral'] })
     expect(r.clickLinkField).toBe('string')
     expect(r.rangeNodes).toEqual(['min', 'max'])
-    expect(r.ranges).toEqual(['range', 5000, 'range', 'array'])           // ranges as one value
+    expect(r.ranges).toEqual(['range', 3000])                             // a range as one value
+    expect(r.zoom).toEqual(['number', .8])                                // the zoom's ends as two numbers (until 2026-11-29 a pair)
     expect(r.culling.weightFilter).toEqual(['object', 'null'])
     expect(r.link.width).toEqual({ returns: 'number' })
     expect(r.linkWidthModes).toEqual(expect.arrayContaining(['thin', 'by distance only']))

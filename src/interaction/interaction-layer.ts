@@ -12,10 +12,9 @@ import { diskPos }                from '../geometry/cayley'
 // if a label of another node lies over it (nodeAt)
 const NODE_HIT_PX = 8
 
-export interface InteractionLayer2Args extends ILayerArgs
-{
-    pointerRadius?: number,    // where the pointer acts: the capture circle, the clamp of a drag point and the pinch center (default navigation.bounds.pointerRadius)
-}
+// (no options of its own: where the pointer acts is navigation.bounds.pointerRadius; until
+// 2026-11-29 also the layer option pointerRadius, which only took it as its default)
+export interface InteractionLayer2Args extends ILayerArgs {}
 
 // Mouse, touch and wheel: panning, pinching and zooming change the transformation
 // (in the disk; pointer positions are mapped back from the view by the projection),
@@ -23,7 +22,7 @@ export interface InteractionLayer2Args extends ILayerArgs
 export class InteractionLayer2 implements ILayer
 {
     static type : LayerType<InteractionLayer2Args> = {
-        defaults: (ctx)=> ({ pointerRadius: ctx.model.navigation.bounds.pointerRadius }),
+        defaults: ()=> ({}),
         create:   (ctx, name, args)=> new InteractionLayer2(ctx, name, args),
     }
 
@@ -53,6 +52,8 @@ export class InteractionLayer2 implements ILayer
     }
 
     private get interaction() { return this.view.model.interaction }
+    // where the pointer acts: the capture circle, the clamp of a drag point and the pinch center
+    private get pointerRadius() { return this.view.model.navigation.bounds.pointerRadius }
     private get traces() { return this.view.hypertree.state.traces }
     private set traces(t) { this.view.hypertree.state.traces = t }
     private get transformation() { return this.view.unitdisk.args.transformation }
@@ -80,7 +81,7 @@ export class InteractionLayer2 implements ILayer
         this.view.parent
             .append('circle')
                 .attr('class',      'mouse-circle-cursor')
-                .attr('r',          this.args.pointerRadius)
+                .attr('r',          this.pointerRadius)
                 .call(              mousehandlers)
     }
 
@@ -185,7 +186,7 @@ export class InteractionLayer2 implements ILayer
         const mΔ = e.deltaY
         const oldλp = this.transformation.state.λ
         const Δsens = this.interaction.wheelFactor
-        // zoom stops at navigation.zoom.bounds
+        // zoom stops at navigation.zoom.min / max
         const newλp = this.view.hypertree.clampλ(mΔ>=0 ? oldλp/Δsens : oldλp*Δsens)
 
         if (newλp !== oldλp)
@@ -279,7 +280,7 @@ export class InteractionLayer2 implements ILayer
         if (this.traces.length === 1)
         {
             const t = this.transformation
-            t.state.P = compose(this.dST, shift(this.dST, this.panStart, maxR(m, this.args.pointerRadius))).P
+            t.state.P = compose(this.dST, shift(this.dST, this.panStart, maxR(m, this.pointerRadius))).P
         }
         else if (this.traces.length === 2)
         {
@@ -289,10 +290,10 @@ export class InteractionLayer2 implements ILayer
             const t1e = t1.points[t1.points.length-1]
             const dist = this.dist(t0e, t1e)
             const f = dist / this.pinchInitDist
-            // the pan part of the pinch continues at the zoom.bounds, only the zoom stops
+            // the pan part of the pinch continues at zoom.min / max, only the zoom stops
             const newλp = this.view.hypertree.clampλ(this.pinchInitλp * f)
 
-            const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.args.pointerRadius)
+            const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.pointerRadius)
 
             const t = this.transformation
             t.onDragλ(newλp)

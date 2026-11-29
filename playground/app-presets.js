@@ -80,6 +80,21 @@
         return undefined
     }
 
+    // the app's settings.withChoices (the user's language and theme on an internal link):
+    // the playground has none, the link stays as it is
+    const withChoices = (href) => href
+    // a click on a node: application code (the library only reports it, click.action stays
+    // 'none'): a node with a branch page (precalc.branchPage: its file; never set in the
+    // playground, so here always the else) opens it, on the main page also through its
+    // nearest ancestor with one; any other node moves to the center
+    const nodeClick = (viaAncestor) => (n, m, layer) => {
+        if (!n) return
+        const target = viaAncestor ? n.ancestors().find(a => a.precalc.branchPage) : n
+        const file = target && target.precalc.branchPage
+        if (file) window.location.href = withChoices(`/otol.html?c=${file}`)
+        else layer.view.hypertree.api.gotoNode(n)
+    }
+
     const common = () => ({
         layout: {
             weight:     (n) => (isLeaf(n) ? 1 : 0),
@@ -149,11 +164,11 @@
             start: {
                 ...((o.clade && startViews[o.clade]) ? { type: 'view', ...startViews[o.clade] } : { type: 'overview' }),
             },
-            zoom: { bounds: [1/40, .55], maxLinkLength: .25 },
+            zoom: { max: .25 },
         },
         interaction: {
             click: {
-                action: { type: 'goto' },
+                onClick: nodeClick(false),
             },
         },
     })
@@ -179,7 +194,7 @@
             layers: {
                 options: { 'λ': { invisible: true } },
             },
-            navigation: { zoom: { maxLinkLength: .25 * 1.75 } },
+            navigation: { zoom: { max: .25 * 1.75 } },
         }),
         ball:        () => ({ view: { projection: { type: 'equal-area' } } }),
         glatzhofer:  () => ({ view: { projection: { type: 'glatzhofer' } } }),
@@ -212,7 +227,12 @@
             start: {
                 type: 'view', P: { re: .025, im: .755 }, λ: .0525,
             },
-            zoom: { bounds: [1/40, 1/10], maxLinkLength: .08 },
+            zoom: { max: .08 },
+        },
+        interaction: {
+            click: {
+                onClick: nodeClick(true),
+            },
         },
     })
 

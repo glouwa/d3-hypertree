@@ -24,7 +24,7 @@
 // the center along the axis (−root*), the root along the stem's direction (the center
 // enters the fan of the tree). The movement across stays, so the tree slides along the
 // boundary. Only the
-// translation P is corrected, never the zoom (λ is bounded by navigation.zoom.bounds and
+// translation P is corrected, never the zoom (λ is bounded by navigation.zoom.min / max and
 // zoom.minFill): zooming out around a point off the center moves the tree, the correction
 // keeps it in the view. Only for the user's interactions (dragging, pinching, the
 // wheel); animations (goto, the start view) are not limited.

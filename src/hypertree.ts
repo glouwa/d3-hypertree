@@ -295,9 +295,17 @@ export class Hypertree
         const effect = this.applyEffects(paths.map(effectOf))
         this.settleFilter(paths, effect)
         // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
-        if (this.data && paths.some(p=> p === 'draw.caption.size' || p === 'draw.caption.ratio')) sizeCaptions(this)
+        if (this.data && paths.some(p=> p === 'draw.caption.size' || p === 'draw.caption.ratio')) sizeCaptions(this, true)
         if (effect !== 'data') this.validateView(paths)
         return effect
+    }
+
+    /**
+     * The labels measured again and drawn (the effect 'labels'): after the label line
+     * height (ht.state.captionHeight) changed (layers/caption-px.ts sizeCaptions).
+     */
+    public remeasureLabels() : void {
+        this.applyEffects(['labels'])
     }
 
     /**
@@ -329,9 +337,9 @@ export class Hypertree
         const effect = this.applyEffects(paths.map(effectOf))
         this.settleFilter(paths, effect)
         if (anchor && anchorAt && effect !== 'data') this.keepAt(anchor, anchorAt)
-        // the labels in screen pixels: caption.height is derived from caption.size at run time
-        // (layers/caption-px.ts), the new model has the overlay's value again
-        if (this.data) sizeCaptions(this)
+        // the labels in screen pixels: the line height (ht.state.captionHeight) follows
+        // caption.size and caption.ratio of the new model (layers/caption-px.ts)
+        if (this.data) sizeCaptions(this, paths.some(p=> p === 'draw.caption.size' || p === 'draw.caption.ratio'))
         if (effect !== 'data') this.validateView(paths)
         return effect
     }
@@ -390,7 +398,7 @@ export class Hypertree
         this.update.transformation()
     }
 
-    // the zoom bounds again (layout/fit.ts: zoom.minFill and zoom.maxLinkLength over zoom.bounds) and λ
+    // the zoom bounds again (layout/fit.ts: zoom.minFill over zoom.min) and λ
     // clamped to them
     private updateBounds() {
         if (!this.data) return
@@ -763,12 +771,13 @@ export class Hypertree
     }
 
     /**
-     * The zoom bounds in effect [min, max]: navigation.zoom.bounds with minFill and
-     * maxLinkLength applied for the loaded tree (ht.state.zoomBounds; before a tree is
+     * The zoom bounds in effect [min, max]: navigation.zoom.min and max with minFill
+     * applied for the loaded tree (ht.state.zoomBounds; before a tree is
      * loaded the configured ones).
      */
     public get zoomBounds() : [number, number] {
-        return this.state.zoomBounds || this.args.navigation.zoom.bounds
+        const zoom = this.args.navigation.zoom
+        return this.state.zoomBounds || [zoom.min, zoom.max]
     }
 
     /** λ limited to the zoom bounds in effect (zoomBounds, inclusive). */

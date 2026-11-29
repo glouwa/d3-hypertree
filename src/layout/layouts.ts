@@ -189,14 +189,14 @@ function r2g(r) {
 /**
  * Bergé's own options (the members of layout type 'berge'; their defaults here,
  * layout-types.ts BergeLayout takes them):
- *   rootChildLength: the link length of the root's children in λ, when no linkFactor
- *                    (layout.rootLinkLength) is set
+ *   rootLinkLength:  the link length of the root's children in λ (with layout.rootLinkRamp
+ *                    the ramp's start: precalc.linkFactor, layout-types.ts)
  *   linkDecay:       the link length × linkDecay per level (1: every link λ)
  *   fanStep:         the rows of a staircase of leaf children (layout.multirow): every
  *                    further row this many link lengths further out
  */
-export interface BergeOptions { rootChildLength:number, linkDecay:number, fanStep:number }
-export const BERGE_DEFAULTS : BergeOptions = { rootChildLength: .5, linkDecay: 1, fanStep: .15 }
+export interface BergeOptions { rootLinkLength:number, linkDecay:number, fanStep:number }
+export const BERGE_DEFAULTS : BergeOptions = { rootLinkLength: .5, linkDecay: 1, fanStep: .15 }
 
 export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions = BERGE_DEFAULTS)
 {
@@ -211,11 +211,11 @@ export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions =
             const angleWidth = πify(wedge.Ω - wedge.α)
             const bisectionAngle = wedge.α + (angleWidth / 2.0)
             
-            // the link length in λ: precalc.linkFactor (layout.rootLinkLength (Bergé)), else the
-            // root's children rootChildLength, all others 1; × linkDecay per level below
+            // the link length in λ: precalc.linkFactor (layout.rootLinkRamp (Bergé)), else the
+            // root's children rootLinkLength, all others 1; × linkDecay per level below
             // the root's children (kept inside the disk)
             let deflen = n.precalc.linkFactor !== undefined ? n.precalc.linkFactor : 1
-            if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootChildLength
+            if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootLinkLength
             const decay = o.linkDecay === 1 ? 1 : Math.pow(o.linkDecay, n.depth - 1)
 
             const nz1 = CptoCk({ θ:bisectionAngle, r:Math.min(.999, λ*decay*(deflen+L||1)) })

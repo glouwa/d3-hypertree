@@ -170,7 +170,7 @@ test('click with clickAction select selects the node under the pointer', async (
 // nothing leaves the rectangle
 test('every link connects its node and its parent, also after centering deep, zooming in and dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.navigation({ zoom: { bounds: [.02, .9] } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.navigation({ zoom: { min: .02, max: .9 } })}`)
     await waitForStable(page)
     await page.evaluate(() => {
         const deep = harness.ht.data.descendants().filter(n => n.depth === 5 && n.layout)

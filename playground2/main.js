@@ -307,7 +307,11 @@ function entryActions(node, ed) {
     if (!e) return null
     // (off: the reason in the tooltip, offButton)
     const btn = (text, title, fn, off, why) => { const b = document.createElement('button'); b.className = 'p2-btn'; b.textContent = text; b.title = title; b.onclick = fn; return offButton(b, !!off, why) }
-    const on = document.createElement('input'); on.type = 'checkbox'; on.checked = e.enabled !== false; on.title = 'applied'
+    // (an entry of a group: a radio button, one of the group at a time, the browser groups
+    // them by name; else a checkbox)
+    const on = document.createElement('input'); on.type = e.group ? 'radio' : 'checkbox'; on.checked = e.enabled !== false
+    if (e.group) on.name = 'p2-group-' + e.group
+    on.title = e.group ? `applied (one of the group ${e.group})` : 'applied'
     on.setAttribute('aria-label', 'applied')
     // (the stack read again at the click, by the name: a click before the redraw found old
     // positions; switched on, the others of its group go off: one of them at a time)
@@ -319,7 +323,8 @@ function entryActions(node, ed) {
         saveEntries(l); applyStack(off.length ? `${x.name} instead of ${off.map(y => y.name).join(', ')}` : undefined)
     }
     // its group (one of them at a time) as a small badge left of the checkbox
-    const group = e.group ? Object.assign(document.createElement('span'), { className: 'p2-entry-group', textContent: e.group,
+    // (a label: the whole pill is the radio button's click area)
+    const group = e.group ? Object.assign(document.createElement('label'), { className: 'p2-entry-group', textContent: e.group,
         title: `group ${e.group}: one of ${list.filter(y => y.group === e.group).map(y => y.name).join(', ')} at a time` }) : null
     const move = d => ()=> {
         const l = entries(), a = l.findIndex(x => x.name === node.key), b = a + d
@@ -327,11 +332,23 @@ function entryActions(node, ed) {
         ;[l[a], l[b]] = [l[b], l[a]]; saveEntries(l); applyStack(`${d < 0 ? '↑' : '↓'} ${node.key}`)
     }
     // (removing: the row's −, as every other member)
-    const out = [...(group ? [group] : []), on,
+    // (a group: the radio button inside the right end of its tag, a pill whose round end
+    // runs around the radio at a constant gap; style.css .p2-entry-group)
+    if (group) group.append(on)
+    const out = [group || on,
         btn('↑', 'up: earlier in the stack (later entries win)', move(-1), i === 0, 'up: not possible, the first entry of the stack'),
         btn('↓', 'down: later in the stack (it wins over the earlier ones)', move(1), i >= list.length - 1, 'down: not possible, the last entry of the stack')]
-    if (isPreset(e) && e.patch) out.push(btn('↺', 'reset: drop the edits of this preset', ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (x) { delete x.patch; saveEntries(l); applyStack(`reset ${x.name}`) } }))
+    // (the reset ↺ of a preset with edits: beside the +, entryLeadActions)
     return out
+}
+// left, in the column after the +: the reset of a preset with edits (↺ drops them)
+function entryLeadActions(node) {
+    if (node.depth !== 0 || node.key === 'Result') return null
+    const e = entries().find(e => e.name === node.key)
+    if (!e || !isPreset(e) || !e.patch) return null
+    const b = document.createElement('button'); b.className = 'p2-btn p2-reset'; b.textContent = '↺'; b.title = 'reset: drop the edits of this preset'
+    b.onclick = ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (x) { delete x.patch; saveEntries(l); applyStack(`reset ${x.name}`) } }
+    return [b]
 }
 // a badge that links to the row of an entry (the value it names there)
 const linkBadge = (text, kind, title, path) => ({ text, kind, title, onClick: ()=> editor && editor.reveal(path) })
@@ -453,7 +470,9 @@ function chainPath(node) {
     if (isContainer(node)) {
         // (it starts with the defaults too: they set every member); each entry hatched
         // with the colors its values below have (statusesBelow)
-        const setters = ctx.list.filter(e => setIn(e.name, path))
+        // (switched-off entries left out, also the selected row's own entry, as in the
+        // "set by" line; the override chain still lists them)
+        const setters = ctx.list.filter(e => setIn(e.name, path) && e.enabled !== false)
         box.append(el('span', 'p2-path-label', 'set below by '), hatch(link('defaults', path, '', 'the library\'s defaults'), statusesBelow('defaults', path)))
         for (const e of setters) { box.append(el('span', 'p2-path-sep', ' → ')); box.append(hatch(link(e.name, setIn(e.name, path).at, '', `${e.name} sets something below`), statusesBelow(e.name, path))) }
         return box
@@ -461,7 +480,9 @@ function chainPath(node) {
     const steps = [{ who: 'defaults', at: path, off: false }]
     for (const e of ctx.list) { const s = setIn(e.name, path); if (s) steps.push({ who: e.name, at: s.at, off: e.enabled === false }) }
     const live = steps.filter(s => !s.off), winner = live[live.length - 1]
-    steps.forEach((s, i) => {
+    // (switched-off entries left out here, also the selected row's own entry; the
+    // override chain below still lists them)
+    steps.filter(s => !s.off).forEach((s, i) => {
         if (i) box.append(el('span', 'p2-path-sep', ' → '))
         const cls = (s.off ? 'off' : s === winner ? 'wins' : s.who === 'defaults' ? 'defaults' : 'overridden') + (s.who === name ? ' here' : '')
         const title = s.off ? `${s.who}: switched off` : s === winner ? `${s.who}: its value is used` : `${s.who}: overridden by a later entry`
@@ -1009,6 +1030,7 @@ function refresh() {
         editor = createTreeEditor($('editor'), {
             schema, value,
             actions: entryActions,
+            leadActions: entryLeadActions,
             badge: entryBadge,
             nameMark: changedMark,
             open: n => n.depth < 0,                   // (every entry closed at the start)
@@ -1395,7 +1417,9 @@ function renderDataCard() {
             })()
             const shown = (e, i)=> i === 0 || !shared ? e.name : e.name.split('.').slice(shared).join('.')
             const boxes = level.map((e, i) => {
-                const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: pending.along.has(e.name) })
+                // (a level of alternatives: radio buttons, one at a time; a single preset: a checkbox)
+                const c = Object.assign(document.createElement('input'), { type: level.length > 1 ? 'radio' : 'checkbox', checked: pending.along.has(e.name) })
+                if (level.length > 1) c.name = 'p2-source-level-' + levels.indexOf(level)
                 c.onchange = ()=> {
                     if (c.checked) for (const o of level) if (o !== e) pending.along.delete(o.name)
                     c.checked ? pending.along.add(e.name) : pending.along.delete(e.name)
@@ -1412,13 +1436,14 @@ function renderDataCard() {
     } else if (!genOf(pending.value)) box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'no presets with this data' }))
     dataActions(along)
 }
-// the card's buttons: with presets ticked Add to / Replace current presets, with presets
-// but none ticked Keep current presets, without presets OK
+// the card's buttons: with presets ticked Show with current presets (the stack as it is),
+// Add to / Replace current presets; with presets but none ticked Keep current presets;
+// without presets OK
 function dataActions(along) {
     const ticked = along.some(e => pending.along.has(e.name))
     $('data-ok').hidden = ticked
     $('data-ok').textContent = along.length ? 'Keep current presets' : 'OK'
-    $('data-add').hidden = $('data-replace').hidden = !ticked
+    $('data-add').hidden = $('data-replace').hidden = $('data-current').hidden = !ticked
 }
 // OK / Replace / Add: the choice applied (a new tree only when something changed), the
 // card closed. mode 'replace': the ticked presets of the source replace the stack;
@@ -1449,7 +1474,8 @@ function applyPending(mode = 'replace') {
         }
         return out.concat(ticked.filter(t => !placed.has(t.name)))
     }
-    const next = !ticked.length ? list.filter(e => !drop.has(e.name)) : mode === 'add' ? added() : ticked
+    // ('current': the data with the stack exactly as it is, the source's presets ignored)
+    const next = mode === 'current' ? list : !ticked.length ? list.filter(e => !drop.has(e.name)) : mode === 'add' ? added() : ticked
     const sameStack = JSON.stringify(next) === JSON.stringify(list)
     $('data-card').hidden = true
     if (value === before && sameParams && sameStack) return
@@ -1464,6 +1490,7 @@ function applyPending(mode = 'replace') {
 $('data-ok').onclick = ()=> applyPending('replace')
 $('data-replace').onclick = ()=> applyPending('replace')
 $('data-add').onclick = ()=> applyPending('add')
+$('data-current').onclick = ()=> applyPending('current')
 // opening the card starts from the source in use (before the cards' own handler opens it)
 $('data-btn').addEventListener('click', ()=> { if ($('data-card').hidden) { resetPending(); renderDataCard() } })
 for (const b of sourceList.querySelectorAll('.p2-source')) b.onclick = ()=> choosePending(b.dataset.value)

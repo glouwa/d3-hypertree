@@ -292,12 +292,13 @@ test.describe('node layer option show', () => {
 })
 
 // draw.caption.shrinkAtRim (labels, labels-force, emojis): 'none' constant, 'damped' (default)
-// 1 to 0.5, 'full' like the links; times the layer option scale (bound to the data)
-test.describe('shrinkAtRim and layer scale', () => {
+// 1 to 0.5, 'full' like the links; times the size bound to the data: a text label's
+// draw.caption.size as a function, an emoji's layer option scale
+test.describe('shrinkAtRim and the size bound to the data', () => {
     const scales = (page, layer) => page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] > text, [id="${layer}"] > image`)]
         .filter(t => t.__data__.forcepoints !== undefined || layer !== 'labels-force').map(t => {
             const m = /scale\(([^)]+)\)/.exec(t.getAttribute('transform') || '')
-            return { s: m ? +m[1] : 1, k: t.__data__.distScale, damped: t.__data__.dampedDistScale }
+            return { s: m ? +m[1] : 1, k: t.__data__.distScale, damped: t.__data__.dampedDistScale, root: !t.__data__.parent }
         }), layer)
     const open = (page, query, draw, layers) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${query}`
         + (draw ? `&${S.draw(draw)}` : '')
@@ -314,9 +315,19 @@ test.describe('shrinkAtRim and layer scale', () => {
                 expectNoErrors(errors)
             })
         }
-        test(`${layer}: layer option scale multiplies the size`, async ({ page }) => {
+        if (layer === 'emojis') test(`${layer}: layer option scale multiplies the size`, async ({ page }) => {
             await open(page, query, { caption: { shrinkAtRim: 'full' } }, { [layer]: { ...(base[layer] || {}), scale: 1.5 } })
             const list = await scales(page, layer)
+            expect(list.length).toBeGreaterThan(5)
+            for (const t of list) expect(t.s).toBeCloseTo(t.k * 1.5 * factor, 6)
+        })
+        // a text label: draw.caption.size as a function of the node, relative to the root's
+        // size (the base font); the text layers have no scale of their own since 2026-11-29
+        else test(`${layer}: draw.caption.size as a function multiplies the size`, async ({ page }) => {
+            await open(page, query, { caption: { shrinkAtRim: 'full' } }, base)
+            await page.evaluate(() => harness.ht.configure({ draw: { caption: { size: n => n.parent ? '18px' : '12px' } } }))
+            await waitForStable(page)
+            const list = (await scales(page, layer)).filter(t => !t.root)
             expect(list.length).toBeGreaterThan(5)
             for (const t of list) expect(t.s).toBeCloseTo(t.k * 1.5 * factor, 6)
         })

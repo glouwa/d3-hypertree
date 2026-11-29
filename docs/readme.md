@@ -158,7 +158,7 @@ navigation: {
 | filter.culling.radius   | `.99`  | Nodes outside the circle with center 0,0 and radius `culling.radius` will be hidden. |
 | filter.culling.weightFilter.rangeNodes | `{ min:150, max:500 }` | The range of the number of visible nodes: the weight threshold is calculated automatically. `culling.weightFilter: null`: no weight culling. |
 | filter.culling.weightFilter.weight | leaves 1, inner nodes height² | The culling weight of a node, summed over the subtree. |
-| layout.type     | `'berge'`     | The layout, a typed option (`{ type, ...members }`; a switch of the type keeps the other type's members in `layout.inactive`). Bergé is currently the only one which supports efficient node culling; its own members `multirow` and `rootLinkLength`. Own layouts: `registerLayout(cls)` or a bare function as the type. |
+| layout.type     | `'berge'`     | The layout, a typed option (`{ type, ...members }`; a switch of the type keeps the other type's members in `layout.inactive`). Bergé is currently the only one which supports efficient node culling; its own members `multirow`, `rootLinkLength`, `rootLinkRamp`, `linkDecay` and the fan members. Own layouts: `registerLayout(cls)` or a bare function as the type. |
 | layout.weight   | leaves 1      | The layout weight of a node, summed over the subtree: the share of the wedge (every layout type). |
 | navigation.start | `{ type: 'fit' }` | Where the tree starts, a typed option: `fit` as loaded (its `size`, default `.97`: the outermost visible node within this part of the disk radius; its `position`: the initial translation), `overview` or `view` (`P`, `λ`): the tree zooms up to it, `api.gotoStart()` goes back. |
 
@@ -198,7 +198,7 @@ interaction: {
     onCenterNodeChange,
 }
 navigation: {
-    zoom:        { bounds, minFill, maxLinkLength },
+    zoom:        { min, max, minFill },
     bounds:      { keepTreeInView, pointerRadius },
 }
 ```
@@ -207,7 +207,8 @@ navigation: {
 |-----------------|---------------|------------------------|
 | selection.onChange | `()=> {}`  | Will be called when the user selects or deselects a node given by parameter `n`, with its new state. |
 | highlight.onChange | `()=> {}`  | The highlighted node changed (the node under the mouse, or the center node). |
-| navigation.zoom.bounds | `[1/40, .45]` | The range of the zoom λ (every zoom: the start, the wheel, pinch, gotoλ). |
+| navigation.zoom.min | `1/40` | The lower bound of the zoom λ (every zoom: the start, the wheel, pinch, gotoλ): how far out. |
+| navigation.zoom.max | `.65` | The upper bound of the zoom λ: how far in; λ is the length of a link whose parent is in the middle, so max is the longest such link. |
 | interaction.wheelFactor | `1.175` | The zoom step per wheel notch. |
 
 

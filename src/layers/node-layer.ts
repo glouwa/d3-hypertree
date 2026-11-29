@@ -13,10 +13,30 @@ export interface NodeLayerArgs extends StateLayerArgs
     fill?:       (d)=> any,
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> any,
-    show?:       'leaves' | 'all' | ((n:N)=> boolean),   // which nodes get a disk: 'leaves' (leaves, the root and nodes with hidden children: draw.node.filter), 'all', or a function
+    // which nodes get a disk: the common choices by name, a function for anything else
+    // (NodeShow; until 2026-11-29 'leaves' meant innerleaves and its test was the core
+    // option draw.node.filter)
+    show?:       NodeShow,
     // nodes with hidden children (the filter hid some of them: n.hasOutChildren, class
-    // lazy, red in the themes) are drawn this much larger
+    // lazy, red in the themes) are drawn this much larger (the only factor for them: until
+    // 2026-11-29 1.5 here and × .8 in draw.node.scale's default)
     lazyScale?:  number,
+}
+
+/**
+ * Which nodes get a disk (layer nodes, option show) among the visible ones:
+ * 'all' every node; 'leaves' the leaves of the data; 'innerleaves' (default) the ends of
+ * the tree as drawn: the leaves, the root and the inner nodes whose children the filter
+ * hid (n.hasOutChildren beyond the zoom: they end the drawn tree, their disk says there
+ * is more); or a function of the node.
+ */
+export type NodeShow = 'all' | 'leaves' | 'innerleaves' | ((n:N)=> boolean)
+
+const isLeaf = (n:N)=> !n.children || !n.children.length
+const showTests : { [name:string]: (n:N)=> boolean } = {
+    all:         ()=> true,
+    leaves:      isLeaf,
+    innerleaves: n=> isLeaf(n) || !n.parent || (n.hasOutChildren && n.isOutλ),
 }
 
 // The node disks.
@@ -27,7 +47,7 @@ export class NodeLayer implements ILayer
             invisible:   false,
             hideOnDrag:  false,
             className:   'node',
-            show:        'leaves',
+            show:        'innerleaves',
             r:           (d:N)=> ctx.model.draw.node.radius(ctx.unitdisk, d),
             transform:   (d:N)=> d.transformStrCache + ` scale(${ctx.model.draw.node.scale(d)})`,
             fill:        n=> undefined,
@@ -35,7 +55,7 @@ export class NodeLayer implements ILayer
             strokeWidth: n=> undefined,
             hover:       'path',
             selection:   'path',
-            lazyScale:   1.5,
+            lazyScale:   1.2,
         }),
         create: (ctx, name, args)=> new NodeLayer(ctx, name, args),
     }
@@ -61,10 +81,11 @@ export class NodeLayer implements ILayer
     // the nodes to draw: option data (a channel or a function), else by option show
     private data() : N[] {
         if (this.args.data) return layerData(this.view, this.args.data, this)
-        const show = this.args.show, cache = this.view.cache
-        if (!show || show === 'leaves') return cache.leafOrLazy
-        if (show === 'all') return cache.unculledNodes
-        return cache.unculledNodes.filter(show)
+        const show = this.args.show, nodes = this.view.cache.unculledNodes
+        if (show === 'all') return nodes
+        const test = typeof show === 'function' ? show : showTests[show]
+        if (!test) throw new Error(`layer ${this.name}: unknown show '${show}' (all, leaves, innerleaves or a function)`)
+        return nodes.filter(test)
     }
 
     // the radius: the layer's r, larger for nodes with hidden children (lazyScale)

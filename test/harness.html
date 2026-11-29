@@ -44,6 +44,13 @@
             selection:          { onChange: record('select') },
             onCenterNodeChange: record('center'),
         } })
+        // the tests' zoom bounds, below every entry (an entry's zoom.min / max wins): the
+        // scenes, screenshots and positions of the tests were made with the upper bound
+        // .45, the library's default until 2026-11-29 (now .65); the tests check features,
+        // not the default zoom. ?zoomDefaults=1: the library's own defaults (the test of
+        // the default, tests/zoom-default.spec.mjs)
+        if (!q.get('zoomDefaults'))
+            stack.unshift({ name: 'tests', overlay: { navigation: { zoom: { min: 1/40, max: .45 } } } })
 
         const ht = new hyt.Hypertree({ parent: document.querySelector('#tree') }, stack)
 

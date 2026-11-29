@@ -6,7 +6,7 @@ import { setClass, setStyle } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
 import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt } from './label-geometry'
 import { captionFactor } from './caption-px'
-import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, captionHeight } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, DEFAULT_MAX_LABELS } from '../filter/labels'
 
@@ -15,7 +15,8 @@ export interface LabelForceLayerArgs extends LabelChoiceLayerArgs
     className?:  string,
     text?:       (d:N)=> string,
     color?:      (d:N)=> string | undefined,   // the text color (undefined: the theme's), as the labels layer
-    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times draw.caption.shrinkAtRim
+    // (the size: draw.caption.size, a CSS size or a function of the node; until 2026-11-29
+    // also an option scale here)
     // with rootLabel: the root's label drawn like the highlighted label (box, border), at
     // full size also at the rim, kept inside the view (also when the root is filtered out
     // or out of view): it says where one is
@@ -63,7 +64,6 @@ export class LabelForceLayer implements ILayer
             text:        (d:N)=> d.precalc.label,
             color:       (d:N)=> undefined,
             background:  (n:N)=> !n.parent,
-            scale:       1,
             maxLabels:   DEFAULT_MAX_LABELS,
             hoverLabel:  false,
             hoverPathLabels: false,
@@ -134,14 +134,12 @@ export class LabelForceLayer implements ILayer
     private growth(n:N) { return this.transitions.growth(n) }
     // the root's label as the highlighted label (rootLabelHighlight)
     private pinned(n:N) { return !!(this.args.rootLabel && this.args.rootLabelHighlight && n && !n.parent) }
-    // the size of a label as drawn: layer option scale times draw.caption.shrinkAtRim, times
-    // its growth; the pinned root's at full size (no shrinking toward the rim)
+    // the size of a label as drawn: its draw.caption.size times draw.caption.shrinkAtRim,
+    // times its growth; the pinned root's at full size (no shrinking toward the rim)
     private size(n:N) {
-        if (this.pinned(n)) {
-            const s = this.args.scale, k = s === undefined || s === null ? 1 : typeof s === 'function' ? s(n) : s
-            return k * captionFactor(<any>this.view.hypertree, n) * (this.view.hypertree ? this.view.hypertree.growth : 1) * this.growth(n)
-        }
-        return labelSizeAt(this.view, this.args.scale, n) * this.growth(n)
+        if (this.pinned(n))
+            return captionFactor(<any>this.view.hypertree, n) * (this.view.hypertree ? this.view.hypertree.growth : 1) * this.growth(n)
+        return labelSizeAt(this.view, n) * this.growth(n)
     }
     // the pinned root's label inside the view: moved toward the middle while a corner of
     // its box is beyond the rim (projection.rim)
@@ -156,9 +154,10 @@ export class LabelForceLayer implements ILayer
     }
     private box(n:N) : Box {
         const k = this.size(n)
-        const { w, h } = labelSize(n, this.name + 'len', this.view.model.draw.caption.height, k)
+        const ch = captionHeight(this.view)
+        const { w, h } = labelSize(n, this.name + 'len', ch, k)
         const fp = n.forcepoints
-        return { x: fp.x, y: fp.y, w: w + paddingsFor(this.view.model.draw.caption.height).lr * k / 2, h }
+        return { x: fp.x, y: fp.y, w: w + paddingsFor(ch).lr * k / 2, h }
     }
     private gap(n:N) { return .012 * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
@@ -176,7 +175,7 @@ export class LabelForceLayer implements ILayer
         const rest = new Map<N, { x:number, y:number }>()
         for (const n of labels) {
             const k = this.size(n)
-            const { w, h } = labelSize(n, this.name + 'len', this.view.model.draw.caption.height, k)
+            const { w, h } = labelSize(n, this.name + 'len', captionHeight(this.view), k)
             const r = restCenter(n, w, h, this.gap(n), proj)
             rest.set(n, { x: r.re, y: r.im })
             const t = this.transitions.target(n)
@@ -243,7 +242,7 @@ export class LabelForceLayer implements ILayer
         function calctransform(d, i, v) {
             if (!d.forcepoints)
                 return ` translate(${d.cache.re} ${d.cache.im})`
-            // size of the label (layer option scale times draw.caption.shrinkAtRim, times its
+            // size of the label (draw.caption.size times draw.caption.shrinkAtRim, times its
             // growth), centered on its force point
             const k = T.size(d)
             return ` translate(${(d.forcepoints.x||0)-T.labellen(d)/2*k} ${d.forcepoints.y||0}) scale(${k})`

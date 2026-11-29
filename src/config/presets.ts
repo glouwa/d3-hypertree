@@ -44,7 +44,7 @@ export function highlightCell() : ModelOverlay {
 }
 
 export interface HighlightMarkerOptions {
-    size?:     number      // the marker's height in label lines (draw.caption.height / caption.ratio: the font) in the center; default 3
+    size?:     number      // the marker's height in label lines (ht.state.captionHeight / draw.caption.ratio: the font) in the center; default 3
     duration?: number      // ms of its way to the next node; default 250
 }
 
@@ -60,7 +60,7 @@ export function highlightMarker(o:HighlightMarkerOptions = {}) : ModelOverlay {
         options: {
         'cells':            { hover: false },
         'highlight-marker': { invisible: false, duration: o.duration === undefined ? 250 : o.duration,
-                              r: (ctx)=> size / 2 * ctx.model.draw.caption.height / ctx.model.draw.caption.ratio },
+                              r: (ctx)=> size / 2 * ctx.hypertree.state.captionHeight / ctx.model.draw.caption.ratio },
     },
     },
     }

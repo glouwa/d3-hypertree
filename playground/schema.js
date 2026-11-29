@@ -30,9 +30,13 @@
         // the description: the doc, the unit, the values' docs
         // (a small Markdown, rendered by the editor's details: the values' docs as a list)
         // (the doc's paragraphs, the values as a list, the unit last)
+        // (a condition, when / note: when it has no effect, as a sentence of its own; an
+        // option never editable here, when () => false: why)
         const describe = info => {
             const values = info.valueDocs ? Object.entries(info.valueDocs).map(([k, v]) => `- \`${k}\`: ${v}`).join('\n') : ''
-            return [info.doc, values, info.unit ? `Unit: ${info.unit}.` : null].filter(Boolean).join('\n\n')
+            const never = info.when && /^\(\)\s*=>\s*false$/.test(info.when.toString().trim())
+            const condition = !info.note ? null : never ? `**Not edited here:** ${info.note}.` : `**Has no effect** while ${info.note} (the playground then disables it).`
+            return [info.doc, values, info.unit ? `Unit: ${info.unit}.` : null, condition].filter(Boolean).join('\n\n')
         }
         const nullable = (type, info) => info.nullable ? [type, 'null'] : type
         const bounds = info => {
@@ -196,8 +200,20 @@
                 type: 'object', description: 'The values of the other types, kept when the type was switched: no effect, back when you switch back (shown with "show inactive").',
                 properties: Object.fromEntries(withMembers.filter(u => u !== t).map(u => [u, { type: 'object', title: u, properties: own(u) }])),
             })
+            // (the description lists every type: its doc and its own members, with their
+            // ranges; the members every type has are the option's own rows)
+            const memberLine = t => {
+                const ms = Object.entries(O.options).filter(([p]) => p.startsWith(`${path}@${t}.`))
+                if (!ms.length) return 'No members of its own.'
+                return 'Its own members: ' + ms.map(([p, m]) => {
+                    const k = p.slice(`${path}@${t}.`.length)
+                    const range = m.min !== undefined && m.max !== undefined ? ` (${m.min}–${m.max})` : m.kind === 'boolean' ? ' (on / off)' : ''
+                    return `\`${k}\`${range}`
+                }).join(', ') + '.'
+            }
+            const typesDoc = '**Types:**\n\n' + names.map(t => `- \`${t}\`: ${(info.types[t] || '').replace(/\n\n/g, ' ')} ${memberLine(t)}`).join('\n')
             parent.properties[key] = Object.assign({
-                description: describe(info),
+                description: [describe(info), typesDoc].join('\n\n'),
                 discriminator: Object.assign({ propertyName: 'type' }, withMembers.length ? { 'x-inactive': 'inactive' } : {}),
                 oneOf: names.map(t => ({
                     type: 'object', title: t, description: info.types[t] || '', required: ['type'],

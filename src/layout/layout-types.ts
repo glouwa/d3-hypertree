@@ -4,7 +4,7 @@
 // layout.* is the instance's options; ht.layout the instance (created again when a
 // layout option changes, so the per-node layout cache, culling.ts layoutNode, renews).
 //
-//   layout: { type: 'berge', multirow: true, rootLinkLength: null, weight, childOrder, rootWedge }
+//   layout: { type: 'berge', multirow: true, rootLinkLength: .5, rootLinkRamp: false, weight, childOrder, rootWedge }
 //   layout: { type: 'buchheim' }                 the other members kept in layout.inactive.berge
 //   layout: { type: (n, λ, single)=> { ... } }   an own layout as a bare function (no members)
 //   registerLayout(MyLayout)                     an own class: then layout: { type: 'mine', ... }
@@ -56,12 +56,13 @@ export class BergeLayout extends Layout {
         // the leaf children of a node with many of them in several rows (a staircase), the
         // node the angle of its columns (true); false: one row, every leaf its own angle
         multirow:       true,
-        // shorter links near the root: the root's children get this part of a link (e.g.
-        // .1), the links to the leaves the whole one, linear in between (by the place
-        // between root and leaves). null: the root's children half, all other links whole
-        rootLinkLength: null as number | null,
-        // the link length of the root's children in λ when rootLinkLength is off
-        rootChildLength: BERGE_DEFAULTS.rootChildLength,
+        // the link length of the root's children in λ (until 2026-11-29 rootChildLength; the
+        // old rootLinkLength x is rootLinkLength x with rootLinkRamp)
+        rootLinkLength: BERGE_DEFAULTS.rootLinkLength,
+        // false: only the root's children get rootLinkLength, all other links whole; true:
+        // the links grow linearly from rootLinkLength at the root's children to whole ones
+        // at the leaves (by the place between root and leaves)
+        rootLinkRamp:   false,
         // the link length × linkDecay per level (1: every link λ)
         linkDecay:      BERGE_DEFAULTS.linkDecay,
         // the staircase (multirow): every further row fanStep link lengths further out,
@@ -74,9 +75,10 @@ export class BergeLayout extends Layout {
         // the angle per node and the rows of the leaf children (data/fan-weight.ts)
         angleWeights(root, this.options.weight, this.options.multirow !== false,
                      { min: this.options.fanMin, divisor: this.options.fanRunDivisor })
-        // the link lengths: from rootLinkLength at the root's children to 1 at the leaves
+        // the link lengths with rootLinkRamp: from rootLinkLength at the root's children to
+        // 1 at the leaves (without: layoutBergé gives the root's children rootLinkLength)
+        if (!this.options.rootLinkRamp) return
         const f0 = this.options.rootLinkLength
-        if (f0 === undefined || f0 === null) return
         root.each((n:N)=> {
             if (!n.parent) return
             const t = n.depth - 1 + n.height > 0 ? (n.depth - 1) / (n.depth - 1 + n.height) : 1

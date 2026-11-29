@@ -19,7 +19,11 @@ export interface LabelLayerArgs extends LabelChoiceLayerArgs
     text?:       (d:N)=> string,
     delta?:      (d:N, i?, v?)=> C,    // the offset from the node (measured at the damped scale)
     color?:      (d:N)=> any,
-    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times draw.caption.shrinkAtRim
+    // kind 'emoji' only: the emoji's size (twice the label font) times this, a constant or
+    // a function of the node (bound to the data; default 1), times draw.caption.shrinkAtRim.
+    // A text label's size is draw.caption.size (a CSS size or a function of the node;
+    // until 2026-11-29 also this option, the two factors multiplied)
+    scale?:      number | ((n:N)=> number),
     asImage?:    boolean,      // draw each distinct text once as a bitmap and reuse it
 }
 
@@ -38,7 +42,6 @@ export class LabelLayer implements ILayer
             delta:      (d:N)=> labelOffset(ctx, d, 'labelslen'),
             color:      ()=> undefined,
             background: false,
-            scale:      1,
             maxLabels:  DEFAULT_MAX_LABELS,
             hoverLabel: false,
             hoverPathLabels: false,
@@ -96,13 +99,12 @@ export class LabelLayer implements ILayer
         this.name = name
     }
 
-    // the size: layer option scale times draw.caption.shrinkAtRim (sizeAt), a text label
-    // also times its draw.caption.size (labelSizeAt); the offset follows both; emojis
-    // twice as large
+    // the size: draw.caption.shrinkAtRim times a text label's draw.caption.size
+    // (labelSizeAt; the offset follows it), or an emoji's scale, twice as large (sizeAt)
     private transform(d:N, i?, v?) : string {
         const emoji = this.args.kind === 'emoji', delta = this.args.delta(d, i, v)
         const f = offsetFactor(this.view, d) * (emoji ? 1 : captionFactor(<any>this.view.hypertree, d))
-        const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2 : labelSizeAt(this.view, this.args.scale, d)
+        const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2 : labelSizeAt(this.view, d)
         return ` translate(${d.cache.re + delta.re*f} ${d.cache.im + delta.im*f}) scale(${k})`
     }
 
@@ -356,8 +358,8 @@ function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, 
 }
 
 // The box of a label's text in its own coordinates (the text starts at x 0 on the
-// baseline; its transform places and scales it, so draw.caption.shrinkAtRim and the layer
-// option scale are in the transform, the box is the same for 'none', 'damped' and
+// baseline; its transform places and scales it, so draw.caption.shrinkAtRim and the
+// size bound to the data are in the transform, the box is the same for 'none', 'damped' and
 // 'full'). Computed from what the initialization measured (label-measure.ts): the
 // width precalc.<layer>len and the line box (captionBox: its middle and height, the
 // distance of the lines), with no measuring in the DOM: getBBox forced a layout for

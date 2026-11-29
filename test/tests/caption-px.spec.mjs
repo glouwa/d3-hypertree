@@ -18,7 +18,7 @@ test('caption.size: a caption has that size on the screen; kept when the element
     await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ caption: { size: '14px' } })}`)
     await page.waitForTimeout(200)
     expect(await probePx(page)).toBeCloseTo(14, 1)
-    const h = await page.evaluate(() => harness.ht.args.draw.caption.height)
+    const h = await page.evaluate(() => harness.ht.state.captionHeight)
     // the element half as wide (and the svg in it, as in a page with a fluid layout): the
     // disk smaller, the captions keep their size
     await page.evaluate(() => {
@@ -28,7 +28,7 @@ test('caption.size: a caption has that size on the screen; kept when the element
     })
     await page.waitForTimeout(400)
     expect(await probePx(page)).toBeCloseTo(14, 1)
-    expect(await page.evaluate(() => harness.ht.args.draw.caption.height)).toBeGreaterThan(h * 1.5)
+    expect(await page.evaluate(() => harness.ht.state.captionHeight)).toBeGreaterThan(h * 1.5)
     // configure: another size, in another CSS unit (rem: the root's font, 16 px)
     await page.evaluate(() => harness.ht.configure({ draw: { caption: { size: '1.25rem' } } }))
     expect(await probePx(page)).toBeCloseTo(20, 1)

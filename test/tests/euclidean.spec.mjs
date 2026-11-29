@@ -99,7 +99,7 @@ for (const [kind, K] of Object.entries(KINDS)) {
 
         test('every link joins its node and its parent, also after a goto and zooming in', async ({ page }) => {
             const errors = collectErrors(page)
-            await open(page, `&${S.navigation({ zoom: { bounds: [.02, .9] } })}`)
+            await open(page, `&${S.navigation({ zoom: { min: .02, max: .9 } })}`)
             await waitForStable(page)
             await page.evaluate(() => {
                 const deep = harness.ht.data.descendants().filter(n => n.depth === 4 && n.layout)

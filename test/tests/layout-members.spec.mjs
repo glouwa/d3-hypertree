@@ -14,7 +14,7 @@ const helpers = () => {
     }
 }
 
-test('Bergé rootChildLength and linkDecay: the root\'s children and the deeper links', async ({ page }) => {
+test('Bergé rootLinkLength and linkDecay: the root\'s children and the deeper links', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=nTree&depth=4&childs=2')
     await page.evaluate(helpers)
@@ -26,9 +26,9 @@ test('Bergé rootChildLength and linkDecay: the root\'s children and the deeper 
             return { child: Math.hypot(c.layout.z.re, c.layout.z.im), deep: __hdist(c.layout.z, g.layout.z) }
         }
         const base = measure()
-        ht.configure({ layout: { rootChildLength: .25 } })
+        ht.configure({ layout: { rootLinkLength: .25 } })
         const shortRoot = measure()
-        ht.configure({ layout: { rootChildLength: .5, linkDecay: .7 } })
+        ht.configure({ layout: { rootLinkLength: .5, linkDecay: .7 } })
         const decayed = measure()
         return { base, shortRoot, decayed, λ }
     })

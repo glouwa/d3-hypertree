@@ -2,8 +2,8 @@
 // a function giving one per node. In the units of the disk a label would be as large as
 // the disk (4 px on a phone, much larger on a big screen); here the font of the labels
 // (CSS, in em: the font size of the svg scales them) is set so a caption has the size on
-// the screen, and draw.caption.height (the label boxes, the placement) caption.ratio
-// times that font. The projection does not change the size (the rim shrink does,
+// the screen, and ht.state.captionHeight (the label boxes, the placement) caption.ratio
+// times that font (until 2026-11-29 the option draw.caption.height). The projection does not change the size (the rim shrink does,
 // draw.caption.shrinkAtRim: label-geometry.ts rimScale). With a function, the font is
 // the root's size and every other label a factor of it (captionFactor: in its
 // transform and its box alike). Kept when the tree's element changes its size
@@ -26,8 +26,9 @@ export type CaptionSize = string | ((n:N, css:CaptionCss)=> string)
 export interface CaptionHost {
     data?:     N
     view_:     { parent:HTMLElement, html?:HTMLElement }
-    args:      { draw: { caption: { size:CaptionSize, ratio:number, height:number } } }
-    configure: (overlay:any)=> any
+    args:      { draw: { caption: { size:CaptionSize, ratio:number } } }
+    state:     { captionHeight:number }
+    remeasureLabels: ()=> void                 // the labels measured again and a frame
 }
 
 // per tree: the screen pixels of each CSS size met (resolved in the tree's element), the
@@ -102,8 +103,13 @@ export function captionFactor(ht:CaptionHost | undefined, n:N) : number {
     return cssPx(ht, s) / base
 }
 
-/** Sizes the labels to draw.caption.size (nothing without an SVG yet). */
-export function sizeCaptions(ht:CaptionHost) : void {
+/**
+ * Sizes the labels to draw.caption.size (nothing without an SVG yet). changed: the size
+ * option itself changed (configure, reconfigure): the labels measured and drawn again even
+ * when the base font stayed (a function with the same root size gives the other labels
+ * new factors; until 2026-11-29 nothing was drawn then).
+ */
+export function sizeCaptions(ht:CaptionHost, changed = false) : void {
     const html = ht.view_ && ht.view_.html
     const ud = html && <SVGGElement>html.querySelector('.unitDisc')
     const svg = ud && ud.ownerSVGElement
@@ -131,9 +137,10 @@ export function sizeCaptions(ht:CaptionHost) : void {
     svg.style.fontSize = `${font / em}px`
     const captionHeight = font * ht.args.draw.caption.ratio
     // unchanged (a resize that kept the scale): no measuring, no frame
-    if (svg.style.fontSize === before && Math.abs(captionHeight - ht.args.draw.caption.height) < 1e-9) return
+    if (!changed && svg.style.fontSize === before && Math.abs(captionHeight - ht.state.captionHeight) < 1e-9) return
     // the label boxes follow (the labels are measured again, a frame)
-    ht.configure({ draw: { caption: { height: captionHeight } } })
+    ht.state.captionHeight = captionHeight
+    ht.remeasureLabels()
 }
 
 /**

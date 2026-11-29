@@ -7,7 +7,8 @@ import { N } from '../data/n'
 export interface MeasureHost {
     data:  N
     view_: { html?: HTMLElement }
-    args:  { draw: { caption: { font: string } } }
+    args:  { draw: { caption: { font: string, ratio: number } } }
+    state: { captionHeight: number }
     update: { data: ()=> void }
 }
 
@@ -75,9 +76,11 @@ export function measureLabels(ht:MeasureHost) : void {
     let context = canvases.get(ht)
     if (!context) canvases.set(ht, context = document.createElement("canvas").getContext("2d"))
     const metrics = captionMetrics(ht, context)
-    // no SVG yet: the geometry font, calibrated by hand for a screen without scaling
-    const font = metrics ? metrics.font : ht.args.draw.caption.font
-    const factor = metrics ? metrics.factor : 1/200
+    // no SVG yet: the family draw.caption.font at a canvas size of 100 px, scaled to the
+    // label font in disk units (the line height / ratio; until 2026-11-29 the option
+    // held a size too, '6.5px Roboto', with a factor 1/200 calibrated by hand)
+    const font = metrics ? metrics.font : `100px ${ht.args.draw.caption.font}`
+    const factor = metrics ? metrics.factor : ht.state.captionHeight / ht.args.draw.caption.ratio / 100
     context.font = font
     // the web font (e.g. Roboto) not loaded yet: measured with a fallback; loaded now
     // (the canvas does not request it, the SVG text may not have yet) and measured

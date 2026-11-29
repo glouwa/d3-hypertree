@@ -1,7 +1,7 @@
 import { compositing } from './planes'
 import { N } from '../data/n'
 import { ILayer } from './layer'
-import { paddingsFor } from '../layers/label-geometry'
+import { paddingsFor, captionHeight } from '../layers/label-geometry'
 import { captionBox } from '../layers/label-measure'
 
 export interface D3UpdatePatternArgs
@@ -93,8 +93,8 @@ export class D3UpdatePattern
     {
         this.mainSvgGroup.selectAll('rect.caption-background').remove()
         var svgRootHere = this.mainSvgGroup
-        var draw = this.args.layer.view.model.draw
-        var hypertree = this.args.layer.view.hypertree
+        var layerView = this.args.layer.view
+        var hypertree = layerView.hypertree
 
         this.mainSvgGroup.selectAll("text")
         .each(function(d:N, i, v:SVGTextElement[])
@@ -104,9 +104,9 @@ export class D3UpdatePattern
             var view:any = v[i]
             var w = d.precalc[layername+'len'] || 0
             var lines = view.childElementCount || 1          // multi-line labels: one tspan per line
-            var ch = draw.caption.height
+            var ch = captionHeight(layerView)
             var h = ch * lines
-            // the room around the text grows with caption.height (paddingsFor); the box is
+            // the room around the text grows with the caption height (paddingsFor); the box is
             // centered on the text (captionBox: measured), not on a point a fixed .01 above
             // the baseline: a font larger than the one that was calibrated for sat high
             // in its box (the main page of the Tree of Life: 2.5 px above, 5 below)

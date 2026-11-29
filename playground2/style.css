@@ -13,12 +13,12 @@ body { display: flex; flex-direction: column; }
 #ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px 10px; border-bottom: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
 #ribbon > * { flex: none; }
 #ribbon .spacer { flex: 1 1 0; }
-#ribbon h1 { flex-basis: 100%; font-size: 17px; margin: 0; font-weight: 600; }   /* a line of its own */
+#ribbon h1 { flex-basis: 100%; font-size: 17px; line-height: 24px; margin: 0; font-weight: 600; }   /* a line of its own */
 #ribbon h1 span { color: var(--muted); font-weight: 400; }
 #ribbon label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
 /* (not the tree editor's own controls in the API card: its triangle, + and − keep their
    look, the tree lines their place) */
-#ribbon select:not(.ote *), #ribbon button:not(.ote *) { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
+#ribbon select:not(.ote *), #ribbon button:not(.ote *) { font: inherit; line-height: 18px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
 #ribbon button:not(.ote *) { cursor: pointer; }
 /* the buttons at the right (Reset … Open as test): all as wide as the widest */
 #ribbon .spacer ~ button { width: 7.5em; text-align: center; }
@@ -42,7 +42,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #editor .ote-plus, #editor .ote-minus, #editor .p2-btn { height: 17px; line-height: 15px; }
 #editor .ote-expander { height: 19px; line-height: 19px; }
 /* the filter above the tree (object-tree-editor setFilter) */
-#tree-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 2em 12px 6px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
+#tree-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 18px 12px; padding: 2em 12px 18px;   /* (1em more before the tools line and before the tree: 12px, the bar's font) */ border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
 /* the filter field: a magnifier at its left, so it reads as a search field */
 #tree-filter input[type=search] { flex: 1; min-width: 0; font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px 4px 26px;
     background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%238a92a3' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.3'/%3E%3Cpath d='M9.2 9.2 12.5 12.5'/%3E%3C/svg%3E") no-repeat 8px center;
@@ -52,7 +52,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* the second line: Expand all / Collapse all on the left, show inactive / show options right-aligned */
 #tree-filter .p2-tree-tools { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 #tree-filter .p2-tree-switches { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-#tree-filter .p2-tree-tool { white-space: nowrap; font: inherit; font-size: 11px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+#tree-filter .p2-tree-tool { white-space: nowrap; font: inherit; font-size: 11px; line-height: 15px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
 #tree-filter .p2-tree-tool:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
 #tree-filter label { display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 /* Data: below the tree (the tree scrolls above it), collapsible */
@@ -119,7 +119,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #details .p2-path-step { line-height: 1.4; }
 /* the details' caption: the option's name and its type twice the editor's size (the
    tooltips keep theirs: the same classes) */
-#details .ote-tt-head { font-size: 28px; line-height: 1.2; gap: 0 12px; overflow-wrap: anywhere; }
+#details .ote-tt-head { font-size: 28px; line-height: 34px; gap: 0 12px; overflow-wrap: anywhere; }
 /* the type's section (the editor's): 1em before and after its line, as the chains' */
 #details .ote-tt-schema { margin-top: 1em; padding-top: 1em; }
 #details .ote-tt-head .ote-tt-typename { font-size: 24px; }
@@ -174,7 +174,7 @@ main { flex: 1; display: flex; min-height: 0; }
    (7.2em of 11px), the longer clean-up labels wrap onto two lines (the rows' right padding
    takes 6px off the last column) */
 .p2-entry-chain { display: grid; grid-template-columns: minmax(0, 1fr) 88px 94px; column-gap: 4px; }
-.p2-entry-clean .p2-chain-btn { white-space: normal; line-height: 1.25; padding: 2px 4px; }
+.p2-entry-clean .p2-chain-btn { white-space: normal; line-height: 14px; padding: 2px 4px; }
 .p2-entry-chain > * { grid-column: 1 / -1; }
 .p2-entry-chain > .p2-chain-step, .p2-entry-chain > .p2-entry-clean { display: grid; grid-template-columns: subgrid; column-gap: 4px; }
 .p2-entry-chain .p2-chain-act, .p2-entry-chain .p2-chain-btns { display: contents; }
@@ -353,7 +353,24 @@ main { flex: 1; display: flex; min-height: 0; }
 #log b { color: var(--accent); font-weight: 600; }
 
 /* the entries' buttons in the preset tree */
+/* the reset of a preset with edits, beside the + (in the editor's lead column) */
+#editor .p2-reset { width: var(--ote-minus-w, 20px); height: 17px; line-height: 15px; padding: 0; font-size: 13px; border-radius: 4px; text-align: center; box-sizing: border-box; }   /* (the dimensions of the +) */
 /* an entry's group (one of its group at a time): a small tag left of its checkbox */
-.p2-entry-group { font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 7px; color: var(--muted); background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line); white-space: nowrap; cursor: help; }
+/* with the radio button inside its right end: the pill as high as the radio plus the gap
+   above and below, its radius half of that, so its round end and the radio are concentric
+   at a constant gap (--p2-pill-gap); the radio above the pill, clickable */
+.p2-entry-group { --p2-radio: 13px; --p2-pill-gap: 2px;
+    display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box;
+    height: calc(var(--p2-radio) + 2 * var(--p2-pill-gap) + 2px); border-radius: calc((var(--p2-radio) + 2 * var(--p2-pill-gap) + 2px) / 2);
+    padding: 0 var(--p2-pill-gap) 0 7px; font-size: 10px; line-height: 1;
+    color: var(--muted); background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line); white-space: nowrap; cursor: pointer; }
+/* the radio drawn by CSS (not the native control): the native one is snapped to whole
+   device pixels and the pill's border is not, so in rows at fractional positions the radio
+   sat up to a pixel off center; drawn like the pill, both stay concentric */
+.p2-entry-group > input[type=radio] { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: var(--p2-radio); height: var(--p2-radio); margin: 0; flex: none;
+    position: relative; z-index: 1; cursor: pointer; border-radius: 50%; border: 2px solid var(--muted); background: var(--panel); }
+.p2-entry-group > input[type=radio]:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 3px, var(--panel) 4px); }
+.p2-entry-group > input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.p2-entry-group:hover > input[type=radio]:not(:checked) { border-color: var(--text); }
 .p2-btn { font: inherit; padding: 0 6px; height: 20px; line-height: 18px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
 .p2-btn:disabled, .p2-btn.p2-off { opacity: .35; cursor: help; }

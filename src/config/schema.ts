@@ -112,11 +112,11 @@ export interface BergeLayoutOptions extends LayoutBase {
     // the leaf children of a node with many of them in several rows (a staircase), the
     // node the angle of its columns (true); false: one row, every leaf its own angle
     multirow:       boolean
-    // shorter links near the root: the root's children get this part of a link (e.g.
-    // .1), the links to the leaves the whole one, linear in between (by the place
-    // between root and leaves). null: the root's children rootChildLength, all other links whole
-    rootLinkLength: number | null
-    rootChildLength: number                          // the root's children's link length in λ without rootLinkLength
+    rootLinkLength: number                           // the root's children's link length in λ (e.g. .5)
+    // false: all other links whole; true: shorter links near the root, growing linearly
+    // from rootLinkLength at the root's children to whole ones at the leaves (by the place
+    // between root and leaves)
+    rootLinkRamp:   boolean
     linkDecay:      number                           // the link length × this per level (1: every link λ)
     fanStep:        number                           // the staircase: every further row this many link lengths out
     fanMin:         number                           // a staircase from this many leaf children on
@@ -301,7 +301,7 @@ export interface RelatednessOptions {
 export interface NodeOptions {
     radius:         (ud:IUnitDisk, n:N)=> number
     scale:          (n:N)=> number
-    filter:         (n:N)=> boolean                  // which nodes get a disk (layer nodes, show 'leaves')
+    // (which nodes get a disk: the nodes layer's option show; until 2026-11-29 also filter here)
 }
 
 /** The links (the arc layers, the stem). */
@@ -316,13 +316,16 @@ export interface LinkOptions {
 
 /** The labels' size (layers/label-measure.ts, layers/caption-px.ts). */
 export interface CaptionOptions {
-    font:           string                           // only without an SVG to measure in (hypertree.ts captionMetrics)
-    height:         number                           // the height of a label line in disk units
+    // the font family the labels are measured in while there is no SVG to measure in
+    // (label-measure.ts; the size comes from size); with an SVG the CSS's font counts
+    font:           string
     // the labels' font size as a CSS size ('13px', '0.9rem', '1.2em': resolved in the
     // tree's element), or a function giving one per node (some labels larger); the
-    // projection does not change it, the rim shrink (shrinkAtRim) does. height is set to
-    // ratio times the font; kept on resize (layers/caption-px.ts)
+    // projection does not change it, the rim shrink (shrinkAtRim) does; kept on resize
+    // (layers/caption-px.ts)
     size:           CaptionSize
+    // the height of a label line (its box) this many times the font: measured into
+    // ht.state.captionHeight (disk units)
     ratio:          number
     shrinkAtRim:    'none' | 'damped' | 'full'       // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
 }
@@ -388,13 +391,15 @@ export interface HoldOptions {
 
 /** The zoom λ: where it may be (layout/fit.ts, hypertree.ts clampλ; navigation.zoom). */
 export interface ZoomOptions {
-    bounds:         [ number, number ]               // [min, max]; start zoom, wheel, pinch and gotoλ stay inside
+    // the range of λ: start zoom, wheel, pinch and gotoλ stay inside. λ is the length of
+    // a normal link whose parent is in the middle of the disk (share of the disk radius),
+    // so max is the longest such link when zoomed in. (Until 2026-11-29 the pair bounds:
+    // a preset could not set one end alone)
+    min:            number
+    max:            number
     // the tree never fills less than this share of the disk radius (e.g. .9): the
-    // lower bound is computed per tree after loading, replacing bounds[0]
+    // lower bound is computed per tree after loading, replacing min
     minFill:        number | null
-    // a normal link with its parent in the middle of the disk is at most this long
-    // (share of the disk radius, e.g. .5): the upper bound, replacing bounds[1]
-    maxLinkLength:  number | null
 }
 
 /** The animations of goto, gotoNode, gotoHome, gotoλ, gotoOverview. */
@@ -411,9 +416,6 @@ export type DeepPartial<T> = { [P in keyof T]?: T[P] extends (...a:any[])=> any 
 
 const π = Math.PI
 const isLeaf = (n:N)=> !n.children || !n.children.length
-const isRoot = (n:N)=> !n.parent
-const hasLazy = (n:N)=> n.hasOutChildren && n.isOutλ
-const hasCircle = (n:N)=> hasLazy(n) || isRoot(n) || isLeaf(n)
 
 /**
  * The core defaults (everything but the layers; those come from the layer classes,
@@ -450,9 +452,9 @@ export const coreDefaults = () : HypertreeArgs => ({
         transformation:     { type: 'hyperbolic' },
         start:              { type: 'fit' } as StartOptions,   // the types' members: startTypes
         zoom: {
-            bounds:         [ 1/40, .45 ],
+            min:            1/40,
+            max:            .65,
             minFill:        null,
-            maxLinkLength:  null,
         },
         bounds: {
             keepTreeInView: true,
@@ -496,16 +498,16 @@ export const coreDefaults = () : HypertreeArgs => ({
                                 const linkWidth = ud.args.model.draw.link.width(d) / (d.distScale > 1e-9 ? d.distScale : 1)
                                 return linkWidth * (isLeaf(d) ? 1.5 : .5)
                             },
-            scale:          (d:N)=> d.distScale * (hasLazy(d) ? .8 : 1),
-            filter:         hasCircle,
+            // (nodes with hidden children larger: the nodes layer's lazyScale; until
+            // 2026-11-29 also × .8 here, against its 1.5)
+            scale:          (d:N)=> d.distScale,
         },
         link: {
             width:          (d:N)=> .025 * d.distScale * d.precalc.weightScale,
             curvature:      1,
         },
         caption: {
-            font:           '6.5px Roboto',
-            height:         .04,
+            font:           'Roboto',
             size:           '12px',
             ratio:          1.25,
             shrinkAtRim:    'damped',
@@ -611,8 +613,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'layers':                     'layers',
     'draw':                       'frame',
     'draw.caption.font':          'labels',
-    'draw.caption.height':        'labels',
-    'draw.caption.size':          'none',       // configure measures and sets caption.height (layers/caption-px.ts)
+    'draw.caption.size':          'none',       // configure measures ht.state.captionHeight and measures the labels again (layers/caption-px.ts)
     'draw.caption.ratio':         'none',
     'draw.link.curvature':        'layers',     // the arc layers take it as their default when they are created
     'navigation':                 'none',
@@ -620,14 +621,12 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'navigation.transformation':  'layers',     // a new transformation (the view kept), the unit disk built again
     'interaction':                'none',
     'navigation.bounds.pointerRadius': 'layers',  // the interaction layer takes it when it is created (its capture circle)
-    // the zoom bounds depend on the loaded tree only: computed again, λ clamped (zoom.minFill /
-    // zoom.maxLinkLength apply over bounds)
-    'navigation.zoom.bounds':         'bounds',
-    'navigation.zoom.minFill':        'bounds',
-    'navigation.zoom.maxLinkLength':  'bounds',
+    // the zoom bounds depend on the loaded tree only: computed again, λ clamped (zoom.min,
+    // zoom.max; zoom.minFill applies over min)
+    'navigation.zoom':                'bounds',
 }
 
-/** The effect of a changed option path (e.g. 'draw.caption.height'), without what it implies. */
+/** The effect of a changed option path (e.g. 'draw.caption.font'), without what it implies. */
 export function effectOf(path:string) : Effect {
     // the kept members of another type of a typed option (config/typed.ts): no effect
     if (/(^|\.)inactive(\.|$)/.test(path)) return 'none'

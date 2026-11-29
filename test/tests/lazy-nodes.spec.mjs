@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // Red nodes (class lazy, n.hasOutChildren): the filter hid some of their children.
-// They are drawn larger (nodes layer option lazyScale, default 1.5), and the class
+// They are drawn larger (nodes layer option lazyScale, default 1.2; draw.node.scale has no
+// own factor for them since 2026-11-29), and the class
 // follows the view (it was set only when a disk was created).
 
 const state = page => page.evaluate(() => {
@@ -18,14 +19,14 @@ const state = page => page.evaluate(() => {
             out.lazy++
             // some child is not visible
             if (!n.children || n.children.every(ch => visible.has(ch))) out.noHiddenChild++
-            if (Math.abs(drawn - 1.5 * r) > 1e-9) out.wrongRadius++
+            if (Math.abs(drawn - 1.2 * r) > 1e-9) out.wrongRadius++
         }
         else if (Math.abs(drawn - r) < 1e-9) out.plainRadiusOk++
     }
     return out
 })
 
-test('red nodes: exactly the drawn nodes with hidden children, 1.5 times as large', async ({ page }) => {
+test('red nodes: exactly the drawn nodes with hidden children, 1.2 times as large', async ({ page }) => {
     const errors = collectErrors(page)
     // a tree too large for rangeNodes: the filter hides children
     const filterOpt = S.filter({ culling: { weightFilter: { rangeNodes: { min: 60, max: 120 } } } })

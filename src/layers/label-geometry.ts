@@ -15,8 +15,14 @@ import { captionFactor }   from './caption-px'
 
 export interface Box { x:number, y:number, w:number, h:number }   // center, size
 
-// the room around a label's text in its background box, at the default caption.height
-// .05; paddingsFor: for any caption.height (the box keeps its shape when an application
+/**
+ * The height of a label line in disk units (ht.state.captionHeight: draw.caption.size
+ * times draw.caption.ratio, measured; layers/caption-px.ts).
+ */
+export const captionHeight = (ctx:LayerContext) : number => ctx.hypertree.state.captionHeight
+
+// the room around a label's text in its background box, at a caption height of
+// .05; paddingsFor: for any caption height (the box keeps its shape when an application
 // sizes its labels, e.g. in screen pixels: until v2 the paddings stayed .08 / .02, so
 // larger labels got relatively thin boxes, smaller ones thick ones)
 export const paddingLeftRight = .08
@@ -25,8 +31,9 @@ export function paddingsFor(captionHeight:number) : { lr:number, tb:number } {
     return { lr: captionHeight * paddingLeftRight / .05, tb: captionHeight * paddingTopBottom / .05 }
 }
 
-// Size of labels and emojis: the layer option scale (a number or a function of the
-// node, bound to the data; default 1) times the rim factor of draw.caption.shrinkAtRim:
+// Size of labels and emojis: a size bound to the data (a text label: draw.caption.size,
+// labelSizeAt; an emoji: its layer's option scale, a number or a function of the node,
+// default 1, sizeAt) times the rim factor of draw.caption.shrinkAtRim:
 // 'none' constant, 'damped' (default) from 1 in the center to 0.5 at the rim,
 // 'full' like the links (to 0 at the rim). Times the growth of the tree while it zooms
 // up from a point (Hypertree.animateUp: from 0 to 1; else 1). The rim factor is the
@@ -45,12 +52,13 @@ export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undef
     return rimScale(ctx, d) * s
 }
 /**
- * A text label's size: sizeAt times its size relative to the base font (draw.caption.size
- * as a function of the node: some labels larger; caption-px.ts captionFactor). The
- * label layers use it for the text and its box alike.
+ * A text label's size: the rim factor times its size relative to the base font
+ * (draw.caption.size as a function of the node: some labels larger; caption-px.ts
+ * captionFactor). The label layers use it for the text and its box alike. (Until
+ * 2026-11-29 also times the layer option scale.)
  */
-export function labelSizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undefined, d:N) : number {
-    return sizeAt(ctx, scale, d) * captionFactor(<any>ctx.hypertree, d)
+export function labelSizeAt(ctx:LayerContext, d:N) : number {
+    return rimScale(ctx, d) * captionFactor(<any>ctx.hypertree, d)
 }
 // offsets (delta) are measured at the damped scale: factor for the actual rim scale
 export const offsetFactor = (ctx:LayerContext, d:N)=> rimScale(ctx, d) / dampedDiskScale(d)

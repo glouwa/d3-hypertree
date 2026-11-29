@@ -20,7 +20,6 @@ export class TransformationCache
     // child of a node in it); adjustMagic counts only the others against rangeNodes
     focusCount?:    number
     links:          N[]
-    leafOrLazy:     N[]
     spezialNodes:   N[]
     paths:          N[]
     weights:        N[]

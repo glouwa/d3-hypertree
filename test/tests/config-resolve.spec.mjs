@@ -9,16 +9,16 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => {
         const { model, provenance } = hyt.resolveModel(hyt.defaults(), [
-            { name: 'preset', overlay: { filter: { culling: { radius: .5 } }, navigation: { zoom: { bounds: [.1, .2] } } } },
-            { name: 'app',    overlay: { filter: { culling: { weightFilter: { rangeNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { bounds: [.3, .4] } } } },
+            { name: 'preset', overlay: { filter: { culling: { radius: .5 } }, navigation: { zoom: { min: .1, max: .2 } } } },
+            { name: 'app',    overlay: { filter: { culling: { weightFilter: { rangeNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { max: .4 } } } },
         ])
         return {
             alpha: model.filter.culling.weightFilter.alpha,
             range: model.filter.culling.weightFilter.rangeNodes,
             layers: model.layers.stack.length,
-            whence: ['filter.culling.radius', 'filter.culling.weightFilter.alpha', 'filter.culling.weightFilter.rangeNodes.min', 'navigation.zoom.bounds', 'layers.stack']
+            whence: ['filter.culling.radius', 'filter.culling.weightFilter.alpha', 'filter.culling.weightFilter.rangeNodes.min', 'navigation.zoom.min', 'navigation.zoom.max', 'layers.stack']
                 .map(p => [p, hyt.whence(provenance, p)]),
-            λbounds: model.navigation.zoom.bounds,
+            λbounds: [model.navigation.zoom.min, model.navigation.zoom.max],
             culling: {
                 radius: model.filter.culling.radius,
             },
@@ -27,11 +27,11 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     expect(r.culling.radius).toBe(.5)
     expect(r.alpha).toBe(1.05)                    // a default next to an overridden sibling stays
     expect(r.range).toEqual({ min: 7, max: 9 })
-    expect(r.λbounds).toEqual([.3, .4])           // arrays replace; the later overlay wins
+    expect(r.λbounds).toEqual([.1, .4])           // objects merge: the later overlay wins where it sets a member
     expect(r.layers).toBeGreaterThan(10)
     expect(r.whence).toEqual([
         ['filter.culling.radius', 'preset'], ['filter.culling.weightFilter.alpha', 'defaults'], ['filter.culling.weightFilter.rangeNodes.min', 'app'],
-        ['navigation.zoom.bounds', 'app'], ['layers.stack', 'defaults'],
+        ['navigation.zoom.min', 'preset'], ['navigation.zoom.max', 'app'], ['layers.stack', 'defaults'],
     ])
 })
 
@@ -118,7 +118,7 @@ test('the model given to the component is an overlay: ht.args is the resolved mo
     expect(r.wheelFactor).toBe(1.5)
     expect(r.holdDuration).toBe(500)
     expect(r.from).toEqual(['interaction', 'defaults'])   // the provenance names the stack's entries (the test's own entry "interaction")
-    expect(r.layerArgs).toBe(1.5)                   // a layer's default comes from the layer class
+    expect(r.layerArgs).toBe(1.2)                   // a layer's default comes from the layer class
     expectNoErrors(errors)
 })
 
@@ -153,7 +153,9 @@ test('configure(): changes options at runtime and updates what they affect', asy
         const ht = harness.ht
         const heightBefore = document.querySelector('[id="labels"] rect.caption-background').getAttribute('height')
         const effects = [
-            ht.configure({ draw: { caption: { height: .1 } } }),                       // labels: measured again, redrawn
+            // the label line height (ht.state.captionHeight) measured again from size × ratio,
+            // the labels measured again and redrawn (by caption-px.ts, not by the effect)
+            ht.configure({ draw: { caption: { ratio: 3 } } }),
             ht.configure({ interaction: { wheelFactor: 2 } }),                       // none: read at the next wheel
             ht.configure({ layers: { options: { cells: { invisible: false } } } }),   // layers: the stack is built again
         ]
@@ -167,7 +169,7 @@ test('configure(): changes options at runtime and updates what they affect', asy
         wheelFactor: ht.args.interaction.wheelFactor,
         }
     })
-    expect(r.effects).toEqual(['labels', 'none', 'layers'])
+    expect(r.effects).toEqual(['none', 'none', 'layers'])
     expect(r.heightAfter).toBeGreaterThan(r.heightBefore * 2)
     expect(r.wheelFactor).toBe(2)
     expect(r.from).toBe('configure')
@@ -175,13 +177,13 @@ test('configure(): changes options at runtime and updates what they affect', asy
     expectNoErrors(errors)
 })
 
-test('configure maxLinkLength: the zoom bounds again (effect bounds), λ clamped, the tree not loaded again', async ({ page }) => {
+test('configure the zoom bounds: computed again (effect bounds), λ clamped, the tree not loaded again', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=6&childs=2&${S.navigation({ zoom: { maxLinkLength: .5 } })}`)
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.navigation({ zoom: { max: .5 } })}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht, data = ht.data, state = ht.state.transformation.state
         state.λ = .45
-        const effect = ht.configure({ navigation: { zoom: { maxLinkLength: .3 } } })
+        const effect = ht.configure({ navigation: { zoom: { max: .3 } } })
         return { effect, same: ht.data === data, λ: state.λ, max: ht.zoomBounds[1] }
     })
     expect(r.effect).toBe('bounds')
@@ -200,7 +202,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         let loads = 0
         const loader = ok => { loads++; hyt.nTree(ok, 5, 3) }
         const base = { layers: { options: { 'labels-force': { invisible: false } } }, data: { loader: loader } }
-        const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'labels-force': { scale: 1.5 } } }, navigation: { zoom: { maxLinkLength: .5 } } }
+        const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'emojis': { scale: 1.5 } } }, navigation: { zoom: { max: .75 } } }
         await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
         await new Promise(ok => setTimeout(ok, 300))
         const data1 = ht.data
@@ -208,7 +210,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         const state = ht.state.transformation.state
         // a zoom the disk does not allow (above its λ bound), and a grandchild of the
         // root a little beside the center
-        state.λ = .45
+        state.λ = .7
         ht.layout.place(ht.data, state.λ)
         const g = ht.data.children[0].children[1], z = g.layout.z
         state.P = { re: -z.re + .04, im: -z.im - .03 }
@@ -216,14 +218,14 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         await new Promise(ok => setTimeout(ok, 500))
         const anchor = ht.unitdisk.cache.centerNode, pos = n => n.cacheDisk || n.cache
         const anchorAt = { re: pos(anchor).re, im: pos(anchor).im }
-        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale, max: ht.zoomBounds[1] }
-        // the disk: no projection, no scale, no zoom.maxLinkLength in the new overlay
+        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['emojis'].args.scale, max: ht.zoomBounds[1] }
+        // the disk: no projection, no scale, no zoom.max in the new overlay
         const effect = ht.reconfigure([{ name: 'base', overlay: base }, { name: 'view', overlay: {} }])
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
         return {
             effect, loads, sameData: ht.data === data1,
             before,
-            after: { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale,
+            after: { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['emojis'].args.scale,
                      max: ht.zoomBounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
                      // the center node where it was in the disk (λ clamped, the layout changed)
                      anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
@@ -231,13 +233,13 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
             drawn: document.querySelectorAll('#tree #link-arcs path').length,
         }
     })
-    expect(r.before).toEqual({ projection: 'schwarz-christoffel', scale: 1.5, max: .5 })
+    expect(r.before).toEqual({ projection: 'schwarz-christoffel', scale: 1.5, max: .75 })
     expect(r.effect).toBe('layers')
     expect(r.loads).toBe(1)                                 // loaded by setModel only
     expect(r.sameData).toBe(true)
     expect(r.after.projection).toBe('poincare')
     expect(r.after.scale).toBe(1)                           // the layer's default again
-    expect(r.after.max).toBeLessThan(.5)                    // λbounds of the defaults, no zoom.maxLinkLength
+    expect(r.after.max).toBe(.65)                           // the defaults' zoom.max
     expect(r.after.λ).toBeLessThanOrEqual(r.after.max)              // clamped to the disk's bound
     expect(Math.hypot(r.after.anchorAt.re, r.after.anchorAt.im)).toBeGreaterThan(.01)   // a real test: off the center
     expect(r.after.anchorMoved).toBeLessThan(1e-6)

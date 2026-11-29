@@ -6,7 +6,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt } from './label-geometry'
-import { paddingLeftRight, paddingTopBottom, paddingsFor } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, captionHeight as captionHeightOf } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
 
@@ -14,7 +14,8 @@ export interface LabelPlacementLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
     text?:       (n:N)=> string,
-    scale?:       number | ((n:N)=> number),   // size bound to the data (default 1), times draw.caption.shrinkAtRim
+    // (the size: draw.caption.size, a CSS size or a function of the node; until 2026-11-29
+    // also an option scale here)
     // a line from a label to its node: 'auto' for labels placed away from their node,
     // 'always', 'never'
     leaderLines?: 'auto' | 'always' | 'never',
@@ -48,7 +49,6 @@ export class LabelPlacementLayer implements ILayer
             data:        (layer:LabelPlacementLayer)=> labelsWithHover(ctx.unitdisk, layer.args),
             text:        (d:N)=> d.precalc.label,
             background:  false,
-            scale:       1,
             maxLabels:   DEFAULT_MAX_LABELS,
             hoverLabel:  false,
             hoverPathLabels: false,
@@ -94,7 +94,7 @@ export class LabelPlacementLayer implements ILayer
         this.name = name
     }
 
-    private size(n:N) { return labelSizeAt(this.view, this.args.scale, n) }
+    private size(n:N) { return labelSizeAt(this.view, n) }
     private gap(n:N) { return .012 * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
     // the drawn box: centered on the drawn position, scaled by the growth
@@ -133,7 +133,7 @@ export class LabelPlacementLayer implements ILayer
     /** Places the labels; returns true if the set of drawn labels changed. */
     private place() : boolean {
         const labels = this.data().slice().sort((a, b)=> this.priority(b) - this.priority(a))
-        const captionHeight = this.view.model.draw.caption.height
+        const captionHeight = captionHeightOf(this.view)
         const boxes:Box[] = []
         const placed:N[] = []
         const last = new Map<N, string>()

@@ -1,5 +1,5 @@
-// The zoom bounds and the start zoom of a tree: navigation.zoom.minFill / zoom.maxLinkLength
-// (the λ bounds) and navigation.start (fit: its size, the first view), computed after loading.
+// The zoom bounds and the start zoom of a tree: navigation.zoom.min / max with minFill
+// over min (the λ bounds) and navigation.start (fit: its size, the first view), computed after loading.
 
 import { N }                   from '../data/n'
 import { HypertreeArgs, startTypes } from '../config/schema'
@@ -33,19 +33,20 @@ function reachAt(ht:FitHost, λ:number) : number {
  * navigation.zoom.minFill: the lower λ bound at which the visible tree, with the root in
  * the middle, still reaches zoom.minFill of the disk radius (the radius grows with λ, so a
  * bisection). Zooming out further would leave the tree a small spot in the middle. A
- * tree that never reaches it (small, or bounded by maxLinkLength) must reach minFill of
+ * tree that never reaches it (small, or bounded by zoom.max) must reach minFill of
  * its largest reach (at the upper bound) instead, so the zoom keeps a range.
- * navigation.zoom.maxLinkLength: the upper bound. In layoutBergé a link whose parent is in
+ * The upper bound is zoom.max as configured: in layoutBergé a link whose parent is in
  * the middle is λ long (a normal link; leaves among many siblings get an extra length
  * L, staggered outward, and are not the measure: bounding those made the normal links
- * a third as long), so λ = zoom.maxLinkLength.
+ * a third as long), so zoom.max is the longest normal link in the middle. (Until
+ * 2026-11-29 also zoom.maxLinkLength, which only replaced the upper bound.)
  */
 export function applyλBounds(ht:FitHost) : void {
     if (!ht.data) return
     // always from the configured values (ht.args): the result goes into the state, so a
     // later computation (another layout, minFill off) never starts from an earlier result
     const zoom = ht.args.navigation.zoom
-    const configured:[number, number] = [zoom.bounds[0], zoom.maxLinkLength || zoom.bounds[1]]
+    const configured:[number, number] = [zoom.min, zoom.max]
     const fill = zoom.minFill
     if (!fill) {
         const [lo, hi] = configured
@@ -59,7 +60,7 @@ export function applyλBounds(ht:FitHost) : void {
     // the filter adapted since (a live change gives the bounds of a fresh tree)
     const magic = ht.state.magic
     ht.state.magic = MAGIC_START
-    // a tree that never reaches minFill (small, or bounded by maxLinkLength) must fill
+    // a tree that never reaches minFill (small, or bounded by zoom.max) must fill
     // minFill of its largest reach instead: before, its lower bound became the upper one
     // and the zoom was frozen (lo = hi)
     const reachMax = reachAt(ht, max)
@@ -108,7 +109,7 @@ export function findInitλ(ht:FitHost) : void {
         reachAt(ht, lo)
     }
     ht.findingInitλ = false
-    // the start zoom obeys navigation.zoom.bounds like every other zoom
+    // the start zoom obeys navigation.zoom.min / max like every other zoom
     const fitλ = ht.state.transformation.state.λ
     const startλ = ht.clampλ(fitλ)
     if (startλ !== fitλ) {
