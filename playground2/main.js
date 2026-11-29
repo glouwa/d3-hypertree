@@ -30,12 +30,47 @@ if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); par
 // the start: the presets the app composes a branch page in the rectangle view of
 // (hypertree-of-life treeOfLife.page on a desktop: highlight.cell, common (its label size,
 // 13 px), clade, the view), each its own entry
-const START_STACK = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' }]
+// A stack's levels: each a list of alternatives, one of them at a time (a level without a
+// list has one; test/config.js SOURCES). In the tree every alternative is an entry: the
+// chosen one on, the others off, all with the level's group (the dot segments their
+// names share, the last of them: highlight.cell | highlight.marker → 'highlight',
+// treeOfLife.view.rect | disk | ball → 'view'); switching one on switches the others of
+// its group off (entryActions)
+// (a level { group, of }: its alternatives with the group's name, else the derived one)
+const levelsOf = raw => (raw || []).map(l => Array.isArray(l) ? l : l && Array.isArray(l.of) ? Object.assign([...l.of], { group: l.group }) : [l])
+const groupOf = level => {
+    if (level.length < 2) return null
+    if (level.group) return level.group
+    const parts = level.map(e => e.name.split('.'))
+    let k = 0
+    while (k < parts[0].length - 1 && parts.every(p => p.length > k + 1 && p[k] === parts[0][k])) k++
+    return k ? parts[0][k - 1] : 'one of'
+}
+// the stack entries of levels: per level the chosen alternative on (by name: chosen, else
+// the first, which stays off when the source has it off: the phone), the others off. A
+// level without a choice (chosen given, none of it) is left out, unless it is off at
+// first anyway (the phone presets: then in the stack, off)
+const expandLevels = (levels, chosen) => levels.flatMap(level => {
+    const offAtFirst = level.every(e => e.enabled === false)
+    const pick = chosen ? level.find(e => chosen.has(e.name)) : level[0]
+    if (!pick && !offAtFirst) return []
+    const group = groupOf(level)
+    return level.map(e => {
+        const o = JSON.parse(JSON.stringify(e))
+        delete o.enabled
+        if (group) o.group = group
+        const on = e === pick && !(e.enabled === false && !chosen)
+        if (!on) o.enabled = false
+        return o
+    })
+})
+const START_STACK = expandLevels(levelsOf(CFG.APP_BRANCH_PAGE))
 // the stack a data source brings (test/config.js SOURCES, the third member: e.g. the
 // preset tree's on-click links): it replaces the stack, on the start and when the source
 // is chosen in the Data card (its presets ticked)
 const sourceValue = ()=> params.get('file') ? 'file:' + params.get('file') : 'gen:' + (params.get('gen') || 'nTree')
-const sourceStack = value => ((CFG.SOURCES.find(s => s[0] === value) || [])[2]) || []
+const sourceLevels = value => levelsOf((CFG.SOURCES.find(s => s[0] === value) || [])[2])
+const sourceStack = value => expandLevels(sourceLevels(value))
 if (!params.has('stack')) params.set('stack', JSON.stringify(sourceStack(sourceValue()).length ? sourceStack(sourceValue()) : START_STACK))
 const entries = ()=> CFG.parseStack(params)
 const saveEntries = list => {
@@ -43,6 +78,7 @@ const saveEntries = list => {
         const o = { name: e.name }
         if (e.options) o.options = e.options
         if (e.enabled === false) o.enabled = false
+        if (e.group) o.group = e.group                                     // one of its group at a time
         if (CFG.entryKind(e) === 'own') { o.own = true; o.overlay = e.overlay || {} }
         if (e.patch && Object.keys(e.patch).length) o.patch = e.patch      // the edits of a preset
         return o
@@ -273,15 +309,25 @@ function entryActions(node, ed) {
     const btn = (text, title, fn, off, why) => { const b = document.createElement('button'); b.className = 'p2-btn'; b.textContent = text; b.title = title; b.onclick = fn; return offButton(b, !!off, why) }
     const on = document.createElement('input'); on.type = 'checkbox'; on.checked = e.enabled !== false; on.title = 'applied'
     on.setAttribute('aria-label', 'applied')
-    // (the stack read again at the click, by the name: a click before the redraw found old positions)
-    on.onchange = ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (!x) return; x.enabled = on.checked ? undefined : false; saveEntries(l); applyStack() }
+    // (the stack read again at the click, by the name: a click before the redraw found old
+    // positions; switched on, the others of its group go off: one of them at a time)
+    on.onchange = ()=> {
+        const l = entries(), x = l.find(x => x.name === node.key); if (!x) return
+        x.enabled = on.checked ? undefined : false
+        const off = on.checked && x.group ? l.filter(y => y !== x && y.group === x.group && y.enabled !== false) : []
+        off.forEach(y => { y.enabled = false })
+        saveEntries(l); applyStack(off.length ? `${x.name} instead of ${off.map(y => y.name).join(', ')}` : undefined)
+    }
+    // its group (one of them at a time) as a small badge left of the checkbox
+    const group = e.group ? Object.assign(document.createElement('span'), { className: 'p2-entry-group', textContent: e.group,
+        title: `group ${e.group}: one of ${list.filter(y => y.group === e.group).map(y => y.name).join(', ')} at a time` }) : null
     const move = d => ()=> {
         const l = entries(), a = l.findIndex(x => x.name === node.key), b = a + d
         if (a < 0 || b < 0 || b > l.length - 1) return
         ;[l[a], l[b]] = [l[b], l[a]]; saveEntries(l); applyStack(`${d < 0 ? '↑' : '↓'} ${node.key}`)
     }
     // (removing: the row's −, as every other member)
-    const out = [on,
+    const out = [...(group ? [group] : []), on,
         btn('↑', 'up: earlier in the stack (later entries win)', move(-1), i === 0, 'up: not possible, the first entry of the stack'),
         btn('↓', 'down: later in the stack (it wins over the earlier ones)', move(1), i >= list.length - 1, 'down: not possible, the last entry of the stack')]
     if (isPreset(e) && e.patch) out.push(btn('↺', 'reset: drop the edits of this preset', ()=> { const l = entries(), x = l.find(x => x.name === node.key); if (x) { delete x.patch; saveEntries(l); applyStack(`reset ${x.name}`) } }))
@@ -289,6 +335,22 @@ function entryActions(node, ed) {
 }
 // a badge that links to the row of an entry (the value it names there)
 const linkBadge = (text, kind, title, path) => ({ text, kind, title, onClick: ()=> editor && editor.reveal(path) })
+// a clickable line of the details (a chain's level, a value of the list) reachable by the
+// keyboard: Tab focuses it (the tree's focus outline, style.css), Enter or Space acts as
+// its click. key names the line across redraws: a click redraws the details (the
+// selection moves), the line with the same key in the new details gets the focus back
+// (with the tree's focus frame, as a clicked tree row)
+let focusAgain = null
+function focusable(el, key) {
+    el.tabIndex = 0
+    el.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === el) { ev.preventDefault(); el.click() } })
+    if (key) {
+        el.addEventListener('pointerdown', ()=> { focusAgain = key }, true)
+        el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') focusAgain = key }, true)
+        if (focusAgain === key) setTimeout(()=> { if (el.isConnected && focusAgain === key) { el.focus({ preventScroll: true }); focusAgain = null } }, 60)
+    }
+    return el
+}
 // beside a row: an entry's kind; in an entry, per value, whom it overrides (earlier
 // entries) and by whom it is overridden (later ones; the last wins), as links; in
 // Result where each value comes from
@@ -494,6 +556,7 @@ function entryValuesView(node) {
         if (isKept(full)) { line.classList.add('p2-kept'); line.title = 'kept for a switch back to its type (no effect): ' + line.title }
         // (a kept value: the tree shows the kept ones too, so the row can be revealed)
         line.onclick = () => { if (isKept(full) && !editor.showInactive) setShowInactive(true); editor.reveal([e.name, ...full], { select: false }) }   // the path opened, the row pulsing; the selection stays
+        focusable(line, 'value:' + JSON.stringify([e.name, ...full]))
         box.append(line)
     }
     return box
@@ -614,7 +677,7 @@ function baseChainView(node) {
         const r = el('div', `p2-chain-step${x.enabled === false ? ' off' : ''}`,
             el('span', 'p2-chain-main', el('span', 'p2-chain-who', badge), el('span', 'p2-entry-compare', value), x.enabled === false ? el('span', 'p2-chain-note', 'switched off') : null),
             el('span', 'p2-chain-act'))
-        r.onclick = ev => { if (!ev.target.closest('button')) badge.click() }
+        r.onclick = ev => { if (!ev.target.closest('button')) badge.click() }; focusable(r, 'entry:' + x.name)
         box.append(r)
     }
     return box
@@ -660,10 +723,10 @@ function entryChainView(node) {
             if (c.conflicts.length) merge.classList.add('p2-conflict')
             act = el('span', 'p2-chain-btns', move, merge)
         }
-        const r = el('div', `p2-chain-step${self ? ' source here' : ''}${x.enabled === false ? ' off' : ''}`,
+        const r = el('div', `p2-chain-step${self ? ' here' : ''}${x.enabled === false ? ' off' : ''}`,
             el('span', 'p2-chain-main', el('span', 'p2-chain-who', badge), el('span', 'p2-entry-compare', value), x.enabled === false ? el('span', 'p2-chain-note', 'switched off') : null),
             el('span', 'p2-chain-act', act))
-        r.onclick = ev => { if (!ev.target.closest('button')) badge.click() }
+        r.onclick = ev => { if (!ev.target.closest('button')) badge.click() }; focusable(r, 'entry:' + x.name)
         box.append(r)
     }
     return box
@@ -692,7 +755,7 @@ function chainView(node) {
             el('span', 'p2-chain-main', el('span', 'p2-chain-who', badge), el('span', 'p2-chain-value', value), note ? el('span', 'p2-chain-note', note) : null),
             el('span', 'p2-chain-act', actions ? chainButton(who, source, path) : null))
         // (a level that does not set it has no node to go to: only its buttons act)
-        if (state !== 'unset') { r.title = badge.title; r.onclick = e => { if (!e.target.closest('button')) badge.click() } }
+        if (state !== 'unset') { r.title = badge.title; r.onclick = e => { if (!e.target.closest('button')) badge.click() }; focusable(r, 'level:' + who) }
         box.append(r)
     }
     // the badge of a level that does not set it: not a link (no node there)
@@ -1268,15 +1331,24 @@ const GEN_KEYS = ['depth', 'childs', 'n', 'arms']
 // presets of the source (SOURCES' third member) ticked to be loaded along
 let pending = null
 const genOf = value => value.startsWith('gen:') ? value.slice(4) : null
+// the presets of a source ticked at first: per level the alternative the stack has (the
+// source in use: e.g. the ball view chosen), else its first
+// (the source in use: the stack's entries that are on; another source: per level the first
+// alternative, a level whose first is off at first (the phone) none)
+const alongOf = value => {
+    const inUse = value === sourceValue()
+    const on = new Set(inUse ? entries().filter(e => e.enabled !== false).map(e => e.name) : [])
+    return new Set(sourceLevels(value).map(l => inUse ? (l.find(e => on.has(e.name)) || {}).name : l[0].enabled === false ? undefined : l[0].name).filter(Boolean))
+}
 function resetPending() {
     const value = sourceValue()
     pending = { value, params: Object.fromEntries(GEN_KEYS.filter(k => params.has(k)).map(k => [k, params.get(k)])),
-                along: new Set(sourceStack(value).map(e => e.name)) }
+                along: alongOf(value) }
 }
 function choosePending(value) {
     if (pending.value === value) return
     pending = { value, params: value === sourceValue() ? Object.fromEntries(GEN_KEYS.filter(k => params.has(k)).map(k => [k, params.get(k)])) : {},
-                along: new Set(sourceStack(value).map(e => e.name)) }
+                along: alongOf(value) }
     renderDataCard()
 }
 // the Data button names the source in use
@@ -1306,15 +1378,36 @@ function renderDataCard() {
         input.onkeydown = e => { if (e.key === 'Enter') applyPending() }
         const l = document.createElement('label'); l.append(label + ' ', input); box.append(l)
     }
-    const along = sourceStack(pending.value)
+    const levels = sourceLevels(pending.value), along = levels.flat()
     if (along.length) {
         box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'presets of this data:' }))
-        for (const e of along) {
-            const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: pending.along.has(e.name) })
-            c.onchange = ()=> { c.checked ? pending.along.add(e.name) : pending.along.delete(e.name); dataActions(along) }
-            const l = Object.assign(document.createElement('label'), { className: 'p2-source-preset', title: JSON.stringify(e) })
-            l.append(c, ' ' + e.name)
-            box.append(l)
+        // a line per level; its alternatives side by side: ticking one takes the others of
+        // the level off (one at a time), ticking it off leaves the level out
+        for (const level of levels) {
+            const line = Object.assign(document.createElement('div'), { className: 'p2-source-level' })
+            // (the first alternative by its full name, the others without the dot segments
+            // they share with it: highlight.cell | marker, treeOfLife.view.rect | disk | ball)
+            const shared = level.length < 2 ? 0 : (()=> {
+                const parts = level.map(e => e.name.split('.'))
+                let k = 0
+                while (k < parts[0].length - 1 && parts.every(p => p.length > k + 1 && p[k] === parts[0][k])) k++
+                return k
+            })()
+            const shown = (e, i)=> i === 0 || !shared ? e.name : e.name.split('.').slice(shared).join('.')
+            const boxes = level.map((e, i) => {
+                const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: pending.along.has(e.name) })
+                c.onchange = ()=> {
+                    if (c.checked) for (const o of level) if (o !== e) pending.along.delete(o.name)
+                    c.checked ? pending.along.add(e.name) : pending.along.delete(e.name)
+                    boxes.forEach((b, i)=> { b.checked = pending.along.has(level[i].name) })
+                    dataActions(along)
+                }
+                const l = Object.assign(document.createElement('label'), { className: 'p2-source-preset', title: JSON.stringify(e) + (level.length > 1 ? ' (one of ' + level.map(o => o.name).join(', ') + ')' : '') })
+                l.append(c, ' ' + shown(e, i))
+                line.append(l)
+                return c
+            })
+            box.append(line)
         }
     } else if (!genOf(pending.value)) box.append(Object.assign(document.createElement('div'), { className: 'p2-source-note', textContent: 'no presets with this data' }))
     dataActions(along)
@@ -1337,11 +1430,24 @@ function applyPending(mode = 'replace') {
     const kind = value.slice(0, value.indexOf(':')), v = value.slice(kind.length + 1)
     const sameParams = GEN_KEYS.every(k => (params.get(k) || undefined) === pending.params[k])
     const list = entries()
-    const ticked = sourceStack(value).filter(e => pending.along.has(e.name)).map(e => JSON.parse(JSON.stringify(e)))
-    const drop = new Set(sourceStack(before).map(e => e.name))
+    // per level with a ticked alternative: all its alternatives as entries, the ticked one
+    // on, the others off (one group); a level without one left out; in the source's order.
+    // Dropped: every alternative of the source before
+    const ticked = expandLevels(sourceLevels(value), pending.along)
+    const drop = new Set(sourceLevels(before).flat().map(e => e.name))
+    // add: a level's entries take the place of the stack's entries of that level (the
+    // first of them; the ball view chosen: rect, disk and ball where the rectangle was),
+    // the others are appended
     const added = () => {
-        const out = list.map(e => ticked.find(t => t.name === e.name) || e)
-        return out.concat(ticked.filter(t => !list.some(e => e.name === t.name)))
+        const out = [], placed = new Set()
+        for (const e of list) {
+            const t = ticked.find(t => t.name === e.name)
+            if (!t) { out.push(e); continue }
+            const level = sourceLevels(value).find(l => l.some(x => x.name === e.name))
+            const block = ticked.filter(x => level.some(y => y.name === x.name))
+            if (!block.some(x => placed.has(x.name))) { out.push(...block); block.forEach(x => placed.add(x.name)) }
+        }
+        return out.concat(ticked.filter(t => !placed.has(t.name)))
     }
     const next = !ticked.length ? list.filter(e => !drop.has(e.name)) : mode === 'add' ? added() : ticked
     const sameStack = JSON.stringify(next) === JSON.stringify(list)
@@ -1533,11 +1639,19 @@ function apiCard() {
 }
 apiCard()
 $('test-btn').onclick = ()=> window.open('../test/harness.html?' + params.toString(), '_blank')
-// Reset: the page without parameters (the start: the n-ary tree, the preset playground);
-// the stack with its edits lives only in the URL, so it asks first
+// Reset: what the URL keeps dropped (the stack with its edits, the data and its settings),
+// the start again (the n-ary tree, the app's branch page presets), in the running page:
+// no reload, the tree loads the start data (setModel), the panels stay. The stack lives
+// only in the URL, so it asks first. (Until 2026-11-29 a reload: location.search = '')
 $('reset-btn').onclick = ()=> {
     if (!confirm('Reset the playground? The stack, its edits and the data settings are dropped (copy the link first to keep them).')) return
-    location.search = ''
+    for (const k of [...params.keys()]) params.delete(k)
+    params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1')
+    params.set('stack', JSON.stringify(START_STACK))
+    reloadData('reset')
+    history.replaceState(null, '', location.pathname)      // the URL without the dropped state
+    resetPending(); dataButton()
+    log('reset', 'the start: the n-ary tree, the app\'s branch page presets')
 }
 
 // --- the log -------------------------------------------------------------------------

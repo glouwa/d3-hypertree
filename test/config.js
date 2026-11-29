@@ -51,7 +51,21 @@
     // the data
 
     const DATA_PARAMS = ['gen', 'depth', 'childs', 'n', 'arms', 'file', 'lang', 'labels', 'multiline', 'icons', 'iconPercent', 'values']
-    const APP_BRANCH_PAGE = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' }]
+    // every preset of hypertree-of-life's pages (treeOfLife.page composes them in this
+    // order). A level with alternatives: a list, one of them at a time, the first by default,
+    // or { group, of: [...] } with the group's name; an entry with enabled: false is off at
+    // first (the phone version). The Data card shows a level in one line, the tree every
+    // alternative as an entry (the chosen one on, a group tag beside it)
+    const APP_BRANCH_PAGE = [
+        [{ name: 'highlight.cell' }, { name: 'highlight.marker' }],
+        { name: 'treeOfLife.common' },
+        { group: 'page', of: [{ name: 'treeOfLife.clade' }, { name: 'treeOfLife.overview' }] },
+        // (the views of the app's dropdown; glatzhofer, band and half-band stay in the
+        // playground's Add preset, not in the stack)
+        [{ name: 'treeOfLife.view.rect' }, { name: 'treeOfLife.view.disk' }, { name: 'treeOfLife.view.ball' }],
+        { name: 'treeOfLife.phone', enabled: false },
+        { name: 'treeOfLife.phone.rect', enabled: false },
+    ]
     const SOURCES = [
         ['gen:nTree', 'Generator: n-ary tree'],
         ['gen:star', 'Generator: star'],
@@ -79,6 +93,7 @@
         ['file:fixtures/aves.d3.json', 'Hyperbolic Tree of Life: Aves', APP_BRANCH_PAGE, { nodes: 28449, doc: 'birds' }],
     ]
     // (the third member, optional: the stack entries the source brings along, plain JSON;
+    // a level may be a list of alternatives, one of them at a time (the first by default);
     // playground 2 adds them at the end of the stack when the source is chosen. The fourth,
     // optional: { nodes, doc }, a file's node count and what it is, shown in the Data card)
 
@@ -265,5 +280,5 @@
         return hyt.composeOverlays(...buildStack(q, options).map(e => e.overlay))
     }
 
-    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, applyUnset, UNSET, DATA_PARAMS, SOURCES }
+    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, applyUnset, UNSET, DATA_PARAMS, SOURCES, APP_BRANCH_PAGE }
 })()

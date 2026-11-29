@@ -136,7 +136,7 @@ main { flex: 1; display: flex; min-height: 0; }
 /* every level in two columns: the entry (its badge in the short chain's colors, a container's hatched; a level that does not set the value only framed light grey) and its value,
    then its button (Move here, Merge); a level that does not set the value transparent, the
    one whose value is used bold, the source of the buttons marked */
-.p2-chain-step { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 3px 6px 3px 14px; border-radius: 4px; cursor: pointer; }   /* (room before the badges, beside the selection bar) */
+.p2-chain-step { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 3px 6px 3px 14px; border-radius: 0; cursor: pointer; }   /* (room before the badges, beside the selection bar; square like the tree rows: the selection bar and the focus frame without rounded corners) */
 .p2-chain-step:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }   /* the whole row goes to the level */
 /* an entry's values (its row selected): path and value per line, a click goes to the value */
 /* the values a typed option keeps for its other types: greyed; the switch in the head */
@@ -151,7 +151,7 @@ main { flex: 1; display: flex; min-height: 0; }
 .p2-effect-doc { color: var(--muted); font-size: 12px; }
 .p2-values-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .p2-values-inactive { display: flex; align-items: center; gap: 4px; font-weight: normal; text-transform: none; letter-spacing: 0; cursor: pointer; }
-.p2-entry-value { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+.p2-entry-value { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 0; cursor: pointer; }   /* (square like the tree rows) */
 .p2-entry-value:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }
 .p2-entry-path { font-family: ui-monospace, Consolas, monospace; color: var(--muted); overflow-wrap: break-word; }
 /* the type sign in a column of its own: a wrapped path stays beside it */
@@ -200,8 +200,14 @@ main { flex: 1; display: flex; min-height: 0; }
 .p2-chain-step.wins .p2-chain-value { font-weight: 600; }
 .p2-chain-step.off { opacity: .5; }
 .p2-chain-step.source { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-/* the level of the selected row: the editor's mark of the selected row (a blue bar at the left edge) */
-.p2-chain-step.here { box-shadow: inset 6px 0 var(--accent); }
+/* the level of the selected row: exactly the tree's selection (object-tree-editor
+   .ote-row.ote-selected: a 6 px bar at the left edge, the name bold) and its focus
+   (.ote-row:focus: a 2 px outline inside), in the chains and the values list alike */
+.p2-chain-step.here { box-shadow: inset 6px 0 var(--ote-accent, var(--accent)); }
+.p2-chain-step.here.source { background: none; }      /* (selected: only the selection, as in the tree) */
+.p2-chain-step.here .p2-chain-who .ote-badge { font-weight: 600; }
+
+.p2-chain-step:focus, .p2-entry-value:focus { outline: 2px solid var(--ote-accent, var(--accent)); outline-offset: -2px; }   /* (on every focus, as the tree rows: a click too) */
 .p2-chain-who { justify-self: start; }
 .p2-chain-value { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
 .p2-chain-note { flex-basis: 100%; color: var(--muted); font-size: 11px; }
@@ -249,6 +255,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #source-params { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 #source-params:empty { display: none; }
 #source-params label { gap: 4px; }
+/* a level of the source's presets: its alternatives side by side (one at a time) */
+#source-params .p2-source-level { display: flex; flex-wrap: nowrap; gap: 16px; white-space: nowrap; }   /* (one line: the card grows) */
 #data-card { min-width: 340px; }
 #preset-card { min-width: 260px; max-height: 75vh; overflow: auto; }
 #ribbon .card .p2-list .p2-source:disabled, #ribbon .card .p2-list .p2-source:disabled:hover,
@@ -345,5 +353,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #log b { color: var(--accent); font-weight: 600; }
 
 /* the entries' buttons in the preset tree */
+/* an entry's group (one of its group at a time): a small tag left of its checkbox */
+.p2-entry-group { font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 7px; color: var(--muted); background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--line); white-space: nowrap; cursor: help; }
 .p2-btn { font: inherit; padding: 0 6px; height: 20px; line-height: 18px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
 .p2-btn:disabled, .p2-btn.p2-off { opacity: .35; cursor: help; }
