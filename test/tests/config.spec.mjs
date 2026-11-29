@@ -90,32 +90,35 @@ test.describe('layer options', () => {
         })
     }
 
-    // the factor scales the arc's sagitta: 2 bends twice as far as 1 (a smaller radius),
-    // .5 half as far (a larger one), the end points stay
-    test('link curvature as a factor: the sagitta scales, the end points stay', async ({ page }) => {
+    // the curvature is the constant of the arcs' formula (projection/bend.ts): 1 the
+    // hyperbolic geodesic, its middle nearer the center than the chord's; −1 a sphere's
+    // great circle, its middle farther out (the links arch outward); the end points stay
+    test('link curvature: 1 arcs toward the center, −1 outward like routes over a sphere', async ({ page }) => {
         const errors = collectErrors(page)
         await openTree(page, `gen=nTree&depth=6&childs=2`)
         const r = await page.evaluate(() => {
-            const sagitta = d => {
-                const m = /^M (\S+) (\S+) A (\S+) \S+, 0, (\d), (\d), (\S+) (\S+)$/.exec(d)
-                if (!m) return null
-                const [x1, y1, R, large, , x2, y2] = [+m[1], +m[2], +m[3], +m[4], +m[5], +m[6], +m[7]]
-                const h = Math.hypot(x2 - x1, y2 - y1) / 2, s = R - Math.sqrt(Math.max(0, R * R - h * h))
-                return { s: large ? 2 * R - s : s, ends: [x1, y1, x2, y2].map(v => v.toFixed(6)).join() }
+            const shape = k => {
+                harness.ht.configure({ draw: { link: { curvature: k } } })
+                return [...document.querySelectorAll('#link-arcs path')].map(p => {
+                    const L = p.getTotalLength(), a = p.getPointAtLength(0), b = p.getPointAtLength(L), m = p.getPointAtLength(L / 2)
+                    return { ends: [a.x, a.y, b.x, b.y].map(v => v.toFixed(4)).join(), out: Math.hypot(m.x, m.y) - Math.hypot((a.x + b.x) / 2, (a.y + b.y) / 2), arc: / A /.test(p.getAttribute('d')) }
+                })
             }
-            const draw = k => { harness.ht.configure({ draw: { link: { curvature: k } } }); return [...document.querySelectorAll('#link-arcs path')].map(p => p.getAttribute('d')) }
-            const one = draw(1), two = draw(2), half = draw(.5)
-            let n = 0, ok = 0
-            for (let i = 0; i < one.length; i++) {
-                const a = sagitta(one[i]), b = sagitta(two[i]), c = sagitta(half[i])
-                if (!a || !b || !c || a.s < 1e-4) continue
+            const hyp = shape(1), sph = shape(-1)
+            let n = 0, inward = 0, outward = 0, ends = 0
+            for (let i = 0; i < hyp.length; i++) {
+                if (!hyp[i].arc || !sph[i].arc || Math.abs(hyp[i].out) < 1e-4) continue
                 n++
-                if (Math.abs(b.s / a.s - 2) < 1e-3 && Math.abs(c.s / a.s - .5) < 1e-3 && a.ends === b.ends && a.ends === c.ends) ok++
+                if (hyp[i].out < 0) inward++
+                if (sph[i].out > 0) outward++
+                if (hyp[i].ends === sph[i].ends) ends++
             }
-            return { n, ok }
+            return { n, inward, outward, ends }
         })
         expect(r.n).toBeGreaterThan(10)
-        expect(r.ok).toBe(r.n)
+        expect(r.inward).toBe(r.n)
+        expect(r.outward).toBe(r.n)
+        expect(r.ends).toBe(r.n)
         expectNoErrors(errors)
     })
 

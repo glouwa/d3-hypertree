@@ -1,7 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp, arcCenter }       from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
-import { line, bentQuad } from './bend'
+import { line, quadThrough, diskArcMiddle } from './bend'
 import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'
 
 // The half band: the Cayley half-plane (geometry/cayley.ts) under the inverse hyperbolic
@@ -107,19 +107,9 @@ export class HalfBandProjection implements Projection
 
     private diskOf(v:ViewPos) : C { return v.disk || this.toDisk(v) }
 
-    /** The midpoint of the disk geodesic from a to b (the circle orthogonal to the rim). */
-    private arcMiddle(a:C, b:C) : C {
-        const m = { re: (a.re + b.re) / 2, im: (a.im + b.im) / 2 }
-        const arc = arcCenter(a, b), c = arc.c
-        const r = Math.hypot(a.re - c.re, a.im - c.im)
-        const d = Math.hypot(m.re - c.re, m.im - c.im)
-        if (!isFinite(r) || r > 1000 || d < 1e-12) return m
-        return { re: c.re + (m.re - c.re) * r / d, im: c.im + (m.im - c.im) * r / d }
-    }
-
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (curvature === 0) return line(a, b)
-        return bentQuad(a, b, this.toView(this.arcMiddle(this.diskOf(a), this.diskOf(b))), curvature)
+        return quadThrough(a, b, this.toView(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature)))
     }
 
     circle(center:C, r:number) {

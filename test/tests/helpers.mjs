@@ -144,7 +144,7 @@ export const S = {
     interaction: i => stack(own('interaction', { interaction: i })),
     layers:      l => stack(own('layers', { layers: { options: l } })),
     model:       m => stack(own('model', m)),
-    layoutType:  t => stack(own('layout', { layout: { type: '@' + t } })),
+    layoutType:  t => stack(own('layout', { layout: { type: t } })),
     // no culling: an unreachable minimum makes the weight filter's magic grow until
     // nothing is culled, and the whole disk
     FILTER_OFF:  stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, rangeNodes: { min: 1e9, max: 1e10 } } } } })),

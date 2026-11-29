@@ -72,11 +72,11 @@ test.describe('interaction', () => {
         expectNoErrors(errors)
     })
 
-    // λ (the zoom) is limited to interaction.zoom.bounds [min, max] everywhere: the
+    // λ (the zoom) is limited to navigation.zoom.bounds [min, max] everywhere: the
     // computed start zoom, mouse wheel, pinch and the API. Values outside are set
     // to the nearest bound.
     const λ = page => page.evaluate(() => harness.ht.unitdisk.args.transformation.state.λ)
-    const bounds = page => page.evaluate(() => harness.ht.args.interaction.zoom.bounds)
+    const bounds = page => page.evaluate(() => harness.ht.args.navigation.zoom.bounds)
     const wheel = async (page, dy, steps) => {
         const box = await diskBox(page)
         await page.mouse.move(box.x + box.width / 2 + 50, box.y + box.height / 2 - 50)
@@ -91,7 +91,7 @@ test.describe('interaction', () => {
         const [, max] = await bounds(page)
         expect(await λ(page)).toBeCloseTo(max, 9)
         // custom bounds: a start below the minimum is raised to it
-        await openTree(page, `gen=nTree&depth=5&childs=8&${S.interaction({ zoom: { bounds: [0.8, 0.9] } })}`)
+        await openTree(page, `gen=nTree&depth=5&childs=8&${S.navigation({ zoom: { bounds: [0.8, 0.9] } })}`)
         expect(await λ(page)).toBeCloseTo(0.8, 9)
         expect((await counts(page)).nodes).toBeGreaterThan(10)
         expectNoErrors(errors)

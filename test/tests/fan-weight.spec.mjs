@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// layout.options.berge.multirow (src/models/n/fan-weight.ts): the leaf children of a
+// layout.multirow, Bergé (src/data/fan-weight.ts): the leaf children of a
 // node with many of them in several rows (a staircase, fanRun(k) leaves per run); the
 // node needs the angle of its runs (columns), not of its leaves. Default true; false:
 // one row, every leaf its own angle.
@@ -17,7 +17,7 @@ const state = page => page.evaluate(() => {
         binaryL: binary.children.map(c => c.layout.wedge.L),
     }
 })
-const off = `${S.layout({ options: { berge: { multirow: false } } })}`
+const off = `${S.layout({ multirow: false })}`
 
 test('multirow (default): a fan weighs its columns, the leaf weights stay', async ({ page }) => {
     const errors = collectErrors(page)

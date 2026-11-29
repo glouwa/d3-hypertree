@@ -13,10 +13,10 @@ import { N } from '../data/n'
 import { C } from '../geometry/hyperbolic-math'
 
 /**
- * How far a link bends away from its chord, as a factor of the projection's geodesic:
- * 1 the geodesic, 0 straight, 2 twice as far, −1 mirrored to the other side (in the
- * disk the links then arch outward, like trajectories over a planet), any real number
- * (projection/bend.ts).
+ * The curvature the links are drawn with, the constant in the formula of the disk's
+ * arcs (projection/bend.ts): 1 the hyperbolic geodesic, −1 a great circle of a sphere
+ * (the links arch outward, like flight routes over a planet), 0 straight, any real
+ * number between and beyond.
  */
 export type ArcCurvature = number
 

@@ -299,6 +299,15 @@ It uses TypeScript annotations to show parameter types.
 For detailed documentation and a complete list of features see 
 [API Reference](https://github.com/glouwa/d3-hypertree/blob/master/docs/readme.md).
 
+Typed options (`layout`, `view.projection`, `navigation.transformation`,
+`navigation.start`, `interaction.click.action`) are objects `{ type, ...members }`: the
+type is a registered name (or an own function or object), the members are those every
+type has plus the type's own. A name alone stands for `{ type: name }`. When an overlay
+switches the type, the old type's own members are kept in `inactive` (no effect) and come
+back when the type is switched back; members the type does not know are reported on the
+console. Own layouts: `hyt.registerLayout(MyLayout)` (a class with `static type` and
+`static defaults`), or a bare function as the type.
+
 ```typescript
 new hyt.Hypertree(
     {
@@ -318,27 +327,33 @@ new hyt.Hypertree(
             initBFS:            (ht:Hypertree, n:N)=> void
             map:                { [name:string]: string }  // labels by node name: the base, the loader's over it
         }
+        // typed options ({ type, ...members }, see below): a name alone stands for { type: name };
+        // a switch of the type keeps the old type's members in inactive (no effect, back on switching back)
         layout: {
-            type:               (root:N, t?:number, noRecursion?:boolean) => void
-            weight:             (n:N)=> number
+            type:               'berge' | 'buchheim' | 'spiral' | 'unitLines' | 'unitVectors' | string | (n:N, λ:number, single:boolean)=> void
+            weight:             (n:N)=> number             // every type: the layout weight, summed over the subtree
             childOrder:         'data' | 'balanced' | 'alternating'
             rootWedge: {
                 orientation:    number
                 angle:          number
             }
-            options: {                                     // the options of a layout type
-                berge: {
-                    multirow:       boolean                // many leaf children in rows (default true)
-                    rootLinkLength: number | null          // shorter links near the root (default null)
-                }
-            }
+            multirow:           boolean                    // berge: many leaf children in rows (default true)
+            rootLinkLength:     number | null              // berge: shorter links near the root (default null)
         }
         navigation: {
-            transformation:     (start)=> Transformation   // how the view navigates (default the hyperbolic one; the running one is ht.state.transformation)
-            start: {
-                view:           'overview' | { P:C, λ:number } | null   // the start animation's target
-                position:       C | null                   // initial translation, e.g. { re:.3, im:0 }
-                size:           number                     // the start zoom fits the tree into this radius (default .97)
+            transformation:     { type: 'hyperbolic' | string | (start)=> Transformation }   // how the view navigates (the running one is ht.state.transformation)
+            start:                                         // where the tree starts (default { type: 'fit' })
+                  { type: 'fit', size: number, position: C | null }   // as loaded: fits into size (default .97), the root at position
+                | { type: 'overview' }                     // zooms up to api.overview(); api.gotoStart() goes back
+                | { type: 'view', P: C, λ: number }        // zooms up to that view
+            zoom: {                                        // where λ may be: the start zoom, the wheel, pinch and gotoλ stay inside
+                bounds:         [ number, number ]         // [min, max] (default [1/40, .45])
+                minFill:        number | null              // the tree never fills less than this share of the disk (replaces bounds[0])
+                maxLinkLength:  number | null              // a link in the middle at most this long (replaces bounds[1])
+            }
+            bounds: {
+                keepTreeInView: boolean                    // default true: dragging, pinching and the wheel never leave the tree behind
+                pointerRadius:  number                     // where the pointer acts: the capture circle, the clamp of drag and pinch (default .9)
             }
         }
         filter: {
@@ -373,7 +388,7 @@ new hyt.Hypertree(
             }
         }
         view: {                                            // how the plane is shown
-            projection:         'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection   // how the plane is drawn (default 'poincare')
+            projection:         { type: 'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection }   // how the plane is drawn (default 'poincare')
             growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
             clipRadius:         number                     // the clip circle of the disk (default 1)
@@ -386,7 +401,7 @@ new hyt.Hypertree(
             }
             link: {
                 width:          (n:N)=> number
-                curvature:      number                     // the geodesic's bulge × this: 1 default (hyperbolic geodesic), 0 straight, 2 twice as far, −1 the other side
+                curvature:      number                     // the arcs' curvature: 1 default (hyperbolic geodesic), −1 a sphere's great circle (arching outward), 0 straight
             }
             caption: {                                     // the labels' size
                 font:           string                     // only without an SVG to measure in
@@ -462,25 +477,18 @@ new hyt.Hypertree(
                 duration:       number                       // default 500
                 onHold:         (n:N, m:C, l:ILayer)=> void  // pressed for duration ms without moving; no click follows (default null)
             }
-            zoom: {
-                bounds:         [ number, number ]           // [min, max] zoom; start zoom, wheel, pinch and gotoλ stay inside
-                minFill:        number | null                // the tree never fills less than this share of the disk (replaces bounds[0])
-                maxLinkLength:  number | null                // a link in the middle at most this long (replaces bounds[1])
-                wheelFactor:    number                       // zoom step per wheel notch
-            }
+            wheelFactor:        number                       // zoom step per wheel notch (default 1.175; the zoom's bounds: navigation.zoom)
             animation: {
                 duration:       number                       // ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview (default 750)
                 easing:         (t:number)=> number          // the share of the way at a share of the time
             }
             click: {
-                action:         'select' | 'goto' | 'link' | 'none'   // besides onClick (default 'none'; 'link': follows n.data.href in the same window, like a link)
+                action:                                      // besides onClick (default { type: 'none' })
+                      { type: 'select' | 'goto' | 'none' }
+                    | { type: 'link', field: string, newWindow: boolean }   // follows n.data[field] (default 'href') like a link, in this window unless newWindow
                 onClick:        (n:N, m:C, l:ILayer)=> void
             }
-            bounds: {
-                keepTreeInView: boolean                      // default true: dragging, pinching and the wheel never leave the tree behind
-            }
             onCenterNodeChange: (n:N)=> void 
-            mouseRadius:        number
         }
     }
 )

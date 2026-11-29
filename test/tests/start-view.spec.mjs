@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.mjs'
 
-// navigation.start.view, api.gotoStart, and the detail frame after an animation.
+// navigation.start (a typed option: fit, overview, view), api.gotoStart, and the detail frame after an animation.
 
 const open = (page, navigation) =>
     openTree(page, `gen=nTree&depth=6&childs=3` + (navigation ? `&${S.navigation(navigation)}` : ''))
@@ -10,7 +10,7 @@ const close = (a, b, eps = 1e-6) => Math.abs(a.P.re - b.P.re) < eps && Math.abs(
 
 test('startView { P, λ }: the tree zooms up and moves there at the start (startPromise)', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, { start: { view: { P: { re: 0, im: .3 }, λ: .2 } } })
+    await open(page, { start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })
     await page.evaluate(() => harness.ht.startPromise)
     expect(close(await view(page), { P: { re: 0, im: .3 }, λ: .2 })).toBe(true)
     expectNoErrors(errors)
@@ -18,7 +18,7 @@ test('startView { P, λ }: the tree zooms up and moves there at the start (start
 
 test('configure with a data effect (layout.rootWedge) keeps the view: the tree no longer stays a point', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, { start: { view: { P: { re: 0, im: .3 }, λ: .2 } } })
+    await open(page, { start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })
     await page.evaluate(() => harness.ht.startPromise)
     const before = await view(page)
     const r = await page.evaluate(() => {
@@ -32,7 +32,7 @@ test('configure with a data effect (layout.rootWedge) keeps the view: the tree n
 })
 
 test('labels and emojis grow with the tree while it zooms up (growth), full size afterwards', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&icons=1&${S.navigation({ start: { view: { P: { re: 0, im: .3 }, λ: .2 } } })}`)
+    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&icons=1&${S.navigation({ start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht
         await ht.startPromise
@@ -52,7 +52,7 @@ test('labels and emojis grow with the tree while it zooms up (growth), full size
 })
 
 test('startView "overview": the view of api.overview(), computed once', async ({ page }) => {
-    await open(page, { start: { view: 'overview' } })
+    await open(page, { start: 'overview' })
     const r = await page.evaluate(async () => {
         const ht = harness.ht
         await ht.startPromise
@@ -64,7 +64,7 @@ test('startView "overview": the view of api.overview(), computed once', async ({
 })
 
 test('api.gotoStart goes back to the start view after dragging; without startView to the initial view', async ({ page }) => {
-    for (const geometry of [{ start: { view: { P: { re: .1, im: .4 }, λ: .15 } } }, undefined]) {
+    for (const geometry of [{ start: { type: 'view', P: { re: .1, im: .4 }, λ: .15 } }, undefined]) {
         await open(page, geometry)
         await page.evaluate(() => harness.ht.startPromise)
         const start = await view(page)
@@ -84,7 +84,7 @@ test('api.gotoStart goes back to the start view after dragging; without startVie
 // constructor played the start: with a start view the new tree stayed a point)
 test('api.setModel with new data starts the navigation anew: P and λ of the new tree\'s start', async ({ page }) => {
     const errors = collectErrors(page)
-    for (const navigation of [{ start: { view: 'overview' } }, { start: { view: { P: { re: .1, im: .4 }, λ: .15 } } }, undefined]) {
+    for (const navigation of [{ start: 'overview' }, { start: { type: 'view', P: { re: .1, im: .4 }, λ: .15 } }, undefined]) {
         await open(page, navigation)
         await page.evaluate(() => harness.ht.startPromise)
         await page.evaluate(() => harness.ht.api.goto({ re: -.3, im: -.2 }, .4))      // somewhere else

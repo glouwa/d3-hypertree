@@ -19,7 +19,7 @@ test('readme: fill and stroke color nodes and links', async ({ page }) => {
     expect(Object.keys(s.linkColors)).toContain('rgb(229, 57, 53)')
 })
 
-test('readme: interaction.zoom.wheelFactor changes the zoom step', async ({ page }) => {
+test('readme: interaction.wheelFactor changes the zoom step', async ({ page }) => {
     const step = async query => {
         await openTree(page, query)
         await page.evaluate(() => harness.ht.api.gotoλ(0.3))
@@ -31,7 +31,7 @@ test('readme: interaction.zoom.wheelFactor changes the zoom step', async ({ page
         return page.evaluate(() => 0.3 / harness.ht.unitdisk.args.transformation.state.λ)
     }
     const normal = await step('gen=nTree&depth=6&childs=2')
-    const strong = await step(`gen=nTree&depth=6&childs=2&${S.interaction({ zoom: { wheelFactor: 2 } })}`)
+    const strong = await step(`gen=nTree&depth=6&childs=2&${S.interaction({ wheelFactor: 2 })}`)
     expect(strong).toBeGreaterThan(normal * 1.3)
 })
 
@@ -78,10 +78,10 @@ test('docs: layerOptions invisible false enables an optional layer', async ({ pa
     expect(await page.evaluate(() => harness.layer('traces').args.invisible)).toBe(false)
 })
 
-// "navigation.start.size: the start zoom: the outermost visible node within this part of the
+// "navigation.start: fit as loaded (its size: the outermost visible node within this part of the
 // disk radius"
-test('docs: navigation.start.size fits the initial tree into that radius', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${m({ layout: {  }, navigation: { start: { size: 0.5 } } })}`)
+test('docs: navigation.start fit with size fits the initial tree into that radius', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${m({ layout: {  }, navigation: { start: { type: 'fit', size: 0.5 } } })}`)
     const maxR = await page.evaluate(() => Math.max(...harness.ht.unitdisk.cache.unculledNodes.map(n => n.cachep.r)))
     expect(maxR).toBeLessThanOrEqual(0.55)
 })
@@ -125,9 +125,9 @@ test('docs: ht.state.selections can be changed through toggleSelection', async (
 })
 
 
-// "Geometry and Layer Options": start.position = initial root position
-test('docs: navigation.start.position sets the initial translation', async ({ page }) => {
-    await openTree(page, `${tree}&${m({ navigation: { start: { position: { re: -0.2, im: 0.1 } } } })}`)
+// "navigation.start": fit's position = the initial translation
+test('docs: navigation.start fit with position sets the initial translation', async ({ page }) => {
+    await openTree(page, `${tree}&${m({ navigation: { start: { type: 'fit', position: { re: -0.2, im: 0.1 } } } })}`)
     const P = await page.evaluate(() => harness.ht.unitdisk.args.transformation.state.P)
     expect(P.re).toBeCloseTo(-0.2, 9)
     expect(P.im).toBeCloseTo(0.1, 9)

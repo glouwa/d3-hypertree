@@ -3,8 +3,14 @@ export type { NamedOverlay } from "./hypertree"
 export type { HypertreeState } from "./state/model-state"
 export { createState } from "./state/model-state"
 export type { HypertreeArgs, ModelOverlay, LayerSpec } from "./config/schema"
-export { coreDefaults, affects, effectOf } from './config/schema'
-export { resolveModel, mergeInto, composeOverlays, whence, pathsOf } from './config/resolve'
+export { coreDefaults, affects, effectOf, startTypes, clickActionTypes } from './config/schema'
+export { resolveModel, mergeInto, composeOverlays, whence, pathsOf, completeTyped } from './config/resolve'
+export { typedFamilies, registerTypedFamily } from './config/typed'
+export type { TypedFamily } from './config/typed'
+export { Layout, BergeLayout, BuchheimLayout, SpiralLayout, UnitLinesLayout, UnitVectorsLayout, FunctionLayout,
+         layoutTypes, registerLayout, createLayout } from './layout/layout-types'
+export type { LayoutFunction } from './layout/layout-types'
+export { PROJECTION_NAMES } from './projection'
 export { presets, defaults } from './config/presets'
 
 export * from './geometry/hyperbolic-math'

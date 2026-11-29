@@ -15,9 +15,9 @@ test('the disk and the half-plane are the two projections; the layers hold no vi
         return {
             kinds: [disk.kind, half.kind, hyt.createProjection(own, {}).kind],
             diskIdentity: disk.toView({ re: .3, im: -.2 }), halfBorder: half.toView({ re: 0, im: 0 }),
-            diskArc: disk.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, '-'),
-            halfArc: half.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, '-'),
-            line: disk.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, '0'),
+            diskArc: disk.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, 1),
+            halfArc: half.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, 1),
+            line: disk.geodesic({ re: .2, im: .1 }, { re: .5, im: .4 }, 0),
             diskCircle: disk.circle({ re: 0, im: 0 }, .3), halfCircleAtInfinity: half.circle({ re: 0, im: 0 }, 1.5),
         }
     })

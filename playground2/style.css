@@ -29,6 +29,10 @@ main { flex: 1; display: flex; min-height: 0; }
 #panel { width: 900px; flex: none; display: flex; min-height: 0; background: var(--panel); }
 #editor { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #editor .ote { min-height: 0; }
+/* the filter above the tree (object-tree-editor setFilter) */
+#tree-filter { flex: none; display: flex; align-items: center; gap: 12px; padding: 2em 12px 6px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
+#tree-filter input[type=search] { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+#tree-filter label { display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 /* Data: below the tree (the tree scrolls above it), collapsible */
 /* the statistics below the tree: at first the golden section, the larger part (61.8 %) for
    the statistics; the splitter above it moves the border (--stats-h on #editor); closed it
@@ -113,6 +117,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .p2-chain-step { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 3px 6px 3px 14px; border-radius: 4px; cursor: pointer; }   /* (room before the badges, beside the selection bar) */
 .p2-chain-step:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }   /* the whole row goes to the level */
 /* an entry's values (its row selected): path and value per line, a click goes to the value */
+/* the values a typed option keeps for its other types: greyed; the switch in the head */
+.p2-entry-value.p2-kept { opacity: .55; }
+.p2-values-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.p2-values-inactive { display: flex; align-items: center; gap: 4px; font-weight: normal; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .p2-entry-value { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
 .p2-entry-value:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }
 .p2-entry-path { font-family: ui-monospace, Consolas, monospace; color: var(--muted); overflow-wrap: break-word; }

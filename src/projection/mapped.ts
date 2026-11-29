@@ -1,7 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp, arcCenter }       from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
-import { line, bentQuad }             from './bend'
+import { line, quadThrough, diskArcMiddle } from './bend'
 import { infinityOf }                 from '../geometry/cayley'
 
 // The base of the projections given by a closed-form map of the disk into the plane
@@ -64,21 +64,11 @@ export abstract class MappedProjection implements Projection
 
     protected diskOf(v:ViewPos) : C { return v.disk || this.unmap(v) }
 
-    /** The midpoint of the disk geodesic from a to b (the circle orthogonal to the rim). */
-    protected arcMiddle(a:C, b:C) : C {
-        const m = { re: (a.re + b.re) / 2, im: (a.im + b.im) / 2 }
-        const arc = arcCenter(a, b), c = arc.c
-        const r = Math.hypot(a.re - c.re, a.im - c.im)
-        const d = Math.hypot(m.re - c.re, m.im - c.im)
-        if (!isFinite(r) || r > 1000 || d < 1e-12) return m          // (nearly) straight
-        return { re: c.re + (m.re - c.re) * r / d, im: c.im + (m.im - c.im) * r / d }
-    }
-
-    // a quadratic curve through the image of the disk arc's midpoint (curvature 1, the
-    // image of the geodesic), its bulge scaled by the curvature (projection/bend.ts)
+    // a quadratic curve through the image of the disk arc's midpoint for the curvature
+    // (1: the image of the geodesic; projection/bend.ts)
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (curvature === 0) return line(a, b)
-        return bentQuad(a, b, this.map(this.arcMiddle(this.diskOf(a), this.diskOf(b))), curvature)
+        return quadThrough(a, b, this.map(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature)))
     }
 
     // small circles (the focus, the λ circle): the image of the center, the radius by the local scale

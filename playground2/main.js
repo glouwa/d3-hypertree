@@ -136,10 +136,16 @@ function setIn(name, path) {
     return v === undefined ? null : { value: v, at: path }
 }
 // the model schema at a path (properties, else additionalProperties)
-const schemaAt = path => path.reduce((s, k) => !s ? null : s.properties && s.properties[k] ? s.properties[k]
+// a typed option (a oneOf with a discriminator, schema.js): the members of all its variants
+// (each path has one meaning in any variant: the base members, the types' own, inactive)
+const typedMembers = new WeakMap()
+const isTyped = s => !!s && !!s.oneOf && !!s.discriminator
+const propertiesOf = s => s.properties || (isTyped(s) ? (typedMembers.get(s) || (typedMembers.set(s, Object.assign({}, ...s.oneOf.map(v => v.properties || {}))), typedMembers.get(s))) : null)
+const schemaAt = path => path.reduce((s, k) => !s ? null : propertiesOf(s) && propertiesOf(s)[k] ? propertiesOf(s)[k]
     : typeof s.additionalProperties === 'object' ? s.additionalProperties : null, modelSchema)
-// a path whose objects have members (not a value that is an object, as a range { min, max })
-const containerSchema = s => !!s && s.format !== 'range' && !s['x-function'] && !!(s.properties || s.additionalProperties)
+// a path whose objects have members (not a value that is an object, as a range { min, max });
+// a typed option too: its members merge like an object's
+const containerSchema = s => !!s && s.format !== 'range' && !s['x-function'] && !!(s.properties || s.additionalProperties || isTyped(s))
 // two settings of a path override each other unless both are objects of a container (they merge)
 const clash = (a, b, path) => !(isPlain(a) && isPlain(b) && containerSchema(schemaAt(path)))
 const enabledIndex = name => { const i = ctx.list.findIndex(e => e.name === name); return i < 0 || ctx.list[i].enabled === false ? -1 : i }
@@ -402,9 +408,22 @@ function entryValuesView(node) {
         if (path.length) lines.push([path, v])
     }
     walk(entry ? at(overlayOf(entry), base) : node.value || {}, [])
+    // the values a typed option keeps for its other types (…inactive.<type>…: no effect):
+    // shown with "show inactive" (the same switch as above the tree), greyed
+    const isKept = full => full.some((k, i) => k === 'inactive' && hyt.typedFamilies[full.slice(0, i).join('.')])
+    const kept = lines.filter(([path]) => isKept([...base, ...path])).length
+    const shown = editor.showInactive ? lines : lines.filter(([path]) => !isKept([...base, ...path]))
     const box = el('div', 'p2-chain p2-entry-values')
-    box.append(el('div', 'ote-tt-label', `values (${lines.length})`))
-    if (!lines.length) box.append(el('div', 'p2-entry-value', el('span', 'p2-chain-value', 'none')))
+    const head = el('div', 'ote-tt-label p2-values-head', `values (${shown.length - (editor.showInactive ? kept : 0)}${kept ? ` · ${kept} inactive` : ''})`)
+    if (kept) {
+        const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: editor.showInactive })
+        c.onchange = () => setShowInactive(c.checked)
+        const l = el('label', 'p2-values-inactive', c, ' show inactive')
+        l.title = 'the values this entry keeps for the other types of a typed option (a type switch keeps them; no effect)'
+        head.append(l)
+    }
+    box.append(head)
+    if (!shown.length) box.append(el('div', 'p2-entry-value', el('span', 'p2-chain-value', 'none')))
     // (an entry: the values a merge into another entry would overwrite, orange, with the
     // entries they conflict with; a range's min / max count with the range)
     const conflictWith = new Map()
@@ -413,7 +432,7 @@ function entryValuesView(node) {
         for (const p of compareEntries(entry, x).conflicts) { const k = p.join('.'); conflictWith.set(k, [...(conflictWith.get(k) || []), x.name]) }
     }
     const conflictsOf = path => { const k = path.join('.'); return [...conflictWith].filter(([c]) => k === c || k.startsWith(c + '.') || c.startsWith(k + '.')).flatMap(([, w]) => w) }
-    for (const [path, v] of lines) {
+    for (const [path, v] of shown) {
         const full = [...base, ...path]
         const valueEl = el('span', 'p2-chain-value', shortValue(v))
         // (a break possible after every dot: a long path wraps at its parts, not inside a word)
@@ -435,7 +454,9 @@ function entryValuesView(node) {
             line.append(badges)
         } else line.append(el('span'))                        // (the badges' column, empty)
         line.append(valueEl)
-        line.onclick = () => editor.reveal([e.name, ...full], { select: false })   // the path opened, the row flashing; the selection stays
+        if (isKept(full)) { line.classList.add('p2-kept'); line.title = 'kept for a switch back to its type (no effect): ' + line.title }
+        // (a kept value: the tree shows the kept ones too, so the row can be revealed)
+        line.onclick = () => { if (isKept(full) && !editor.showInactive) setShowInactive(true); editor.reveal([e.name, ...full], { select: false }) }   // the path opened, the row flashing; the selection stays
         box.append(line)
     }
     return box
@@ -886,9 +907,39 @@ function refresh() {
             defaultBadge: false,
         })
         window.editor = editor
+        filterSection()
     }
     else editor.setSchema(schema, value)
     renderDataStats()                             // (below the tree; computed again for a new tree only)
+}
+// "show inactive" (above the tree and in the details' values): one switch for both; the
+// editor draws again, with it the details
+function setShowInactive(on) {
+    const c = $('show-inactive')
+    if (c) c.checked = on
+    editor.setShowInactive(on)
+}
+// above the tree: a filter by name (the object-tree-editor's setFilter): the matches with
+// their parents, or with the checkbox only the matches, each named by its path
+function filterSection() {
+    const input = Object.assign(document.createElement('input'), { type: 'search', placeholder: 'filter by name', spellcheck: false })
+    input.setAttribute('aria-label', 'filter the tree by name')
+    const flat = Object.assign(document.createElement('input'), { type: 'checkbox' })
+    const apply = ()=> editor.setFilter(input.value, { flat: flat.checked })
+    input.addEventListener('input', apply)
+    input.addEventListener('keydown', e => { if (e.key === 'Escape' && input.value) { input.value = ''; apply(); e.stopPropagation() } })
+    flat.addEventListener('change', apply)
+    const label = Object.assign(document.createElement('label'), { title: 'only the matching nodes, each named by its path (a.b.c), without their parents' })
+    label.append(flat, ' only matches')
+    // the values a typed option keeps for its other types (layout.inactive, ...: a type
+    // switch keeps them; no effect): shown greyed, editable
+    const inactive = Object.assign(document.createElement('input'), { type: 'checkbox', id: 'show-inactive' })
+    inactive.addEventListener('change', ()=> setShowInactive(inactive.checked))
+    const kept = Object.assign(document.createElement('label'), { title: 'the values a typed option (layout, start, projection, click action, ...) keeps for its other types: a type switch keeps them, switching back brings them back; they have no effect' })
+    kept.append(inactive, ' show inactive')
+    const box = Object.assign(document.createElement('div'), { id: 'tree-filter' })
+    box.append(input, label, kept)
+    $('editor').prepend(box)
 }
 // an edit of an entry: a preset keeps it as its patch (the difference to the preset), an
 // own entry as its overlay; all in the URL. A value replaced or added in
@@ -1259,7 +1310,7 @@ function presetMenu() {
         offButton(b, disabled, title)
         box.append(b)
     }
-    item(NEW_OWN, 'new own entry', 'an empty entry of your own at the end of the stack (+ adds the options it sets)', false)
+    item(NEW_OWN, 'new own entry', 'an empty entry of your own after the selected entry, or at the end of the stack (+ adds the options it sets)', false)
     for (const [label, list] of [['library', names.library], ...appGroups(names.app)]) {
         if (!list.length) continue
         box.append(Object.assign(document.createElement('div'), { className: 'p2-source-group', textContent: label }))
@@ -1275,11 +1326,16 @@ function addPreset(name) {
         name = `own ${k}`
         e = { name, own: true, overlay: {} }
     }
-    list.push(e)
+    // after the entry of the selected row (any row of it); none selected (or defaults,
+    // Result): at the end of the stack
+    const sel = editor && editor.selected, at = sel ? list.findIndex(x => x.name === sel[0]) : -1
+    if (at < 0) list.push(e)
+    else list.splice(at + 1, 0, e)
     saveEntries(list)
     $('preset-card').hidden = true
-    applyStack(`+ ${name}`)
+    applyStack(`+ ${name}` + (at < 0 ? '' : ` after ${list[at].name}`))
     presetMenu()
+    setTimeout(()=> editor.reveal([name], { select: true }), 200)    // selected: the next one goes after it
 }
 // (rebuilt when the card opens: what the stack holds now)
 $('preset-btn').addEventListener('click', ()=> { if ($('preset-card').hidden) presetMenu() })

@@ -60,9 +60,8 @@ function rimExtent(p:any, across:(v:C)=> number, ok:(v:C)=> boolean) : { center:
 
 /**
  * The svg path of the root's stem (root: its view position). Curvature 1: the geodesic
- * into the gap; 0: a straight line; any other factor: the projection's geodesic from
- * the root to the stem's end, its bulge scaled (−1: mirrored to the other side, as the
- * stem layer drew it until fb89c8f).
+ * into the gap; 0: a straight line; any other: the projection's arc for that curvature
+ * from the root to the stem's end (projection/bend.ts).
  */
 export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : string {
     const o = ctx.model.layout.rootWedge.orientation + Math.PI

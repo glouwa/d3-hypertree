@@ -68,7 +68,7 @@ for (const [kind, K] of Object.entries(KINDS)) {
 
         test('hover finds the nearest node; a drag moves the grabbed node with the pointer', async ({ page }) => {
             const errors = collectErrors(page)
-            await open(page, `&${S.interaction({ bounds: { keepTreeInView: false } })}`)
+            await open(page, `&${S.navigation({ bounds: { keepTreeInView: false } })}`)
             await waitForStable(page)
             const n = await page.evaluate(() => {
                 const u = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.depth === 2 && !n.outOfView)
@@ -99,7 +99,7 @@ for (const [kind, K] of Object.entries(KINDS)) {
 
         test('every link joins its node and its parent, also after a goto and zooming in', async ({ page }) => {
             const errors = collectErrors(page)
-            await open(page, `&${S.interaction({ zoom: { bounds: [.02, .9] } })}`)
+            await open(page, `&${S.navigation({ zoom: { bounds: [.02, .9] } })}`)
             await waitForStable(page)
             await page.evaluate(() => {
                 const deep = harness.ht.data.descendants().filter(n => n.depth === 4 && n.layout)

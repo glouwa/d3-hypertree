@@ -10,13 +10,11 @@
 
 import { N }                   from '../data/n'
 import { LoaderFunction }      from '../data/loaders'
-import { LayoutFunction }      from '../layout/layouts'
-import { layoutBergé }         from '../layout/layouts'
+import { LayoutFunction }      from '../layout/layout-types'
+import { registerTypedFamily } from './typed'
 import { C, T, sigmoid01 }     from '../geometry/hyperbolic-math'
-import { Transformation, HyperbolicTransformation } from '../navigation/transformation'
-
-/** Creates the navigation's transformation from a start view (navigation.transformation). */
-export type TransformationFactory = (start:T)=> Transformation<N>
+import { TransformationFactory } from '../navigation/transformation'
+export type { TransformationFactory }
 import { IUnitDisk }           from '../view/unitdisk'
 import { ILayer }              from '../view/layer'
 import { Projection }          from '../projection/projection'
@@ -68,34 +66,37 @@ export interface HypertreeArgs
     draw:                   DrawOptions
     layers:                 LayersOptions
     interaction: {
-        mouseRadius:        number
         // strategies that set the node state (n.hovered, n.selected); layers only show it
         highlight:          HighlightOptions
         selection:          SelectionOptions
         hold:               HoldOptions
         click:              ClickOptions
-        zoom:               ZoomOptions
-        bounds:             BoundsOptions
+        wheelFactor:        number                   // zoom step per wheel notch (the zoom's bounds: navigation.zoom)
         animation:          AnimationOptions
         onCenterNodeChange: (n:N, s:string)=> void
     }
 }
 
-/** The layout: the positions of the nodes (layout/layouts.ts). */
-export interface LayoutOptions {
-    type:           LayoutFunction
+/**
+ * The layout: the positions of the nodes. A typed option (config/typed.ts): its type
+ * (layout/layout-types.ts: a registered name or an own function), the members of every
+ * layout, the members of the type (their defaults in its class); a switch of the type
+ * keeps the other type's members in inactive.
+ */
+export type LayoutOptions = BergeLayoutOptions | LayoutOptionsOf<'buchheim' | 'spiral' | 'unitLines' | 'unitVectors' | LayoutFunction | string>
+
+/** The members of every layout type. */
+export interface LayoutBase {
     weight:         (n:N)=> number                   // the layout weight, summed over the subtree: the share of the wedge
     // order of the children in their wedge: 'data' (as given) or 'balanced' (the
     // heaviest child in the middle, the others on the lighter side: the heaviest path
     // runs straight, like a spruce; children-order.ts)
     childOrder:     'data' | 'balanced' | 'alternating'
     rootWedge:      RootWedge
-    // the options of a layout type, by its name (until a layout registry: the Bergé
-    // layout's)
-    options: {
-        berge:      BergeOptions
-    }
+    // the members of the other types, kept when the type was switched (no effect)
+    inactive?:      { [type:string]: { [member:string]: any } }
 }
+export type LayoutOptionsOf<T> = LayoutBase & { type: T }
 
 /** The root's wedge: where the root's children go; the gap is where the stem goes. */
 export interface RootWedge {
@@ -103,8 +104,9 @@ export interface RootWedge {
     angle:          number                           // its opening angle (rad)
 }
 
-/** The Bergé layout's options (layoutBergé, data/fan-weight.ts, data/weights.ts). */
-export interface BergeOptions {
+/** The Bergé layout (layout-types.ts BergeLayout, its defaults there; data/fan-weight.ts). */
+export interface BergeLayoutOptions extends LayoutBase {
+    type:           'berge'
     // the leaf children of a node with many of them in several rows (a staircase), the
     // node the angle of its columns (true); false: one row, every leaf its own angle
     multirow:       boolean
@@ -118,8 +120,9 @@ export interface BergeOptions {
 export interface ViewOptions {
     // the projection of the hyperbolic plane onto the screen: the disk, the rectangular
     // half-plane view, the rectangle (the conformal image of the whole disk,
-    // Schwarz–Christoffel), ..., or an own Projection
-    projection:     ProjectionName | Projection
+    // Schwarz–Christoffel), ..., or an own Projection; a typed option (config/typed.ts,
+    // projection/index.ts): { type: 'poincare' } (a name alone stands for it)
+    projection:     { type: ProjectionName | Projection, inactive?: { [type:string]: { [member:string]: any } } }
     // the screen direction the tree grows in from the root (the stem opposite): the
     // view of the projection turned (projection/oriented.ts). null: as the projection
     // draws it (up; the band and the half band to the right)
@@ -155,22 +158,40 @@ export interface StemOptions {
 
 /** How the view navigates and where it starts. */
 export interface NavigationOptions {
-    // creates the transformation (the class and its parameters) from a start { P, θ, λ };
-    // the running one with the current view is ht.state.transformation
-    // (state/model-state.ts). Default the hyperbolic (Möbius) one; PanTransformation pans
-    // and zooms the plane euclidean
-    transformation: TransformationFactory
+    // the transformation of the view (navigation/transformation.ts), a typed option:
+    // 'hyperbolic' the Möbius transformation (default), a registered name, or an own
+    // factory (start)=> Transformation; the
+    // running one with the current view is ht.state.transformation (state/model-state.ts)
+    transformation: { type: 'hyperbolic' | string | TransformationFactory }
     start:          StartOptions
+    zoom:           ZoomOptions                      // where λ may be (every zoom: the start, the wheel, pinch, gotoλ)
+    bounds:         BoundsOptions                    // where the view's center may go (dragging, pinching, the wheel)
 }
 
 /** A click on a node (interaction-layer.ts). */
 export interface ClickOptions {
-    // what a click does besides onClick: toggle the selection, animate the node to the
-    // center, follow the node's data.href in this window like a link (a node without
-    // href: nothing), nothing
-    action:         'select' | 'goto' | 'link' | 'none'
+    // what a click does besides onClick, a typed option (config/typed.ts; the types'
+    // defaults in clickActionTypes): 'select' toggles the selection, 'goto' animates the
+    // node to the center, 'link' follows the address in the node's data[field] (a node
+    // without one: nothing) in this window, or in a new one with newWindow; 'none'
+    action:         ClickAction
     onClick:        (n:N, m:C, l:ILayer)=> void
 }
+export type ClickAction = { inactive?: { [type:string]: { [member:string]: any } } } & (
+    | { type: 'select' | 'goto' | 'none' }
+    | { type: 'link', field: string, newWindow: boolean })
+/** The click actions and the defaults of their members (interaction.click.action). */
+export const clickActionTypes : { [type:string]: { [member:string]: any } } = {
+    select: {},
+    goto:   {},
+    link:   { field: 'href', newWindow: false },
+    none:   {},
+}
+registerTypedFamily('interaction.click.action', {
+    base:        [],
+    types:       ()=> clickActionTypes,
+    isTypeValue: v=> typeof v === 'string',
+})
 
 /** Where the view may go (interaction/view-bounds.ts). */
 export interface BoundsOptions {
@@ -179,6 +200,10 @@ export interface BoundsOptions {
     // center–root*) nor in the root's stem gap: dragging, pinching and the wheel keep the
     // translation on the boundary (the disk view only)
     keepTreeInView: boolean
+    // the radius (disk units) within which the pointer acts: the capture circle of clicks,
+    // hover and drag (the interaction layer), the clamp of a drag point and of the pinch
+    // center (beyond, a Möbius shift grows without bound)
+    pointerRadius:  number
 }
 
 /** What is culled (filter/culling.ts): beyond a radius, and by weight. */
@@ -261,9 +286,10 @@ export interface NodeOptions {
 /** The links (the arc layers, the stem). */
 export interface LinkOptions {
     width:          (n:N)=> number
-    // how far a link bends from its chord, a factor of the geodesic's bulge (projection/
-    // bend.ts): 1 the geodesic, 0 straight, 2 twice as far, −1 mirrored (in the disk the
-    // links arch outward), any real number; a layer can override it
+    // the curvature of the links, the constant in the formula of the disk's arcs
+    // (projection/bend.ts): 1 the hyperbolic geodesic, −1 a great circle of a sphere
+    // (the links arch outward like flight routes over a planet), 0 straight, any real
+    // number; a layer can override it
     curvature:      ArcCurvature
 }
 
@@ -278,15 +304,31 @@ export interface CaptionOptions {
     shrinkAtRim:    'none' | 'damped' | 'full'       // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
 }
 
-/** Where the tree starts. */
-export interface StartOptions {
-    // the start view: 'overview' (api.overview) or { P, λ }; the tree zooms up to it and
-    // moves there at the start, api.gotoStart() goes back (null: no start animation,
-    // gotoStart goes to the view of the initialization)
-    view:           'overview' | { P:C, λ:number } | null
-    position:       C | null                         // the initial translation (without a view)
-    size:           number                           // the start zoom: the outermost visible node within this part of the disk radius
+/** The members of every start type. */
+export interface StartBase {
+    // the members of the other types, kept when the type was switched (no effect)
+    inactive?:      { [type:string]: { [member:string]: any } }
 }
+/** The start types and the defaults of their members (navigation.start). */
+export const startTypes : { [type:string]: { [member:string]: any } } = {
+    fit:      { size: .97, position: null },
+    overview: {},
+    view:     { P: { re: 0, im: 0 }, λ: .3 },
+}
+registerTypedFamily('navigation.start', {
+    base:        [],
+    types:       ()=> startTypes,
+    isTypeValue: v=> typeof v === 'string',
+})
+/**
+ * Where the navigation starts, a typed option (config/typed.ts; the types' defaults in
+ * startTypes): 'fit' the tree as loaded, no animation; 'overview' and 'view' a start
+ * view: the tree zooms up to it and moves there, api.gotoStart() goes back.
+ */
+export type StartOptions = StartBase & (
+    | { type: 'fit',      size: number, position: C | null }  // the outermost visible node within size of the disk radius; position the initial translation
+    | { type: 'overview' }                                   // api.overview(): the root at the bottom, the main branchings in the middle
+    | { type: 'view',     P: C, λ: number })                 // a given view
 
 /** The highlighted node (n.hovered, the hover path and label; state/highlight.ts). */
 export interface HighlightOptions {
@@ -321,7 +363,7 @@ export interface HoldOptions {
     onHold:         ((n:N, m:C, l:ILayer)=> void) | null
 }
 
-/** The zoom λ: its bounds and the wheel (layout/fit.ts, interaction-layer.ts). */
+/** The zoom λ: where it may be (layout/fit.ts, hypertree.ts clampλ; navigation.zoom). */
 export interface ZoomOptions {
     bounds:         [ number, number ]               // [min, max]; start zoom, wheel, pinch and gotoλ stay inside
     // the tree never fills less than this share of the disk radius (e.g. .9): the
@@ -330,7 +372,6 @@ export interface ZoomOptions {
     // a normal link with its parent in the middle of the disk is at most this long
     // (share of the disk radius, e.g. .5): the upper bound, replacing bounds[1]
     maxLinkLength:  number | null
-    wheelFactor:    number                           // zoom step per wheel notch
 }
 
 /** The animations of goto, gotoNode, gotoHome, gotoλ, gotoOverview. */
@@ -374,26 +415,25 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
     },
     layout: {
-        type:               layoutBergé,
+        type:               'berge',                 // its own members' defaults: layout-types.ts
         weight:             (n:N)=> (isLeaf(n) ? 1 : 0),
         childOrder:         'data',
         rootWedge: {
             orientation:    3*π/2,
             angle:          3*π/2,
         },
-        options: {
-            berge: {
-                multirow:       true,
-                rootLinkLength: null,
-            },
-        },
-    },
+    } as LayoutOptions,
     navigation: {
-        transformation:     (start:T)=> new HyperbolicTransformation(start),
-        start: {
-            view:           null,
-            position:       null,
-            size:           .97,
+        transformation:     { type: 'hyperbolic' },
+        start:              { type: 'fit' } as StartOptions,   // the types' members: startTypes
+        zoom: {
+            bounds:         [ 1/40, .45 ],
+            minFill:        null,
+            maxLinkLength:  null,
+        },
+        bounds: {
+            keepTreeInView: true,
+            pointerRadius:  .9,
         },
     },
     filter: {
@@ -417,7 +457,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         relatedness:        null,
     },
     view: {
-        projection:         'poincare',
+        projection:         { type: 'poincare' },
         growth:             null,
         diskSize:           .96,
         clipRadius:         1,
@@ -456,7 +496,6 @@ export const coreDefaults = () : HypertreeArgs => ({
         options:            {},
     },
     interaction: {
-        mouseRadius:        .9,
         highlight: {
             node:           'mousehover',
             update:         'live',
@@ -473,22 +512,14 @@ export const coreDefaults = () : HypertreeArgs => ({
             duration:       500,
             onHold:         null,
         },
-        zoom: {
-            bounds:         [ 1/40, .45 ],
-            minFill:        null,
-            maxLinkLength:  null,
-            wheelFactor:    1.175,
-        },
+        wheelFactor:        1.175,
         animation: {
             duration:       750,
             easing:         sigmoid01,
         },
         click: {
-            action:         'none',
+            action:         { type: 'none' } as ClickAction,
             onClick:        (n:N, m:C)=> {},
-        },
-        bounds: {
-            keepTreeInView: true,
         },
         onCenterNodeChange: (n:N)=> {},
     },
@@ -530,16 +561,18 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'navigation':                 'none',       // start: read at the start and by api.gotoStart
     'navigation.transformation':  'layers',     // a new transformation (the view kept), the unit disk built again
     'interaction':                'none',
-    'interaction.mouseRadius':    'layers',     // the interaction layer takes it when it is created
+    'navigation.bounds.pointerRadius': 'layers',  // the interaction layer takes it when it is created (its capture circle)
     // the zoom bounds depend on the loaded tree only: computed again, λ clamped (zoom.minFill /
     // zoom.maxLinkLength apply over bounds)
-    'interaction.zoom.bounds':        'bounds',
-    'interaction.zoom.minFill':       'bounds',
-    'interaction.zoom.maxLinkLength': 'bounds',
+    'navigation.zoom.bounds':         'bounds',
+    'navigation.zoom.minFill':        'bounds',
+    'navigation.zoom.maxLinkLength':  'bounds',
 }
 
 /** The effect of a changed option path (e.g. 'draw.caption.height'). */
 export function effectOf(path:string) : Effect {
+    // the kept members of another type of a typed option (config/typed.ts): no effect
+    if (/(^|\.)inactive(\.|$)/.test(path)) return 'none'
     let best:Effect = 'frame', bestLen = -1
     for (const prefix in affects)
         if ((path === prefix || path.startsWith(prefix + '.')) && prefix.length > bestLen) { best = affects[prefix]; bestLen = prefix.length }

@@ -49,7 +49,7 @@ export const defaultLayers = () : LayerSpec[] => [
     { type: 'cells',      name: 'cells' },
     // indicator circles of the disk (hidden; the playground shows them)
     { type: 'focus',      name: 'culling-r',  options: { r: (ctx:LayerContext)=> ctx.model.filter.culling.radius } },
-    { type: 'focus',      name: 'mouse-r',    options: { r: (ctx:LayerContext)=> ctx.model.interaction.mouseRadius } },
+    { type: 'focus',      name: 'mouse-r',    options: { r: (ctx:LayerContext)=> ctx.model.navigation.bounds.pointerRadius } },
     { type: 'focus',      name: 'focus-r',    options: { r: (ctx:LayerContext)=> ctx.cache.focusR } },
     // an application's radius (e.g. for the details of the nodes within it; until
     // 2026-11-28 the option filter.wikiRadius): layers.options['labels-r-𝐖'].r

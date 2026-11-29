@@ -16,10 +16,22 @@ test('every core default has a descriptor, every core descriptor an option', asy
         const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o)
         const undefinedByDefault = ['lang.map', 'data.iconmap', 'data.loader']
         const has = (o, p) => { const keys = p.split('.'); const parent = keys.length > 1 ? get(o, keys.slice(0, -1).join('.')) : o; return parent != null && typeof parent === 'object' && keys[keys.length - 1] in parent }
-        const stale = Object.keys(hytOptions.options).filter(p => !undefinedByDefault.includes(p) && !has(defaults, p))
-        return { undescribed, stale, described: Object.keys(hytOptions.options).length }
+        // typed options (config/typed.ts): the own members of every type described as
+        // path@type.member, and every such descriptor a member of its type
+        const typedMembers = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
+            Object.entries(f.types()).flatMap(([t, d]) => Object.keys(d).map(m => `${path}@${t}.${m}`)))
+        const undescribedTyped = typedMembers.filter(p => !hytOptions.options[p])
+        const typedDescribed = Object.keys(hyt.typedFamilies).filter(p => hytOptions.options[p] && hytOptions.options[p].kind === 'typed')
+        const typeDocs = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
+            Object.keys(f.types()).filter(t => !(hytOptions.options[path] && hytOptions.options[path].types && hytOptions.options[path].types[t])).map(t => `${path}: ${t}`))
+        const stale = Object.keys(hytOptions.options).filter(p => !undefinedByDefault.includes(p)
+            && (p.includes('@') ? !typedMembers.includes(p) : !has(defaults, p)))
+        return { undescribed, undescribedTyped, typedDescribed, typeDocs, stale, described: Object.keys(hytOptions.options).length }
     })
     expect(r.undescribed).toEqual([])
+    expect(r.undescribedTyped).toEqual([])
+    expect(r.typeDocs).toEqual([])
+    expect(r.typedDescribed.sort()).toEqual(['interaction.click.action', 'layout', 'navigation.start', 'navigation.transformation', 'view.projection'])
     expect(r.stale).toEqual([])
     expect(r.described).toBeGreaterThan(50)
 })
@@ -53,7 +65,7 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
     await page.evaluate(() => harness.ready)
     const r = await page.evaluate(() => {
         const o = hytOptions.resolveNamed({
-            layout: { type: '@spiral', childOrder: 'balanced' },
+            layout: { type: 'spiral', childOrder: 'balanced' },
             filter: { culling: { weightFilter: { weight: '@uniform' } } },
             layers: {
                 options: {
@@ -75,7 +87,7 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
         })
         const root = harness.ht.data, leaf = root.leaves()[0]
         return {
-            type: o.layout.type === hyt.layouts.layoutSpiral, childOrder: o.layout.childOrder,
+            type: o.layout.type === 'spiral', childOrder: o.layout.childOrder,          // a typed option: the name stays
             weight: o.filter.culling.weightFilter.weight(leaf), radius: o.draw.node.radius(null, leaf),
             widthRoot: o.draw.link.width(root), widthLeaf: o.draw.link.width(leaf),
             fill: typeof o.layers.options.nodes.fill(leaf), show: o.layers.options.nodes.show, hover: o.layers.options.nodes.hover,

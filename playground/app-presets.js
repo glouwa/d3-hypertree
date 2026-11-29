@@ -85,6 +85,9 @@
             childOrder: 'balanced',
             rootWedge:  { orientation: 3*π/2 },
         },
+        navigation: {
+            zoom: { minFill: .9 },
+        },
         filter: {
             labels: {
                 score: (n) => n.data.importance === undefined ? undefined : Math.expm1(n.data.importance),
@@ -115,7 +118,6 @@
         },
         interaction: {
             highlight: { labelFallback: 'ancestor' },
-            zoom: { minFill: .9 },
             animation: { duration: 525, easing: fastStart },
         },
     })
@@ -140,21 +142,21 @@
         },
         navigation: {
             start: {
-                view: (o.clade && startViews[o.clade]) || 'overview',
+                ...((o.clade && startViews[o.clade]) ? { type: 'view', ...startViews[o.clade] } : { type: 'overview' }),
             },
+            zoom: { bounds: [1/40, .55], maxLinkLength: .25 },
         },
         interaction: {
             click: {
-                action: 'goto',
+                action: { type: 'goto' },
             },
-            zoom: { bounds: [1/40, .55], maxLinkLength: .25 },
         },
     })
 
     const views = {
         disk:        () => ({
         view: {
-            projection: 'poincare',
+            projection: { type: 'poincare' },
         },
         draw: {
             stem: {
@@ -167,17 +169,17 @@
         }),
         rect:        () => ({
             view: {
-                projection: 'schwarz-christoffel',
+                projection: { type: 'schwarz-christoffel' },
             },
             layers: {
                 options: { 'labels-force': { scale: 1.15 }, 'λ': { invisible: true }, 'emojis': { scale: .69 * 1.3 } },
             },
-            interaction: { zoom: { maxLinkLength: .25 * 1.75 } },
+            navigation: { zoom: { maxLinkLength: .25 * 1.75 } },
         }),
-        ball:        () => ({ view: { projection: 'equal-area' } }),
-        glatzhofer:  () => ({ view: { projection: 'glatzhofer' } }),
-        band:        () => ({ view: { projection: 'band' } }),
-        'half-band': () => ({ view: { projection: 'half-band' } }),
+        ball:        () => ({ view: { projection: { type: 'equal-area' } } }),
+        glatzhofer:  () => ({ view: { projection: { type: 'glatzhofer' } } }),
+        band:        () => ({ view: { projection: { type: 'band' } } }),
+        'half-band': () => ({ view: { projection: { type: 'half-band' } } }),
     }
 
     const phoneRect = () => ({
@@ -206,10 +208,8 @@
         },
         navigation: {
             start: {
-                view: { P: { re: .025, im: .755 }, λ: .0525 },
+                type: 'view', P: { re: .025, im: .755 }, λ: .0525,
             },
-        },
-        interaction: {
             zoom: { bounds: [1/40, 1/10], maxLinkLength: .08 },
         },
     })

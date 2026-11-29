@@ -144,7 +144,7 @@ test('hover: the node under the pointer is the nearest one in the view', async (
 // center, apply here too and would shift this drag; they are tested in the disk)
 test('drag: the grabbed node follows the pointer', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, `gen=nTree&depth=6&childs=3&labels=1&${S.interaction({ bounds: { keepTreeInView: false } })}`)
+    await open(page, `gen=nTree&depth=6&childs=3&labels=1&${S.navigation({ bounds: { keepTreeInView: false } })}`)
     await waitForStable(page)
     const grab = await page.evaluate(() => {
         const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 2 && Math.abs(n.cache.im) < .3 && Math.abs(n.cache.re) > .3)
@@ -187,7 +187,7 @@ test('wheel: zooms by the layout (λ), keeps the node under the pointer in place
 // zoomed in and dragged; nothing leaves the rectangle
 test('every link connects its node and its parent, also after centering deep, zooming in and dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.interaction({ zoom: { bounds: [.02, .9] } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&size=1200x600&${geometry}&${S.navigation({ zoom: { bounds: [.02, .9] } })}`)
     await waitForStable(page)
     await page.evaluate(() => {
         const deep = harness.ht.data.descendants().filter(n => n.depth === 5 && n.layout)

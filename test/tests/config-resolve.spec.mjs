@@ -9,16 +9,16 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => {
         const { model, provenance } = hyt.resolveModel(hyt.defaults(), [
-            { name: 'preset', overlay: { filter: { culling: { radius: .5 } }, interaction: { zoom: { bounds: [.1, .2] } } } },
-            { name: 'app',    overlay: { filter: { culling: { weightFilter: { rangeNodes: { min: 7, max: 9 } } } }, interaction: { zoom: { bounds: [.3, .4] } } } },
+            { name: 'preset', overlay: { filter: { culling: { radius: .5 } }, navigation: { zoom: { bounds: [.1, .2] } } } },
+            { name: 'app',    overlay: { filter: { culling: { weightFilter: { rangeNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { bounds: [.3, .4] } } } },
         ])
         return {
             alpha: model.filter.culling.weightFilter.alpha,
             range: model.filter.culling.weightFilter.rangeNodes,
             layers: model.layers.stack.length,
-            whence: ['filter.culling.radius', 'filter.culling.weightFilter.alpha', 'filter.culling.weightFilter.rangeNodes.min', 'interaction.zoom.bounds', 'layers.stack']
+            whence: ['filter.culling.radius', 'filter.culling.weightFilter.alpha', 'filter.culling.weightFilter.rangeNodes.min', 'navigation.zoom.bounds', 'layers.stack']
                 .map(p => [p, hyt.whence(provenance, p)]),
-            λbounds: model.interaction.zoom.bounds,
+            λbounds: model.navigation.zoom.bounds,
             culling: {
                 radius: model.filter.culling.radius,
             },
@@ -31,7 +31,7 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     expect(r.layers).toBeGreaterThan(10)
     expect(r.whence).toEqual([
         ['filter.culling.radius', 'preset'], ['filter.culling.weightFilter.alpha', 'defaults'], ['filter.culling.weightFilter.rangeNodes.min', 'app'],
-        ['interaction.zoom.bounds', 'app'], ['layers.stack', 'defaults'],
+        ['navigation.zoom.bounds', 'app'], ['layers.stack', 'defaults'],
     ])
 })
 
@@ -50,7 +50,7 @@ test('merge rules: null switches off, undefined is ignored, functions and class 
         } }])
         return {
         weight: model.layout.weight({}),
-        sameTransformation: model.view.projection === t,
+        sameTransformation: model.view.projection.type === t,      // a typed option: the instance stands for { type: it }
         culling: {
             weightFilter: model.filter.culling.weightFilter,
             radius: model.filter.culling.radius,
@@ -63,13 +63,56 @@ test('merge rules: null switches off, undefined is ignored, functions and class 
     expect(r.sameTransformation).toBe(true)
 })
 
+// typed options (config/typed.ts): { type, ...members }; a type switch keeps the old
+// type's members in inactive and brings them back; the type's defaults fill the rest;
+// the members every type has stay; same names in two types are separate values
+test('typed options: a type switch keeps the values in inactive, switching back restores them; defaults; reports', async ({ page }) => {
+    await page.goto('harness.html?gen=data')
+    const r = await page.evaluate(() => {
+        const d = hyt.defaults()
+        const run = (...overlays) => { const res = hyt.resolveModel(d, overlays.map((o, i) => ({ name: `o${i}`, overlay: o }))); return res }
+        const warn = console.warn, reports = []
+        console.warn = (...a) => reports.push(a.join(' '))
+        try {
+            const a = run({ layout: { rootLinkLength: .1, childOrder: 'balanced' } }, { layout: { type: 'buchheim' } })
+            const b = run({ layout: { rootLinkLength: .1 } }, { layout: 'buchheim' }, { layout: { type: 'berge' } })
+            const c = run({ layout: { type: 'buchheim', inactive: { berge: { multirow: false } } } })
+            const e = run({ layout: { type: 'buchheim', turns: 3, inactive: { nope: { x: 1 }, berge: { gone: 1 } } } })
+            const f = run({ navigation: { start: 'overview' } }, { navigation: { start: { type: 'view', λ: .2 } } })
+            const g = run({ interaction: { click: { action: 'link' } } })
+            return {
+                switched: { type: a.model.layout.type, rootLinkLength: a.model.layout.rootLinkLength, childOrder: a.model.layout.childOrder,
+                            inactive: a.model.layout.inactive, from: a.provenance['layout.inactive.berge.rootLinkLength'] },
+                back:     { type: b.model.layout.type, rootLinkLength: b.model.layout.rootLinkLength, multirow: b.model.layout.multirow,
+                            inactive: b.model.layout.inactive, from: b.provenance['layout.rootLinkLength'] },
+                kept:     c.model.layout.inactive,
+                pruned:   e.model.layout.inactive,
+                start:    { type: f.model.navigation.start.type, P: f.model.navigation.start.P, λ: f.model.navigation.start.λ, size: f.model.navigation.start.size },
+                link:     g.model.interaction.click.action,
+                reports,
+                effect:   [hyt.effectOf('layout.inactive.berge.multirow'), hyt.effectOf('layout.multirow')],
+            }
+        } finally { console.warn = warn }
+    })
+    expect(r.switched).toEqual({ type: 'buchheim', rootLinkLength: undefined, childOrder: 'balanced', inactive: { berge: { rootLinkLength: .1 } }, from: 'o0' })   // only what was set: no defaults kept
+    expect(r.back).toEqual({ type: 'berge', rootLinkLength: .1, multirow: true, inactive: undefined, from: 'o0' })
+    expect(r.kept).toEqual({ berge: { multirow: false } })
+    expect(r.pruned).toBeUndefined()
+    expect(r.start).toEqual({ type: 'view', P: { re: 0, im: 0 }, λ: .2, size: undefined })   // overview had no members; view's defaults
+    expect(r.link).toEqual({ type: 'link', field: 'href', newWindow: false })
+    expect(r.reports.some(s => s.includes('layout.turns') && s.includes('buchheim'))).toBe(true)
+    expect(r.reports.some(s => s.includes('layout.inactive.nope'))).toBe(true)
+    expect(r.reports.some(s => s.includes('layout.inactive.berge.gone'))).toBe(true)
+    expect(r.effect).toEqual(['none', 'layout'])
+})
+
 test('the model given to the component is an overlay: ht.args is the resolved model, ht.provenance says where a value came from', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=4&childs=2&${S.interaction({ zoom: { wheelFactor: 1.5 } })}`)
+    await openTree(page, `gen=nTree&depth=4&childs=2&${S.interaction({ wheelFactor: 1.5 })}`)
     const r = await page.evaluate(() => ({
-        from: [hyt.whence(harness.ht.provenance, 'interaction.zoom.wheelFactor'), hyt.whence(harness.ht.provenance, 'interaction.hold.duration')],
+        from: [hyt.whence(harness.ht.provenance, 'interaction.wheelFactor'), hyt.whence(harness.ht.provenance, 'interaction.hold.duration')],
         layerArgs: harness.ht.unitdisk.layerStack.layers['nodes'].args.lazyScale,
-        wheelFactor: harness.ht.args.interaction.zoom.wheelFactor,
+        wheelFactor: harness.ht.args.interaction.wheelFactor,
         holdDuration: harness.ht.args.interaction.hold.duration,
     }))
     expect(r.wheelFactor).toBe(1.5)
@@ -111,7 +154,7 @@ test('configure(): changes options at runtime and updates what they affect', asy
         const heightBefore = document.querySelector('[id="labels"] rect.caption-background').getAttribute('height')
         const effects = [
             ht.configure({ draw: { caption: { height: .1 } } }),                       // labels: measured again, redrawn
-            ht.configure({ interaction: { zoom: { wheelFactor: 2 } } }),                       // none: read at the next wheel
+            ht.configure({ interaction: { wheelFactor: 2 } }),                       // none: read at the next wheel
             ht.configure({ layers: { options: { cells: { invisible: false } } } }),   // layers: the stack is built again
         ]
         const heightAfter = document.querySelector('[id="labels"] rect.caption-background').getAttribute('height')
@@ -119,9 +162,9 @@ test('configure(): changes options at runtime and updates what they affect', asy
         effects,
         heightBefore: +heightBefore,
         heightAfter: +heightAfter,
-        from: hyt.whence(ht.provenance, 'interaction.zoom.wheelFactor'),
+        from: hyt.whence(ht.provenance, 'interaction.wheelFactor'),
         cells: document.querySelectorAll('[id="cells"] polygon').length,
-        wheelFactor: ht.args.interaction.zoom.wheelFactor,
+        wheelFactor: ht.args.interaction.wheelFactor,
         }
     })
     expect(r.effects).toEqual(['labels', 'none', 'layers'])
@@ -134,12 +177,12 @@ test('configure(): changes options at runtime and updates what they affect', asy
 
 test('configure maxLinkLength: the zoom bounds again (effect bounds), λ clamped, the tree not loaded again', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=6&childs=2&${S.interaction({ zoom: { maxLinkLength: .5 } })}`)
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.navigation({ zoom: { maxLinkLength: .5 } })}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht, data = ht.data, state = ht.state.transformation.state
         state.λ = .45
-        const effect = ht.configure({ interaction: { zoom: { maxLinkLength: .3 } } })
-        return { effect, same: ht.data === data, λ: state.λ, max: ht.args.interaction.zoom.bounds[1] }
+        const effect = ht.configure({ navigation: { zoom: { maxLinkLength: .3 } } })
+        return { effect, same: ht.data === data, λ: state.λ, max: ht.args.navigation.zoom.bounds[1] }
     })
     expect(r.effect).toBe('bounds')
     expect(r.same).toBe(true)
@@ -157,7 +200,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         let loads = 0
         const loader = ok => { loads++; hyt.nTree(ok, 5, 3) }
         const base = { layers: { options: { 'labels-force': { invisible: false } } }, data: { loader: loader } }
-        const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'labels-force': { scale: 1.5 } } }, interaction: { zoom: { maxLinkLength: .5 } } }
+        const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'labels-force': { scale: 1.5 } } }, navigation: { zoom: { maxLinkLength: .5 } } }
         await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
         await new Promise(ok => setTimeout(ok, 300))
         const data1 = ht.data
@@ -166,14 +209,14 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         // a zoom the disk does not allow (above its λ bound), and a grandchild of the
         // root a little beside the center
         state.λ = .45
-        ht.args.layout.type(ht.data, state.λ)
+        ht.layout.place(ht.data, state.λ)
         const g = ht.data.children[0].children[1], z = g.layout.z
         state.P = { re: -z.re + .04, im: -z.im - .03 }
         ht.update.transformation()
         await new Promise(ok => setTimeout(ok, 500))
         const anchor = ht.unitdisk.cache.centerNode, pos = n => n.cacheDisk || n.cache
         const anchorAt = { re: pos(anchor).re, im: pos(anchor).im }
-        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale, max: ht.args.interaction.zoom.bounds[1] }
+        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale, max: ht.args.navigation.zoom.bounds[1] }
         // the disk: no projection, no scale, no zoom.maxLinkLength in the new overlay
         const effect = ht.reconfigure([{ name: 'base', overlay: base }, { name: 'view', overlay: {} }])
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
@@ -181,7 +224,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
             effect, loads, sameData: ht.data === data1,
             before,
             after: { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['labels-force'].args.scale,
-                     max: ht.args.interaction.zoom.bounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
+                     max: ht.args.navigation.zoom.bounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
                      // the center node where it was in the disk (λ clamped, the layout changed)
                      anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
                      layersFrom: hyt.whence(ht.provenance, 'layers.options.labels-force.invisible') },

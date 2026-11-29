@@ -501,18 +501,18 @@ function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
 
 /**
  * Lays out n (its position and its children's wedges) unless the stored layout is
- * still valid: computed by the same layout function, with the same λ, and from the
+ * still valid: computed by the same layout instance (ht.layout), with the same λ, and from the
  * parent's current position (setZ creates a new position object on every layout,
  * so a relaid parent invalidates its children). Panning doesn't change λ, so while
  * dragging the layout isn't recomputed (phase 3).
  */
 export function layoutNode(ht, n:N, λ:number) {
-    const type = ht.args.layout.type
+    const type = ht.layout                  // the instance: new when a layout option changed
     const L = <any>n.layout
     const basis = n.parent && n.parent.layout ? n.parent.layout.z : null
     if (L && L.z && L.λ === λ && L.basis === basis && L.type === type)
         return
-    type(n, λ, true)
+    type.place(n, λ, true)
     const L2 = <any>n.layout
     L2.λ = λ
     L2.basis = n.parent && n.parent.layout ? n.parent.layout.z : null

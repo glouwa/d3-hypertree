@@ -15,7 +15,7 @@ export interface ArcLayerArgs extends StateLayerArgs
     // 'links': the links of the tree; 'paths': the hover and selection paths (drawn
     // over the links, thicker, in the path's color)
     role?:       'links' | 'paths',
-    curvature?:  ArcCurvature,          // a factor of the geodesic's bulge, default draw.link.curvature
+    curvature?:  ArcCurvature,          // 1 the geodesic, −1 a sphere's great circle, 0 straight; default draw.link.curvature
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> number,          // default draw.link.width
     hover?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the hover path
@@ -23,8 +23,8 @@ export interface ArcLayerArgs extends StateLayerArgs
 }
 
 // The links of the tree (or the hover and selection paths) as geodesics of the
-// projection: arcs in the disk, semicircles in the half-plane view, their bulge
-// scaled by the curvature (projection/bend.ts; 0 straight).
+// projection: arcs in the disk, semicircles in the half-plane view; another curvature
+// than 1 changes the arcs' formula (projection/bend.ts; 0 straight).
 export class ArcLayer implements ILayer
 {
     static links : LayerType<ArcLayerArgs> = {

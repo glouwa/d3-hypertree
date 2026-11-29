@@ -18,8 +18,6 @@ window.hytTsTypes = {
         "interaction.selection": "SelectionOptions",
         "interaction.hold": "HoldOptions",
         "interaction.click": "ClickOptions",
-        "interaction.zoom": "ZoomOptions",
-        "interaction.bounds": "BoundsOptions",
         "interaction.animation": "AnimationOptions"
     },
     "layerTypes": {

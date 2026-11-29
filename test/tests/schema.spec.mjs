@@ -21,7 +21,16 @@ test.beforeEach(async ({ page }) => {
 test('every described option is in the schema, at its path', async ({ page }) => {
     const r = await page.evaluate(() => {
         const s = hytSchema.build({ model: () => harness.ht.args })
-        const at = path => path.split('.').reduce((n, k) => n && n.properties && n.properties[k], s)
+        // a typed option: path@type.member in the type's variant, path.member in every variant
+        const step = (n, k) => { if (n && n.oneOf && !n.properties) n = n.oneOf[0]; return n && n.properties && n.properties[k] }
+        const at = path => {
+            const [head, typed] = path.split('@')
+            const n = head.split('.').reduce(step, s)
+            if (!typed) return n
+            const [type, ...rest] = typed.split('.')
+            const v = n && n.oneOf && n.oneOf.find(x => x.title === type)
+            return rest.reduce((m, k) => m && m.properties && m.properties[k], v)
+        }
         const missing = Object.keys(hytOptions.options).filter(p => !at(p))
         return { missing, top: Object.keys(s.properties).sort() }
     })
@@ -33,28 +42,38 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
     const r = await page.evaluate(() => {
         const s = hytSchema.build({ model: () => harness.ht.args, defaultOf: p => p.split('.').reduce((v, k) => v && v[k], hyt.coreDefaults()) })
         const at = path => path.split('.').reduce((n, k) => n && n.properties && n.properties[k], s)
+        const variant = (path, type) => at(path).oneOf.find(v => v.title === type)
         const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]))
         return {
-            projection:    at('view.projection').enum.slice(0, 3),
+            projection:    at('view.projection').oneOf.slice(0, 3).map(v => v.title),
             growth:        at('view.growth').enum.includes(null),
-            rootLinkLength: at('layout.options.berge.rootLinkLength').type,
+            rootLinkLength: variant('layout', 'berge').properties.rootLinkLength.type,
+            // the layout: a typed option, a variant per type, the base members in each,
+            // the other type's values kept (the editor's x-inactive)
+            layout: {
+                types:    at('layout').oneOf.map(v => v.title),
+                kept:     at('layout').discriminator['x-inactive'],
+                weight:   !!variant('layout', 'buchheim').properties.weight['x-function'],
+                inactive: Object.keys(variant('layout', 'buchheim').properties.inactive.properties),
+            },
             rangeNodes:    Object.keys(at('filter.culling.weightFilter.rangeNodes').properties),
-            ranges:        [at('filter.culling.weightFilter.rangeNodes').format, at('filter.culling.weightFilter.rangeNodes').maximum, at('interaction.zoom.bounds').format, at('interaction.zoom.bounds').type],
+            ranges:        [at('filter.culling.weightFilter.rangeNodes').format, at('filter.culling.weightFilter.rangeNodes').maximum, at('navigation.zoom.bounds').format, at('navigation.zoom.bounds').type],
             linkWidthModes: at('draw.link.width')['x-modes'],
-            layoutType:    at('layout.type')['x-modes'],
             onNodeClick:   at('interaction.click.onClick')['x-callback'],
             // the state is ht.state, not part of the model (no schema); the
-            // transformation's factory is an option with its modes
-            transformation: !at('objects') && !!at('navigation.transformation')['x-function']
-                && at('navigation.transformation')['x-modes'].join() === 'hyperbolic,pan',
-            orientation:   at('layout.rootWedge.orientation')['x-unit'],
+            // transformation a typed option (no members: nothing to keep)
+            transformation: !at('objects') && at('navigation.transformation').oneOf.map(v => v.title).join() === 'hyperbolic'
+                && !at('navigation.transformation').discriminator['x-inactive'],
+            orientation:   variant('layout', 'berge').properties.rootWedge.properties.orientation['x-unit'],
             culling: {
                 radius: pick(at('filter.culling.radius'), ['type', 'minimum', 'maximum', 'multipleOf', 'default']),
                 weightFilter: at('filter.culling.weightFilter').type,
             },
             start: {
-                position: Object.keys(at('navigation.start.position').properties),
+                position: Object.keys(variant('navigation.start', 'fit').properties.position.properties),
+                types:    at('navigation.start').oneOf.map(v => v.title),
             },
+            clickLinkField: variant('interaction.click.action', 'link').properties.field.type,
             link: {
                 width: at('draw.link.width')['x-function'],
             },
@@ -65,12 +84,14 @@ test('the kinds as JSON Schema: numbers with bounds, enums, nullable, points, ra
     expect(r.growth).toBe(true)
     expect(r.rootLinkLength).toEqual(['number', 'null'])
     expect(r.start.position).toEqual(['re', 'im'])
+    expect(r.start.types).toEqual(['fit', 'overview', 'view'])
+    expect(r.layout).toEqual({ types: ['berge', 'buchheim', 'spiral', 'unitLines', 'unitVectors'], kept: 'inactive', weight: true, inactive: ['berge'] })
+    expect(r.clickLinkField).toBe('string')
     expect(r.rangeNodes).toEqual(['min', 'max'])
     expect(r.ranges).toEqual(['range', 5000, 'range', 'array'])           // ranges as one value
     expect(r.culling.weightFilter).toEqual(['object', 'null'])
     expect(r.link.width).toEqual({ returns: 'number' })
     expect(r.linkWidthModes).toEqual(expect.arrayContaining(['thin', 'by distance only']))
-    expect(r.layoutType).toEqual(expect.arrayContaining(['berge', 'spiral', 'buchheim']))
     expect(r.onNodeClick).toBe(true)
     expect(r.transformation).toBe(true)
     expect(r.orientation).toBe('rad')

@@ -8,14 +8,25 @@ import { HalfBandProjection }    from './half-band'
 import { RadialProjection, StretchProjection, SquircleProjection, SectorProjection } from './euclidean'
 import { OrientedProjection, rotationBetween } from './oriented'
 import type { Growth } from './projection'
+import { registerTypedFamily } from '../config/typed'
 
 export type { Projection, ArcCurvature, ViewBox, Growth } from './projection'
 export { PoincareProjection, CayleyProjection, SchwarzChristoffelProjection, GlatzhoferProjection, BandProjection, HalfBandProjection,
          RadialProjection, StretchProjection, SquircleProjection, SectorProjection, OrientedProjection }
 
-/** The named projections (view.projection). */
+/** The named projections (view.projection's type). */
 export type ProjectionName = 'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band'
                            | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector'
+export const PROJECTION_NAMES : ProjectionName[] = ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-band',
+                                                   'klein', 'equal-area', 'equidistant', 'gans', 'stretch', 'squircle', 'sector']
+
+// view.projection, a typed option (config/typed.ts): { type: <a name> } or an own
+// Projection object as the type; the names have no members yet
+registerTypedFamily('view.projection', {
+    base:        [],
+    types:       ()=> Object.fromEntries(PROJECTION_NAMES.map(k=> [k, {}])),
+    isTypeValue: v=> typeof v === 'string' || (typeof v === 'object' && v !== null && 'kind' in v && !('type' in v)),
+})
 
 /**
  * The projection of view.projection: a ProjectionName or an own Projection; with
@@ -46,7 +57,7 @@ function baseProjection(view:ProjectionName | Projection | undefined, rootWedge:
 
 /**
  * The projections whose view center is the disk's center and that map the whole disk
- * bijectively: interaction.bounds.keepTreeInView applies its disk rules there (not in the
+ * bijectively: navigation.bounds.keepTreeInView applies its disk rules there (not in the
  * half-plane, whose focus is no visible point, nor in own projections).
  */
 export const KEEP_IN_VIEW_KINDS = new Set(['poincare', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-band',

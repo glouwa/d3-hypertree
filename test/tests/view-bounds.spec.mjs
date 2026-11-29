@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// interaction.bounds.keepTreeInView (interaction/view-bounds.ts): the center of the view never
+// navigation.bounds.keepTreeInView (interaction/view-bounds.ts): the center of the view never
 // lies beyond the tip of the tree. A narrow tree (a 90° wedge) zoomed out, so that
 // dragging the root against the tree's growth pulls the tips short of the center.
 
 const wedge = S.layout({ rootWedge: { orientation: 3 * Math.PI / 2, angle: Math.PI / 2 } })
 const λ = .06
-async function open(page, interaction) {
-    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${wedge}` + (interaction ? `&${S.interaction(interaction)}` : ''))
+async function open(page, navigation) {
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${wedge}` + (navigation ? `&${S.navigation(navigation)}` : ''))
     await page.evaluate(λ => harness.ht.api.gotoλ(λ), λ)
     await page.waitForTimeout(100)
 }
@@ -119,7 +119,7 @@ test('the wheel zooms out as far as λbounds allow, the tree stays in the view',
     const m = await toScreen(page, { re: -dir.re * .8, im: -dir.im * .8 })
     await page.mouse.move(m.x, m.y)
     const λ0 = await page.evaluate(() => harness.ht.state.transformation.state.λ)
-    const want = await page.evaluate(λ => harness.ht.clampλ(λ / Math.pow(harness.ht.args.interaction.zoom.wheelFactor, 4)), λ0)
+    const want = await page.evaluate(λ => harness.ht.clampλ(λ / Math.pow(harness.ht.args.interaction.wheelFactor, 4)), λ0)
     for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(60) }
     await page.waitForTimeout(300)
     expect(await page.evaluate(() => harness.ht.state.transformation.state.λ)).toBeCloseTo(want, 6)

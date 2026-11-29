@@ -6,10 +6,14 @@
 //   - arrays, functions and class instances (a Transformation, a Projection) replace
 //   - null replaces: the option is off / unset (e.g. filter.culling.weightFilter: null)
 //   - undefined is ignored: the value so far stays
+//   - a typed entry ({ type, ...members }, config/typed.ts): a switch of the type keeps
+//     the members of the type before in inactive[<type>] and brings the new type's back;
+//     a name alone stands for { type: name }
 // (Until v2 mergeDeep merged arrays by index and class instances key by key, and
 // could not express null.)
 
 import { HypertreeArgs, ModelOverlay } from './schema'
+import { typedFamilies, TypedFamily, typeKey, membersOf } from './typed'
 
 const isPlain = (v:any)=> v !== null && typeof v === 'object' && !Array.isArray(v)
     && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
@@ -23,9 +27,15 @@ export type Provenance = { [path:string]: string }
 export function mergeInto(target:any, overlay:any, source = 'overlay', prov?:Provenance, path = '') : any {
     if (!isPlain(overlay)) return target
     for (const key of Object.keys(overlay)) {
-        const v = overlay[key]
+        let v = overlay[key]
         if (v === undefined) continue
         const p = path ? `${path}.${key}` : key
+        const family = typedFamilies[p]
+        if (family && v !== null && family.isTypeValue(v)) v = { type: v }
+        if (family && isPlain(v)) {
+            target[key] = mergeTyped(isPlain(target[key]) ? target[key] : {}, v, family, source, prov, p)
+            continue
+        }
         if (isPlain(v) && isPlain(target[key])) {
             mergeInto(target[key], v, source, prov, p)
             continue
@@ -34,6 +44,100 @@ export function mergeInto(target:any, overlay:any, source = 'overlay', prov?:Pro
         if (prov) prov[p] = source
     }
     return target
+}
+
+// moves the recorded sources of the members from one path prefix to another
+function moveProvenance(prov:Provenance | undefined, from:string, to:string, keys:string[]) {
+    if (!prov) return
+    for (const k of keys) for (const p of Object.keys(prov)) {
+        if (p === `${from}.${k}` || p.startsWith(`${from}.${k}.`)) { prov[to + p.slice(from.length)] = prov[p]; delete prov[p] }
+    }
+}
+
+// a typed entry: the type switched (the members kept and brought back), then the
+// overlay's members merged; its inactive into inactive (its active type's part into
+// the members, where the overlay does not set them itself)
+function mergeTyped(t:any, o:any, family:TypedFamily, source:string, prov:Provenance | undefined, path:string) : any {
+    const oldType = t.type, newType = o.type !== undefined ? o.type : oldType
+    if (oldType !== undefined && newType !== oldType) {
+        const own = Object.keys(t).filter(k=> k !== 'type' && k !== 'inactive' && !family.base.includes(k))
+        const from = typeKey(oldType)
+        if (own.length && from !== null) {
+            t.inactive = t.inactive || {}
+            t.inactive[from] = t.inactive[from] || {}
+            for (const k of own) t.inactive[from][k] = t[k]
+            moveProvenance(prov, path, `${path}.inactive.${from}`, own)
+        }
+        for (const k of own) delete t[k]
+        const to = typeKey(newType)
+        const kept = to !== null && t.inactive && t.inactive[to]
+        if (kept) {
+            Object.assign(t, kept)
+            moveProvenance(prov, `${path}.inactive.${to}`, path, Object.keys(kept))
+            delete t.inactive[to]
+            if (!Object.keys(t.inactive).length) delete t.inactive
+        }
+    }
+    if (o.type !== undefined) { t.type = o.type; if (prov) prov[`${path}.type`] = source }
+    const rest:any = {}
+    for (const k of Object.keys(o)) if (k !== 'type' && k !== 'inactive') rest[k] = o[k]
+    mergeInto(t, rest, source, prov, path)
+    if (isPlain(o.inactive)) {
+        const active = typeKey(t.type)
+        for (const ty of Object.keys(o.inactive)) {
+            const vals = o.inactive[ty]
+            if (!isPlain(vals)) continue
+            if (ty === active) {
+                const own:any = {}
+                for (const k of Object.keys(vals)) if (o[k] === undefined) own[k] = vals[k]
+                mergeInto(t, own, source, prov, path)
+            }
+            else {
+                t.inactive = t.inactive || {}
+                t.inactive[ty] = mergeInto(isPlain(t.inactive[ty]) ? t.inactive[ty] : {}, vals, source, prov, `${path}.inactive.${ty}`)
+            }
+        }
+    }
+    return t
+}
+
+const getAt = (o:any, path:string)=> path.split('.').reduce((v, k)=> v == null ? undefined : v[k], o)
+const cloneDefault = (v:any) : any => Array.isArray(v) ? v.map(cloneDefault) : isPlain(v) ? Object.fromEntries(Object.entries(v).map(([k, x])=> [k, cloneDefault(x)])) : v
+
+/**
+ * The typed entries of a merged model completed: the defaults of the type in effect
+ * fill what is not set ('defaults' in the provenance); a member the type does not
+ * know, or an unknown type, is reported. Returns the reports (also on the console).
+ */
+export function completeTyped(model:any, prov?:Provenance) : string[] {
+    const reports:string[] = []
+    for (const path of Object.keys(typedFamilies)) {
+        const e = getAt(model, path), family = typedFamilies[path]
+        if (!isPlain(e)) continue
+        const k = typeKey(e.type)
+        const defaults = k !== null ? family.types()[k] : {}
+        if (defaults === undefined) { reports.push(`${path}.type: unknown type '${k}' (known: ${Object.keys(family.types()).join(', ')})`); continue }
+        for (const m of Object.keys(defaults)) if (e[m] === undefined) {
+            e[m] = cloneDefault(defaults[m])
+            if (prov) prov[`${path}.${m}`] = 'defaults'
+        }
+        const known = new Set(['type', 'inactive', ...family.base, ...membersOf(family, e.type)])
+        for (const m of Object.keys(e)) if (!known.has(m))
+            reports.push(`${path}.${m}: not a member of the ${k !== null ? `type '${k}'` : 'own type'} (it has no effect)`)
+        // the kept members of the other types: only what their types know (a renamed or
+        // removed option goes; the namespaces cannot grow beyond the types' members)
+        if (isPlain(e.inactive)) {
+            for (const ty of Object.keys(e.inactive)) {
+                const mine = family.types()[ty], vals = e.inactive[ty]
+                if (!mine || !isPlain(vals)) { delete e.inactive[ty]; reports.push(`${path}.inactive.${ty}: unknown type, dropped`); continue }
+                for (const m of Object.keys(vals)) if (!(m in mine)) { delete vals[m]; reports.push(`${path}.inactive.${ty}.${m}: not a member of '${ty}', dropped`) }
+                if (!Object.keys(vals).length) delete e.inactive[ty]
+            }
+            if (!Object.keys(e.inactive).length) delete e.inactive
+        }
+    }
+    for (const r of reports) console.warn('d3-hypertree configuration:', r)
+    return reports
 }
 
 export interface ResolvedModel {
@@ -51,6 +155,7 @@ export function resolveModel(defaults:HypertreeArgs, overlays:{ name:string, ove
     const model = mergeInto({}, defaults, 'defaults', provenance)
     for (const o of overlays)
         if (o && o.overlay) mergeInto(model, o.overlay, o.name, provenance)
+    completeTyped(model, provenance)
     return { model, provenance }
 }
 

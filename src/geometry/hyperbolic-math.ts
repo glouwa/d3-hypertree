@@ -149,12 +149,18 @@ export function shift(h:T, s:C, e:C) : T
     return compose(makeT(Cneg(p), one), makeT(b, one))
 }
 
-export function arcCenter(a:C, b:C)
+/**
+ * The center of the circle through a and b on which the origin has the power p
+ * (|c|² − r² = p): p = 1 (the default) the circle orthogonal to the unit circle, the
+ * hyperbolic geodesic; p = −1 the circle through two opposite points of it (a great
+ * circle of the sphere, stereographically; projection/bend.ts).
+ */
+export function arcCenter(a:C, b:C, p = 1)
 {
     var d = a.re * b.im - b.re * a.im
     var br = CktoCp(b).r
     var ar = CktoCp(a).r
-    var numerator = CsubC(CmulR(a, 1 + br*br), CmulR(b, 1 + ar*ar))
+    var numerator = CsubC(CmulR(a, p + br*br), CmulR(b, p + ar*ar))
     return { c:CmulC({ re:0, im:1 }, CdivR(numerator, 2*d)), d:d }
 }
 

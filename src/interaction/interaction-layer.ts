@@ -14,7 +14,7 @@ const NODE_HIT_PX = 8
 
 export interface InteractionLayer2Args extends ILayerArgs
 {
-    mouseRadius?: number,      // the radius of the capture circle around the disk
+    pointerRadius?: number,    // where the pointer acts: the capture circle, the clamp of a drag point and the pinch center (default navigation.bounds.pointerRadius)
 }
 
 // Mouse, touch and wheel: panning, pinching and zooming change the transformation
@@ -23,7 +23,7 @@ export interface InteractionLayer2Args extends ILayerArgs
 export class InteractionLayer2 implements ILayer
 {
     static type : LayerType<InteractionLayer2Args> = {
-        defaults: (ctx)=> ({ mouseRadius: ctx.model.interaction.mouseRadius }),
+        defaults: (ctx)=> ({ pointerRadius: ctx.model.navigation.bounds.pointerRadius }),
         create:   (ctx, name, args)=> new InteractionLayer2(ctx, name, args),
     }
 
@@ -80,7 +80,7 @@ export class InteractionLayer2 implements ILayer
         this.view.parent
             .append('circle')
                 .attr('class',      'mouse-circle-cursor')
-                .attr('r',          this.args.mouseRadius)
+                .attr('r',          this.args.pointerRadius)
                 .call(              mousehandlers)
     }
 
@@ -184,8 +184,8 @@ export class InteractionLayer2 implements ILayer
         this.view.hypertree.stopAnimation()
         const mΔ = e.deltaY
         const oldλp = this.transformation.state.λ
-        const Δsens = this.interaction.zoom.wheelFactor
-        // zoom stops at interaction.zoom.bounds
+        const Δsens = this.interaction.wheelFactor
+        // zoom stops at navigation.zoom.bounds
         const newλp = this.view.hypertree.clampλ(mΔ>=0 ? oldλp/Δsens : oldλp*Δsens)
 
         if (newλp !== oldλp)
@@ -279,7 +279,7 @@ export class InteractionLayer2 implements ILayer
         if (this.traces.length === 1)
         {
             const t = this.transformation
-            t.state.P = compose(this.dST, shift(this.dST, this.panStart, maxR(m, .9))).P
+            t.state.P = compose(this.dST, shift(this.dST, this.panStart, maxR(m, this.args.pointerRadius))).P
         }
         else if (this.traces.length === 2)
         {
@@ -292,7 +292,7 @@ export class InteractionLayer2 implements ILayer
             // the pan part of the pinch continues at the zoom.bounds, only the zoom stops
             const newλp = this.view.hypertree.clampλ(this.pinchInitλp * f)
 
-            const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.args.mouseRadius)
+            const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.args.pointerRadius)
 
             const t = this.transformation
             t.onDragλ(newλp)
@@ -391,11 +391,13 @@ export class InteractionLayer2 implements ILayer
         const n = this.nodeAt(v)
 
         if (!this.view.hypertree.isAnimationRunning()) {
-            const click = this.interaction.click
-            if (n && click.action === 'select') this.view.hypertree.api.toggleSelection(n)
-            if (n && click.action === 'goto')   this.view.hypertree.api.gotoNode(n)
-            if (n && click.action === 'link' && n.data && typeof n.data.href === 'string')
-                window.location.assign(n.data.href)          // like a link: in this window
+            const click = this.interaction.click, a = click.action
+            if (n && a.type === 'select') this.view.hypertree.api.toggleSelection(n)
+            if (n && a.type === 'goto')   this.view.hypertree.api.gotoNode(n)
+            if (n && a.type === 'link' && n.data && typeof n.data[a.field] === 'string') {
+                if (a.newWindow) window.open(n.data[a.field], '_blank', 'noopener')
+                else window.location.assign(n.data[a.field])     // like a link: in this window
+            }
             click.onClick(n, v, this)        // v: where it is drawn (e.g. for ripple)
         }
     }

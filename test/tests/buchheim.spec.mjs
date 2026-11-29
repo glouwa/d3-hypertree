@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, expectPlausibleScene, S } from './helpers.mjs'
 
-// layout.type layoutBuchheim (layout/layouts.ts): the tidy tree of Buchheim, Jünger and
+// layout.type 'buchheim' (layout/layout-types.ts, layouts.ts layoutBuchheim): the tidy tree of Buchheim, Jünger and
 // Leipert (d3.tree), radial, the depth at the hyperbolic distance d · 2 artanh λ. With
 // the filter on (the default) the filter and the zoom lay out node by node
 // (noRecursion); until v2 every such call made the node a root at the center.
@@ -30,7 +30,7 @@ test('buchheim: every node at its tidy angle, its depth at the hyperbolic distan
     const errors = collectErrors(page)
     await openTree(page, TREE)
     // the whole tree laid out for the current λ (the filter lays out only what it visits)
-    await page.evaluate(() => harness.ht.args.layout.type(harness.ht.data, harness.ht.state.transformation.state.λ))
+    await page.evaluate(() => harness.ht.layout.place(harness.ht.data, harness.ht.state.transformation.state.λ))
     const r = await page.evaluate(`(${check})()`)
     expect(r.n).toBe(1093)
     expect(r.maxErr).toBeLessThan(1e-12)
@@ -46,7 +46,7 @@ test('buchheim: every node at its tidy angle, its depth at the hyperbolic distan
 test('buchheim: a node laid out alone (noRecursion) lands where the whole layout puts it', async ({ page }) => {
     await openTree(page, TREE)
     const r = await page.evaluate(() => {
-        const ht = harness.ht, type = ht.args.layout.type, λ = .37
+        const ht = harness.ht, type = (n, l, single) => ht.layout.place(n, l, single), λ = .37
         type(ht.data, λ)
         const full = new Map(); ht.data.each(n => full.set(n, { ...n.layout.z }))
         // the nodes in a shuffled order, one by one (deepest first: no parent needed)

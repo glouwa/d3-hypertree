@@ -20,15 +20,18 @@
     const stateDisplay = { kind: 'enum', values: ['path', 'node', 'none'] }
     const curvature = { kind: 'number', min: -20, max: 20, step: .1 }
     // conditions shared by several options
-    const bergé = m => m.layout.type === hyt.layouts.layoutBergé
     const weightFilterOn = m => !!m.filter.culling.weightFilter
     const highlighting = m => m.interaction.highlight.node !== 'none'
     const selecting = m => m.interaction.selection.mode !== 'none'
-    const noStartView = m => !m.navigation.start.view
+    const projectionIs = (m, ...kinds) => kinds.includes(m.view.projection.type)
     const CLIP_CIRCLE = ['poincare', 'klein', 'equal-area', 'equidistant', 'stretch']   // the projections that clip with clipRadius
 
     // ---------------------------------------------------------------------------------
     // the core options, by path (the longest described prefix of a path describes it)
+    //
+    // typed options (config/typed.ts: { type, ...members }): kind 'typed' at the option's
+    // path with a doc per type (types); the members every type has as path.member, a
+    // type's own members as path@type.member (their defaults in the type's class)
 
     const options = {
         'lang.map':                 { kind: 'object',   doc: 'node name → label text: the base of the language map, the loader\'s labels over it' },
@@ -38,12 +41,26 @@
         'data.initBFS':              { kind: 'callback', doc: 'called for every node after loading: icon, imageHref, clickable, cell' },
         'lang.initBFS':              { kind: 'callback', doc: 'called for every node after both loaders (and on a language change): label, wiki' },
 
-        'layout.type':              { kind: 'function', doc: 'the layout: Bergé (default, the only one that supports the weight filter), spiral, Buchheim, unit lines, unit vectors' },
+        'layout':                   { kind: 'typed', doc: 'the layout: the positions of the nodes. A switch of the type keeps the other type\'s values (layout.inactive)',
+                                      types: {
+                                          berge:       '**Bergé** (default): each child a part of its parent\'s wedge by its weight, links of one length λ; the only one that suits the weight filter',
+                                          buchheim:    '**tidy tree** (Buchheim, d3.tree) in the root wedge: rings of depth × λ',
+                                          spiral:      '**spiral** (independent of λ)',
+                                          unitLines:   'unit lines',
+                                          unitVectors: 'unit vectors' } },
         'layout.weight':            { kind: 'function', returns: 'number', doc: 'the layout weight of a node, summed over the subtree: the share of the wedge. Default leaves 1, inner nodes 0' },
         'layout.childOrder':        { kind: 'enum', values: ['data', 'balanced', 'alternating'], doc: 'the order of the children in their wedge: as given, the heaviest in the middle so the heaviest path runs straight (like a spruce), or as given and reversed on every second level (even heights)' },
-        'layout.options.berge.multirow': { kind: 'boolean', when: bergé, note: 'Bergé layout only', doc: 'the leaf children of a node with many of them in several rows (a staircase); the node needs only the angle of its columns, a big fan no longer squeezes its siblings. Off: one row, every leaf its own angle. Try the star generator' },
-        'layout.options.berge.rootLinkLength':    { kind: 'number', min: .01, max: 1, step: .01, nullable: true, when: bergé, note: 'Bergé layout only', doc: 'shorter links near the root: the root children get this part of a link, the leaves the whole one, linear in between. Off: the root children half, all others whole. The Tree of Life\'s rectangular view uses .1' },
-        'navigation.start.size':          { kind: 'number', min: .3, max: 1, step: .01, when: noStartView, note: 'a start view (navigation.start.view) sets the zoom itself', doc: 'the start zoom: the outermost visible node within this part of the disk radius' },
+        'layout@berge.multirow':    { kind: 'boolean', doc:'the leaf children of a node with many of them in several rows (a staircase); the node needs only the angle of its columns, a big fan no longer squeezes its siblings. Off: one row, every leaf its own angle. Try the star generator' },
+        'layout@berge.rootLinkLength': { kind: 'number', min: .01, max: 1, step: .01, nullable: true, doc:'shorter links near the root: the root children get this part of a link, the leaves the whole one, linear in between. Off: the root children half, all others whole. The Tree of Life\'s rectangular view uses .1' },
+        'navigation.start':         { kind: 'typed', doc: 'where the tree starts. A start view (overview, view): the tree zooms up to it and moves there, api.gotoStart() goes back (a home button). A switch of the type keeps the other type\'s values',
+                                      types: {
+                                          fit:      '**fit** (default): the tree as loaded, its outermost visible node within size of the disk radius, the root at position; no animation',
+                                          overview: '**overview** (api.overview): the root at the bottom, the main branchings in the middle, the branches filling the disk',
+                                          view:     '**view**: a given view { P, λ }' } },
+        'navigation.start@fit.size':     { kind: 'number', min: .3, max: 1, step: .01, doc: 'the start zoom: the outermost visible node within this part of the disk radius' },
+        'navigation.start@fit.position': { kind: 'point', min: -.9, max: .9, step: .01, nullable: true, doc: 'the translation at the start: where the root sits in the disk, e.g. { re: 0, im: .5 }. Off: the root in the center' },
+        'navigation.start@view.P':       { kind: 'point', min: -.95, max: .95, step: .005, doc: 'the translation of the start view: where the root sits in the disk' },
+        'navigation.start@view.λ':       { kind: 'number', min: .001, max: 1, step: .0005, doc: 'the zoom of the start view (the link length λ)' },
         'layout.rootWedge.orientation': { kind: 'angle', min: 0, max: 2 * π, step: π / 180, doc: 'the direction of the root wedge: where the children of the root go' },
         'layout.rootWedge.angle':   { kind: 'angle', min: π / 18, max: 2 * π, step: π / 180, doc: 'the opening angle of the root wedge; the gap is where the stem goes' },
 
@@ -75,8 +92,8 @@
                                       doc: 'experimental: the culling weight and the label score × a factor by the relation in the tree to the middle of the view (its common ancestor, or the center node), e.g. the app\'s { up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5, reference: \'middle\', named: true, culling: true, labels: true, ancestors: true }. Off: as before' },
         'filter.labels.centerDistance':     { kind: 'number', min: 0, max: 4, step: .25, doc: 'how much the distance from the center of the view (a point of the picture, not the center node) lowers the label score: score × distScale^centerDistance, distScale = √(1 − r²), r from the center of the disk (0 center, 1 rim). 2: heavy nodes near the center first; 0: the score alone, more labels at the rim; no effect without a hyperbolic transformation' },
 
-        'view.projection':      { kind: 'enum', values: ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-band', 'klein', 'equal-area', 'equidistant', 'gans', 'stretch', 'squircle', 'sector'],
-                                      valueDocs: {
+        'view.projection':      { kind: 'typed',
+                                      types: {
                                           poincare:              '**disk** (Poincaré)',
                                           cayley:                '**half-plane** (Cayley transform): the disk border becomes the top edge, the gap of the root wedge goes to infinity below, links are arcs centered on the border',
                                           'schwarz-christoffel': '**rectangle**, the conformal image of the whole disk: the rim becomes the edge of the rectangle, every node and the path to the root stay in the picture, the aspect ratio follows the element',
@@ -92,49 +109,54 @@
                                           sector:                '120° wedge, the root at the apex (conformal)' },
                                       doc: 'the projection of the hyperbolic plane onto the screen. Layout, filter and interaction stay the same; nodes stay circles. The last seven are closed-form maps (projection/euclidean.ts); also an own Projection object' },
         'view.growth':          { kind: 'enum', values: ['up', 'down', 'left', 'right'], nullable: true, doc: 'the screen direction the tree grows in from the root (the stem opposite): the whole view turned. Off: as the projection draws it (up; the band and the half band to the right)' },
-        'view.diskSize':        { kind: 'number', min: .5, max: 1.5, step: .01, when: m => m.view.projection !== 'cayley', note: 'the half-plane view has a fixed scale', doc: 'the diameter of the disk in the square view (.96); > 1: beyond the view' },
+        'view.diskSize':        { kind: 'number', min: .5, max: 1.5, step: .01, when: m => !projectionIs(m, 'cayley'), note: 'the half-plane view has a fixed scale', doc: 'the diameter of the disk in the square view (.96); > 1: beyond the view' },
         'layers.stack':          { kind: 'layers', doc: 'the layer stack in drawing order: specs { type, name, data, options }, or the name of a default layer' },
         'layers.options':    { kind: 'object', doc: 'options per layer name, over the specs (the layer types describe them)' },
-        'view.clipRadius':      { kind: 'number', min: .5, max: 1.5, step: .01, when: m => CLIP_CIRCLE.includes(m.view.projection), note: 'this projection clips with its own shape', doc: 'the radius of the clip circle of the disk' },
+        'view.clipRadius':      { kind: 'number', min: .5, max: 1.5, step: .01, when: m => projectionIs(m, ...CLIP_CIRCLE), note: 'this projection clips with its own shape', doc: 'the radius of the clip circle of the disk' },
         'draw.node.radius':      { kind: 'function', returns: 'number', min: .002, max: .06, step: .001, doc: 'the radius of a node disk (unitdisk, node). Default relative to the width of its link: leaves 1.5 × (a disk three times as wide), inner nodes .5 × (never wider than the link; shown with nodes › show all)' },
         'draw.node.scale':       { kind: 'function', returns: 'number', min: .1, max: 3, step: .05, doc: 'the scale of a node disk: default the distance scale, .8 for nodes with hidden children' },
         'draw.node.filter':      { kind: 'function', returns: 'boolean', when: (m, layer) => layer('nodes').show !== 'all', note: 'the nodes layer shows all nodes', doc: 'which nodes get a disk when the nodes layer shows "leaves": leaves, the root and nodes with hidden children' },
         'draw.link.width':       { kind: 'function', returns: 'number', min: .0005, max: .03, step: .0005, doc: 'the width of a link: default .025 × the distance scale × the weight scale' },
-        'draw.link.curvature':   Object.assign({ doc: 'how far links, paths and the stem bend from their chord, a factor of the geodesic\'s bulge; a layer can override it. 1 the hyperbolic geodesic (default), 0 straight, 2 twice as far, −1 mirrored to the other side (in the disk the links arch outward like trajectories over a planet). In the ball view the geodesics are nearly straight: try −5 to −10' }, curvature),
+        'draw.link.curvature':   Object.assign({ doc: 'the curvature of links, paths and the stem, the constant of the arcs\' formula; a layer can override it. 1 the hyperbolic geodesic (default, the arcs orthogonal to the rim), −1 a great circle of a sphere (the arcs through two opposite rim points: the links arch outward like flight routes over a planet, the long ones most), 0 straight, any value between and beyond' }, curvature),
         'draw.stem.range':       { kind: 'number', min: 0, max: 1, step: .05, nullable: true, doc: 'how far the end of the root\'s stem may move from the middle of the edge: its offset across the growth direction at most this share of the rim\'s half width (the rectangle\'s, the disk\'s radius); beyond, the stem stays at that point of the rim while you navigate further. 0: always the middle. Off: free, the geodesic into the gap wherever it is' },
         'draw.caption.shrinkAtRim':     { kind: 'enum', values: ['none', 'damped', 'full'], doc: 'the size of labels, force labels and emojis toward the rim: constant, 1 to .5 (default), or like the links (to 0). A layer binds its own size to the data with its option scale, times this factor' },
         'draw.caption.font':     { kind: 'string', when: () => false, note: 'only without an SVG to measure in; the playground measures in the SVG', doc: 'the font the labels are measured in (only without an SVG to measure in)' },
         'draw.caption.height':   { kind: 'number', min: .01, max: .12, step: .005, when: m => m.draw.caption.px === null || m.draw.caption.px === undefined, note: 'captionPx sets it (captionRatio × the font)', doc: 'the height of a label line in disk units' },
-        'navigation.transformation':  { kind: 'function', doc: 'how the view navigates: creates the transformation (its class and parameters) from a start { P, θ, λ }. hyperbolic: the Möbius transformation (default); pan: euclidean panning and zooming. The running transformation with the view is ht.state.transformation' },
-        'navigation.start.position':   { kind: 'point', min: -.9, max: .9, step: .01, nullable: true, when: noStartView, note: 'a start view (navigation.start.view) sets the translation itself', doc: 'the translation at the start: where the root sits in the disk, e.g. { re: 0, im: .5 }. Off: the root in the center' },
+        'navigation.transformation':  { kind: 'typed', doc: 'how the view navigates (also an own factory (start)=> Transformation as the type). The running transformation with the view is ht.state.transformation',
+                                        types: {
+                                            hyperbolic: '**hyperbolic**: the Möbius transformation (default)' } },
 
         'draw.caption.px':       { kind: 'number', min: 6, max: 30, step: .5, unit: 'px', nullable: true, doc: 'the labels in screen pixels: the font of the labels is scaled so a caption has this size on the screen, kept when the tree\'s element changes its size; captionHeight is set to captionRatio × the font. Off: in the units of the disk (as large as the disk)' },
         'draw.caption.ratio':    { kind: 'number', min: 1, max: 2, step: .05, when: m => m.draw.caption.px !== null && m.draw.caption.px !== undefined, note: 'with captionPx only', doc: 'with captionPx: captionHeight (the label boxes) this many times the font size' },
-        'navigation.start.view':       { kind: 'object', nullable: true, alternatives: ['overview'], objectTitle: '{ P, λ }', members: {
-                                            P: { kind: 'point', min: -.95, max: .95, step: .005, doc: 'the translation of the start view: where the root sits in the disk' },
-                                            λ: { kind: 'number', min: .001, max: 1, step: .0005, doc: 'the zoom of the start view (the link length λ)' } }, doc:'the start view: \'overview\' (api.overview: the root at the bottom, the main branchings in the middle) or { P, λ }. The tree zooms up to it and moves there at the start; api.gotoStart() goes back (a home button). Off: no start animation' },
 
-        'interaction.mouseRadius':  { kind: 'number', min: .3, max: 1, step: .01, doc: 'the radius within which the mouse picks nodes (hover, click)' },
+        'navigation.bounds.pointerRadius': { kind: 'number', min: .3, max: 1, step: .01, doc: 'the radius (share of the disk radius) within which the pointer acts: the capture circle of clicks, hover and drag, the clamp of a drag point and of the pinch center (Layers › Indicators › mouse-r draws it)' },
         'interaction.highlight.node': { kind: 'enum', values: ['mousehover', 'center', 'none'], doc: 'which node is highlighted (hovered: the hover path, cell and label): the node under the mouse, the node nearest to the center (also while dragging; for touch screens), or none. Strategies set the node state (hovered, selected); the layers only decide how they show it' },
         'interaction.highlight.update': { kind: 'enum', values: ['live', 'settled'], when: highlighting, note: 'nothing is highlighted', doc: 'when the highlight is set: live at once (every mouse move, every frame while dragging), settled when the view stands still and the mouse or the center rested highlightDelay ms' },
         'interaction.highlight.delay': { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', when: m => highlighting(m) && m.interaction.highlight.update === 'settled', note: 'with highlight.update settled only', doc: 'settled: the rest before the highlight is set' },
         'interaction.highlight.labelFallback': { kind: 'enum', values: ['none', 'ancestor'], when: highlighting, note: 'nothing is highlighted', doc: 'a highlighted node without a label: ancestor shows the label of its nearest ancestor with one (only as the hover label), none shows no label' },
         'interaction.selection.mode':    { kind: 'enum', values: ['none', 'single', 'multi'], doc: 'the selection strategy: single replaces the old selection, multi keeps up to selection.max' },
         'interaction.selection.max': { kind: 'number', min: 1, max: 100, step: 1, when: m => m.interaction.selection.mode === 'multi', note: 'with selection multi only', doc: 'multi: the oldest selection is dropped beyond this' },
-        'interaction.click.action':  { kind: 'enum', values: ['select', 'goto', 'link', 'none'], doc: 'what a click does besides onNodeClick: toggle the selection, animate the node to the center, follow the node\'s data.href in this window like a link, nothing' },
+        'interaction.click.action':  { kind: 'typed', doc: 'what a click does besides onClick. A switch of the type keeps the other type\'s values',
+                                       types: {
+                                           select: '**select**: toggles the selection of the node',
+                                           goto:   '**goto**: animates the node to the center',
+                                           link:   '**link**: follows the address in the node\'s data (field) like a link',
+                                           none:   '**none** (default): nothing' } },
+        'interaction.click.action@link.field':     { kind: 'string', doc: 'the member of the node\'s data with the address (a node without one: nothing happens)' },
+        'interaction.click.action@link.newWindow': { kind: 'boolean', doc: 'open the address in a new window (tab) instead of this one' },
         'interaction.click.onClick':  { kind: 'callback', doc: 'a click on a node (node, mouse position, layer)' },
         'interaction.selection.onChange': { kind: 'callback', doc: 'every selection change (node, selected)' },
         'interaction.hold.onHold':   { kind: 'callback', nullable: true, doc: 'the pointer pressed on a node for hold.duration ms without moving; no click follows' },
         'interaction.hold.duration': { kind: 'number', min: 100, max: 3000, step: 50, unit: 'ms', when: m => !!m.interaction.hold.onHold, note: 'no hold.onHold callback', doc: 'ms until hold.onHold' },
         'interaction.highlight.onChange': { kind: 'callback', doc: 'the highlighted node changed (mouse or center; undefined when leaving the tree)' },
         'interaction.onCenterNodeChange': { kind: 'callback', doc: 'the node in the center changed (node, path string)' },
-        'interaction.bounds.keepTreeInView': { kind: 'boolean', when: m => m.view.projection !== 'cayley', note: 'not in the half-plane view (its focus is no visible point)', doc: 'the center of the view never lies beyond the tip of the tree: dragging, pinching and the wheel keep the translation on the boundary (the tree slides along it); the zoom and animations are not limited' },
-        'interaction.zoom.bounds':      { kind: 'pair', min: .001, max: 1, step: .005, when: m => m.interaction.zoom.minFill === null || m.interaction.zoom.maxLinkLength === null, note: 'minFill and maxLinkLength replace both bounds', doc: 'the zoom λ stays within [min, max]; minFill replaces min, maxLinkLength max' },
-        'interaction.zoom.minFill':      { kind: 'number', min: .3, max: 1, step: .01, nullable: true, doc: 'the tree never fills less than this share of the disk radius: the lower λ bound is computed per tree after loading, replacing zoom.bounds[0]' },
-        'interaction.zoom.maxLinkLength': { kind: 'number', min: .1, max: 1, step: .01, nullable: true, doc: 'a normal link with its parent in the middle of the disk is at most this long (share of the radius): the upper λ bound, replacing zoom.bounds[1]' },
+        'navigation.bounds.keepTreeInView': { kind: 'boolean', when: m => !projectionIs(m, 'cayley'), note: 'not in the half-plane view (its focus is no visible point)', doc: 'the center of the view never lies beyond the tip of the tree: dragging, pinching and the wheel keep the translation on the boundary (the tree slides along it); the zoom and animations are not limited' },
+        'navigation.zoom.bounds':       { kind: 'pair', min: .001, max: 1, step: .005, when: m => m.navigation.zoom.minFill === null || m.navigation.zoom.maxLinkLength === null, note: 'minFill and maxLinkLength replace both bounds', doc: 'the zoom λ stays within [min, max]; minFill replaces min, maxLinkLength max' },
+        'navigation.zoom.minFill':       { kind: 'number', min: .3, max: 1, step: .01, nullable: true, doc: 'the tree never fills less than this share of the disk radius: the lower λ bound is computed per tree after loading, replacing zoom.bounds[0]' },
+        'navigation.zoom.maxLinkLength': { kind: 'number', min: .1, max: 1, step: .01, nullable: true, doc: 'a normal link with its parent in the middle of the disk is at most this long (share of the radius): the upper λ bound, replacing zoom.bounds[1]' },
         'interaction.animation.duration': { kind: 'number', min: 0, max: 3000, step: 25, unit: 'ms', doc: 'ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview' },
         'interaction.animation.easing': { kind: 'function', returns: 'number', when: m => m.interaction.animation.duration > 0, note: 'the animations are off (duration 0)', doc: 'the curve of those animations: share of the way at share t of the time, 0..1 (default: symmetric tanh sigmoid)' },
-        'interaction.zoom.wheelFactor':  { kind: 'number', min: 1.01, max: 2, step: .005, doc: 'the zoom per wheel step' },
+        'interaction.wheelFactor':       { kind: 'number', min: 1.01, max: 2, step: .005, doc: 'the zoom per wheel step' },
     }
 
     // ---------------------------------------------------------------------------------
@@ -174,14 +196,14 @@
         },
         'arcs': {
             role:        { kind: 'enum', values: ['links', 'paths'], internal: true, doc: 'the links of the tree, or the hover and selection paths over them' },
-            curvature:   Object.assign({ doc: 'how far the arcs bend, a factor of the geodesic\'s bulge (1 the geodesic, 0 straight, −1 mirrored); default draw.link.curvature' }, curvature),
+            curvature:   Object.assign({ doc: 'the curvature of the arcs (1 the hyperbolic geodesic, −1 a sphere\'s great circle, 0 straight); default draw.link.curvature' }, curvature),
             stroke:      { kind: 'function', returns: 'color', doc: 'the stroke of an arc (default: the theme)' },
             strokeWidth: { kind: 'function', returns: 'number', min: .001, max: .05, step: .0005, doc: 'the width of an arc; default draw.link.width' },
             hover:       Object.assign({ doc: 'how hover is shown: the path to the root, the node\'s link only, not at all', when: highlighting, note: 'nothing is highlighted' }, stateDisplay),
             selection:   Object.assign({ doc: 'how the selection is shown', when: selecting, note: 'nothing is selected (interaction.selection.mode)' }, stateDisplay),
         },
         'stem': {
-            curvature: Object.assign({ doc: 'the stem: 1 the geodesic into the gap, 0 a straight line, any other factor the projection\'s arc to the same end with its bulge scaled (−1 bent to the other side; default draw.link.curvature)' }, curvature),
+            curvature: Object.assign({ doc: 'the stem: 1 the geodesic into the gap, 0 a straight line, any other the projection\'s arc for that curvature to the same end (−1 a sphere\'s great circle; default draw.link.curvature)' }, curvature),
             width:     { kind: 'function', returns: 'number', min: .001, max: .05, step: .0005, doc: 'the width of the stem; default draw.link.width' },
         },
         'symbols': {
@@ -239,7 +261,7 @@
             stroke:     { kind: 'function', returns: 'color', when: (m, a, layer) => !layer(a.emojiLayer).invisible, note: 'the emoji layer is off', doc: 'the border of a disk (default: the theme)' },
         },
         'interaction': {
-            mouseRadius: { kind: 'number', min: .3, max: 1, step: .01, doc: 'the radius within which the mouse picks nodes; default interaction.mouseRadius' },
+            pointerRadius: { kind: 'number', min: .3, max: 1, step: .01, doc: 'where the pointer acts: the capture circle, the clamp of a drag point and the pinch center; default navigation.bounds.pointerRadius' },
         },
         'traces': {},
         'highlight-marker': {
@@ -302,17 +324,6 @@
     const isLeaf = n => !n.children || !n.children.length
     const libNodeRadius = () => hyt.coreDefaults().draw.node.radius
     const named = {
-        'layout.type': {
-            'berge':       hyt.layouts.layoutBergé,
-            'spiral':      hyt.layouts.layoutSpiral,
-            'buchheim':    hyt.layouts.layoutBuchheim,
-            'unitLines':   hyt.layouts.layoutUnitLines,
-            'unitVectors': hyt.layouts.layoutUnitVectors,
-        },
-        'navigation.transformation': {
-            'hyperbolic':  start => new hyt.HyperbolicTransformation(start),
-            'pan':         start => new hyt.PanTransformation(start),
-        },
         'layout.weight': {
             'uniform':     n => 1,
             'leaves':      n => (isLeaf(n) ? 1 : 0),
@@ -462,12 +473,10 @@
     const groupDocs = {
         'data':                         'the hierarchy: where it comes from (the loader) and what each node gets once it is loaded (icon, image, clickable, cell)',
         'lang':                         'the labels\' language: the language map (node name → text), its loader and what each node gets from it (label, wiki)',
-        'layout':                       'where the nodes go: the layout type, the weights that share out the wedges, the order of the children, the root\'s wedge and the options of a layout type',
         'layout.rootWedge':             'the wedge the root\'s children go into; the gap opposite is where the stem goes',
-        'layout.options':               'the options of a layout type, by its name',
-        'layout.options.berge':         'the Bergé layout\'s options: rows for many leaf children, shorter links near the root',
-        'navigation':                   'how the view moves and where it starts: the transformation (hyperbolic or pan) and the start view, position and zoom',
-        'navigation.start':             'where the tree starts: a start view the tree zooms up to, or a position and the start zoom',
+        'navigation':                   'how the view moves, where it starts and where it may go: the transformation (hyperbolic), the start (fit, overview or a view), where the zoom and the view may go',
+        'navigation.zoom':              'where the zoom λ may be: its bounds (fixed or from the tree: min fill, max link length), for every zoom (the start, the wheel, pinch, gotoλ)',
+        'navigation.bounds':            'where the view may go: never beyond the tip of the tree nor into the stem gap (dragging, pinching, the wheel)',
         'filter':                       'which nodes are drawn: culling beyond a radius and by weight (the number of visible nodes), the focus circle, which nodes get a label',
         'filter.culling':               'culling: nodes beyond the radius are hidden; the weight filter keeps the number of visible nodes within a range',
         'filter.focus':                 'the focus circle around the center: inside it the weight filter hides nothing; it grows when you zoom in',
@@ -479,13 +488,11 @@
         'draw.caption':                 'the labels\' size: the font, the line height in disk units or in screen pixels, how they shrink toward the rim',
         'draw.stem':                    'the root\'s stem: how far its end may move from the middle of the edge',
         'layers':                       'the layer stack in drawing order and the options of each layer (visible, hide on drag, its own options)',
-        'interaction':                  'what the pointer, the wheel and touch do: the highlighted and the selected nodes, hold, click, zoom, the view\'s bounds, the animations',
+        'interaction':                  'what the pointer, the wheel and touch do: the highlighted and the selected nodes, hold, click, the wheel step, the animations',
         'interaction.highlight':        'the highlighted node (the hover path, cell and label): the node under the mouse or the center node, when it is set, the label fallback',
         'interaction.selection':        'the selected nodes: none, one or several, at most how many, the callback on every change',
         'interaction.hold':             'holding the pointer on a node: after how long, and the callback (none: a long press is a click)',
         'interaction.click':            'a click on a node: select it, move it to the center or nothing, and the callback',
-        'interaction.zoom':             'the zoom λ: its bounds (fixed or from the tree: min fill, max link length) and the wheel step',
-        'interaction.bounds':           'where the view may go: never beyond the tip of the tree nor into the stem gap',
         'interaction.animation':        'the animations of goto and its kin: duration and easing curve',
     }
 

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// interaction.zoom.minFill: the lower λ bound is computed per tree so that the visible tree
+// navigation.zoom.minFill: the lower λ bound is computed per tree so that the visible tree
 // (root in the middle) never fills less than zoom.minFill of the disk radius.
 
 // the farthest visible node at the current view (root in the middle: the harness does
@@ -11,9 +11,9 @@ const reach = page => page.evaluate(() => Math.max(...harness.ht.unitdisk.cache.
 for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&childs=3', 'file=fixtures/filesystem.d3.json']) {
     test(`minFill .9: the tree reaches 90 % of the radius at the lowest zoom (${tree})`, async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, `${tree}&${S.interaction({ zoom: { minFill: .9 } })}`)
+        await openTree(page, `${tree}&${S.navigation({ zoom: { minFill: .9 } })}`)
         await waitForStable(page)
-        const [min, max] = await page.evaluate(() => harness.ht.args.interaction.zoom.bounds)
+        const [min, max] = await page.evaluate(() => harness.ht.args.navigation.zoom.bounds)
         expect(min).toBeGreaterThan(0)
         // a small tree that never reaches 90 % gets the upper bound
         expect(min).toBeLessThanOrEqual(max)
@@ -27,16 +27,16 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&chil
     })
 }
 
-// interaction.zoom.maxLinkLength: the upper λ bound so that a normal link whose parent is in
+// navigation.zoom.maxLinkLength: the upper λ bound so that a normal link whose parent is in
 // the middle is that long (share of the disk radius; leaves staggered outward among
 // many siblings, layout wedge L > 0, are longer and do not count)
 for (const tree of ['file=fixtures/primates.treeml.xml', 'file=fixtures/filesystem.d3.json']) {
     test(`maxLinkLength .5: at the upper bound a normal link from the middle is half the radius (${tree})`, async ({ page }) => {
-        await openTree(page, `${tree}&${S.interaction({ zoom: { maxLinkLength: .5, minFill: .9 } })}`)
+        await openTree(page, `${tree}&${S.navigation({ zoom: { maxLinkLength: .5, minFill: .9 } })}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
-            const ht = harness.ht, [min, max] = ht.args.interaction.zoom.bounds
-            ht.args.layout.type(ht.data, max)
+            const ht = harness.ht, [min, max] = ht.args.navigation.zoom.bounds
+            ht.layout.place(ht.data, max)
             // each link with its parent moved to the middle: (z - p) / (1 - conj(p) z)
             let longest = 0
             ht.data.each(n => {
@@ -47,7 +47,7 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'file=fixtures/filesyst
                 const dr = 1 - (p.re * z.re + p.im * z.im), di = -(p.re * z.im - p.im * z.re)
                 longest = Math.max(longest, Math.hypot(nr, ni) / Math.hypot(dr, di))
             })
-            ht.args.layout.type(ht.data, ht.state.transformation.state.λ)
+            ht.layout.place(ht.data, ht.state.transformation.state.λ)
             return { min, max, longest }
         })
         expect(r.longest).toBeCloseTo(.5, 6)
@@ -56,7 +56,7 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'file=fixtures/filesyst
 }
 
 test('without minFill λbounds stay as configured', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=6&childs=3&${S.interaction({ zoom: { bounds: [.03, .5] } })}`)
+    await openTree(page, `gen=nTree&depth=6&childs=3&${S.navigation({ zoom: { bounds: [.03, .5] } })}`)
     await waitForStable(page)
-    expect(await page.evaluate(() => harness.ht.args.interaction.zoom.bounds)).toEqual([.03, .5])
+    expect(await page.evaluate(() => harness.ht.args.navigation.zoom.bounds)).toEqual([.03, .5])
 })

@@ -68,9 +68,9 @@
                     if (info.nullable) s.type = ['null']
                     break
                 }
-                // (with members: their descriptors, e.g. navigation.start.view { P, λ }; with
+                // (with members: their descriptors, e.g. filter.labels.rings { bounds, max }; with
                 // alternatives: also these strings, a oneOf of each string and the object,
-                // e.g. navigation.start.view 'overview' | { P, λ } | null)
+                // e.g. 'a name' | { ... } | null)
                 case 'object':   s = info.members
                                      ? { type: nullable('object', info), properties: Object.fromEntries(Object.entries(info.members).map(([k, m]) => [k, leaf(m, `${path}.${k}`)])) }
                                      : { type: nullable('object', info), additionalProperties: true }
@@ -150,13 +150,14 @@
 
         // --- the core options, nested by path ------------------------------------------
         const root = { type: 'object', title: 'model', 'x-typename': TS.root, properties: {} }
-        const entries = Object.entries(O.options).sort((a, b) => a[0].split('.').length - b[0].split('.').length)
+        // (a typed option's own members, path@type.member, go into its variants below)
+        const entries = Object.entries(O.options).filter(([p]) => !p.includes('@')).sort((a, b) => a[0].split('.').length - b[0].split('.').length)
         for (const [path, info] of entries) {
             const segs = path.split('.')
             let node = root
             for (let i = 0; i < segs.length - 1; i++) {
                 node.properties = node.properties || {}
-                // a group without a descriptor of its own (filter.culling, interaction.zoom, ...):
+                // a group without a descriptor of its own (filter.culling, navigation.zoom, ...):
                 // its TypeScript name (CullingOptions, ZoomOptions, ...) and its doc (groupDocs)
                 const groupPath = segs.slice(0, i + 1).join('.')
                 if (!node.properties[segs[i]]) node.properties[segs[i]] = Object.assign({ type: 'object', properties: {} },
@@ -174,6 +175,38 @@
             const existing = node.properties[key]
             node.properties[key] = existing && existing.properties ? Object.assign(s, { properties: Object.assign({}, existing.properties, s.properties || {}) }) : s
         }
+        // typed options (config/typed.ts: { type, ...members }): a polymorphic value, a
+        // variant per type with the members every type has (the descriptors below the
+        // option's path, nested above) and its own (path@type.member); the other types'
+        // values kept in inactive (the editor's discriminator x-inactive: a type switch
+        // keeps them, "show inactive" shows them)
+        for (const [path, info] of Object.entries(O.options)) {
+            if (info.kind !== 'typed') continue
+            const segs = path.split('.')
+            let parent = root
+            for (const s of segs.slice(0, -1)) parent = parent.properties[s]
+            const key = segs[segs.length - 1], node = parent.properties[key] || {}
+            const base = node.properties || {}
+            const own = t => Object.fromEntries(Object.entries(O.options)
+                .filter(([p]) => p.startsWith(`${path}@${t}.`))
+                .map(([p, m]) => { const k = p.slice(`${path}@${t}.`.length); return [k, leaf(m, `${path}.${k}`, null)] }))
+            const names = Object.keys(info.types)
+            const withMembers = names.filter(t => Object.keys(own(t)).length)
+            const kept = t => ({
+                type: 'object', description: 'the values of the other types, kept when the type was switched (no effect; shown with "show inactive")',
+                properties: Object.fromEntries(withMembers.filter(u => u !== t).map(u => [u, { type: 'object', title: u, properties: own(u) }])),
+            })
+            parent.properties[key] = Object.assign({
+                description: describe(info),
+                discriminator: Object.assign({ propertyName: 'type' }, withMembers.length ? { 'x-inactive': 'inactive' } : {}),
+                oneOf: names.map(t => ({
+                    type: 'object', title: t, description: info.types[t] || '', required: ['type'],
+                    properties: Object.assign({ type: { const: t, description: `the type: ${info.types[t] || t}` } }, base, own(t),
+                                              withMembers.length ? { inactive: kept(t) } : {}),
+                })),
+            }, TS.core[path] ? { 'x-typename': TS.core[path] } : {})
+        }
+
         // the sections in the order of the render pipeline: the data and its labels, the
         // layout, the navigation (the transformation), the filter, the projection, what
         // the layers draw with, the layers, the interaction (sections not listed after)

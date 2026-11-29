@@ -145,11 +145,11 @@ filter: {
     },
 }
 layout: {
-    type:            LayoutFunction,
+    type:            'berge' | 'buchheim' | 'spiral' | 'unitLines' | 'unitVectors' | string | LayoutFunction,
     weight:          (n)=> number,
 }
 navigation: {
-    start:           { size: number },
+    start:           { type: 'fit', size: number, position: C | null } | { type: 'overview' } | { type: 'view', P: C, λ: number },
 }
 ```
 
@@ -158,9 +158,9 @@ navigation: {
 | filter.culling.radius   | `.99`  | Nodes outside the circle with center 0,0 and radius `culling.radius` will be hidden. |
 | filter.culling.weightFilter.rangeNodes | `{ min:150, max:500 }` | The range of the number of visible nodes: the weight threshold is calculated automatically. `culling.weightFilter: null`: no weight culling. |
 | filter.culling.weightFilter.weight | leaves 1, inner nodes height² | The culling weight of a node, summed over the subtree. |
-| layout.type     | `layouts.layoutBergé` | Bergé layout implementation. Currently the only one which supports efficient node culling. |
-| layout.weight   | leaves 1      | The layout weight of a node, summed over the subtree: the share of the wedge. |
-| navigation.start.size | `.97`         | The start zoom: the outermost visible node within this part of the disk radius. |
+| layout.type     | `'berge'`     | The layout, a typed option (`{ type, ...members }`; a switch of the type keeps the other type's members in `layout.inactive`). Bergé is currently the only one which supports efficient node culling; its own members `multirow` and `rootLinkLength`. Own layouts: `registerLayout(cls)` or a bare function as the type. |
+| layout.weight   | leaves 1      | The layout weight of a node, summed over the subtree: the share of the wedge (every layout type). |
+| navigation.start | `{ type: 'fit' }` | Where the tree starts, a typed option: `fit` as loaded (its `size`, default `.97`: the outermost visible node within this part of the disk radius; its `position`: the initial translation), `overview` or `view` (`P`, `λ`): the tree zooms up to it, `api.gotoStart()` goes back. |
 
 
 ###  <a name="geometry"></a> Layers and Drawing Options
@@ -176,9 +176,6 @@ draw: {
 view: {
     clipRadius:      number,
 }
-navigation: {
-    start:           { position: C | null, view },
-}
 ```
 
 | Name            | Default       | Description            |
@@ -186,10 +183,8 @@ navigation: {
 | layers.options  | `{}`          | Options per layer name; `invisible: false` enables an optional layer, `invisible: true` hides a default one. See [Layers](#layers) for details. |
 | draw.node.radius | relative to the link width | Defines the node size for a node. |
 | draw.link.width | `.025 × distScale × weightScale` | Defines the link width for a node. |
-| draw.link.curvature | `1`           | How far links bend from their chord, a factor of the geodesic's bulge: `1` the hyperbolic geodesic, `0` straight, `2` twice as far, `-1` mirrored to the other side (in the disk the links arch outward), any real number. |
+| draw.link.curvature | `1`           | The curvature the links are drawn with, the constant of the arcs' formula: `1` the hyperbolic geodesic, `-1` a great circle of a sphere (the links arch outward like flight routes over a planet), `0` straight, any real number. |
 | view.clipRadius | `1`           | Component clipping circle radius. Circle center at 0,0. |
-| navigation.start.position | `null`        | The initial translation: where the root sits in the disk, e.g. `{ re: .3, im: 0 }`. |
-
 ### <a name="interaction"></a> Interaction Options
 
 ```typescript
@@ -197,11 +192,14 @@ interaction: {
     highlight:   { node, update, delay, labelFallback, onChange },
     selection:   { mode, max, onChange },
     hold:        { duration, onHold },
-    zoom:        { bounds, minFill, maxLinkLength, wheelFactor },
+    wheelFactor,
     animation:   { duration, easing },
     click:       { action, onClick },
-    bounds:      { keepTreeInView },
-    onCenterNodeChange, mouseRadius,
+    onCenterNodeChange,
+}
+navigation: {
+    zoom:        { bounds, minFill, maxLinkLength },
+    bounds:      { keepTreeInView, pointerRadius },
 }
 ```
 
@@ -209,7 +207,8 @@ interaction: {
 |-----------------|---------------|------------------------|
 | selection.onChange | `()=> {}`  | Will be called when the user selects or deselects a node given by parameter `n`, with its new state. |
 | highlight.onChange | `()=> {}`  | The highlighted node changed (the node under the mouse, or the center node). |
-| zoom.bounds     | `[1/40, .45]` | The range of the zoom λ. |
+| navigation.zoom.bounds | `[1/40, .45]` | The range of the zoom λ (every zoom: the start, the wheel, pinch, gotoλ). |
+| interaction.wheelFactor | `1.175` | The zoom step per wheel notch. |
 
 
 ## Default Configration

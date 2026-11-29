@@ -8,7 +8,6 @@ import { h2e }                 from '../geometry/hyperbolic-math'
 import { πify, dfs, dfsFlat }  from '../geometry/hyperbolic-math' 
 import { maxR }                from '../geometry/hyperbolic-math' 
 
-export type LayoutFunction = (root:N, t?:number, noRecursion?:boolean) => void
 
 const π = Math.PI    
 const unitVectors = [{ re:1, im:0 }, { re:0, im:1 }, { re:-1, im:0 }, { re:0, im:-1 }]
@@ -186,7 +185,7 @@ export function layoutBergé(n:N, λ:number, noRecursion=false)
             const angleWidth = πify(wedge.Ω - wedge.α)
             const bisectionAngle = wedge.α + (angleWidth / 2.0)
             
-            // the link length in λ: precalc.linkFactor (layout.options.berge.rootLinkLength), else the
+            // the link length in λ: precalc.linkFactor (layout.rootLinkLength (Bergé)), else the
             // root's children half, all others 1
             let deflen = n.precalc.linkFactor !== undefined ? n.precalc.linkFactor : 1
             if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = .5
@@ -216,7 +215,7 @@ export function layoutBergé(n:N, λ:number, noRecursion=false)
         let resetCount = 0
         let anglesum = 0
 
-        // the part of the wedge: precalc.angleWeight (layout.options.berge.multirow, fan-weight.ts)
+        // the part of the wedge: precalc.angleWeight (layout.multirow (Bergé), fan-weight.ts)
         const weight = (c:N)=> c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight
         const parentWeight = (n.children || []).reduce((a, ccn)=> a+weight(ccn), 0)
         const rowcount = cllen / Math.log(cllen) / 2   // the same for every child

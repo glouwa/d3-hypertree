@@ -1,8 +1,8 @@
-// The zoom bounds and the start zoom of a tree: interaction.zoom.minFill / zoom.maxLinkLength
-// (the λ bounds) and navigation.start.size (the first view), computed after loading.
+// The zoom bounds and the start zoom of a tree: navigation.zoom.minFill / zoom.maxLinkLength
+// (the λ bounds) and navigation.start (fit: its size, the first view), computed after loading.
 
 import { N }                   from '../data/n'
-import { HypertreeArgs }       from '../config/schema'
+import { HypertreeArgs, startTypes } from '../config/schema'
 import { HypertreeState }      from '../state/model-state'
 import { IUnitDisk }           from '../view/unitdisk'
 import { sigmoid }             from '../geometry/hyperbolic-math'
@@ -30,27 +30,27 @@ function reachAt(ht:FitHost, λ:number) : number {
 }
 
 /**
- * interaction.zoom.minFill: the lower λ bound at which the visible tree, with the root in
+ * navigation.zoom.minFill: the lower λ bound at which the visible tree, with the root in
  * the middle, still reaches zoom.minFill of the disk radius (the radius grows with λ, so a
  * bisection). Zooming out further would leave the tree a small spot in the middle. A
  * tree that never reaches it gets zoom.bounds[1].
- * interaction.zoom.maxLinkLength: the upper bound. In layoutBergé a link whose parent is in
+ * navigation.zoom.maxLinkLength: the upper bound. In layoutBergé a link whose parent is in
  * the middle is λ long (a normal link; leaves among many siblings get an extra length
  * L, staggered outward, and are not the measure: bounding those made the normal links
  * a third as long), so λ = zoom.maxLinkLength.
  */
 export function applyλBounds(ht:FitHost) : void {
     if (!ht.data) return
-    const maxLink = ht.args.interaction.zoom.maxLinkLength
+    const maxLink = ht.args.navigation.zoom.maxLinkLength
     if (maxLink)
-        ht.args.interaction.zoom.bounds = [ht.args.interaction.zoom.bounds[0], maxLink]
-    const fill = ht.args.interaction.zoom.minFill
+        ht.args.navigation.zoom.bounds = [ht.args.navigation.zoom.bounds[0], maxLink]
+    const fill = ht.args.navigation.zoom.minFill
     if (!fill) {
-        const [lo, hi] = ht.args.interaction.zoom.bounds
-        if (lo > hi) ht.args.interaction.zoom.bounds = [hi, hi]
+        const [lo, hi] = ht.args.navigation.zoom.bounds
+        if (lo > hi) ht.args.navigation.zoom.bounds = [hi, hi]
         return
     }
-    const max = ht.args.interaction.zoom.bounds[1]
+    const max = ht.args.navigation.zoom.bounds[1]
     const λstart = ht.state.transformation.state.λ
     let λ = max
     if (reachAt(ht, max) > fill) {
@@ -62,18 +62,20 @@ export function applyλBounds(ht:FitHost) : void {
         λ = hi
     }
     // a new array: zoom.bounds may be shared with a preset
-    ht.args.interaction.zoom.bounds = [λ, max]
+    ht.args.navigation.zoom.bounds = [λ, max]
     ht.state.transformation.state.λ = λstart
     ht.updateLayoutPath_(ht.data)
 }
 
 /**
  * The start zoom: the largest λ at which the outermost visible node stays within
- * navigation.start.size of the disk radius (within the λ bounds), the start position
- * (navigation.start.position), and the filter settled for the first frame.
+ * the size of start fit of the disk radius (within the λ bounds; a start view zooms up
+ * to this before its animation: fit's default size), the start position (start fit's
+ * position), and the filter settled for the first frame.
  */
 export function findInitλ(ht:FitHost) : void {
-    const initSize = ht.args.navigation.start.size
+    const s = ht.args.navigation.start
+    const initSize = s.type === 'fit' ? s.size : startTypes.fit.size
     let fitting:number = undefined, tooLarge:number = undefined
     // the filter takes plain steps meanwhile (culling.ts: no jumps over equal
     // weights, no further updates): the start zoom as before
@@ -94,7 +96,7 @@ export function findInitλ(ht:FitHost) : void {
         reachAt(ht, lo)
     }
     ht.findingInitλ = false
-    // the start zoom obeys interaction.zoom.bounds like every other zoom
+    // the start zoom obeys navigation.zoom.bounds like every other zoom
     const fitλ = ht.state.transformation.state.λ
     const startλ = ht.clampλ(fitλ)
     if (startλ !== fitλ) {
@@ -102,8 +104,8 @@ export function findInitλ(ht:FitHost) : void {
         ht.updateLayoutPath_(ht.data)
         cacheUpdate(ht.unitdisk, ht.unitdisk.cache)
     }
-    // navigation.start.position: initial translation
-    const start = ht.args.navigation.start.position
+    // start fit's position: the initial translation
+    const start = s.type === 'fit' ? s.position : null
     if (start) {
         ht.state.transformation.state.P = { re: start.re, im: start.im }
         cacheUpdate(ht.unitdisk, ht.unitdisk.cache)

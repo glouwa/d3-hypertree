@@ -19,7 +19,7 @@ test('wheel zoom deep in the tree at a node of another branch keeps the tree', a
     const errors = collectErrors(page)
     // a big wheel step: the displacement of a node laid out from a stale parent grows with
     // the depth and the λ change (Mammalia needs depth ~30 at the default zoom.wheelFactor)
-    await openTree(page, `gen=nTree&depth=12&childs=2&${S.interaction({ zoom: { bounds: [.02, .9], wheelFactor: 1.7 } })}`)
+    await openTree(page, `gen=nTree&depth=12&childs=2&${S.navigation({ zoom: { bounds: [.02, .9] } })}&${S.interaction({ wheelFactor: 1.7 })}`)
     // deeper in steps (the layout is lazy: only visible nodes have a position): to the
     // deepest visible node of depth <= 8 away from the center, until one of depth 8 is centered
     for (let i = 0; i < 6; i++) {
