@@ -59,21 +59,29 @@
         ['gen:path', 'Generator: path'],
         ['gen:deepStar', 'Generator: deep star'],
         ['gen:fan', 'Generator: fan and binary subtree'],
-        ['file:fixtures/flare.csv', 'File: flare.csv (CSV, dot paths)'],
-        ['file:fixtures/filesystem.d3.json', 'File: filesystem.d3.json (10k nodes, sizes; preset infovisFiles)'],
-        // the Tree of Life files with the presets the app composes a branch page of
-        // (hypertree-of-life treeOfLife.page: highlightCell, base, branch, the rectangle
-        // view, the label size of settings.labelPx)
-        ['file:fixtures/primates.d3.json', 'File: primates.d3.json (Tree of Life, 1.1k nodes, depth 19)', APP_BRANCH_PAGE],
-        ['file:fixtures/embryophyta.d3.json', 'File: embryophyta.d3.json (Tree of Life, land plants: 46k nodes, depth 88)', APP_BRANCH_PAGE],
+        ['file:fixtures/flare.csv', 'File: flare.csv', undefined, { nodes: 252, doc: 'CSV, the classes as dot paths (the Flare hierarchy of the d3 examples)' }],
+        ['file:fixtures/filesystem.d3.json', 'File: filesystem.d3.json', undefined, { nodes: 10000, doc: 'a made-up file system with sizes; preset infovisFiles' }],
         // the presets of hypertree-of-life as a tree: each path from the root a page's
         // composition (treeOfLife.page; the app's e2e presets-copy test keeps it so); a
         // click opens the playground with the presets of the node's path (its data.href)
-        ['file:../playground/app-presets-tree.d3.json', 'File: app-presets-tree.d3.json (the presets of hypertree-of-life: a path per page)',
-            [{ name: 'on-click open links', own: true, overlay: { interaction: { click: { action: 'link' } } } }]],
+        ['file:../playground/app-presets-tree.d3.json', 'File: app-presets-tree.d3.json',
+            [{ name: 'on-click open links', own: true, overlay: { interaction: { click: { action: 'link' } } } }],
+            { nodes: 26, doc: 'the presets of hypertree-of-life: a path per page' }],
+        // the Tree of Life files with the presets the app composes a branch page of
+        // (hypertree-of-life treeOfLife.page: highlightCell, base, branch, the rectangle
+        // view, the label size of settings.labelPx); fixtures/README.md: their origin
+        ['file:fixtures/primates.d3.json', 'Hyperbolic Tree of Life: Primates', APP_BRANCH_PAGE, { nodes: 1128, doc: 'primates (depth 19)' }],
+        ['file:fixtures/embryophyta.d3.json', 'Hyperbolic Tree of Life: Embryophyta', APP_BRANCH_PAGE, { nodes: 45740, doc: 'land plants (depth 88)' }],
+        ['file:fixtures/lepidoptera.d3.json', 'Hyperbolic Tree of Life: Lepidoptera', APP_BRANCH_PAGE, { nodes: 14617, doc: 'butterflies and moths' }],
+        ['file:fixtures/insecta.d3.json', 'Hyperbolic Tree of Life: Insecta', APP_BRANCH_PAGE, { nodes: 40517, doc: 'insects' }],
+        ['file:fixtures/dikarya.d3.json', 'Hyperbolic Tree of Life: Dikarya', APP_BRANCH_PAGE, { nodes: 8031, doc: 'fungi (sac and club fungi)' }],
+        ['file:fixtures/actinopteri.d3.json', 'Hyperbolic Tree of Life: Actinopteri', APP_BRANCH_PAGE, { nodes: 47470, doc: 'ray-finned fishes' }],
+        ['file:fixtures/selachii.d3.json', 'Hyperbolic Tree of Life: Selachii', APP_BRANCH_PAGE, { nodes: 958, doc: 'sharks' }],
+        ['file:fixtures/aves.d3.json', 'Hyperbolic Tree of Life: Aves', APP_BRANCH_PAGE, { nodes: 28449, doc: 'birds' }],
     ]
     // (the third member, optional: the stack entries the source brings along, plain JSON;
-    // playground 2 adds them at the end of the stack when the source is chosen)
+    // playground 2 adds them at the end of the stack when the source is chosen. The fourth,
+    // optional: { nodes, doc }, a file's node count and what it is, shown in the Data card)
 
     const inlineData = {
         name: 'root', children: [

@@ -29,15 +29,30 @@ main { flex: 1; display: flex; min-height: 0; }
 #panel { width: 900px; flex: none; display: flex; min-height: 0; background: var(--panel); }
 #editor { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #editor .ote { min-height: 0; }
+/* trial: the tree's rows lower than the editor's (30 / 33 px): every row 25 px, with
+   children or without */
+#editor .ote { --ote-row-h: 25px; --ote-collapse-h: 25px; }
+/* (the controls about as high as the row 15 % lower too: the fields and selectors 21 px (2 px free above and below),
+   the +, − and the entries' buttons 20 → 17 px, the open / close triangle 22 → 19 px;
+   checkboxes, sliders, signs and badges as they are) */
+#editor .ote-row { padding-top: 1px; padding-bottom: 1px; }
+#editor .ote-control input[type=text], #editor .ote-control input[type=date], #editor .ote-control input[type=number],
+#editor .ote-control select, #editor .ote-type, #editor .ote-fn { height: 21px; padding-top: 0; padding-bottom: 0; }
+#editor .ote-fn { line-height: 19px; }
+#editor .ote-plus, #editor .ote-minus, #editor .p2-btn { height: 17px; line-height: 15px; }
+#editor .ote-expander { height: 19px; line-height: 19px; }
 /* the filter above the tree (object-tree-editor setFilter) */
 #tree-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 2em 12px 6px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
 /* the filter field: a magnifier at its left, so it reads as a search field */
 #tree-filter input[type=search] { flex: 1; min-width: 0; font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px 4px 26px;
-    background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%238a92a3' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.3'/%3E%3Cpath d='M9.2 9.2 12.5 12.5'/%3E%3C/svg%3E") no-repeat 8px center; }
+    background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%238a92a3' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.3'/%3E%3Cpath d='M9.2 9.2 12.5 12.5'/%3E%3C/svg%3E") no-repeat 8px center;
+    height: 27px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: normal; }
+/* (the placeholder with the typed text's line height: both centered alike in the fixed height) */
+#tree-filter input[type=search]::placeholder { line-height: normal; color: var(--muted); }
 /* the second line: Expand all / Collapse all on the left, show inactive / show options right-aligned */
-#tree-filter .p2-tree-tools { flex-basis: 100%; display: flex; align-items: center; gap: 6px 12px; }
-#tree-filter .p2-tree-tools-gap { flex: 1; }
-#tree-filter .p2-tree-tool { font: inherit; font-size: 11px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+#tree-filter .p2-tree-tools { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+#tree-filter .p2-tree-switches { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+#tree-filter .p2-tree-tool { white-space: nowrap; font: inherit; font-size: 11px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
 #tree-filter .p2-tree-tool:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
 #tree-filter label { display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 /* Data: below the tree (the tree scrolls above it), collapsible */
@@ -242,6 +257,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .p2-list .p2-source-group { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin: 6px 0 2px; }
 .p2-list .p2-source-group:first-child { margin-top: 0; }
 #ribbon .card .p2-list .p2-source { text-align: left; font-family: inherit; font-size: 13px; border: 0; background: transparent; padding: 4px 8px; border-radius: 4px; }
+/* a data source: its name, its node count right-aligned (digits of one width, so they line up) */
+#ribbon #source-list .p2-source { display: flex; align-items: baseline; gap: 16px; }
+#ribbon #source-list .p2-source-name { flex: 1; min-width: 0; }
+#ribbon #source-list .p2-source-nodes { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
 /* Add preset and Data: the entries under a group heading indented twice as far (new own entry, above the groups, not) */
 #ribbon #preset-list .p2-source-group ~ .p2-source, #ribbon #source-list .p2-source-group ~ .p2-source { padding-left: 16px; }
 #ribbon .card .p2-list .p2-source:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }

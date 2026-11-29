@@ -1009,11 +1009,16 @@ function filterSection() {
     // (defaults and Result stay as they are: closed unless opened by hand)
     const skip = p => p.length === 1 && (p[0] === 'defaults' || p[0] === 'Result')
     tools.append(tool('Expand all', 'open every node of the entries (their groups and values); defaults and Result stay closed', ()=> editor.expandAll({ skip })),
-                 tool('Collapse all', 'close every node: only the entries remain', ()=> editor.collapseAll()))
+                 tool('Expand objects', 'open the entries and their objects, without the values: every node opened, then the values hidden; defaults and Result stay closed', ()=> { editor.expandAll({ skip }); editor.collapseLeaves() }),
+                 tool('Expand to leaves', 'every value an entry sets shown, with the path to it: only the nodes with a value below them opened; defaults and Result stay closed', ()=> editor.expandToLeaves({ skip })),
+                 tool('Collapse all', 'close every node: only the entries remain', ()=> editor.collapseAll()),
+                 tool('Collapse leaves', 'close the nodes that hold only values: the values go, the groups above them stay open', ()=> editor.collapseLeaves()))
     const box = Object.assign(document.createElement('div'), { id: 'tree-filter' })
     // (the second line: Expand / Collapse all on the left, show inactive / show options right-aligned)
-    const spacer = Object.assign(document.createElement('span'), { className: 'p2-tree-tools-gap' })
-    tools.append(spacer, kept, options)
+    // (show inactive / show options together, right-aligned, also when the line wraps)
+    const switches = Object.assign(document.createElement('span'), { className: 'p2-tree-switches' })
+    switches.append(kept, options)
+    tools.append(switches)
     box.append(input, label, tools)
     $('editor').prepend(box)
 }
@@ -1209,25 +1214,51 @@ function reloadData(what) {
     const t0 = performance.now()
     ht.api.setModel(stack()).then(()=> { refresh(); log('setModel', `${what} (${(performance.now() - t0).toFixed(0)} ms)`); status(what) })
 }
-// the Data card: the sources as a list, grouped (the generators, the files: by the value's
-// prefix gen: / file:; the label without its "Generator: " / "File: "), the one in use
+// the Data card: the sources as a list, grouped by their label's prefix (the generators, the
+// files, the Hyperbolic Tree of Life's trees; the label shown without it), the one in use
 // marked; below it the generator's parameters and what the source loads along
-const SOURCE_GROUPS = [['generators', 'gen:', /^Generator:\s*/], ['files', 'file:', /^File:\s*/]]
-const sourceLabel = value => { const s = CFG.SOURCES.find(s => s[0] === value); return s ? s[1].replace(/^(Generator|File):\s*/, '') : value }
+const SOURCE_GROUPS = [['generators', /^Generator:\s*/], ['files', /^File:\s*/], ['Hyperbolic Tree of Life', /^Hyperbolic Tree of Life:\s*/]]
+const sourceLabel = value => { const s = CFG.SOURCES.find(s => s[0] === value); return s ? SOURCE_GROUPS.reduce((l, [, re]) => l.replace(re, ''), s[1]) : value }
+// (SOURCES' fourth member: { nodes, doc }; a file's node count, what it is as the tooltip)
+const sourceInfo = value => ((CFG.SOURCES.find(s => s[0] === value) || [])[3]) || {}
+// a generator's node count from its parameters (test/config.js: the generators' shapes)
+const genNodes = (gen, p) => {
+    const n = k => Number(p[k])
+    switch (gen) {
+        case 'nTree':    { let s = 0; for (let i = 0; i <= n('depth'); i++) s += Math.pow(n('childs'), i); return s }
+        case 'star':     return n('n')
+        case 'path':     return n('n')
+        case 'deepStar': return n('arms') * (n('depth') + 1) + 1
+        case 'fan':      return 2 + n('n') + Math.pow(2, n('depth') + 1) - 1
+    }
+}
+const genDefaults = gen => Object.fromEntries((GEN_PARAMS[gen] || []).map(([key, , , , dflt]) => [key, dflt]))
+// the node count shown beside a source: a file's from SOURCES, a generator's from the
+// parameters (the chosen one's, else its defaults)
+function sourceNodes(value) {
+    const gen = genOf(value)
+    if (!gen) return sourceInfo(value).nodes
+    const p = Object.assign(genDefaults(gen), pending && pending.value === value ? pending.params : {})
+    return genNodes(gen, p)
+}
+const fmtNodes = n => n === undefined ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 const sourceList = $('source-list')
-for (const [group, prefix] of SOURCE_GROUPS) {
-    const items = CFG.SOURCES.filter(([value]) => value.startsWith(prefix))
+for (const [group, re] of SOURCE_GROUPS) {
+    const items = CFG.SOURCES.filter(([, label]) => re.test(label))
     if (!items.length) continue
     sourceList.append(Object.assign(document.createElement('div'), { className: 'p2-source-group', textContent: group }))
     for (const [value] of items) {
-        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', textContent: sourceLabel(value) })
+        // the name on the left, the node count right-aligned
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', title: sourceInfo(value).doc || '' })
+        b.append(Object.assign(document.createElement('span'), { className: 'p2-source-name', textContent: sourceLabel(value) }),
+                 Object.assign(document.createElement('span'), { className: 'p2-source-nodes' }))
         b.dataset.value = value
         sourceList.append(b)
     }
 }
 // the parameters of a generator (playground 1's data section)
 const GEN_PARAMS = {
-    nTree:    [['depth', 'depth', 1, 14, 8], ['childs', 'children', 1, 8, 2]],
+    nTree:    [['depth', 'depth', 1, 14, 10], ['childs', 'children', 1, 8, 2]],   // (the defaults: test/config.js's)
     star:     [['n', 'nodes', 2, 5000, 250]],
     path:     [['n', 'nodes', 2, 2000, 50]],
     deepStar: [['arms', 'arms', 1, 12, 4], ['depth', 'arm depth', 1, 200, 30]],
@@ -1261,12 +1292,18 @@ function renderDataCard() {
     for (const b of sourceList.querySelectorAll('.p2-source')) {
         b.classList.toggle('active', b.dataset.value === pending.value)
         b.classList.toggle('in-use', b.dataset.value === sourceValue())
+        b.querySelector('.p2-source-nodes').textContent = fmtNodes(sourceNodes(b.dataset.value))
     }
     const box = $('source-params'); box.innerHTML = ''
     for (const [key, label, min, max, dflt] of GEN_PARAMS[genOf(pending.value)] || []) {
         if (pending.params[key] === undefined) pending.params[key] = String(dflt)
         const input = Object.assign(document.createElement('input'), { type: 'number', min, max, value: pending.params[key] })
-        input.oninput = ()=> { pending.params[key] = input.value }
+        input.oninput = ()=> {
+            pending.params[key] = input.value
+            // (the node count in the list follows the parameters)
+            const b = sourceList.querySelector(`.p2-source[data-value="${CSS.escape(pending.value)}"] .p2-source-nodes`)
+            if (b) b.textContent = fmtNodes(sourceNodes(pending.value))
+        }
         input.onkeydown = e => { if (e.key === 'Enter') applyPending() }
         const l = document.createElement('label'); l.append(label + ' ', input); box.append(l)
     }
