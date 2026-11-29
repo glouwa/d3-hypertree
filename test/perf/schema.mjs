@@ -92,11 +92,12 @@ export const FEATURES = {
 }
 
 // the library's presets (src/config/presets.ts): a stack entry each; `url` replaces
-// the tree (infovisFiles needs the file system fixture)
+// the tree (infovis.files needs the file system fixture). The rows are named after the
+// presets (2026-11-29 renamed: infovisEmoji, infovisFiles, highlightCell, highlightDisk)
 export const PRESETS = {
-    infovis:       { query: stack({ name: 'infovis' }) + '&values=1' },
-    infovisEmoji:  { query: stack({ name: 'infovisEmoji' }) + '&values=1' },
-    infovisFiles:  { url: 'file=fixtures/filesystem.d3.json&' + stack({ name: 'infovisFiles' }) },
-    highlightCell: { query: stack({ name: 'highlightCell' }) },
-    highlightDisk: { query: stack({ name: 'highlightDisk' }) },
+    'infovis':          { query: stack({ name: 'infovis' }) + '&values=1' },
+    'infovis.emoji':    { query: stack({ name: 'infovis.emoji' }) + '&values=1' },
+    'infovis.files':    { url: 'file=fixtures/filesystem.d3.json&' + stack({ name: 'infovis.files' }) },
+    'highlight.cell':   { query: stack({ name: 'highlight.cell' }) },
+    'highlight.marker': { query: stack({ name: 'highlight.marker' }) },
 }

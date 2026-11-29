@@ -16,22 +16,22 @@ export function defaults() : HypertreeArgs {
 export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
 {
     /** the defaults (every option, for reading them; as an overlay it changes nothing) */
-    modelBase:      ()=> defaults(),
+    'defaults':         ()=> defaults(),
 
     // information visualization with d3-scales (options: value, colorValue,
-    // interpolator; see preset-infovis.ts)
-    infovis:        (o?:InfovisOptions)=> infovisModel(o),
-    infovisEmoji:   (o?:InfovisOptions)=> infovisEmojiModel(o),
+    // interpolator; see infovis.ts)
+    'infovis':          (o?:InfovisOptions)=> infovisModel(o),
+    'infovis.emoji':    (o?:InfovisOptions)=> infovisEmojiModel(o),
     // a file system tree: size as cell color, number of files as link color
-    infovisFiles:   (o?:InfovisOptions)=> infovisFilesModel(o),
+    'infovis.files':    (o?:InfovisOptions)=> infovisFilesModel(o),
 
     // how the highlighted node (interaction.highlight.node) is shown: its voronoi cell,
-    // or a disk on it that moves along the tree to the next one (layer highlight-marker)
-    highlightCell:  ()=> highlightCell(),
-    highlightDisk:  (o?:HighlightDiskOptions)=> highlightDisk(o),
+    // or a marker on it that moves along the tree to the next one (layer highlight-marker)
+    'highlight.cell':   ()=> highlightCell(),
+    'highlight.marker': (o?:HighlightMarkerOptions)=> highlightMarker(o),
 }
 
-/** The highlighted node shown by its voronoi cell (the theme's .hovered.cell), no disk. */
+/** The highlighted node shown by its voronoi cell (the theme's .hovered.cell), no marker. */
 export function highlightCell() : ModelOverlay {
     return {
     layers: {
@@ -43,17 +43,17 @@ export function highlightCell() : ModelOverlay {
     }
 }
 
-export interface HighlightDiskOptions {
-    size?:     number      // the disk's height in label lines (draw.caption.height / caption.ratio: the font) in the center; default 3
+export interface HighlightMarkerOptions {
+    size?:     number      // the marker's height in label lines (draw.caption.height / caption.ratio: the font) in the center; default 3
     duration?: number      // ms of its way to the next node; default 250
 }
 
 /**
- * The highlighted node shown by a disk on it (layer highlight-marker), size times the
+ * The highlighted node shown by a marker on it (layer highlight-marker), size times the
  * label font high in the center of the disk; it moves along the tree to the next
  * highlighted node. The cells do not show it (they keep their own colors).
  */
-export function highlightDisk(o:HighlightDiskOptions = {}) : ModelOverlay {
+export function highlightMarker(o:HighlightMarkerOptions = {}) : ModelOverlay {
     const size = o.size || 3
     return {
     layers: {

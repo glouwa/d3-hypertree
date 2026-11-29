@@ -250,7 +250,7 @@ test.describe('layer highlight-marker', () => {
         expectNoErrors(errors)
     })
 
-    test('presets highlightCell and highlightDisk: the cell or the disk shows the highlighted node', async ({ page }) => {
+    test('presets highlight.cell and highlight.marker: the cell or the marker shows the highlighted node', async ({ page }) => {
         const show = async preset => {
             await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${S.stack(S.preset(preset))}`)
             const box = await diskBox(page)
@@ -262,9 +262,9 @@ test.describe('layer highlight-marker', () => {
                          r: c ? +c.getAttribute('r') : 0, font: harness.ht.args.draw.caption.height / harness.ht.args.draw.caption.ratio }
             })
         }
-        const cell = await show('highlightCell')
+        const cell = await show('highlight.cell')
         expect({ cell: cell.cell, disk: cell.disk }).toEqual({ cell: true, disk: false })
-        const disk = await show('highlightDisk')
+        const disk = await show('highlight.marker')
         expect({ cell: disk.cell, disk: disk.disk }).toEqual({ cell: false, disk: true })
         expect(disk.r).toBeLessThanOrEqual(1.5 * disk.font + 1e-9)        // 3 fonts high in the center, smaller toward the rim
         expect(disk.r).toBeGreaterThan(.3 * disk.font)

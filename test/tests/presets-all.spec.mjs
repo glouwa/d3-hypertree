@@ -25,12 +25,12 @@ test('every preset opens on its own: a plausible scene, no errors', async ({ pag
 
 // presets made to be stacked: a page and its view, a page and the phone
 const PAIRS = [
-    ['treeOfLife.main', 'treeOfLife.phone'],
-    ['treeOfLife.branch', 'treeOfLife.view.rect'],
-    ['treeOfLife.branch', 'treeOfLife.view.band'],
-    ['treeOfLife.branch', 'treeOfLife.centerHighlight'],
-    ['infovis', 'highlightDisk'],
-    ['playground', 'infovisEmoji'],
+    ['treeOfLife.overview', 'treeOfLife.phone'],
+    ['treeOfLife.clade', 'treeOfLife.view.rect'],
+    ['treeOfLife.clade', 'treeOfLife.view.band'],
+    ['treeOfLife.view.rect', 'treeOfLife.phone', 'treeOfLife.phone.rect'],
+    ['infovis', 'highlight.marker'],
+    ['playground', 'infovis.emoji'],
 ]
 for (const pair of PAIRS) {
     test(`stacked presets: ${pair.join(' + ')}`, async ({ page }) => {

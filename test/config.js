@@ -51,7 +51,7 @@
     // the data
 
     const DATA_PARAMS = ['gen', 'depth', 'childs', 'n', 'arms', 'file', 'lang', 'labels', 'multiline', 'icons', 'iconPercent', 'values']
-    const APP_BRANCH_PAGE = [{ name: 'highlightCell' }, { name: 'treeOfLife.base' }, { name: 'treeOfLife.branch' }, { name: 'treeOfLife.view.rect' },
+    const APP_BRANCH_PAGE = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' },
         { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
     const SOURCES = [
         ['gen:nTree', 'Generator: n-ary tree'],
@@ -68,7 +68,7 @@
             [{ name: 'on-click open links', own: true, overlay: { interaction: { click: { action: 'link' } } } }],
             { nodes: 26, doc: 'the presets of hypertree-of-life: a path per page' }],
         // the Tree of Life files with the presets the app composes a branch page of
-        // (hypertree-of-life treeOfLife.page: highlightCell, base, branch, the rectangle
+        // (hypertree-of-life treeOfLife.page: highlight.cell, common, clade, the rectangle
         // view, the label size of settings.labelPx); fixtures/README.md: their origin
         ['file:fixtures/primates.d3.json', 'Hyperbolic Tree of Life: Primates', APP_BRANCH_PAGE, { nodes: 1128, doc: 'primates (depth 19)' }],
         ['file:fixtures/embryophyta.d3.json', 'Hyperbolic Tree of Life: Embryophyta', APP_BRANCH_PAGE, { nodes: 45740, doc: 'land plants (depth 88)' }],
@@ -171,9 +171,9 @@
     // ---------------------------------------------------------------------------------
     // the stack
 
-    /** The presets an entry can name: the library's (but modelBase) and the application's (window.hytPresets). */
+    /** The presets an entry can name: the library's (but defaults) and the application's (window.hytPresets). */
     function presetNames() {
-        const lib = Object.keys(hyt.presets).filter(p => p !== 'modelBase').concat(['playground'])
+        const lib = Object.keys(hyt.presets).filter(p => p !== 'defaults').concat(['playground'])
         const app = Object.keys(window.hytPresets || {})
         return { library: lib, app }
     }
@@ -189,7 +189,7 @@
             },
         },
     })
-    // modelBase (the defaults; as an overlay it changes nothing) is not listed but accepted
+    // defaults (as an overlay it changes nothing) is not listed but accepted
     const presetFactory = name => (window.hytPresets && window.hytPresets[name]) || (name === 'playground' && playgroundPreset) || hyt.presets[name]
 
     /** The stack of the URL: [{ name, options?, patch?, own?, overlay?, enabled? }], the entries of every stack= in order. */

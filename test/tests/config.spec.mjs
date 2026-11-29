@@ -187,10 +187,10 @@ test.describe('layout', () => {
 
 test.describe('presets', () => {
     // the library's presets (generic; the Tree of Life presets live with the application)
-    for (const preset of ['modelBase', 'infovis', 'infovisEmoji']) {
+    for (const preset of ['defaults', 'infovis', 'infovis.emoji']) {
         test(`preset ${preset}`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
-            const content = preset === 'modelBase' ? '' : '&labels=1&icons=1'
+            const content = preset === 'defaults' ? '' : '&labels=1&icons=1'
             await openTree(page, `gen=nTree&depth=4&childs=3${content}&${S.stack(S.preset(preset))}`)
             expect((await page.evaluate(() => harness.scene())).nodes.length).toBeGreaterThan(5)
             await expectPlausibleScene(page)
@@ -201,14 +201,14 @@ test.describe('presets', () => {
 
     test('the presets until v1 are gone; the model overlay of an application replaces them', async ({ page }) => {
         await openTree(page, 'gen=nTree&depth=3&childs=2')
-        expect(await page.evaluate(() => Object.keys(hyt.presets).sort())).toEqual(['highlightCell', 'highlightDisk', 'infovis', 'infovisEmoji', 'infovisFiles', 'modelBase'])
+        expect(await page.evaluate(() => Object.keys(hyt.presets).sort())).toEqual(['defaults', 'highlight.cell', 'highlight.marker', 'infovis', 'infovis.emoji', 'infovis.files'])
     })
 
-    // infovisFiles on the generated file system (fixtures/gen-filesystem.mjs): the size
+    // infovis.files on the generated file system (fixtures/gen-filesystem.mjs): the size
     // as cell color, the number of files as link color, folder labels with their size
-    test('infovisFiles: size as cell color, number of files as link color', async ({ page }) => {
+    test('infovis.files: size as cell color, number of files as link color', async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovisFiles'))}`)
+        await openTree(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovis.files'))}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
             const same = (els, key, style) => {   // equal data value -> equal color; how many colors

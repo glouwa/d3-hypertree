@@ -1,5 +1,5 @@
 // A copy of the hypertree-of-life presets (../hypertree-of-life/src/presets.ts, as of
-// 2026-11-28, after docs/PRESET-TREE-REVIEW.md of the app), registered as the playground's application presets
+// 2026-11-29, after docs/PRESET-TREE-REVIEW.md of the app and the renaming), registered as the playground's application presets
 // (window.hytPresets, docs/dev/PLAYGROUND-2.md), with a doc each (window.hytPresetDocs).
 // Playground only: the library bundle knows nothing of them. A copy, not a link: when the
 // application's presets change, this file changes with them (same names, same values,
@@ -14,13 +14,14 @@
 // Entries (the options as JSON in the stack entry's options field):
 //   treeOfLife.page             the whole composition of a page, options
 //                               { page: 'main' | 'branch', view, phone, highlight, captionPx, childOrder, clade }
-//   treeOfLife.base             what both pages share
-//   treeOfLife.branch           a branch page, options { childOrder, clade }
-//   treeOfLife.main             the main page
+//   treeOfLife.common           what both pages share
+//   treeOfLife.clade            a branch page (one clade), options { childOrder, clade }
+//   treeOfLife.overview         the main page, the overview of all branches
 //   treeOfLife.view.<view>      the views: disk, rect, ball, glatzhofer, band, half-band
-//   treeOfLife.phone            the phone version, options { page, highlight }
-//   treeOfLife.phoneRect        the rectangle on a phone (over view.rect and phone)
-//   treeOfLife.centerHighlight  the node nearest to the center highlighted, options { update }
+//   treeOfLife.phone            the phone version (with the center node highlighted), options { page, highlight }
+//   treeOfLife.phone.rect       the rectangle on a phone (over view.rect and phone)
+// (2026-11-29, before: base, branch, main, phoneRect; centerHighlight is gone, phone sets
+// interaction.highlight.node itself)
 
 (function () {
     // the app theme's colors the presets use (var(--htol-*): cells, the link label, the
@@ -79,7 +80,7 @@
         return undefined
     }
 
-    const base = () => ({
+    const common = () => ({
         layout: {
             weight:     (n) => (isLeaf(n) ? 1 : 0),
             childOrder: 'balanced',
@@ -122,7 +123,7 @@
         },
     })
 
-    const branch = (o = {}) => ({
+    const clade = (o = {}) => ({
         layout: {
             ...(o.childOrder ? { childOrder: o.childOrder } : {}),
             rootWedge:      { angle: 1.8*π/2 },
@@ -191,7 +192,7 @@
         },
     })
 
-    const main = () => ({
+    const overview = () => ({
         layout: {
             rootWedge:      { angle: .7*π/2 },
         },
@@ -214,43 +215,40 @@
         },
     })
 
-    const centerHighlight = (update = 'live') => ({
+    // (the phone sets the highlighted node too: the center one; until 2026-11-29 the
+    // preset centerHighlight, one config node)
+    const phone = (page, highlight = 'live') => ({
+        filter: {
+            culling: {
+                weightFilter: { rangeNodes: { min: 250, max: 400 } },
+            },
+        },
+        view: {
+            diskSize: 1.05,
+        },
+        layers: {
+            options: {
+                'labels-force':  { maxLabels: page === 'branch' ? 6 : 12 },
+            },
+        },
         interaction: {
-            highlight: { node: 'center', update: update },
+            highlight: { node: 'center', update: highlight },
         },
     })
 
-    const phone = (page, highlight = centerHighlight()) =>
-        compose({
-            filter: {
-                culling: {
-                    weightFilter: { rangeNodes: { min: 250, max: 400 } },
-                },
-            },
-            view: {
-                diskSize: 1.05,
-            },
-            layers: {
-                options: {
-                    'labels-force':  { maxLabels: page === 'branch' ? 6 : 12 },
-                },
-            },
-        }, highlight)
-
     const page = (which, o = {}) =>
-        compose(hyt.presets.highlightCell(), base(), which === 'main' ? main() : branch(o), views[o.view || 'disk'](),
-            o.phone ? phone(which, centerHighlight(o.highlight)) : {},
+        compose(hyt.presets['highlight.cell'](), common(), which === 'main' ? overview() : clade(o), views[o.view || 'disk'](),
+            o.phone ? phone(which, o.highlight) : {},
             o.phone && o.view === 'rect' ? phoneRect() : {},
             o.captionPx ? { draw: { caption: { px: o.captionPx } } } : {})
 
     const registered = {
-        'treeOfLife.page':            (o = {}) => page(o.page || 'branch', o),
-        'treeOfLife.base':            () => base(),
-        'treeOfLife.branch':          (o = {}) => branch(o),
-        'treeOfLife.main':            () => main(),
-        'treeOfLife.phone':           (o = {}) => phone(o.page || 'branch', centerHighlight(o.highlight)),
-        'treeOfLife.phoneRect':       () => phoneRect(),
-        'treeOfLife.centerHighlight': (o = {}) => centerHighlight(o.update),
+        'treeOfLife.page':       (o = {}) => page(o.page || 'branch', o),
+        'treeOfLife.common':     () => common(),
+        'treeOfLife.clade':      (o = {}) => clade(o),
+        'treeOfLife.overview':   () => overview(),
+        'treeOfLife.phone':      (o = {}) => phone(o.page || 'branch', o.highlight),
+        'treeOfLife.phone.rect': () => phoneRect(),
     }
     for (const v of Object.keys(views)) registered['treeOfLife.view.' + v] = () => views[v]()
     window.hytPresets = Object.assign(window.hytPresets || {}, registered)
@@ -266,13 +264,12 @@
         'half-band': 'The half band: the strip closed at the right end.',
     }
     const docs = {
-        'treeOfLife.page':            'A whole page of the Tree of Life, as the app composes it: highlightCell, base, the main or a branch page, its view, the phone version if asked, the label size.\n\nOptions: `page`, `view`, `phone`, `highlight`, `captionPx`, `childOrder`, `clade`.',
-        'treeOfLife.base':            'What both pages share.\n\n- the heaviest child in the middle, the root at the bottom\n- labels by felt importance (the number of Wikipedias)\n- the leaves\' disks larger, links weighted by the subtree\n- cells in the theme\'s colors\n- the label fallback to the nearest named ancestor\n- a tree that fills at least 90 % of the disk\n- faster `goto` animations',
-        'treeOfLife.branch':          'A branch page (one clade): a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, labels on the hover path, a click centers the node.\n\nOptions: `childOrder`, `clade`.',
-        'treeOfLife.main':            'The main page, the overview of all branches: a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree).',
-        'treeOfLife.phone':           'The phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted.\n\nOptions: `page`, `highlight`.',
-        'treeOfLife.phoneRect':       'The rectangle on a phone (over `view.rect` and `phone`): exactly as wide as the screen, the emojis as in the disk.',
-        'treeOfLife.centerHighlight': 'No mouse: the node nearest to the center is highlighted, as the node under the mouse on the desktop.\n\nOptions: `update` (`live` | `settled`).',
+        'treeOfLife.page':       'A whole page of the Tree of Life, as the app composes it: `highlight.cell`, `common`, the overview or a clade page, its view, the phone version if asked, the label size.\n\nOptions: `page`, `view`, `phone`, `highlight`, `captionPx`, `childOrder`, `clade`.',
+        'treeOfLife.common':     'What both pages share.\n\n- the heaviest child in the middle, the root at the bottom\n- labels by felt importance (the number of Wikipedias)\n- the leaves\' disks larger, links weighted by the subtree\n- cells in the theme\'s colors\n- the label fallback to the nearest named ancestor\n- a tree that fills at least 90 % of the disk\n- faster `goto` animations',
+        'treeOfLife.clade':      'A branch page (one clade): a wide root wedge, 750–1000 visible nodes, the start view of the clade or the overview, labels on the hover path, a click centers the node.\n\nOptions: `childOrder`, `clade`.',
+        'treeOfLife.overview':   'The main page, the overview of all branches: a narrow root wedge, 1000–1500 visible nodes, a fixed start view, labels only on hover and on the hover path, short links (the long chains of the main tree).',
+        'treeOfLife.phone':      'The phone version: fewer nodes (250–400), fewer labels, the disk a little wider than the screen, the center node highlighted (no mouse: `interaction.highlight.node: center`; `highlight`: `live` also while dragging, `settled` when the view stands still).\n\nOptions: `page`, `highlight`.',
+        'treeOfLife.phone.rect': 'The rectangle on a phone (over `treeOfLife.view.rect` and `treeOfLife.phone`): exactly as wide as the screen, the emojis as in the disk.',
     }
     for (const v of Object.keys(views)) docs['treeOfLife.view.' + v] = 'A view of a branch page. ' + (viewDocs[v] || v)
     window.hytPresetDocs = Object.assign(window.hytPresetDocs || {}, docs)

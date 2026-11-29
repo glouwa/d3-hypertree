@@ -231,7 +231,7 @@ test('every link connects its node and its parent, also after centering deep, zo
 
 test('the infovis presets and the file system work in the band', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovisFiles'))}`)
+    await open(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovis.files'))}`)
     await waitForStable(page)
     const r = await mapped(page)
     expect(r.n).toBeGreaterThan(50)

@@ -14,22 +14,22 @@ const phone = (page, children)=> p('phone', 'treeOfLife.phone', children, { page
 
 const tree =
     p('defaults', null, [
-    p('highlightCell', 'highlightCell', [
-    p('base', 'treeOfLife.base', [
-        p('main', 'treeOfLife.main', [
+    p('highlight.cell', 'highlight.cell', [
+    p('common', 'treeOfLife.common', [
+        p('overview', 'treeOfLife.overview', [
             p('view.disk', 'treeOfLife.view.disk', [
                 leaf('mainpage', 'index.html'),
                 phone('main', [leaf('mainpage-phone', 'index.html')]),
             ]),
         ]),
-        p('branch', 'treeOfLife.branch', [
+        p('clade', 'treeOfLife.clade', [
             p('view.disk', 'treeOfLife.view.disk', [
                 leaf('branchpage-disk', 'otol.html'),
                 phone('branch', [leaf('branchpage-disk-phone', 'otol.html')]),
             ]),
             p('view.rect', 'treeOfLife.view.rect', [
                 leaf('branchpage-rect', 'otol.html'),
-                phone('branch', [p('phoneRect', 'treeOfLife.phoneRect', [leaf('branchpage-rect-phone', 'otol.html')])]),
+                phone('branch', [p('phone.rect', 'treeOfLife.phone.rect', [leaf('branchpage-rect-phone', 'otol.html')])]),
             ]),
             ...['ball', 'glatzhofer', 'band', 'half-band'].map(v =>
                 p('view.' + v, 'treeOfLife.view.' + v, [leaf('branchpage-' + v, 'otol.html?view=' + v)])),

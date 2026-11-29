@@ -521,13 +521,13 @@
 
     // what the library's presets (and the playground's own) are for
     const presetDocs = {
-        modelBase:     'The library\'s defaults as a preset: changes nothing, for reading them.',
-        infovis:       'Information visualization: values of the nodes as sizes and colors of nodes, links, cells and label backgrounds, with d3 scales; a click toggles the selection.\n\nOptions: `value`, `colorValue`, `interpolator`, …',
-        infovisEmoji:  'Information visualization with emojis: their size bound to the value, labels without a background, links and disks colored by the value.',
-        infovisFiles:  'A file system tree: the size as cell color and node size, the number of files as link width and color, folders labeled with their size.',
-        highlightCell: 'The highlighted node shown by its voronoi cell, no moving marker.',
-        highlightDisk: 'The highlighted node shown by a marker that travels along the tree to the next one (layer `highlight-marker`).',
-        playground:    'The playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center.',
+        'defaults':         'The library\'s defaults as a preset: changes nothing, for reading them.',
+        'infovis':          'Information visualization: values of the nodes as sizes and colors of nodes, links, cells and label backgrounds, with d3 scales; a click toggles the selection.\n\nOptions: `value`, `colorValue`, `interpolator`, …',
+        'infovis.emoji':    'Information visualization with emojis: their size bound to the value, labels without a background, links and disks colored by the value.',
+        'infovis.files':    'A file system tree: the size as cell color and node size, the number of files as link width and color, folders labeled with their size.',
+        'highlight.cell':   'The highlighted node shown by its voronoi cell, no moving marker.',
+        'highlight.marker': 'The highlighted node shown by a marker that travels along the tree to the next one (layer `highlight-marker`).',
+        'playground':       'The playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center.',
     }
 
     window.hytOptions = {

@@ -28,9 +28,9 @@ const $ = id => document.getElementById(id)
 const params = new URLSearchParams(location.search)
 if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1') }
 // the start: the presets the app composes a branch page in the rectangle view of
-// (hypertree-of-life treeOfLife.page on a desktop: highlightCell, base, branch, the view,
+// (hypertree-of-life treeOfLife.page on a desktop: highlight.cell, common, clade, the view,
 // the label size of settings.labelPx for Latin scripts, 13 px), each its own entry
-const START_STACK = [{ name: 'highlightCell' }, { name: 'treeOfLife.base' }, { name: 'treeOfLife.branch' }, { name: 'treeOfLife.view.rect' },
+const START_STACK = [{ name: 'highlight.cell' }, { name: 'treeOfLife.common' }, { name: 'treeOfLife.clade' }, { name: 'treeOfLife.view.rect' },
     { name: 'captionPx', own: true, overlay: { draw: { caption: { px: 13 } } } }]
 // the stack a data source brings (test/config.js SOURCES, the third member: e.g. the
 // preset tree's on-click links): it replaces the stack, on the start and when the source
@@ -1418,8 +1418,8 @@ const NEW_OWN = '\u0000own'
 // two views the app uses most (disk, rect) and the other projections as additional
 // views; a preset in none of them (a new one) under "application"
 const APP_GROUPS = [
-    ['application: pages', n => /^treeOfLife\.(page|base|branch|main)$/.test(n)],
-    ['application: phone', n => /^treeOfLife\.(phone|phoneRect|centerHighlight)$/.test(n)],
+    ['application: pages', n => /^treeOfLife\.(page|common|clade|overview)$/.test(n)],
+    ['application: phone', n => /^treeOfLife\.phone(\.rect)?$/.test(n)],
     ['application: views', n => /^treeOfLife\.view\.(disk|rect|ball)$/.test(n)],
     ['application: additional views', n => n.startsWith('treeOfLife.view.')],
 ]
