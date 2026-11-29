@@ -30,8 +30,15 @@ main { flex: 1; display: flex; min-height: 0; }
 #editor { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #editor .ote { min-height: 0; }
 /* the filter above the tree (object-tree-editor setFilter) */
-#tree-filter { flex: none; display: flex; align-items: center; gap: 12px; padding: 2em 12px 6px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
-#tree-filter input[type=search] { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+#tree-filter { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 2em 12px 6px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
+/* the filter field: a magnifier at its left, so it reads as a search field */
+#tree-filter input[type=search] { flex: 1; min-width: 0; font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px 4px 26px;
+    background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%238a92a3' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.3'/%3E%3Cpath d='M9.2 9.2 12.5 12.5'/%3E%3C/svg%3E") no-repeat 8px center; }
+/* the second line: Expand all / Collapse all on the left, show inactive / show options right-aligned */
+#tree-filter .p2-tree-tools { flex-basis: 100%; display: flex; align-items: center; gap: 6px 12px; }
+#tree-filter .p2-tree-tools-gap { flex: 1; }
+#tree-filter .p2-tree-tool { font: inherit; font-size: 11px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+#tree-filter .p2-tree-tool:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
 #tree-filter label { display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 /* Data: below the tree (the tree scrolls above it), collapsible */
 /* the statistics below the tree: at first the golden section, the larger part (61.8 %) for
@@ -274,6 +281,17 @@ main { flex: 1; display: flex; min-height: 0; }
    alone (x-icon kind 'preset') */
 #editor .ote-icon[data-kind=preset] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #ff8f00, #e65100); }
 :root[data-theme="dark"] #editor .ote-icon[data-kind=preset] { --ote-icon-fg: #1a1000; --ote-icon-bg: linear-gradient(135deg, #ffca28, #ff8f00); }
+/* the presets' rows (the stack's entries, collapsible): the pale blue of the histogram's
+   bars instead of the collapsibles' green, in both themes */
+#editor .ote-collapsible:has(.ote-icon[data-kind=preset]) {
+    --ote-collapse: color-mix(in srgb, var(--accent) 55%, var(--panel));
+    --ote-collapse-alt: color-mix(in srgb, var(--accent) 50%, var(--panel));
+}
+/* defaults and Result (read-only, the stack's ends): pale purple (the pulse's purple) */
+#editor .ote-collapsible:has(.ote-icon[data-kind=defaults]), #editor .ote-collapsible:has(.ote-icon[data-kind=result]) {
+    --ote-collapse: color-mix(in srgb, #8e44ad 40%, var(--panel));
+    --ote-collapse-alt: color-mix(in srgb, #8e44ad 36%, var(--panel));
+}
 /* a layer (layers.options.<name>, a spec of layers.stack): well visible, its own color */
 #editor .ote-icon[data-kind=layer] { --ote-icon-fg: #fff; --ote-icon-bg: linear-gradient(135deg, #5c6bc0, #283593); }
 :root[data-theme="dark"] #editor .ote-icon[data-kind=layer] { --ote-icon-fg: #0d1030; --ote-icon-bg: linear-gradient(135deg, #9fa8da, #5c6bc0); }

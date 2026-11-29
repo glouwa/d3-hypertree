@@ -305,11 +305,42 @@ const entryBadge = node => {
 }
 // a * beside the name of a preset with edits and of every node on the path to an edited
 // value (its patch holds the path); an own entry has nothing to differ from
+// In Result: a * at every value the edits change (and the path to it). The override rule
+// decides: the stack resolved with the presets' edits against without them, so an edit a
+// later entry overrides changes nothing there, and a removed value (the earlier entries or
+// the defaults decide again) does.
 const changedMark = node => {
     const [name, ...path] = node.path
+    if (name === 'Result') return changedInResult(path) ? '*' : null
+    return changedInEntry(name, path) ? '*' : null
+}
+const changedInEntry = (name, path) => {
     const e = ctx.list.find(e => e.name === name)
-    if (!e || !isPreset(e) || !e.patch) return null
-    return path.length === 0 || at(e.patch, path) !== undefined ? '*' : null
+    if (!e || !isPreset(e) || !e.patch) return false
+    return path.length === 0 || at(e.patch, path) !== undefined
+}
+const changedInResult = path => {
+    const keys = resultChanges()
+    return path.length === 0 ? keys.size > 0 : keys.has(path.join('.'))
+}
+// the paths (and their ancestors) where Result differs from the stack without the edits;
+// once per refresh (ctx)
+function resultChanges() {
+    if (ctx.resultChanges) return ctx.resultChanges
+    const keys = new Set()
+    const live = ctx.list.filter(e => e.enabled !== false)
+    if (live.some(e => isPreset(e) && e.patch)) {
+        const d = defaultsValue()
+        const edited = live.reduce((v, e) => mergeOver(v, ctx.overlays.get(e.name)), d)
+        const plain = live.reduce((v, e) => mergeOver(v, isPreset(e) ? presetOverlay(e) : ctx.overlays.get(e.name)), d)
+        const walk = (a, b, path) => {
+            if (isPlain(a) && isPlain(b)) { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[k], b[k], [...path, k]); return }
+            if (same(a, b)) return
+            for (let i = 1; i <= path.length; i++) keys.add(path.slice(0, i).join('.'))
+        }
+        walk(edited, plain, [])
+    }
+    return ctx.resultChanges = keys
 }
 
 // the status of an entry's value at a leaf path, as in the chain: 'wins' (its value is
@@ -442,9 +473,12 @@ function entryValuesView(node) {
         // (a break possible after every dot: a long path wraps at its parts, not inside a word)
         // (the type sign before it, the same as the leaf's in the tree)
         const icon = editor.icon([e.name, ...full]) || el('span')
-        const line = el('div', 'p2-entry-value', icon, el('span', 'p2-entry-path', path.join('.​')))
+        // (changed: the * as at the name in the tree; in Result by the override rule)
+        const changed = name === 'Result' ? changedInResult(full) : changedInEntry(name, full)
+        const pathEl = el('span', 'p2-entry-path', path.join('.​'), changed ? el('sup', 'ote-mark', '*') : null)
+        const line = el('div', 'p2-entry-value', icon, pathEl)
         const cw = [...new Set(conflictsOf(full))]
-        line.title = `show ${e.name}.${full.join('.')} in the tree (opened, it flashes)` + (cw.length ? ` (a merge conflict with ${cw.join(', ')}: both set it differently)` : '')
+        line.title = `show ${e.name}.${full.join('.')} in the tree (opened, it pulses)` + (cw.length ? ` (a merge conflict with ${cw.join(', ')}: both set it differently)` : '')
         if (cw.length) {
             line.classList.add('p2-conflict')
             // the entries it conflicts with, as badges before the value (a click goes to theirs)
@@ -460,7 +494,7 @@ function entryValuesView(node) {
         line.append(valueEl)
         if (isKept(full)) { line.classList.add('p2-kept'); line.title = 'kept for a switch back to its type (no effect): ' + line.title }
         // (a kept value: the tree shows the kept ones too, so the row can be revealed)
-        line.onclick = () => { if (isKept(full) && !editor.showInactive) setShowInactive(true); editor.reveal([e.name, ...full], { select: false }) }   // the path opened, the row flashing; the selection stays
+        line.onclick = () => { if (isKept(full) && !editor.showInactive) setShowInactive(true); editor.reveal([e.name, ...full], { select: false }) }   // the path opened, the row pulsing; the selection stays
         box.append(line)
     }
     return box
@@ -482,7 +516,7 @@ function legendView() {
     const conflict = el('span', 'p2-chain-btn p2-off p2-conflict', '1 conflict')
     line(conflict, 'a merge would overwrite a value set differently (the value orange in the list, with the entry it conflicts with)')
     line(el('span', 'p2-legend-bar'), 'the selected row, its level in the chains')
-    line(el('span', 'p2-legend-pulse'), 'a value shown in the tree (a click in a values list): three purple pulses')
+    line(el('span', 'p2-legend-pulse'), 'a row shown in the tree (a click in a values list or the chain): three purple pulses')
     return box
 }
 
@@ -789,7 +823,7 @@ const statsResize = new ResizeObserver(entries => {
 function renderDataStats() {
     let box = $('data-stats')
     if (!box) {
-        box = Object.assign(document.createElement('details'), { id: 'data-stats', open: true })
+        box = Object.assign(document.createElement('details'), { id: 'data-stats', open: false })
         box.append(Object.assign(document.createElement('summary'), { textContent: 'Data' }), Object.assign(document.createElement('div'), { className: 'p2-stats-body' }))
         // the splitter above it: drags the border between the tree and the statistics
         const split = Object.assign(document.createElement('div'), { id: 'splitter-stats', tabIndex: 0 })
@@ -969,8 +1003,18 @@ function filterSection() {
     unset.addEventListener('change', ()=> editor.setShowUnset(unset.checked))
     const options = Object.assign(document.createElement('label'), { title: 'every option an entry could set, also those it does not set (muted rows with the default); a value set there goes into the entry' })
     options.append(unset, ' show options')
+    // below the field, on the left: every node opened / closed
+    const tool = (text, title, fn) => { const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-tree-tool', textContent: text, title }); b.onclick = fn; return b }
+    const tools = Object.assign(document.createElement('div'), { className: 'p2-tree-tools' })
+    // (defaults and Result stay as they are: closed unless opened by hand)
+    const skip = p => p.length === 1 && (p[0] === 'defaults' || p[0] === 'Result')
+    tools.append(tool('Expand all', 'open every node of the entries (their groups and values); defaults and Result stay closed', ()=> editor.expandAll({ skip })),
+                 tool('Collapse all', 'close every node: only the entries remain', ()=> editor.collapseAll()))
     const box = Object.assign(document.createElement('div'), { id: 'tree-filter' })
-    box.append(input, label, kept, options)
+    // (the second line: Expand / Collapse all on the left, show inactive / show options right-aligned)
+    const spacer = Object.assign(document.createElement('span'), { className: 'p2-tree-tools-gap' })
+    tools.append(spacer, kept, options)
+    box.append(input, label, tools)
     $('editor').prepend(box)
 }
 // an edit of an entry: a preset keeps it as its patch (the difference to the preset), an
