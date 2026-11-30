@@ -1,7 +1,9 @@
 // Turns URL parameters into the stack of overlays of a d3-hypertree. Shared by the
 // test harness (test/harness.html) and the playground (playground2/index.html), so
 // every configuration clicked together in the playground can be opened as a test.
-// Needs hyt (../dist/d3-hypertree.js) and hytOptions (../playground/options.js).
+// Here: the data parameters and the data sources; the stack's format and its overlays
+// are the library's entry d3-hypertree/meta (src/meta/stack.ts, values.ts).
+// Needs hyt (../dist/d3-hypertree.js) and hytMeta (../dist/d3-hypertree-meta.js).
 //
 // Data (one of):
 //   gen=nTree&depth=10&childs=2   full n-ary tree (default: binary, depth 10 = 2047 nodes)
@@ -31,19 +33,12 @@
 //          {"name":"mine","own":true,"overlay":{...}}]    an own entry (any options)
 //   enabled:false keeps an entry in the stack without applying it. stack= may come
 //   several times: the entries of each, in order (the tests add an own entry per part).
-// An overlay is JSON: a function option holds its mode (playground/options.js
-// resolveNamed): a constant, "@name" (a named value), own source (a function expression
+// An overlay is JSON: a function option holds its mode (hytMeta.resolveNamed): a constant, "@name" (a named value), own source (a function expression
 // as text, e.g. "d => .02 * d.distScale"), or a scale
 // { "@scale": { value, scale, interpolator, opacity | range } }.
 //   theme=dark                    (applied by the page, not part of the model)
 (function () {
-    const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
-    const merge = (a, b) => {
-        for (const [k, v] of Object.entries(b || {}))
-            if (v !== undefined)
-                a[k] = isPlain(v) && isPlain(a[k]) ? merge(a[k], v) : v
-        return a
-    }
+    const merge = hytMeta.merge
     const json = (q, k) => (q.get(k) ? JSON.parse(q.get(k)) : undefined)
     const num = (q, k, d) => Number(q.get(k) || d)
 
@@ -167,94 +162,44 @@
     }
 
     // ---------------------------------------------------------------------------------
-    // the stack
+    // the stack (its format and its overlays: hytMeta, src/meta/stack.ts)
 
-    /** The presets an entry can name: the library's (but defaults) and the application's (window.hytPresets). */
-    function presetNames() {
-        const lib = Object.keys(hyt.presets).filter(p => p !== 'defaults').concat(['playground'])
-        const app = Object.keys(window.hytPresets || {})
-        return { library: lib, app }
-    }
-    // the playground's own preset: fewer emojis (the slowest layer), more nodes, a click centers the node
-    const playgroundPreset = () => ({
-        filter:      { culling: { weightFilter: { rangeNodes: { min: 150, max: 750 } } } },
-        layers: {
-            options: { emojis: { invisible: true } },
-        },
-        interaction: {
-            click: {
-                action: 'goto',
+    // the playground's own preset: fewer emojis (the slowest layer), more nodes, a click
+    // centers the node; listed with the library's
+    hytMeta.registerPresets({
+        playground: () => ({
+            filter:      { culling: { weightFilter: { rangeNodes: { min: 150, max: 750 } } } },
+            layers: {
+                options: { emojis: { invisible: true } },
             },
-        },
-    })
-    // defaults (as an overlay it changes nothing) is not listed but accepted
-    const presetFactory = name => (window.hytPresets && window.hytPresets[name]) || (name === 'playground' && playgroundPreset) || hyt.presets[name]
+            interaction: {
+                click: {
+                    action: 'goto',
+                },
+            },
+        }),
+    }, { group: 'library' })
 
-    /** The stack of the URL: [{ name, options?, patch?, own?, overlay?, enabled? }], the entries of every stack= in order. */
-    function parseStack(q) {
-        const stack = []
-        for (const s of q.getAll('stack')) {
-            const v = JSON.parse(s)
-            for (const e of Array.isArray(v) ? v : [v]) if (e && e.name) stack.push(e)
-        }
-        return stack
+    // Function options given as source text (own source in a stack entry: the
+    // playground's edited functions, a test's lambda) are compiled here, with new
+    // Function: the decision of these two development pages, which run what their URL
+    // says. d3-hypertree/meta itself has no eval. A published page must not pass this
+    // (docs/dev/PLAYGROUND-2.md, the injection point).
+    const compiled = new Map()
+    const compile = src => {
+        if (!compiled.has(src)) compiled.set(src, new Function(`return (${src})`)())
+        return compiled.get(src)
     }
-
-    /** The kind of an entry: a library or application preset, an own entry. */
-    const entryKind = e => e.own || e.overlay ? 'own' : presetFactory(e.name) ? (window.hytPresets && window.hytPresets[e.name] ? 'app' : 'library') : 'unknown'
 
     /**
      * The named overlays for the constructor, with functions: the data, then the
-     * stack's enabled entries (presets resolved from their factories, the own entries'
-     * modes resolved by resolveNamed), then the harness callbacks.
+     * stack's enabled entries (hytMeta.buildStack), then the harness callbacks.
      * @param options  { fileBase: prefix for file/lang paths (default ''),
      *                   interaction: callbacks to install (e.g. event recorders) }
      */
-    /** The mark in a preset's patch for "this entry does not set it" (playground 2's Delete, Move to). */
-    const UNSET = '@unset'
-    const plainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
-    /**
-     * A preset's overlay and its patch with the UNSET marks applied: the marked keys taken
-     * out of a copy of the overlay (objects copied along the way, the rest kept), the
-     * marks taken out of a copy of the patch. Returns [overlay, patch].
-     */
-    function applyUnset(base, patch) {
-        const walk = (b, p) => {
-            const ob = plainObject(b) ? Object.assign({}, b) : b, op = {}
-            for (const [k, v] of Object.entries(p)) {
-                if (v === UNSET) { if (plainObject(ob)) delete ob[k]; continue }
-                if (plainObject(v) && plainObject(ob) && plainObject(ob[k])) { const [nb, np] = walk(ob[k], v); ob[k] = nb; if (Object.keys(np).length) op[k] = np }
-                else op[k] = v
-            }
-            return [ob, op]
-        }
-        return walk(base, patch)
-    }
-
     function buildStack(q, options = {}) {
-        const stack = parseStack(q)
         const out = [{ name: 'data', overlay: dataOverlay(q, options.fileBase || '') }]
-        // the layer types by name, for the layer options of own entries (added layers)
-        const types = {}
-        const collect = o => { for (const s of (o && o.layers && Array.isArray(o.layers.stack) ? o.layers.stack : [])) if (s && typeof s === 'object' && s.type) types[s.name || s.type] = s.type }
-        for (const e of stack) {
-            if (e.enabled === false) continue
-            const kind = entryKind(e)
-            let overlay
-            // a preset with its edits (playground 2): the patch applied right after the preset's
-            // overlay; UNSET in the patch takes the key out of the preset's overlay (the entry
-            // then does not set it: the earlier entries and the defaults decide; null would
-            // switch the option off)
-            if (kind === 'library' || kind === 'app') {
-                const base = presetFactory(e.name)(e.options)
-                if (!e.patch) overlay = base
-                else { const [b, p] = applyUnset(base, e.patch); overlay = hyt.composeOverlays(b, hytOptions.resolveNamed(p, n => types[n])) }
-            }
-            else if (kind === 'own') { collect(e.overlay); overlay = hytOptions.resolveNamed(e.overlay || {}, n => types[n]) }
-            else throw new Error('unknown preset ' + e.name)
-            collect(overlay)
-            out.push({ name: e.name, overlay })
-        }
+        out.push(...hytMeta.buildStack(hytMeta.parseStack(q), { compile }))
         if (options.interaction) out.push({ name: 'harness', overlay: { interaction: Object.assign({}, options.interaction) } })
         return out
     }
@@ -264,5 +209,5 @@
         return hyt.composeOverlays(...buildStack(q, options).map(e => e.overlay))
     }
 
-    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, applyUnset, UNSET, DATA_PARAMS, SOURCES }
+    window.hypertreeConfig = { buildModel, buildStack, dataOverlay, compile, DATA_PARAMS, SOURCES }
 })()

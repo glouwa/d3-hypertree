@@ -16,6 +16,9 @@
         "emitDeclarationOnly": true,
         "outDir": "dist/d",
         "rootDir": "src",
+        // src/meta (the entry d3-hypertree/meta) imports the library as the package,
+        // as its bundle does (vite.meta.config.mjs: external)
+        "paths": { "d3-hypertree": ["./src/index.ts"] },
         "pretty": true
     },
     "include": ["src/**/*.ts"]

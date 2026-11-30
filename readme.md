@@ -58,19 +58,18 @@ therefore an import as in the Webpack example below is not necessary.
 
 And add the following lines to your page:
 ```html
-<link  href="index-browser-light.css" rel="stylesheet">
+<link  href="d3-hypertree-light.css" rel="stylesheet">
 <script src="d3-hypertree.js"></script>
 ```
+`d3-hypertree-dark.css` is the dark theme; load exactly one of the two.
 
-### Webpack
-D3-hypertree is tested with webpack. 
-Remember to add one of the hypertree css files to your projects.
-To make the example snippets compatible to the prebuilt bundle,
-the following usage examples will assume an import like this:  
+### With a bundler
+The package is an ES module (`dist/d3-hypertree.mjs`, with TypeScript declarations).
+Add one of the two css files to your project. The usage examples assume this import,
+which gives the same `hyt` as the prebuilt bundle's global:
 ```typescript
 import * as hyt from 'd3-hypertree'
 ```
-Experts might prefer to import specific classes like `d3-hypertree/components/hypertree` to optimize bundle size.
 
 ### Oservable
 See basic example and its forks.
@@ -105,13 +104,13 @@ mytree = new hyt.Hypertree(
     {        
         data: {
             loader: hyt.loaders.fromFile('data/LDA128-ward.d3.json'),
-            //loader: ok=> ok(d3.hierarchy(...)),
-            //loader: ok=> ok(d3.stratify()...(table)),
+            //loader: hyt.loaders.fromData({ name: 'root', children: [{ name: 'a' }, { name: 'b' }] }),
+            //loader: ok=> ok(myNestedObject),
         },
     }
 )
 ```
-You can also use `d3-hierarchy` object as data source, as shown in the comments.
+You can also pass a nested object you already have, as shown in the comments.
 You will see a hypertree without any labels or other features, see [Demo 1](). 
 When a Hypertree is attached to a DOM node, all existing child nodes are removed.
 
@@ -145,7 +144,7 @@ the following information:
 -   Precalculated properties such as labels, image urls or properties hard to compute.
     See section [User defined Node Initialization](User-defined-Node-Initialization) for a complete list.
 
-See [TypeScript interface](https://github.com/glouwa/d3-hypertree/blob/master/src/models/n/n.ts) for a complete list of node properties, 
+See the [TypeScript interface](src/data/n.ts) for a complete list of node properties, 
 and [d3-hierarchy]() for base functionality.
 Keep in mind, usually its the most simple way to print the object `n` to the console when working with data driven functions.
 
@@ -247,7 +246,7 @@ const mytree = new hyt.Hypertree(
     }
 )
 ```
-It is possible to write [custom layer sets](https://github.com/glouwa/d3-hypertree/blob/master/src/models/hypertree/preset-layers.ts), and apply it by setting the `layers.stack` property. 
+It is possible to write a custom layer stack (the default one: `hyt.defaultLayers()`, [src/layers/index.ts](src/layers/index.ts)) and apply it by setting the `layers.stack` property. 
 
 
 ### Non blocking API for Animations and Data updates
@@ -433,10 +432,9 @@ new hyt.Hypertree(
                 curvature:      number                     // the arcs' curvature: 1 default (hyperbolic geodesic), −1 a sphere's great circle (arching outward), 0 straight
             }
             caption: {                                     // the labels' size
-                font:           string                     // only without an SVG to measure in
-                height:         number                     // a label line in disk units (set from size and ratio)
+                font:           string                     // the font family for measuring without an SVG (default 'Roboto')
                 size:           string | (n, css)=> string // the font size as a CSS size ('12px' default, '0.9rem', '1.2em'), the same in every projection; a function per node (some labels larger; css.var(name, fallback): a CSS variable of the tree's element as a number)
-                ratio:          number                     // height = ratio × the font
+                ratio:          number                     // a label line's height = ratio × the font (the measured height: ht.state.captionHeight)
                 shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
             }
             stem: {
@@ -535,4 +533,4 @@ the view (the node in the center stays where it was) and the selection. Both ret
 
 ---
 
-Created 2017-11-01 · Last edit 2026-11-29
+Created 2017-11-01 · Last edit 2026-11-30

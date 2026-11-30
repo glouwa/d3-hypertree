@@ -34,11 +34,10 @@ self.MonacoEnvironment = { getWorker: (_, label) =>
 //   init        ()=> void | Promise: called first (e.g. the CSS custom properties its presets use)
 import APP from 'virtual:hyt-playground-app'
 
-const CFG = window.hypertreeConfig, O = window.hytOptions
+const CFG = window.hypertreeConfig, META = window.hytMeta
 const $ = id => document.getElementById(id)
 if (APP.init) await APP.init()
-if (APP.presets) window.hytPresets = Object.assign(window.hytPresets || {}, APP.presets)
-if (APP.presetDocs) window.hytPresetDocs = Object.assign(window.hytPresetDocs || {}, APP.presetDocs)
+if (APP.presets) META.registerPresets(APP.presets, { docs: APP.presetDocs })
 for (const [value, label, ...rest] of APP.sources || []) CFG.SOURCES.push([value, `${APP.name}: ${label}`, ...rest])
 
 // --- the state: the URL's parameters (data and stack) -------------------------------------
@@ -89,14 +88,14 @@ const sourceValue = ()=> params.get('file') ? 'file:' + params.get('file') : 'ge
 const sourceLevels = value => levelsOf((CFG.SOURCES.find(s => s[0] === value) || [])[2])
 const sourceStack = value => expandLevels(sourceLevels(value))
 if (!params.has('stack')) params.set('stack', JSON.stringify(sourceStack(sourceValue()).length ? sourceStack(sourceValue()) : START_STACK))
-const entries = ()=> CFG.parseStack(params)
+const entries = ()=> META.parseStack(params)
 const saveEntries = list => {
     const out = list.map(e => {
         const o = { name: e.name }
         if (e.options) o.options = e.options
         if (e.enabled === false) o.enabled = false
         if (e.group) o.group = e.group                                     // one of its group at a time
-        if (CFG.entryKind(e) === 'own') { o.own = true; o.overlay = e.overlay || {} }
+        if (META.entryKind(e) === 'own') { o.own = true; o.overlay = e.overlay || {} }
         if (e.patch && Object.keys(e.patch).length) o.patch = e.patch      // the edits of a preset
         return o
     })
@@ -151,7 +150,7 @@ const modelSchema = hytSchema.build({
     layer: name => (ht && ht.unitdisk && ht.unitdisk.layerStack && ht.unitdisk.layerStack.layers[name] || {}).args || {},
     defaultOf: path => path.split('.').reduce((v, k)=> v == null ? undefined : v[k], hyt.defaults()),
 })
-const kindOf = e => CFG.entryKind(e)
+const kindOf = e => META.entryKind(e)
 const isPreset = e => kindOf(e) === 'library' || kindOf(e) === 'app'
 const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
 // a value as stored (URL, download): JSON, function values as their source text
@@ -163,25 +162,25 @@ const mergeOver = (a, b) => {
     for (const [k, v] of Object.entries(b || {})) out[k] = isPlain(v) && isPlain(out[k]) ? mergeOver(out[k], v) : v
     return out
 }
-// the overlay that turns base into a: a removed member as CFG.UNSET (the entry then does
+// the overlay that turns base into a: a removed member as META.UNSET (the entry then does
 // not set it: the earlier entries and the defaults decide; an option switched off is a
 // value, null, and stays one)
 const diff = (a, base) => {
     if (isPlain(a) && isPlain(base)) {
         const out = {}
         for (const [k, v] of Object.entries(a)) { const d = diff(v, base[k]); if (d !== undefined) out[k] = d }
-        for (const k of Object.keys(base)) if (!(k in a)) out[k] = CFG.UNSET
+        for (const k of Object.keys(base)) if (!(k in a)) out[k] = META.UNSET
         return Object.keys(out).length ? out : undefined
     }
     return same(a, base) ? undefined : serial(a)
 }
-const presetOverlay = e => CFG.presetFactory(e.name)(e.options)
+const presetOverlay = e => META.presetFactory(e.name)(e.options)
 // an entry's overlay as the editor shows it: a preset from its factory with its patch
 // (the edits; UNSET takes a key out, test/config.js applyUnset), an own entry as stored
 const overlayOf = e => {
     if (!isPreset(e)) return e.overlay || {}
     if (!e.patch) return presetOverlay(e)
-    const [b, p] = CFG.applyUnset(presetOverlay(e), e.patch)
+    const [b, p] = META.applyUnset(presetOverlay(e), e.patch)
     return mergeOver(b, p)
 }
 
@@ -277,11 +276,11 @@ function treeSchemaAndValue() {
     return { schema: { type: 'object', properties, required: ['defaults', 'Result'] }, value }
 }
 // what an entry is for: a preset's doc (the library's and the playground's in
-// playground/options.js presetDocs, the application's in APP.presetDocs: hytPresetDocs),
+// the catalog's presetDocs, src/meta/catalog.ts; the application's registered there too),
 // an own entry's
 function entryDoc(e) {
     if (kindOf(e) === 'own') return 'An own entry: options that no preset sets, over the entries before it (+ adds them).'
-    const doc = (O.presetDocs && O.presetDocs[e.name]) || (window.hytPresetDocs && window.hytPresetDocs[e.name])
+    const doc = META.presetDocs[e.name]
     return (doc || `The preset ${e.name}.`) + (e.patch ? '\n\nWith your edits: ↺ drops them.' : '')
 }
 // a doc (the editor's small Markdown: paragraphs, "- " lists, `code`, **bold**) as one
@@ -1292,14 +1291,14 @@ function chainButton(who, source, path) {
     return b
 }
 
-// one value by configure: its overlay with the modes resolved (playground/options.js)
+// one value by configure: its overlay with the modes resolved (hytMeta.resolveNamed, src/meta/values.ts)
 function applyValue(path, value, what) {
     const o = {}
     let t = o
     for (const k of path.slice(0, -1)) t = t[k] = {}
     t[path[path.length - 1]] = value
     const t0 = performance.now()
-    const effect = ht.configure(O.resolveNamed(o))
+    const effect = ht.configure(META.resolveNamed(o, undefined, CFG.compile))
     const ms = performance.now() - t0
     log('configure', `${what} → ${effect} (${ms.toFixed(0)} ms)`)
     status(`configure → ${effect}`)
@@ -1591,7 +1590,7 @@ const appGroups = names => {
 // dimmed), a click adds it and closes the card; the doc of a preset as its tooltip
 function presetMenu() {
     const box = $('preset-list'); box.innerHTML = ''
-    const names = CFG.presetNames(), taken = new Set(entries().map(e => e.name))
+    const names = META.presetNames(), taken = new Set(entries().map(e => e.name))
     const item = (value, text, title, disabled) => {
         const b = Object.assign(document.createElement('button'), { type: 'button', className: 'p2-source', textContent: text, title })
         b.onclick = ()=> addPreset(value)

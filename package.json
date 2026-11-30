@@ -22,7 +22,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "vite build && node build/css.mjs && npm run build:types",
+    "build": "vite build && vite build --config vite.meta.config.mjs && node build/css.mjs && npm run build:types",
     "build:types": "node build/types.mjs",
     "typecheck": "tsc -p . --noEmit --emitDeclarationOnly false",
     "watch": "node build/watch.mjs",
@@ -61,6 +61,11 @@
       "types": "./dist/d/index.d.ts",
       "import": "./dist/d3-hypertree.mjs",
       "require": "./dist/d3-hypertree.js"
+    },
+    "./meta": {
+      "types": "./dist/d/meta/index.d.ts",
+      "import": "./dist/d3-hypertree-meta.mjs",
+      "require": "./dist/d3-hypertree-meta.js"
     },
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"

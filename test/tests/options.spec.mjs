@@ -1,17 +1,17 @@
 import { test, expect } from '@playwright/test'
 import { S } from './helpers.mjs'
 
-// The option descriptors (playground/options.js) and the library's defaults must
+// The option descriptors (the catalog, src/meta/catalog.ts: the entry d3-hypertree/meta) and the library's defaults must
 // match: every default of the core options and of every layer type is described,
 // every descriptor describes an existing option (docs/dev/PLAYGROUND.md, 3.1).
 
 test('every core default has a descriptor, every core descriptor an option', async ({ page }) => {
     await page.goto('harness.html?gen=data')
-    await page.waitForFunction(() => window.harness && window.hytOptions)
+    await page.waitForFunction(() => window.harness && window.hytMeta)
     const r = await page.evaluate(() => {
         const defaults = hyt.coreDefaults()
         const paths = hyt.pathsOf(defaults)
-        const undescribed = paths.filter(p => !hytOptions.optionInfo(p))
+        const undescribed = paths.filter(p => !hytMeta.optionInfo(p))
         // a described path must exist in the defaults (or be an option that is undefined by default)
         const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o)
         const undefinedByDefault = ['lang.map', 'data.iconmap', 'data.loader']
@@ -20,13 +20,13 @@ test('every core default has a descriptor, every core descriptor an option', asy
         // path@type.member, and every such descriptor a member of its type
         const typedMembers = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
             Object.entries(f.types()).flatMap(([t, d]) => Object.keys(d).map(m => `${path}@${t}.${m}`)))
-        const undescribedTyped = typedMembers.filter(p => !hytOptions.options[p])
-        const typedDescribed = Object.keys(hyt.typedFamilies).filter(p => hytOptions.options[p] && hytOptions.options[p].kind === 'typed')
+        const undescribedTyped = typedMembers.filter(p => !hytMeta.options[p])
+        const typedDescribed = Object.keys(hyt.typedFamilies).filter(p => hytMeta.options[p] && hytMeta.options[p].kind === 'typed')
         const typeDocs = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
-            Object.keys(f.types()).filter(t => !(hytOptions.options[path] && hytOptions.options[path].types && hytOptions.options[path].types[t])).map(t => `${path}: ${t}`))
-        const stale = Object.keys(hytOptions.options).filter(p => !undefinedByDefault.includes(p)
+            Object.keys(f.types()).filter(t => !(hytMeta.options[path] && hytMeta.options[path].types && hytMeta.options[path].types[t])).map(t => `${path}: ${t}`))
+        const stale = Object.keys(hytMeta.options).filter(p => !undefinedByDefault.includes(p)
             && (p.includes('@') ? !typedMembers.includes(p) : !has(defaults, p)))
-        return { undescribed, undescribedTyped, typedDescribed, typeDocs, stale, described: Object.keys(hytOptions.options).length }
+        return { undescribed, undescribedTyped, typedDescribed, typeDocs, stale, described: Object.keys(hytMeta.options).length }
     })
     expect(r.undescribed).toEqual([])
     expect(r.undescribedTyped).toEqual([])
@@ -48,12 +48,12 @@ test('every option of every layer type has a descriptor, and the other way round
         for (const [name, layer] of Object.entries(layers)) {
             const type = types[name]
             seen.add(type)
-            const infos = hytOptions.layerOptionInfos(type)
+            const infos = hytMeta.layerOptionInfos(type)
             for (const k of Object.keys(layer.args)) if (!infos[k]) problems.push(`${type}.${k} (layer ${name}) is not described`)
-            for (const k of Object.keys(hytOptions.layerOptions[type] || {})) if (!(k in layer.args)) problems.push(`${type}.${k} is described but not an option`)
+            for (const k of Object.keys(hytMeta.layerOptions[type] || {})) if (!(k in layer.args)) problems.push(`${type}.${k} is described but not an option`)
         }
-        const undescribedTypes = Object.keys(hyt.layerTypes).filter(t => !hytOptions.layerOptions[t] || !hytOptions.layerDocs[t])
-        return { problems, undescribedTypes, kinds: new Set(Object.values(hytOptions.options).map(o => o.kind)).size }
+        const undescribedTypes = Object.keys(hyt.layerTypes).filter(t => !hytMeta.layerOptions[t] || !hytMeta.layerDocs[t])
+        return { problems, undescribedTypes, kinds: new Set(Object.values(hytMeta.options).map(o => o.kind)).size }
     })
     expect(r.problems).toEqual([])
     expect(r.undescribedTypes).toEqual([])
@@ -64,7 +64,7 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
     await page.waitForFunction(() => window.harness)
     await page.evaluate(() => harness.ready)
     const r = await page.evaluate(() => {
-        const o = hytOptions.resolveNamed({
+        const o = hytMeta.resolveNamed({
             layout: { type: 'spiral', childOrder: 'balanced' },
             filter: { culling: { weightFilter: { weight: '@uniform' } } },
             layers: {
@@ -122,7 +122,7 @@ test('the harness builds a named stack: data, presets, own entries (several stac
     const r = await page.evaluate(() => {
         const ht = harness.ht, w = p => hyt.whence(ht.provenance, p)
         return {
-            names: hypertreeConfig.parseStack(new URLSearchParams(location.search)).map(e => e.name),
+            names: hytMeta.parseStack(new URLSearchParams(location.search)).map(e => e.name),
             from: [w('data.loader'), w('draw.caption.shrinkAtRim'), w('filter.culling.radius'), w('filter.focus.extension'), w('interaction.click.onClick'), w('filter.alpha')],
             culling: {
                 radius: ht.args.filter.culling.radius,

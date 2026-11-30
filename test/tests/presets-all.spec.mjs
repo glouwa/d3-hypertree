@@ -12,7 +12,7 @@ test('every preset opens on its own: a plausible scene, no errors', async ({ pag
     test.setTimeout(240_000)
     await page.goto(`harness.html?${tree}`)
     await page.waitForFunction(() => window.hypertreeConfig)
-    const names = await page.evaluate(() => { const n = hypertreeConfig.presetNames(); return [...n.library, ...n.app] })
+    const names = await page.evaluate(() => { const n = hytMeta.presetNames(); return [...n.library, ...n.app] })
     expect(names.length).toBeGreaterThan(4)
     for (const name of names) {
         const errors = collectErrors(page)
@@ -33,7 +33,7 @@ for (const pair of PAIRS) {
     test(`stacked presets: ${pair.join(' + ')}`, async ({ page }) => {
         const errors = collectErrors(page)
         await openTree(page, `${tree}&${S.stack(...pair.map(n => S.preset(n)))}`)
-        const names = await page.evaluate(() => hypertreeConfig.parseStack(new URLSearchParams(location.search)).map(e => e.name))
+        const names = await page.evaluate(() => hytMeta.parseStack(new URLSearchParams(location.search)).map(e => e.name))
         expect(names).toEqual(pair)
         expect(await page.evaluate(() => harness.scene().nodes.length)).toBeGreaterThan(5)
         await expectPlausibleScene(page)

@@ -3,10 +3,10 @@ import { openTree } from './helpers.mjs'
 import fs from 'node:fs'
 import { collect, render } from '../../build/ts-types.mjs'
 
-// the TypeScript names of the editor's tooltips (playground/ts-types.js) follow the
+// the TypeScript names of the editor's tooltips (src/meta/ts-types.ts) follow the
 // sources: after a change of an option's type, npm run ts-types
-test('playground/ts-types.js is current (npm run ts-types)', () => {
-    const file = fs.readFileSync(new URL('../../playground/ts-types.js', import.meta.url), 'utf8')
+test('src/meta/ts-types.ts is current (npm run ts-types)', () => {
+    const file = fs.readFileSync(new URL('../../src/meta/ts-types.ts', import.meta.url), 'utf8')
     expect(file).toBe(render(collect()))
 })
 
@@ -31,7 +31,7 @@ test('every described option is in the schema, at its path', async ({ page }) =>
             const v = n && n.oneOf && n.oneOf.find(x => x.title === type)
             return rest.reduce((m, k) => m && m.properties && m.properties[k], v)
         }
-        const missing = Object.keys(hytOptions.options).filter(p => !at(p))
+        const missing = Object.keys(hytMeta.options).filter(p => !at(p))
         return { missing, top: Object.keys(s.properties).sort() }
     })
     expect(r.missing).toEqual([])
@@ -105,7 +105,7 @@ test('the layer options: every default layer with the options of its type; the l
         const lo = s.properties.layers.properties.options
         const wrong = hyt.defaultLayers().filter(spec => {
             const p = lo.properties[spec.name]
-            const expected = Object.keys(hytOptions.layerOptionInfos(spec.type)).filter(k => k !== 'data' && k !== 'removed').sort()
+            const expected = Object.keys(hytMeta.layerOptionInfos(spec.type)).filter(k => k !== 'data' && k !== 'removed').sort()
             return !p || JSON.stringify(Object.keys(p.properties).sort()) !== JSON.stringify(expected)
         }).map(s => s.name)
         const specs = s.properties.layers.properties.stack.items
