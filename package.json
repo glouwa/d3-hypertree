@@ -15,6 +15,12 @@
     "hyperbolic tree",
     "hyper tree"
   ],
+  "files": [
+    "dist",
+    "readme.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "vite build && node build/css.mjs && npm run build:types",
     "build:types": "node build/types.mjs",
