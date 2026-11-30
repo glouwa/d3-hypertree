@@ -1,19 +1,19 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, expectPlausibleScene, S } from './helpers.mjs'
 
-// Every preset the stack can name (test/config.js presetNames: the library's, the
-// playground's and the application's, playground/app-presets.js) opens on its own and
-// in a typical pair: a plausible scene, no errors. New presets are covered without a
-// test of their own.
+// Every preset the stack can name (test/config.js presetNames: the library's and the
+// playground's) opens on its own and in a typical pair: a plausible scene, no errors. New
+// presets are covered without a test of their own. (An application's presets are its own
+// tests' business; until 2026-11-30 the library kept a copy of hypertree-of-life's.)
 
 const tree = 'gen=nTree&depth=5&childs=3&labels=1&icons=1&values=1'
 
 test('every preset opens on its own: a plausible scene, no errors', async ({ page }) => {
     test.setTimeout(240_000)
     await page.goto(`harness.html?${tree}`)
-    await page.waitForFunction(() => window.hypertreeConfig && window.hytPresets)
+    await page.waitForFunction(() => window.hypertreeConfig)
     const names = await page.evaluate(() => { const n = hypertreeConfig.presetNames(); return [...n.library, ...n.app] })
-    expect(names.length).toBeGreaterThan(10)
+    expect(names.length).toBeGreaterThan(4)
     for (const name of names) {
         const errors = collectErrors(page)
         await openTree(page, `${tree}&${S.stack(S.preset(name))}`)
@@ -23,13 +23,10 @@ test('every preset opens on its own: a plausible scene, no errors', async ({ pag
     }
 })
 
-// presets made to be stacked: a page and its view, a page and the phone
+// presets made to be stacked
 const PAIRS = [
-    ['treeOfLife.overview', 'treeOfLife.phone'],
-    ['treeOfLife.clade', 'treeOfLife.view.rect'],
-    ['treeOfLife.clade', 'treeOfLife.view.band'],
-    ['treeOfLife.view.rect', 'treeOfLife.phone', 'treeOfLife.phone.rect'],
     ['infovis', 'highlight.marker'],
+    ['infovis.files', 'highlight.cell'],
     ['playground', 'infovis.emoji'],
 ]
 for (const pair of PAIRS) {

@@ -51,21 +51,10 @@
     // the data
 
     const DATA_PARAMS = ['gen', 'depth', 'childs', 'n', 'arms', 'file', 'lang', 'labels', 'multiline', 'icons', 'iconPercent', 'values']
-    // every preset of hypertree-of-life's pages (treeOfLife.page composes them in this
-    // order). A level with alternatives: a list, one of them at a time, the first by default,
-    // or { group, of: [...] } with the group's name; an entry with enabled: false is off at
-    // first (the phone version). The Data card shows a level in one line, the tree every
-    // alternative as an entry (the chosen one on, a group tag beside it)
-    const APP_BRANCH_PAGE = [
-        [{ name: 'highlight.cell' }, { name: 'highlight.marker' }],
-        { name: 'treeOfLife.common' },
-        { group: 'page', of: [{ name: 'treeOfLife.clade' }, { name: 'treeOfLife.overview' }] },
-        // (the views of the app's dropdown; glatzhofer, band and half-band stay in the
-        // playground's Add preset, not in the stack)
-        [{ name: 'treeOfLife.view.rect' }, { name: 'treeOfLife.view.disk' }, { name: 'treeOfLife.view.ball' }],
-        { name: 'treeOfLife.phone', enabled: false },
-        { name: 'treeOfLife.phone.rect', enabled: false },
-    ]
+    // the data sources of the playground: generic ones; an application adds its own
+    // (playground2/main.js: APP.sources). (Until 2026-11-30 also hypertree-of-life's presets
+    // here: APP_BRANCH_PAGE, the stack of its Tree of Life files; now the app's own
+    // playground module, hypertree-of-life/src/playground-app.ts)
     const SOURCES = [
         ['gen:nTree', 'Generator: n-ary tree'],
         ['gen:star', 'Generator: star'],
@@ -74,23 +63,16 @@
         ['gen:fan', 'Generator: fan and binary subtree'],
         ['file:fixtures/flare.csv', 'File: flare.csv', undefined, { nodes: 252, doc: 'CSV, the classes as dot paths (the Flare hierarchy of the d3 examples)' }],
         ['file:fixtures/filesystem.d3.json', 'File: filesystem.d3.json', undefined, { nodes: 10000, doc: 'a made-up file system with sizes; preset infovisFiles' }],
-        // the presets of hypertree-of-life as a tree: each path from the root a page's
-        // composition (treeOfLife.page; the app's e2e presets-copy test keeps it so); a
-        // click opens the playground with the presets of the node's path (its data.href)
-        ['file:../playground/app-presets-tree.d3.json', 'File: app-presets-tree.d3.json',
-            [{ name: 'on-click open links', own: true, overlay: { interaction: { click: { action: 'link' } } } }],
-            { nodes: 26, doc: 'the presets of hypertree-of-life: a path per page' }],
-        // the Tree of Life files with the presets the app composes a branch page of
-        // (hypertree-of-life treeOfLife.page: highlight.cell, common, clade, the rectangle
-        // view, the label size of settings.labelPx); fixtures/README.md: their origin
-        ['file:fixtures/primates.d3.json', 'Hyperbolic Tree of Life: Primates', APP_BRANCH_PAGE, { nodes: 1128, doc: 'primates (depth 19)' }],
-        ['file:fixtures/embryophyta.d3.json', 'Hyperbolic Tree of Life: Embryophyta', APP_BRANCH_PAGE, { nodes: 45740, doc: 'land plants (depth 88)' }],
-        ['file:fixtures/lepidoptera.d3.json', 'Hyperbolic Tree of Life: Lepidoptera', APP_BRANCH_PAGE, { nodes: 14617, doc: 'butterflies and moths' }],
-        ['file:fixtures/insecta.d3.json', 'Hyperbolic Tree of Life: Insecta', APP_BRANCH_PAGE, { nodes: 40517, doc: 'insects' }],
-        ['file:fixtures/dikarya.d3.json', 'Hyperbolic Tree of Life: Dikarya', APP_BRANCH_PAGE, { nodes: 8031, doc: 'fungi (sac and club fungi)' }],
-        ['file:fixtures/actinopteri.d3.json', 'Hyperbolic Tree of Life: Actinopteri', APP_BRANCH_PAGE, { nodes: 47470, doc: 'ray-finned fishes' }],
-        ['file:fixtures/selachii.d3.json', 'Hyperbolic Tree of Life: Selachii', APP_BRANCH_PAGE, { nodes: 958, doc: 'sharks' }],
-        ['file:fixtures/aves.d3.json', 'Hyperbolic Tree of Life: Aves', APP_BRANCH_PAGE, { nodes: 28449, doc: 'birds' }],
+        // large real trees (the test fixtures, fixtures/README.md: copies of the Open Tree of
+        // Life files of an application's pipeline), plain data without presets
+        ['file:fixtures/primates.d3.json', 'File: primates.d3.json', undefined, { nodes: 1128, doc: 'primates (depth 19)' }],
+        ['file:fixtures/embryophyta.d3.json', 'File: embryophyta.d3.json', undefined, { nodes: 45740, doc: 'land plants (depth 88)' }],
+        ['file:fixtures/lepidoptera.d3.json', 'File: lepidoptera.d3.json', undefined, { nodes: 14617, doc: 'butterflies and moths' }],
+        ['file:fixtures/insecta.d3.json', 'File: insecta.d3.json', undefined, { nodes: 40517, doc: 'insects' }],
+        ['file:fixtures/dikarya.d3.json', 'File: dikarya.d3.json', undefined, { nodes: 8031, doc: 'fungi (sac and club fungi)' }],
+        ['file:fixtures/actinopteri.d3.json', 'File: actinopteri.d3.json', undefined, { nodes: 47470, doc: 'ray-finned fishes' }],
+        ['file:fixtures/selachii.d3.json', 'File: selachii.d3.json', undefined, { nodes: 958, doc: 'sharks' }],
+        ['file:fixtures/aves.d3.json', 'File: aves.d3.json', undefined, { nodes: 28449, doc: 'birds' }],
     ]
     // (the third member, optional: the stack entries the source brings along, plain JSON;
     // a level may be a list of alternatives, one of them at a time (the first by default);
@@ -124,13 +106,15 @@
             data:     hyt.fromData(inlineData),
             fan:      ok => hyt.fromData(fanData(num(q, 'n', 100), num(q, 'depth', 3)))(ok),   // lazy: depth is also deepStar's
         }
-        const loader = q.get('file') ? hyt.fromFile(fileBase + q.get('file')) : loaders[gen]
+        // (a path from the server's root, e.g. an application's file under /app/, without the base)
+        const at = p => p.startsWith('/') ? p : fileBase + p
+        const loader = q.get('file') ? hyt.fromFile(at(q.get('file'))) : loaders[gen]
         if (!loader) throw new Error('unknown generator ' + gen)
         // (lang left out unless set: it would replace the defaults' loader and initBFS)
         const model = { data: { loader }, lang: {} }
 
         if (q.get('lang')) {
-            model.lang.loader = hyt.fromLangFile(fileBase + q.get('lang'))
+            model.lang.loader = hyt.fromLangFile(at(q.get('lang')))
             model.lang.initBFS = (ht, n) => { n.precalc.label = ht.langMap && ht.langMap[n.data.name] }
         }
         if (q.get('labels') === '1') {
@@ -280,5 +264,5 @@
         return hyt.composeOverlays(...buildStack(q, options).map(e => e.overlay))
     }
 
-    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, applyUnset, UNSET, DATA_PARAMS, SOURCES, APP_BRANCH_PAGE }
+    window.hypertreeConfig = { buildModel, buildStack, parseStack, dataOverlay, presetNames, presetFactory, entryKind, merge, applyUnset, UNSET, DATA_PARAMS, SOURCES }
 })()

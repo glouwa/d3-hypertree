@@ -21,20 +21,37 @@ self.MonacoEnvironment = { getWorker: (_, label) =>
     : label === 'css' || label === 'scss' || label === 'less' ? new CssWorker()     // the CSS editor (the CSS button)
     : new EditorWorker() }
 
+// an application's presets, data and start (vite.config.mjs: HYT_PLAYGROUND_APP; without
+// it {}): the library knows no application. A PlaygroundApp:
+//   name        its name: the group of its data sources in the Data card
+//   presets     { name: (options)=> overlay }: its presets, by their names in stack entries
+//   presetDocs  { name: markdown }: what each preset is for (the details panel)
+//   startStack  the stack's levels at the start (as SOURCES' third member: a list of
+//               alternatives per level, { group, of }, enabled: false off at first)
+//   sources     [[value, label, levels?, { nodes, doc }?]]: its data (value 'file:<url>',
+//               its files under /app/), shown as the group name
+//   start       { file, labels, … }: the data parameters at the start (default: the n-ary tree)
+//   init        ()=> void | Promise: called first (e.g. the CSS custom properties its presets use)
+import APP from 'virtual:hyt-playground-app'
+
 const CFG = window.hypertreeConfig, O = window.hytOptions
 const $ = id => document.getElementById(id)
+if (APP.init) await APP.init()
+if (APP.presets) window.hytPresets = Object.assign(window.hytPresets || {}, APP.presets)
+if (APP.presetDocs) window.hytPresetDocs = Object.assign(window.hytPresetDocs || {}, APP.presetDocs)
+for (const [value, label, ...rest] of APP.sources || []) CFG.SOURCES.push([value, `${APP.name}: ${label}`, ...rest])
 
 // --- the state: the URL's parameters (data and stack) -------------------------------------
 const params = new URLSearchParams(location.search)
-if (!params.has('gen') && !params.has('file')) { params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1') }
-// the start: the presets the app composes a branch page in the rectangle view of
-// (hypertree-of-life treeOfLife.page on a desktop: highlight.cell, common (its label size,
-// 13 px), clade, the view), each its own entry
+const START_DATA = APP.start || { gen: 'nTree', depth: '8', childs: '2', labels: '1' }
+if (!params.has('gen') && !params.has('file')) for (const [k, v] of Object.entries(START_DATA)) params.set(k, String(v))
+// the start: the application's start stack (e.g. the presets hypertree-of-life composes a
+// branch page of), else the library's highlight presets; each alternative its own entry
 // A stack's levels: each a list of alternatives, one of them at a time (a level without a
 // list has one; test/config.js SOURCES). In the tree every alternative is an entry: the
 // chosen one on, the others off, all with the level's group (the dot segments their
 // names share, the last of them: highlight.cell | highlight.marker → 'highlight',
-// treeOfLife.view.rect | disk | ball → 'view'); switching one on switches the others of
+// an application's app.view.rect | disk | ball → 'view'); switching one on switches the others of
 // its group off (entryActions)
 // (a level { group, of }: its alternatives with the group's name, else the derived one)
 const levelsOf = raw => (raw || []).map(l => Array.isArray(l) ? l : l && Array.isArray(l.of) ? Object.assign([...l.of], { group: l.group }) : [l])
@@ -64,7 +81,7 @@ const expandLevels = (levels, chosen) => levels.flatMap(level => {
         return o
     })
 })
-const START_STACK = expandLevels(levelsOf(CFG.APP_BRANCH_PAGE))
+const START_STACK = expandLevels(levelsOf(APP.startStack || [[{ name: 'highlight.cell' }, { name: 'highlight.marker' }]]))
 // the stack a data source brings (test/config.js SOURCES, the third member: e.g. the
 // preset tree's on-click links): it replaces the stack, on the start and when the source
 // is chosen in the Data card (its presets ticked)
@@ -86,15 +103,29 @@ const saveEntries = list => {
     params.set('stack', JSON.stringify(out))
     history.replaceState(null, '', '?' + params.toString())
 }
-// the callbacks of the tree into the log (the stack's last entry 'harness')
+// the callbacks of the tree into the log (the stack's last entry 'harness'). A callback an
+// entry sets (e.g. an application's click lambda) runs too: the log wraps it, and the
+// wrapper shows its source (Result shows the entry's lambda, not the log's). Until
+// 2026-11-30 the log replaced it: a preset's onClick never ran in the playground.
 const nodeName = n => n ? (n.precalc && n.precalc.label) || (n.data && (n.data.name || n.data.id)) || `#${n.mergeId}` : '—'
-const callbacks = {
-    click:              { onClick: n => log('onNodeClick', nodeName(n)) },
-    onCenterNodeChange: n => { log('onCenterNodeChange', nodeName(n)); status() },
-    selection: { onChange: (n, s) => log('onNodeSelect', `${nodeName(n)} ${s ? 'selected' : 'deselected'}`) },
-    hold: { onHold: n => log('onNodeHold', nodeName(n)) },
+const logged = {
+    'click.onClick':      n => log('onNodeClick', nodeName(n)),
+    'onCenterNodeChange': n => { log('onCenterNodeChange', nodeName(n)); status() },
+    'selection.onChange': (n, s) => log('onNodeSelect', `${nodeName(n)} ${s ? 'selected' : 'deselected'}`),
+    'hold.onHold':        n => log('onNodeHold', nodeName(n)),
 }
-const stack = ()=> CFG.buildStack(params, { fileBase: '../test/', interaction: callbacks })
+const stack = ()=> {
+    const list = CFG.buildStack(params, { fileBase: '../test/' })
+    const set = hyt.composeOverlays(...list.map(e => e.overlay)).interaction || {}
+    const interaction = {}
+    for (const [path, write] of Object.entries(logged)) {
+        const keys = path.split('.'), own = keys.reduce((o, k) => o && o[k], set)
+        const f = typeof own === 'function' ? Object.assign((...a) => { own(...a); write(...a) }, { toString: () => own.toString() }) : write
+        keys.slice(0, -1).reduce((o, k) => o[k] = o[k] || {}, interaction)[keys[keys.length - 1]] = f
+    }
+    list.push({ name: 'harness', overlay: { interaction } })
+    return list
+}
 
 // --- the tree ----------------------------------------------------------------------
 let ht = null
@@ -246,7 +277,7 @@ function treeSchemaAndValue() {
     return { schema: { type: 'object', properties, required: ['defaults', 'Result'] }, value }
 }
 // what an entry is for: a preset's doc (the library's and the playground's in
-// playground/options.js presetDocs, the application's in app-presets.js hytPresetDocs),
+// playground/options.js presetDocs, the application's in APP.presetDocs: hytPresetDocs),
 // an own entry's
 function entryDoc(e) {
     if (kindOf(e) === 'own') return 'An own entry: options that no preset sets, over the entries before it (+ adds them).'
@@ -1299,9 +1330,11 @@ function reloadData(what) {
     ht.api.setModel(stack()).then(()=> { refresh(); log('setModel', `${what} (${(performance.now() - t0).toFixed(0)} ms)`); status(what) })
 }
 // the Data card: the sources as a list, grouped by their label's prefix (the generators, the
-// files, the Hyperbolic Tree of Life's trees; the label shown without it), the one in use
+// files, an application's data under its name; the label shown without it), the one in use
 // marked; below it the generator's parameters and what the source loads along
-const SOURCE_GROUPS = [['generators', /^Generator:\s*/], ['files', /^File:\s*/], ['Hyperbolic Tree of Life', /^Hyperbolic Tree of Life:\s*/]]
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const SOURCE_GROUPS = [['generators', /^Generator:\s*/], ['files', /^File:\s*/],
+    ...(APP.name && APP.sources ? [[APP.name, new RegExp('^' + escapeRe(APP.name) + ':\\s*')]] : [])]
 const sourceLabel = value => { const s = CFG.SOURCES.find(s => s[0] === value); return s ? SOURCE_GROUPS.reduce((l, [, re]) => l.replace(re, ''), s[1]) : value }
 // (SOURCES' fourth member: { nodes, doc }; a file's node count, what it is as the tooltip)
 const sourceInfo = value => ((CFG.SOURCES.find(s => s[0] === value) || [])[3]) || {}
@@ -1408,7 +1441,7 @@ function renderDataCard() {
         for (const level of levels) {
             const line = Object.assign(document.createElement('div'), { className: 'p2-source-level' })
             // (the first alternative by its full name, the others without the dot segments
-            // they share with it: highlight.cell | marker, treeOfLife.view.rect | disk | ball)
+            // they share with it: highlight.cell | marker, app.view.rect | disk | ball)
             const shared = level.length < 2 ? 0 : (()=> {
                 const parts = level.map(e => e.name.split('.'))
                 let k = 0
@@ -1543,18 +1576,12 @@ function initCard() {
 }
 initCard()
 
-// Add preset: the library's, the application's (app-presets.js), or a new own entry
+// Add preset: the library's, the application's (APP.presets), or a new own entry
 // (empty; + adds the options it sets), at the end of the stack (it wins)
 const NEW_OWN = '\u0000own'
-// the application's presets in groups: the page and its parts, the phone version, the
-// two views the app uses most (disk, rect) and the other projections as additional
-// views; a preset in none of them (a new one) under "application"
-const APP_GROUPS = [
-    ['application: pages', n => /^treeOfLife\.(page|common|clade|overview)$/.test(n)],
-    ['application: phone', n => /^treeOfLife\.phone(\.rect)?$/.test(n)],
-    ['application: views', n => /^treeOfLife\.view\.(disk|rect|ball)$/.test(n)],
-    ['application: additional views', n => n.startsWith('treeOfLife.view.')],
-]
+// the application's presets in its groups (APP.presetGroups: [[label, name => boolean]],
+// the first that takes a name); a preset in none of them under "application"
+const APP_GROUPS = (APP.presetGroups || []).map(([label, f]) => ['application: ' + label, f])
 const appGroups = names => {
     const out = APP_GROUPS.map(([label])=> [label, []]), rest = []
     for (const n of names) { const i = APP_GROUPS.findIndex(([, f])=> f(n)); (i < 0 ? rest : out[i][1]).push(n) }
@@ -1667,18 +1694,18 @@ function apiCard() {
 apiCard()
 $('test-btn').onclick = ()=> window.open('../test/harness.html?' + params.toString(), '_blank')
 // Reset: what the URL keeps dropped (the stack with its edits, the data and its settings),
-// the start again (the n-ary tree, the app's branch page presets), in the running page:
+// the start again (START_DATA, START_STACK: the application's if it gives them), in the running page:
 // no reload, the tree loads the start data (setModel), the panels stay. The stack lives
 // only in the URL, so it asks first. (Until 2026-11-29 a reload: location.search = '')
 $('reset-btn').onclick = ()=> {
     if (!confirm('Reset the playground? The stack, its edits and the data settings are dropped (copy the link first to keep them).')) return
     for (const k of [...params.keys()]) params.delete(k)
-    params.set('gen', 'nTree'); params.set('depth', '8'); params.set('childs', '2'); params.set('labels', '1')
+    for (const [k, v] of Object.entries(START_DATA)) params.set(k, String(v))
     params.set('stack', JSON.stringify(START_STACK))
     reloadData('reset')
     history.replaceState(null, '', location.pathname)      // the URL without the dropped state
     resetPending(); dataButton()
-    log('reset', 'the start: the n-ary tree, the app\'s branch page presets')
+    log('reset', 'the start data and stack')
 }
 
 // --- the log -------------------------------------------------------------------------
