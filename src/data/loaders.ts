@@ -2,7 +2,7 @@ import { Tree } from "./tree"
 import { N } from './n'
 import { stratify, csvParse } from 'd3'
 
-// todo loader MUSS ein generic sein
+/** Delivers the tree: calls ok with the root of a nested object { name, children } (t0, dl: when and how many bytes, for a file). */
 export type LoaderFunction = (ok: (root:N, t0:number, dl:number)=>void)=> void
 
 function oneNode(ok) {
@@ -51,7 +51,7 @@ function loadFromFile(ok, file) {
     if (file.endsWith('.xml') ||
         file.endsWith('.json') ||
         file.endsWith('.rdf'))
-        if (file.endsWith('.d3.json') || file == "data/upload/user-uploaded.xml")
+        if (file.endsWith('.d3.json'))
             loadText(file, (text, t0, dl)=> ok(parseJson(text), t0, dl))
         else
             new Tree(ok, file)
@@ -70,32 +70,16 @@ function loadFromData(ok, data) {
     ok(data, t0, dl)
 }
 
-export var path_ =        len=> ok=> path(ok, len)
-export var star_ =        degree=> ok=> star(ok, degree)
 export var fromFile =     f=> ok=> loadFromFile(ok, f)
 export var fromData =     f=> ok=> loadFromData(ok, f)
 export var fromLangFile = f=> ok=> loadFromLangFile(ok, f)
 
-export function nTreeAtFirst(ok, max=75, deg=6) {
-    oneNode(d=> {
-        var cur = d
-        for (var i=0; i < max; i++) {
-            for (var j=0; j<deg; j++) {
-                var newN = { parent:d, children:[] }
-                cur.children.push(newN)
-            }
-            cur = cur.children[deg/2]
-        }
-        ok(d)
-    })
-}
-
-export function nTree(ok, depth=14, childs=2) {
+function nTree(ok, depth, children) {
     oneNode(d=> {
         function processNode(parent, l)
         {
             if (l>=depth) return
-            for (var i=0; i<childs; i++) {
+            for (var i=0; i<children; i++) {
                 var newN = { parent:parent, children:[] }
                 parent.children.push(newN)
                 processNode(newN, l+1)
@@ -106,7 +90,7 @@ export function nTree(ok, depth=14, childs=2) {
     })
 }
 
-export function deepStar(ok, arms=4, depth=30) {
+function deepStar(ok, arms, depth) {
     oneNode(d=> {
         for (var i=0; i < arms; i++) {
             var l1 = { parent:d, children:[] }
@@ -123,58 +107,16 @@ export function deepStar(ok, arms=4, depth=30) {
 }
 
 /**
- * special tactics loader for navDisks
- * generates a path containing nodes for each member of 'o'
- *
- * no new object created, o is extended by tree stuff.
+ * Generated trees, for trying things out and for tests: each returns a loader
+ * (data.loader). The nodes have no data; give them labels in lang.initBFS.
  */
-export function obj2data(o)
-{
-    var mergeId = 1
-    var cur = null
-    var root = null    
-    for (var name in o) {
-        var newN = o[name]
-        newN.mergeId = mergeId++
-        newN.precalc = {}
-        newN.name = name
-        newN.children = []
-
-        if (cur)
-            cur.children.push(newN)
-        else
-            root = newN
-        cur = newN
-    }
-    return root
-}
-
-/**
- * creates node object for each namespace, and type
- */
-function type2data(o, name)
-{
-    var root = { name:name, children:[] }
-    for (var n in o)
-        root.children.push(type2data(o[n], n))
-
-    return root
-}
-
-export function code(ok)
-{
-    ok(type2data({ a:{ b:{}, c:{} }}/*ivis*/, 'ivis'))
-}
-
-export namespace generators
-{
-//    export var star5 = star_(5)
-//    export var star51 = star_(50)
-    export const star120 = deepStar
-    export const star501 = function degree(ok) { return star(ok, 250) }
-//    export var path50 = path_(50)
-    export const path500 = function spiral(ok) { return path(ok, 50) }
-//    export var path5000 = path_(5000)
-    export const nT1 = nTree
-    export const nT2 = nTreeAtFirst
+export const generators = {
+    /** A full tree: every node has `children` children, `depth` levels below the root (default 10 × 2: 2047 nodes). */
+    nTree:    (depth = 10, children = 2) : LoaderFunction => ok=> nTree(ok, depth, children),
+    /** A root with n − 1 children: n nodes (default 250). */
+    star:     (n = 250) : LoaderFunction => ok=> star(ok, n),
+    /** One chain of n nodes (default 50). */
+    path:     (n = 50) : LoaderFunction => ok=> path(ok, n - 1),
+    /** A root with `arms` children, each the start of a chain of `depth` more nodes (default 4 × 30). */
+    deepStar: (arms = 4, depth = 30) : LoaderFunction => ok=> deepStar(ok, arms, depth),
 }

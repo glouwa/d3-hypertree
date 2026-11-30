@@ -28,7 +28,7 @@ test('h2e: a disk isometry keeps points in the disk and keeps hyperbolic distanc
         let inside = true, distErr = 0
         for (let i = 0; i < 500; i++) {
             const t = randomT(), a = inDisk(), b = inDisk()
-            const ta = hyt.h2e(t, a), tb = hyt.h2e(t, b)
+            const ta = hytMath.h2e(t, a), tb = hytMath.h2e(t, b)
             inside = inside && abs2(ta) < 1 && abs2(tb) < 1
             distErr = Math.max(distErr, Math.abs(Math.log(coshDisk(ta, tb)) - Math.log(coshDisk(a, b))))
         }
@@ -43,8 +43,8 @@ test('compose: applying compose(t1, t2) equals applying t1, then t2', async ({ p
         let e = 0
         for (let i = 0; i < 500; i++) {
             const t1 = randomT(), t2 = randomT(), z = inDisk()
-            const once = hyt.h2e(hyt.compose(t1, t2), z)
-            const twice = hyt.h2e(t2, hyt.h2e(t1, z))
+            const once = hytMath.h2e(hytMath.compose(t1, t2), z)
+            const twice = hytMath.h2e(t2, hytMath.h2e(t1, z))
             e = Math.max(e, dist(once, twice))
         }
         return e
@@ -67,8 +67,8 @@ test('shift: dragging moves the grabbed point to the pointer (as onPointerMove u
             const start = { P: inDisk(.6), θ: { re: 1, im: 0 }, λ: null }   // drag state: no rotation
             const s = inDisk(.8), m = inDisk(.8)
             const grabbed = inv(start, s)                                   // the point under the pointer at the start
-            const moved = { P: hyt.compose(start, hyt.shift(start, s, m)).P, θ: start.θ, λ: null }
-            e = Math.max(e, dist(hyt.h2e(moved, grabbed), m))
+            const moved = { P: hytMath.compose(start, hytMath.shift(start, s, m)).P, θ: start.θ, λ: null }
+            e = Math.max(e, dist(hytMath.h2e(moved, grabbed), m))
         }
         return e
     })
@@ -81,7 +81,7 @@ test('arcCenter: the link arc goes through both points and meets the disk border
         for (let i = 0; i < 500; i++) {
             const a = inDisk(), b = inDisk()
             if (Math.abs(a.re * b.im - b.re * a.im) < 1e-3) continue          // (almost) on a line through 0: straight
-            const { c } = hyt.arcCenter(a, b)
+            const { c } = hytMath.arcCenter(a, b)
             const r = dist(c, a)
             e = Math.max(e, Math.abs(dist(c, b) - r) / r, Math.abs(abs2(c) - (1 + r * r)) / abs2(c))
         }
@@ -95,14 +95,14 @@ test('Cayley map: view and disk are inverse, the border becomes the top edge (vi
         let inverse = 0, border = 0, distance = 0, above = true
         for (let i = 0; i < 500; i++) {
             const z = inDisk(.98), y = inDisk(.98)
-            inverse = Math.max(inverse, dist(hyt.viewToDisk(hyt.toView(z)), z))
-            const w = hyt.toHalfPlane(z), v = hyt.toHalfPlane(y)
+            inverse = Math.max(inverse, dist(hytMath.viewToDisk(hytMath.toView(z)), z))
+            const w = hytMath.toHalfPlane(z), v = hytMath.toHalfPlane(y)
             above = above && w.im > 0
             distance = Math.max(distance, Math.abs(Math.log(coshHalf(w, v)) - Math.log(coshDisk(z, y))))
             const a = 2 * Math.PI * rnd()                                     // a point of the border (not z = 1)
-            if (Math.abs(a) > .05) border = Math.max(border, Math.abs(hyt.toView({ re: Math.cos(a), im: Math.sin(a) }).im + 1))
+            if (Math.abs(a) > .05) border = Math.max(border, Math.abs(hytMath.toView({ re: Math.cos(a), im: Math.sin(a) }).im + 1))
         }
-        const center = hyt.toView({ re: 0, im: 0 })
+        const center = hytMath.toView({ re: 0, im: 0 })
         return { inverse, border, distance, above, center }
     })
     expect(r.inverse).toBeLessThan(1e-9)
@@ -117,13 +117,13 @@ test('Cayley map with a direction to infinity: still inverse, that direction goe
         let inverse = 0, up = true
         for (let i = 0; i < 300; i++) {
             const a = 2 * Math.PI * rnd(), g = { re: Math.cos(a), im: Math.sin(a) }, z = inDisk(.95)
-            inverse = Math.max(inverse, dist(hyt.viewToDisk(hyt.toView(z, g), g), z))
+            inverse = Math.max(inverse, dist(hytMath.viewToDisk(hytMath.toView(z, g), g), z))
             // a point near the boundary in direction g is far above, the opposite one near the border
-            up = up && hyt.toHalfPlane({ re: .99 * g.re, im: .99 * g.im }, g).im > 100
-                    && hyt.toHalfPlane({ re: -.99 * g.re, im: -.99 * g.im }, g).im < .01
+            up = up && hytMath.toHalfPlane({ re: .99 * g.re, im: .99 * g.im }, g).im > 100
+                    && hytMath.toHalfPlane({ re: -.99 * g.re, im: -.99 * g.im }, g).im < .01
         }
         // infinityOf: the middle of the gap of the root wedge (orientation + π)
-        const inf = hyt.infinityOf({ orientation: 3 * Math.PI / 2, angle: 3 * Math.PI / 2 })
+        const inf = hytMath.infinityOf({ orientation: 3 * Math.PI / 2, angle: 3 * Math.PI / 2 })
         return { inverse, up, inf: [Math.round(inf.re * 1e9) / 1e9, Math.round(inf.im * 1e9) / 1e9] }
     })
     expect(r.inverse).toBeLessThan(1e-9)
@@ -137,8 +137,8 @@ test('Cayley map: viewScale is the local scale |dw/dz| of the map', async ({ pag
         for (let i = 0; i < 300; i++) {
             const z = inDisk(.9), h = 1e-6, a = 2 * Math.PI * rnd()
             const dz = { re: h * Math.cos(a), im: h * Math.sin(a) }
-            const numeric = dist(hyt.toHalfPlane({ re: z.re + dz.re, im: z.im + dz.im }), hyt.toHalfPlane(z)) / h
-            e = Math.max(e, Math.abs(numeric - hyt.viewScale(z)) / hyt.viewScale(z))
+            const numeric = dist(hytMath.toHalfPlane({ re: z.re + dz.re, im: z.im + dz.im }), hytMath.toHalfPlane(z)) / h
+            e = Math.max(e, Math.abs(numeric - hytMath.viewScale(z)) / hytMath.viewScale(z))
         }
         return e
     })
@@ -238,7 +238,7 @@ test('Schwarz–Christoffel map: inverse, the disk fills the rectangle, the rim 
     const r = await page.evaluate(() => {
         const out = {}
         for (const aspect of [.5, 1, 1.6, 2.5]) {
-            const m = new hyt.RectangleMap(aspect), h = m.height
+            const m = new hytMath.RectangleMap(aspect), h = m.height
             let inverse = 0, outside = 0, scaleErr = 0, maxX = 0, maxY = 0
             for (let i = 0; i < 400; i++) {
                 const z = inDisk(.999), w = m.map(z)

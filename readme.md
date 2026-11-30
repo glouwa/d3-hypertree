@@ -103,8 +103,8 @@ mytree = new hyt.Hypertree(
     },
     {        
         data: {
-            loader: hyt.loaders.fromFile('data/LDA128-ward.d3.json'),
-            //loader: hyt.loaders.fromData({ name: 'root', children: [{ name: 'a' }, { name: 'b' }] }),
+            loader: hyt.fromFile('data/LDA128-ward.d3.json'),
+            //loader: hyt.fromData({ name: 'root', children: [{ name: 'a' }, { name: 'b' }] }),
             //loader: ok=> ok(myNestedObject),
         },
     }
@@ -213,7 +213,7 @@ const mytree = new hyt.Hypertree(
     { parent: document.body },
     { 
         data: {
-            loader:  hyt.loaders.generators.nT1,
+            loader:  hyt.generators.nTree(6, 3),
             initBFS: (ht, n)=> {
                 if (n.mergeId == 12)
                     n.precalc.imageHref = 'img/example.png'
@@ -257,7 +257,7 @@ To start animations use the promise returning functions in `mytree.api` whereby 
 ```typescript
 const mytree = new hyt.Hypertree(
     { parent: document.body }, 
-    { data: { loader: hyt.loaders.generators.nT1 } }
+    { data: { loader: hyt.generators.nTree(6, 3) } }
 )
 
 var animationNode1 = mytree.data.children[1]
@@ -287,7 +287,7 @@ Typical functions used in them:
 mytree = new hyt.Hypertree(
     { parent: document.body },
     { 
-        data: { loader: hyt.loaders.generators.nT1 },
+        data: { loader: hyt.generators.nTree(6, 3) },
         interaction: {
 
             // the node click area is the voronoi cell in euclidean space.

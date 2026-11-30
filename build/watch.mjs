@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const colors = { js: 36, meta: 33, css: 35, playground: 32 }
+const colors = { js: 36, meta: 33, math: 34, css: 35, playground: 32 }
 
 function run(name, command) {
     const p = spawn(command, { cwd: root, shell: true, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -23,5 +23,6 @@ function run(name, command) {
 
 run('js', 'npx vite build --watch')
 run('meta', 'npx vite build --watch --config vite.meta.config.mjs')
+run('math', 'npx vite build --watch --config vite.math.config.mjs')
 run('css', 'node build/css.mjs --watch')
 if (process.argv.includes('--playground')) run('playground', 'npm run playground')   // (package.json: the sibling's bin)

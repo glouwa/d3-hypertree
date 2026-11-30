@@ -17,6 +17,7 @@ run time, and extending it. The complete list of options with their types is the
 - [Presets](#presets)
 - [Extending](#extending)
 - [Other exports](#exports)
+- [For layouts and projections: `d3-hypertree/math`](#math)
 - [For tools: `d3-hypertree/meta`](#meta)
 
 ## <a name="install"></a> Install
@@ -33,6 +34,7 @@ The package contains `dist/`:
 | `d3-hypertree.js` | UMD, for a `<script>` tag: defines the global `hyt` |
 | `d3-hypertree-light.css`, `d3-hypertree-dark.css` | the themes; load exactly one |
 | `d/` | TypeScript declarations |
+| `d3-hypertree-math.mjs`, `d3-hypertree-math.js` | the hyperbolic geometry, `import … from 'd3-hypertree/math'` ([below](#math)). For those who write layouts or projections. |
 | `d3-hypertree-meta.mjs`, `d3-hypertree-meta.js` | a second entry for tools, `import … from 'd3-hypertree/meta'` (as a script: the global `hytMeta`): the catalog of all options with their bounds and docs, and configurations written as data ([below](#meta)). Applications do not need it. |
 
 Both bundles contain their dependencies (d3). Without a bundler:
@@ -51,7 +53,7 @@ The examples below use `hyt` for the module, as the global or as
 const ht = new hyt.Hypertree(
     { parent: document.getElementById('tree') },
     {
-        data: { loader: hyt.loaders.fromFile('data/tree.d3.json') },
+        data: { loader: hyt.fromFile('data/tree.d3.json') },
         lang: { initBFS: (ht, n)=> { n.precalc.label = n.data.name } },
     },
 )
@@ -71,16 +73,17 @@ await ht.initPromise          // the data is loaded and the first frame drawn
 
 `data.loader` is a function that delivers the tree: `(ok, err)=> void`, calling
 `ok(root)` with a nested object `{ name, children: [...] }` (any other members are your
-data). The library offers these in `hyt.loaders`:
+data). The library offers these:
 
 | Loader | Delivers |
 |---|---|
 | `fromFile(url)` | a file: `.d3.json` (the nested object as JSON), `.csv` (a column `id` with dotted paths, `a.b.c` is a child of `a.b`), SKOS or TreeML `.xml` |
 | `fromData(object)` | the nested object you already have |
 | `fromLangFile(url)` | for `lang.loader`: a JSON object `{ name: label }` |
-| `generators.nT1`, `nTree(ok, depth, childs)` | a full n-ary tree |
-| `generators.star120`, `deepStar(ok, arms, depth)` | a root with arms, each a path |
-| `generators.star501`, `generators.path500` | a star, a path |
+| `generators.nTree(depth, children)` | a full tree: every node has `children` children |
+| `generators.star(n)` | a root with n − 1 children |
+| `generators.path(n)` | one chain of n nodes |
+| `generators.deepStar(arms, depth)` | a root with arms, each a chain |
 
 ### Nodes
 
@@ -171,6 +174,9 @@ ahead in `initBFS`.
 | `ht.reconfigure(overlay or stack)` | Replaces the configuration: resolved again from the defaults, so options the old one set and the new one does not return to their default. Keeps the data, the view and the selection. |
 | `ht.api.setModel(overlay or stack)` | A new tree: loads the data again, the view starts anew. Returns a promise. |
 
+`ht.api.setLanguage(loader)` sets another label loader (e.g. `hyt.fromLangFile(url)`):
+the labels change, the tree and the view stay; its promise resolves when they are drawn.
+
 `configure` and `reconfigure` return what they had to do: `'data'`, `'layout'`,
 `'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'` or `'none'` (the strongest).
 
@@ -188,6 +194,7 @@ ahead in `initBFS`.
 | `ht.state` | What the user changes, apart from the configuration (below). |
 | `ht.zoomBounds` | `[min, max]` of the zoom λ in effect for the loaded tree. |
 | `ht.highlighted` | The highlighted node, or `undefined`. |
+| `ht.element` | The element the tree was created in. |
 | `ht.api` | Navigation, selection, data (below). |
 | `ht.drawDetailFrame()` | Draws a full frame now (after an animation of your own). |
 | `ht.stopAnimation()`, `ht.isAnimationRunning()` | The running `goto…` animation. |
@@ -328,12 +335,31 @@ scale)` build such functions for single options.
 | Group | Names |
 |---|---|
 | configuration | `coreDefaults`, `defaults`, `resolveModel`, `composeOverlays`, `mergeInto`, `pathsOf`, `whence(provenance, path)` |
-| what an option affects | `affects`, `effectOf(path)`, `effectsOf`, `effectDocs`, `effectOrder` |
-| layouts | `layoutTypes`, `createLayout`, the classes `BergeLayout`, `BuchheimLayout`, `SpiralLayout`, `UnitLinesLayout`, `UnitVectorsLayout`, `FunctionLayout`; the functions in `hyt.layouts` |
+| what an option affects | `effectOf(path)`, `effectsOf`, `effectDocs`, `effectOrder` |
+| layouts | `layoutTypes`, `registerLayout`, `createLayout`, the classes `Layout`, `BergeLayout`, `BuchheimLayout`, `SpiralLayout`, `UnitLinesLayout`, `UnitVectorsLayout`, `FunctionLayout` |
 | projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
-| hyperbolic math | complex numbers and Möbius transformations (`CaddC`, `CmulR`, `h2e`, `compose`, `shift`, …), `toHalfPlane`, `toView`, `RectangleMap` |
-| labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `sizeAt`, `labelSizeAt`, `rimScale` |
+| navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
+| layers | `layerTypes`, `defaultLayers`, `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
+| labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `DEFAULT_MAX_LABELS`, `bboxCenter`, `bboxOval`, `labelOffset`, `sizeAt`, `labelSizeAt`, `rimScale` |
 | types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction` |
+
+This list is the whole public API: `src/index.ts` exports these names and nothing
+else.
+
+## <a name="math"></a> For layouts and projections: `d3-hypertree/math`
+
+```js
+import { CaddC, CmulR, h2e, compose, shift, toHalfPlane, RectangleMap, layoutBergé } from 'd3-hypertree/math'
+```
+
+The hyperbolic geometry the library is built on, as pure functions: complex numbers
+and Möbius transformations (`CaddC`, `CsubC`, `CmulR`, `CktoCp`, `CptoCk`, `h2e`,
+`compose`, `shift`, `arcCenter`, `πify`), the half-plane and the view (`toHalfPlane`,
+`toView`, `viewToDisk`, `viewScale`, `infinityOf`, `circleToView`), the rectangle
+(`RectangleMap`, `ellipticK`, `carlsonRF`) and the layout functions (`layoutBergé`,
+`layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`, `layoutUnitVectors`, `setZ`). The
+types of points (`C`, `Ck`, `Cp`, `T`) are in the main entry too. As a script:
+`d3-hypertree-math.js`, the global `hytMath`.
 
 ## <a name="meta"></a> For tools: `d3-hypertree/meta`
 

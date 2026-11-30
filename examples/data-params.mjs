@@ -72,11 +72,10 @@ function fanData(n, depth) {
 export function dataOverlay(q, fileBase = '') {
     const gen = q.get('gen') || 'nTree'
     const loaders = {
-        nTree:    ok => hyt.nTree(ok, num(q, 'depth', 10), num(q, 'childs', 2)),
-        star:     hyt.star_(num(q, 'n', 250)),
-        // n nodes like star (path_(len) makes len links below the root: len + 1 nodes)
-        path:     hyt.path_(num(q, 'n', 50) - 1),
-        deepStar: ok => hyt.deepStar(ok, num(q, 'arms', 4), num(q, 'depth', 30)),
+        nTree:    hyt.generators.nTree(num(q, 'depth', 10), num(q, 'childs', 2)),
+        star:     hyt.generators.star(num(q, 'n', 250)),
+        path:     hyt.generators.path(num(q, 'n', 50)),
+        deepStar: hyt.generators.deepStar(num(q, 'arms', 4), num(q, 'depth', 30)),
         data:     hyt.fromData(inlineData),
         fan:      ok => hyt.fromData(fanData(num(q, 'n', 100), num(q, 'depth', 3)))(ok),   // lazy: depth is also deepStar's
     }

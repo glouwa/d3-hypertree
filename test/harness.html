@@ -14,16 +14,17 @@
     <div id="tree"></div>
     <!-- one copy of the library: the ES module, also for d3-hypertree/meta and the examples -->
     <script type="importmap">
-        { "imports": { "d3-hypertree": "../dist/d3-hypertree.mjs", "d3-hypertree/meta": "../dist/d3-hypertree-meta.mjs" } }
+        { "imports": { "d3-hypertree": "../dist/d3-hypertree.mjs", "d3-hypertree/meta": "../dist/d3-hypertree-meta.mjs", "d3-hypertree/math": "../dist/d3-hypertree-math.mjs" } }
     </script>
     <script type="module">
         // Test harness for d3-hypertree. Everything is configured by URL parameters
         // (the data: ../examples/data-params.mjs, shared with the playground; the stack:
         // d3-hypertree/meta), so every test and benchmark describes its input in one string.
         // window.harness exposes the component, recorded callbacks and helpers; the tests
-        // read the library as window.hyt, its meta entry as window.hytMeta.
+        // read the library as window.hyt, its meta entry as window.hytMeta, its math as window.hytMath.
         import * as hyt from 'd3-hypertree'
         import * as hytMeta from 'd3-hypertree/meta'
+        import * as hytMath from 'd3-hypertree/math'
         import { dataOverlay } from '../examples/data-params.mjs'
         import examples from '../examples/index.mjs'
         // the examples' presets (playground, infovis.files) and named values ("@by depth"),
@@ -47,7 +48,7 @@
             return out
         }
         const hypertreeConfig = { buildStack, dataOverlay, compile }
-        Object.assign(window, { hyt, hytMeta, hypertreeConfig })
+        Object.assign(window, { hyt, hytMeta, hytMath, hypertreeConfig })
 
         const q = new URLSearchParams(location.search)
         if (q.get('theme') === 'dark') document.getElementById('theme').href = '../dist/d3-hypertree-dark.css'

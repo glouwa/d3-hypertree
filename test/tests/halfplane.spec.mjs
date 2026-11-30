@@ -42,10 +42,10 @@ test('drawn positions: the Cayley image of the disk positions, below the border'
     await open(page)
     await waitForStable(page)
     const r = await page.evaluate(() => {
-        const ht = harness.ht, cache = ht.unitdisk.cache, g = hyt.infinityOf(ht.args.layout.rootWedge)
+        const ht = harness.ht, cache = ht.unitdisk.cache, g = hytMath.infinityOf(ht.args.layout.rootWedge)
         let maxErr = 0, below = 0, outsideDisk = 0
         for (const n of cache.unculledNodes) {
-            const v = hyt.toView(n.cacheDisk, g)
+            const v = hytMath.toView(n.cacheDisk, g)
             maxErr = Math.max(maxErr, Math.hypot(v.re - n.cache.re, v.im - n.cache.im))
             if (n.cache.im <= -1) below++          // beyond the border (counted as "below" the half-plane)
             if (Math.hypot(n.cacheDisk.re, n.cacheDisk.im) >= 1) outsideDisk++
@@ -128,10 +128,10 @@ test('drag: the grabbed node follows the pointer', async ({ page }) => {
 // root to a child in the layout, which only λ changes; exact: the view still shows
 // the Cayley image of the disk positions.
 const zoomState = page => page.evaluate(() => {
-    const ht = harness.ht, g = hyt.infinityOf(ht.args.layout.rootWedge)
+    const ht = harness.ht, g = hytMath.infinityOf(ht.args.layout.rootWedge)
     const child = ht.data.children[0], r = Math.hypot(child.layout.z.re, child.layout.z.im)
     const exact = ht.unitdisk.cache.unculledNodes.every(n => {
-        const v = hyt.toView(n.cacheDisk, g)
+        const v = hytMath.toView(n.cacheDisk, g)
         return Math.hypot(v.re - n.cache.re, v.im - n.cache.im) < 1e-12
     })
     return { λ: ht.unitdisk.args.transformation.state.λ, layoutSpread: Math.log((1 + r) / (1 - r)), exact }
@@ -214,12 +214,12 @@ test('indicator circles: the image of |z| = r goes through the images of its poi
     await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&${geometry}&${layers}`)
     await waitForStable(page)
     const worst = await page.evaluate(() => {
-        const ht = harness.ht, r = ht.unitdisk.cache.focusR, g = hyt.infinityOf(ht.args.layout.rootWedge)
+        const ht = harness.ht, r = ht.unitdisk.cache.focusR, g = hytMath.infinityOf(ht.args.layout.rootWedge)
         const t = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector('[id="focus-r"] circle').getAttribute('transform'))
         const [cx, cy, rad] = t.slice(1).map(Number)
         let e = 0
         for (let a = 0; a < 2 * Math.PI; a += .3) {
-            const v = hyt.toView({ re: r * Math.cos(a), im: r * Math.sin(a) }, g)
+            const v = hytMath.toView({ re: r * Math.cos(a), im: r * Math.sin(a) }, g)
             e = Math.max(e, Math.abs(Math.hypot(v.re - cx, v.im - cy) - rad) / rad)
         }
         return e
@@ -253,7 +253,7 @@ test('every link connects its node and its parent, also after zooming in and dra
     // Centering moves the ancestors to the opposite side: a node opposite to the
     // direction that goes to infinity puts them down there, far below the view
     await page.evaluate(() => {
-        const g = hyt.infinityOf(harness.ht.args.layout.rootWedge)
+        const g = hytMath.infinityOf(harness.ht.args.layout.rootWedge)
         const away = n => -(n.layout.z.re * g.re + n.layout.z.im * g.im) / Math.hypot(n.layout.z.re, n.layout.z.im)
         const deep = harness.ht.data.descendants().filter(n => n.depth === 5 && n.layout)
         return harness.ht.api.gotoNode(deep.reduce((a, b) => away(b) > away(a) ? b : a))
@@ -327,7 +327,7 @@ test('indicator circles off the center (the λ circle at the pinch point) are ma
     await open(page)
     await waitForStable(page)
     const worst = await page.evaluate(() => {
-        const ht = harness.ht, ud = ht.unitdisk, g = hyt.infinityOf(ht.args.layout.rootWedge)
+        const ht = harness.ht, ud = ht.unitdisk, g = hytMath.infinityOf(ht.args.layout.rootWedge)
         ud.pinchcenter = { re: .3, im: -.2 }
         ud.layerStack.layers['λ'].update.transformation()
         const r = ud.args.transformation.state.λ
@@ -335,7 +335,7 @@ test('indicator circles off the center (the λ circle at the pinch point) are ma
         const [cx, cy, rad] = t.slice(1).map(Number)
         let e = 0
         for (let a = 0; a < 2 * Math.PI; a += .3) {
-            const v = hyt.toView({ re: .3 + r * Math.cos(a), im: -.2 + r * Math.sin(a) }, g)
+            const v = hytMath.toView({ re: .3 + r * Math.cos(a), im: -.2 + r * Math.sin(a) }, g)
             e = Math.max(e, Math.abs(Math.hypot(v.re - cx, v.im - cy) - rad) / rad)
         }
         return e

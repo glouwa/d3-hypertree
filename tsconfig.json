@@ -13,6 +13,8 @@
         "isolatedModules": true,
         "skipLibCheck": true,
         "declaration": true,
+        // members marked @internal are not in the declarations (dist/d): not API
+        "stripInternal": true,
         "emitDeclarationOnly": true,
         "outDir": "dist/d",
         "rootDir": "src",

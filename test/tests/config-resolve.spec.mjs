@@ -200,7 +200,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         const ht = harness.ht
         // a loader that counts its calls: the tree must not be loaded again
         let loads = 0
-        const loader = ok => { loads++; hyt.nTree(ok, 5, 3) }
+        const loader = ok => { loads++; hyt.generators.nTree(5, 3)(ok) }
         const base = { layers: { options: { 'labels-force': { invisible: false } } }, data: { loader: loader } }
         const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'emojis': { scale: 1.5 } } }, navigation: { zoom: { max: .75 } } }
         await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
