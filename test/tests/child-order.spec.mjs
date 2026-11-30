@@ -4,7 +4,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // layout.childOrder 'balanced' (src/models/n/children-order.ts): the heaviest child in
 // the middle, the others on the lighter side, so the heaviest path runs straight.
 
-const tree = 'file=fixtures/filesystem.d3.json&labels=name'
+const tree = 'file=../examples/data/filesystem.d3.json&labels=name'
 const open = (page, childOrder) => openTree(page, `${tree}${childOrder ? `&${S.layout({ childOrder })}` : ''}`)
 
 // per node with >= 2 children: the weight (precalc.angleWeight, the part of the wedge)

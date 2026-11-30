@@ -11,37 +11,13 @@ import { optionInfo, layerOptionInfo } from './catalog'
 // named function values: what cannot be a constant or a scale, by path pattern
 // ('*' matches one segment); the overlay holds "@name"
 
-const palette = ['#e53935', '#43a047', '#1e88e5', '#fb8c00', '#8e24aa', '#00acc1']
-const byDepth = n => palette[((n && n.depth) || 0) % palette.length]
-const isLeaf = n => !n.children || !n.children.length
-const libNodeRadius = () => hyt.coreDefaults().draw.node.radius
-const named = {
-    'layout.weight': {
-        'uniform':     n => 1,
-        'leaves':      n => (isLeaf(n) ? 1 : 0),
-    },
-    'filter.culling.weightFilter.weight': {
-        'uniform':     n => 1,
-        'height²':     n => (isLeaf(n) ? 1 : n.height * n.height),
-    },
-    'filter.labels.score': {
-        'shallow first': n => 1 / (n.depth + 1),
-        'data.value':    n => (n.data && typeof n.data.value === 'number' ? n.data.value : undefined),
-    },
-    'draw.node.radius': {
-        // leaves a constant, inner nodes the library default
-        'leaves 0.015':      (ud, n) => (isLeaf(n) ? .015 : libNodeRadius()(ud, n)),
-        // inner nodes like the leaves (1.5 × the link width)
-        'inner like leaves': (ud, n) => libNodeRadius()(ud, Object.assign({}, n, { children: null })),
-    },
-    'draw.link.width': {
-        'thin':  d => .01 * d.distScale * d.precalc.weightScale,
-        'by distance only': d => .025 * d.distScale,
-    },
-    'layers.options.*.fill':   { 'by depth': byDepth },
-    'layers.options.*.stroke': { 'by depth': byDepth },
-    'layers.options.*.color':  { 'by depth': byDepth },
-    'layers.options.*.background': { 'root only': n => !n.parent, 'inner nodes': n => !isLeaf(n) },
+// the named values, by path pattern ('*' matches one segment): what cannot be a
+// constant or a scale; the overlay holds "@name". The library has none of its own: a
+// tool or an examples module registers them (registerNamedValues).
+const named : { [pattern:string]: { [name:string]: Function } } = {}
+/** Registers named values: { '<path pattern>': { '<name>': function } }; a later one with the same name replaces. */
+function registerNamedValues(values:{ [pattern:string]: { [name:string]: Function } }) : void {
+    for (const [pattern, byName] of Object.entries(values || {})) named[pattern] = Object.assign(named[pattern] || {}, byName)
 }
 const matches = (pattern, path) => {
     const a = pattern.split('.'), b = path.split('.')
@@ -160,4 +136,7 @@ function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = 
 }
 const defaultTypeOf = name => { const s = hyt.defaultLayers().find(s => s.name === name); return s && s.type }
 
-export { named, namedFor, interpolators, scaleTypes, valueNames, isScaleSpec, isSource, resolveValue, resolveNamed, defaultTypeOf, palette }
+/** A d3 color interpolator by its name (interpolators), e.g. 'Viridis'. */
+const interpolator = (name:string) : ((t:number)=> string) | undefined => (chromatic as any)['interpolate' + name]
+
+export { named, namedFor, registerNamedValues, interpolator, interpolators, scaleTypes, valueNames, isScaleSpec, isSource, resolveValue, resolveNamed, defaultTypeOf }

@@ -379,7 +379,6 @@ const presetDocs : { [preset:string]: string } = {
     'defaults':         'The library\'s defaults as a preset: changes nothing, for reading them (the `defaults` row of the tree shows the same).',
     'infovis':          '**Information visualization**: values of the nodes as sizes and colors, with d3 scales:\n\n- node size and color, link width and color, cell color and label backgrounds by `value` and `colorValue`\n- a click toggles the selection\n\nOptions: `value`, `colorValue`, `interpolator`, …',
     'infovis.emoji':    '**Information visualization with emojis**: the emojis\' size bound to the value, labels without a background, links and disks colored by the value.',
-    'infovis.files':    'A **file system** tree: the size as cell color and node size, the number of files as link width and color, folders labeled with their size. Made for the `filesystem.d3.json` data source.',
     'highlight.cell':   'The highlighted node shown by its **voronoi cell** (the theme\'s highlighted cell), no moving marker. The app\'s choice.',
     'highlight.marker': 'The highlighted node shown by a **marker** that travels along the tree to the next one (layer `highlight-marker`, 3 label lines high, 250 ms); the cells keep their colors.\n\nOptions: `size` (label lines), `duration` (ms).',
 }

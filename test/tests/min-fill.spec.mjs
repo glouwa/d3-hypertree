@@ -8,7 +8,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // not move it)
 const reach = page => page.evaluate(() => Math.max(...harness.ht.unitdisk.cache.unculledNodes.map(n => Math.hypot(n.cache.re, n.cache.im))))
 
-for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&childs=3', 'file=fixtures/filesystem.d3.json']) {
+for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&childs=3', 'file=../examples/data/filesystem.d3.json']) {
     test(`minFill .9: the tree reaches 90 % of the radius at the lowest zoom (${tree})`, async ({ page }) => {
         const errors = collectErrors(page)
         await openTree(page, `${tree}&${S.navigation({ zoom: { minFill: .9 } })}`)
@@ -37,7 +37,7 @@ for (const tree of ['file=fixtures/primates.treeml.xml', 'gen=nTree&depth=6&chil
 // is in the middle (share of the disk radius; leaves staggered outward among many
 // siblings, layout wedge L > 0, are longer and do not count). Until 2026-11-29 the
 // option zoom.maxLinkLength, which only replaced the upper bound.
-for (const tree of ['file=fixtures/primates.treeml.xml', 'file=fixtures/filesystem.d3.json']) {
+for (const tree of ['file=fixtures/primates.treeml.xml', 'file=../examples/data/filesystem.d3.json']) {
     test(`zoom.max .5: at the upper bound a normal link from the middle is half the radius (${tree})`, async ({ page }) => {
         await openTree(page, `${tree}&${S.navigation({ zoom: { max: .5, minFill: .9 } })}`)
         await waitForStable(page)

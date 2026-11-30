@@ -13,10 +13,10 @@ const sources = [
     ['generator',   'gen=nTree&depth=6&childs=2',             127],
     ['fromData',    'gen=data',                               9],
     ['d3json',      'file=fixtures/small.d3.json',            11],
-    ['csv',         'file=fixtures/flare.csv',                252],
+    ['csv',         'file=../examples/data/flare.csv',                252],
     ['skos',        'file=fixtures/animals.skos.xml',         7],
     ['treeml',      'file=fixtures/primates.treeml.xml',      192],
-    ['d3json 10k',  'file=fixtures/filesystem.d3.json',       10000],
+    ['d3json 10k',  'file=../examples/data/filesystem.d3.json',       10000],
 ]
 
 for (const [name, query, count] of sources) {

@@ -97,7 +97,7 @@ export const FEATURES = {
 export const PRESETS = {
     'infovis':          { query: stack({ name: 'infovis' }) + '&values=1' },
     'infovis.emoji':    { query: stack({ name: 'infovis.emoji' }) + '&values=1' },
-    'infovis.files':    { url: 'file=fixtures/filesystem.d3.json&' + stack({ name: 'infovis.files' }) },
+    'infovis.files':    { url: 'file=../examples/data/filesystem.d3.json&' + stack({ name: 'infovis.files' }) },
     'highlight.cell':   { query: stack({ name: 'highlight.cell' }) },
     'highlight.marker': { query: stack({ name: 'highlight.marker' }) },
 }

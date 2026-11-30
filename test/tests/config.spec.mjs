@@ -201,14 +201,14 @@ test.describe('presets', () => {
 
     test('the presets until v1 are gone; the model overlay of an application replaces them', async ({ page }) => {
         await openTree(page, 'gen=nTree&depth=3&childs=2')
-        expect(await page.evaluate(() => Object.keys(hyt.presets).sort())).toEqual(['defaults', 'highlight.cell', 'highlight.marker', 'infovis', 'infovis.emoji', 'infovis.files'])
+        expect(await page.evaluate(() => Object.keys(hyt.presets).sort())).toEqual(['defaults', 'highlight.cell', 'highlight.marker', 'infovis', 'infovis.emoji'])
     })
 
-    // infovis.files on the generated file system (fixtures/gen-filesystem.mjs): the size
+    // infovis.files on the generated file system (../examples/data/gen-filesystem.mjs): the size
     // as cell color, the number of files as link color, folder labels with their size
     test('infovis.files: size as cell color, number of files as link color', async ({ page }) => {
         const errors = collectErrors(page)
-        await openTree(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovis.files'))}`)
+        await openTree(page, `file=../examples/data/filesystem.d3.json&${S.stack(S.preset('infovis.files'))}`)
         await waitForStable(page)
         const r = await page.evaluate(() => {
             const same = (els, key, style) => {   // equal data value -> equal color; how many colors

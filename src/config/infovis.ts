@@ -156,39 +156,6 @@ export function infovisModel(o:InfovisOptions = {}) : any {
     }
 }
 
-const formatBytes = (b:number)=> {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB']
-    let i = 0
-    while (b >= 1024 && i < units.length - 1) { b /= 1024; i++ }
-    return `${b < 10 && i ? b.toFixed(1) : Math.round(b)} ${units[i]}`
-}
-
-/**
- * infovis for a file system tree (nodes with data.size in bytes and data.files, the
- * number of files below; see test/fixtures/filesystem.d3.json): the size as cell
- * color and disk radius, the number of files as link color and width (log scales);
- * folder labels on two lines with their size.
- */
-export function infovisFilesModel(o:InfovisOptions = {}) : any {
-    const model = infovisModel(Object.assign({
-        scale:       'log',
-        radiusValue: 'data.size',
-        widthValue:  'data.files',
-        colorValue:  'data.size',
-        colors: {
-            cells:  'data.size',
-            nodes:  'data.size',
-            links:  { value: 'data.files', interpolator: (t:number)=> d3.interpolateYlOrRd(.3 + .7 * t) },
-            labels: false,
-        },
-    }, o))
-    model.lang = Object.assign({}, model.lang, { initBFS: (ht, n:N)=> {
-        const d = n.data || {}
-        n.precalc.label = d.type === 'dir' && typeof d.size === 'number' ? `${d.name}\n${formatBytes(d.size)}` : d.name
-    } })
-    return model
-}
-
 /**
  * infovis with emojis: emoji size bound to the value, labels without background,
  * links and disks colored by the (color) value.

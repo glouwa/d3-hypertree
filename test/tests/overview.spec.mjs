@@ -5,7 +5,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // the root at the bottom, the main branchings in the middle, the branches filling the
 // disk.
 
-const tree = 'file=fixtures/filesystem.d3.json&labels=name&' + S.layout({ childOrder: 'balanced' })
+const tree = 'file=../examples/data/filesystem.d3.json&labels=name&' + S.layout({ childOrder: 'balanced' })
 
 test('overview: the root below the middle on the trunk axis, the branches fill the disk', async ({ page }) => {
     const errors = collectErrors(page)

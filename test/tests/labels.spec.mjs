@@ -39,7 +39,7 @@ for (const layer of ['labels-force', 'labels-placed']) {
     test.describe(layer, () => {
         test('no (or almost no) overlaps; labels-placed: none', async ({ page }) => {
             const errors = collectErrors(page)
-            for (const tree of ['file=fixtures/primates.treeml.xml&labels=name', 'gen=nTree&depth=5&childs=4&labels=1', 'file=fixtures/filesystem.d3.json&labels=name']) {
+            for (const tree of ['file=fixtures/primates.treeml.xml&labels=name', 'gen=nTree&depth=5&childs=4&labels=1', 'file=../examples/data/filesystem.d3.json&labels=name']) {
                 await open(page, layer, {}, tree)
                 await waitForStable(page)
                 const r = await measure(page, layer)

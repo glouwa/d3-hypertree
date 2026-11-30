@@ -4,7 +4,7 @@
 import { HypertreeArgs, ModelOverlay } from './schema'
 import { coreDefaults }                from './schema'
 import { defaultLayers }               from '../layers'
-import { infovisModel, infovisEmojiModel, infovisFilesModel, InfovisOptions } from './infovis'
+import { infovisModel, infovisEmojiModel, InfovisOptions } from './infovis'
 
 /** The complete defaults: the core options and the default layer stack (a fresh object). */
 export function defaults() : HypertreeArgs {
@@ -23,7 +23,6 @@ export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
     'infovis':          (o?:InfovisOptions)=> infovisModel(o),
     'infovis.emoji':    (o?:InfovisOptions)=> infovisEmojiModel(o),
     // a file system tree: size as cell color, number of files as link color
-    'infovis.files':    (o?:InfovisOptions)=> infovisFilesModel(o),
 
     // how the highlighted node (interaction.highlight.node) is shown: its voronoi cell,
     // or a marker on it that moves along the tree to the next one (layer highlight-marker)

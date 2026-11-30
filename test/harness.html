@@ -18,19 +18,35 @@
     </script>
     <script type="module">
         // Test harness for d3-hypertree. Everything is configured by URL parameters
-        // (documented in ../examples/url.mjs, shared with the playground), so every test
-        // and benchmark describes its input in one string.
+        // (the data: ../examples/data-params.mjs, shared with the playground; the stack:
+        // d3-hypertree/meta), so every test and benchmark describes its input in one string.
         // window.harness exposes the component, recorded callbacks and helpers; the tests
         // read the library as window.hyt, its meta entry as window.hytMeta.
         import * as hyt from 'd3-hypertree'
         import * as hytMeta from 'd3-hypertree/meta'
-        import * as url from '../examples/url.mjs'
+        import { dataOverlay } from '../examples/data-params.mjs'
         import examples from '../examples/index.mjs'
-        // the examples' preset (playground), named by stack entries of the tests
+        // the examples' presets (playground, infovis.files) and named values ("@by depth"),
+        // named by stack entries of the tests
         hytMeta.registerPresets(Object.fromEntries(Object.entries(examples.presets).map(([name, p]) => [name, p.build])),
             { docs: Object.fromEntries(Object.entries(examples.presets).map(([name, p]) => [name, p.doc])), group: 'library' })
-        // (function options given as source text run here: url.devCompile)
-        const hypertreeConfig = Object.assign({}, url, { buildStack: (q, o = {}) => url.buildStack(q, Object.assign({ compile: url.devCompile }, o)) })
+        hytMeta.registerNamedValues(examples.namedValues)
+        // This page's eval: function options given as source text in a stack entry (a
+        // test's lambda) are compiled with new Function. A test page runs what its URL
+        // says; d3-hypertree/meta itself has no eval.
+        const compiled = new Map()
+        const compile = src => {
+            if (!compiled.has(src)) compiled.set(src, new Function(`return (${src})`)())
+            return compiled.get(src)
+        }
+        // the named overlays for the constructor: the data, the stack's enabled entries, then
+        // the callbacks (options.interaction)
+        const buildStack = (q, options = {}) => {
+            const out = [{ name: 'data', overlay: dataOverlay(q, options.fileBase || '') }, ...hytMeta.buildStack(hytMeta.parseStack(q), { compile })]
+            if (options.interaction) out.push({ name: 'harness', overlay: { interaction: Object.assign({}, options.interaction) } })
+            return out
+        }
+        const hypertreeConfig = { buildStack, dataOverlay, compile }
         Object.assign(window, { hyt, hytMeta, hypertreeConfig })
 
         const q = new URLSearchParams(location.search)

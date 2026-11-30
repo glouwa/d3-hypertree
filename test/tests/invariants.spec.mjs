@@ -12,8 +12,8 @@ const trees = [
     ['star', 'gen=star&n=400&labels=1'],
     ['path', 'gen=path&n=120&labels=1'],
     ['deep star', 'gen=deepStar&arms=4&depth=30&labels=1'],
-    ['flare.csv', 'file=fixtures/flare.csv&labels=name'],
-    ['file system (10k)', 'file=fixtures/filesystem.d3.json&labels=name'],
+    ['flare.csv', 'file=../examples/data/flare.csv&labels=name'],
+    ['file system (10k)', 'file=../examples/data/filesystem.d3.json&labels=name'],
 ]
 
 // all checks in one pass over the current frame

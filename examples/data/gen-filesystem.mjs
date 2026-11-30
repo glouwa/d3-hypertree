@@ -1,4 +1,4 @@
-// Generates fixtures/filesystem.d3.json: a made-up file system tree with 10k nodes,
+// Generates ../examples/data/filesystem.d3.json: a made-up file system tree with 10k nodes,
 // the same on every run (seeded random numbers). Every node has
 //   name, type ('dir' | 'file'),
 //   size   bytes (a folder: the sum of everything below it),
@@ -10,7 +10,7 @@
 // a few hold thousands (node_modules, photo dumps, caches, logs). Only some folders
 // are both (raw photos): node_modules has many tiny files, videos few huge ones.
 //
-// Usage (in test/): node fixtures/gen-filesystem.mjs [targetNodes]
+// Usage: node examples/data/gen-filesystem.mjs [targetNodes]
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 

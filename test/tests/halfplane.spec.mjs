@@ -229,7 +229,7 @@ test('indicator circles: the image of |z| = r goes through the images of its poi
 
 test('the infovis presets and the file system work in the rectangular view', async ({ page }) => {
     const errors = collectErrors(page)
-    await open(page, `file=fixtures/filesystem.d3.json&${S.stack(S.preset('infovis.files'))}`)
+    await open(page, `file=../examples/data/filesystem.d3.json&${S.stack(S.preset('infovis.files'))}`)
     await waitForStable(page)
     const r = await page.evaluate(() => ({
         visible: harness.ht.unitdisk.cache.unculledNodes.length,

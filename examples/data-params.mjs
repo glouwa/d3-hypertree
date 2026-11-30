@@ -1,10 +1,12 @@
-// A d3-hypertree configuration from URL parameters: the data (a generated tree or a
-// file, and what the nodes get) and the stack of presets and own entries. Shared by the
-// library's test harness (test/harness.html) and the playground (the sibling project
-// d3-hypertree-playground), so every configuration clicked together in the playground can
-// be opened as a test. The stack's format and its overlays are the library's entry
-// d3-hypertree/meta (src/meta/stack.ts, values.ts). (Until 2026-11-30 test/config.js, a
-// script with the global hypertreeConfig.)
+// The data of a d3-hypertree from URL parameters: a generated tree or a file, and what
+// the nodes get (labels, icons, example values). Shared by the library's test harness
+// (test/harness.html) and the playground (the sibling project d3-hypertree-playground),
+// so every configuration clicked together in the playground can be opened as a test.
+//
+// The configuration beside the data is the stack (stack=...), the library's entry
+// d3-hypertree/meta: parseStack and buildStack (src/meta/stack.ts). A page puts the two
+// together: [{ name: 'data', overlay: dataOverlay(q, fileBase) }, ...buildStack(parseStack(q), { compile })].
+// (Until 2026-11-30 examples/url.mjs did that and held the pages' eval.)
 //
 // Data (one of):
 //   gen=nTree&depth=10&childs=2   full n-ary tree (default: binary, depth 10 = 2047 nodes)
@@ -15,8 +17,9 @@
 //                                 in the playground's sources)
 //   gen=fan&n=100&depth=3         root with a fan (node "fan" with n leaf children) and
 //                                 a full binary subtree "binary" with 2^depth leaves
-//   file=fixtures/flare.csv       loaders.fromFile (.d3.json, .csv, SKOS/TreeML .xml),
-//                                 relative to the test folder
+//   file=../examples/data/flare.csv   loaders.fromFile (.d3.json, .csv, SKOS/TreeML .xml),
+//                                 relative to the library's test folder; a path that starts
+//                                 with / as it is
 //   lang=fixtures/small.lang.json loaders.fromLangFile; labels from the language map
 //
 // Node content:
@@ -39,9 +42,8 @@
 // { "@scale": { value, scale, interpolator, opacity | range } }.
 //   theme=dark                    (applied by the page, not part of the model)
 import * as hyt from 'd3-hypertree'
-import * as hytMeta from 'd3-hypertree/meta'
+import { merge } from 'd3-hypertree/meta'
 
-const merge = hytMeta.merge
 const json = (q, k) => (q.get(k) ? JSON.parse(q.get(k)) : undefined)
 const num = (q, k, d) => Number(q.get(k) || d)
 
@@ -136,39 +138,4 @@ export function dataOverlay(q, fileBase = '') {
     }
     if (!Object.keys(model.lang).length) delete model.lang
     return model
-}
-
-// ---------------------------------------------------------------------------------
-// the stack
-
-/**
- * The named overlays for the constructor, with functions: the data, then the stack's
- * enabled entries (hytMeta.buildStack), then the caller's callbacks.
- * @param options  { fileBase: prefix for file/lang paths (default ''),
- *                   interaction: callbacks to install (e.g. event recorders),
- *                   compile: for function options given as source text (the caller's
- *                   decision, d3-hypertree/meta Compile; without it such an entry throws) }
- */
-export function buildStack(q, options = {}) {
-    const out = [{ name: 'data', overlay: dataOverlay(q, options.fileBase || '') }]
-    out.push(...hytMeta.buildStack(hytMeta.parseStack(q), { compile: options.compile }))
-    if (options.interaction) out.push({ name: 'harness', overlay: { interaction: Object.assign({}, options.interaction) } })
-    return out
-}
-
-/** The stack composed into one overlay (the same result as the stack in the constructor). */
-export function buildModel(q, options = {}) {
-    return hyt.composeOverlays(...buildStack(q, options).map(e => e.overlay))
-}
-
-/**
- * A compile for the two development pages: function options given as source text (own
- * source in a stack entry: the playground's edited functions, a test's lambda) run with
- * new Function. They run what their URL says; a published page must not use this
- * (../d3-hypertree-playground/docs/PLAYGROUND-2.md, the injection point). d3-hypertree/meta itself has no eval.
- */
-const compiled = new Map()
-export const devCompile = src => {
-    if (!compiled.has(src)) compiled.set(src, new Function(`return (${src})`)())
-    return compiled.get(src)
 }
