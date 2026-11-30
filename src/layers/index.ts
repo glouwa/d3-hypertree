@@ -51,9 +51,6 @@ export const defaultLayers = () : LayerSpec[] => [
     { type: 'focus',      name: 'culling-r',  options: { r: (ctx:LayerContext)=> ctx.model.filter.culling.radius } },
     { type: 'focus',      name: 'mouse-r',    options: { r: (ctx:LayerContext)=> ctx.model.navigation.bounds.pointerRadius } },
     { type: 'focus',      name: 'focus-r',    options: { r: (ctx:LayerContext)=> ctx.cache.focusR } },
-    // an application's radius (e.g. for the details of the nodes within it; until
-    // 2026-11-28 the option filter.wikiRadius): layers.options['labels-r-𝐖'].r
-    { type: 'focus',      name: 'labels-r-𝐖', options: { r: ()=> .85 } },
     // the λ circle at the point of the last pinch (the center while not pinching)
     { type: 'focus',      name: 'λ',          options: { invisible: false, hideOnDrag: false,
                                                          r:      (ctx:LayerContext)=> ctx.hypertree.state.transformation.state.λ,

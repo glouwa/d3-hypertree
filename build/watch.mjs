@@ -1,6 +1,7 @@
 // Development: rebuilds dist/ on every change (the library and the entry
-// d3-hypertree/meta with Vite, theme CSS with build/css.mjs). With --playground also serves the playground (playground2/, Vite)
-// on http://localhost:3300/playground2/.
+// d3-hypertree/meta with Vite, theme CSS with build/css.mjs). With --playground also
+// starts the playground (the sibling checkout ../d3-hypertree-playground) with the
+// library's examples on http://localhost:3300/.
 //
 //   node build/watch.mjs [--playground]
 import { spawn } from 'node:child_process'
@@ -23,4 +24,4 @@ function run(name, command) {
 run('js', 'npx vite build --watch')
 run('meta', 'npx vite build --watch --config vite.meta.config.mjs')
 run('css', 'node build/css.mjs --watch')
-if (process.argv.includes('--playground')) run('playground', 'npm run playground')
+if (process.argv.includes('--playground')) run('playground', 'npm run playground')   // (package.json: the sibling's bin)

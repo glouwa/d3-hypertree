@@ -28,7 +28,7 @@
     "watch": "node build/watch.mjs",
     "dev": "node build/watch.mjs --playground",
     "run": "node build/watch.mjs",
-    "playground": "vite --config playground2/vite.config.mjs",
+    "playground": "node ../d3-hypertree-playground/bin/playground.mjs",
     "ts-types": "node build/ts-types.mjs",
     "lint": "eslint src",
     "perf": "node test/perf/run.mjs",

@@ -44,7 +44,7 @@ export interface DataOptions {
 /** The labels' language: the language map and what each node gets from it. */
 export interface LangOptions {
     loader?:        (ok)=> void                       // delivers the language map (node name -> label text)
-    initBFS:        (ht, n:N)=> void                  // per node after both loaders (and on a language change): label, wiki
+    initBFS:        (ht, n:N)=> void                  // per node after both loaders (and on a language change): the label
     map?:           {} | null                         // node name -> label text: the base of the language map, the loader's over it
 }
 
@@ -436,7 +436,6 @@ export const coreDefaults = () : HypertreeArgs => ({
         initBFS: (ht, n:N)=> {
             // the language map's text for the node name (lang.map or lang.loader), set once
             n.precalc.label = ht.langMap && n.data ? ht.langMap[n.data.name] : undefined
-            n.precalc.wiki = undefined
         },
     },
     layout: {

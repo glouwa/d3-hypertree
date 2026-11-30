@@ -476,7 +476,7 @@ new hyt.Hypertree(
                 },
                 /*
                 'cells',
-                'culling-r', 'mouse-r', 'focus-r', 'labels-r-𝐖', 'λ', 'zerozero-circle',
+                'culling-r', 'mouse-r', 'focus-r', 'λ', 'zerozero-circle',
                 'center-node', 'path-arcs', 'stem-arc', 'nodes', 'symbols', 'images', 'emojis',  
                 'labels', 'labels-force', 
                 'traces',

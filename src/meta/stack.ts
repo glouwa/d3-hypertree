@@ -1,5 +1,5 @@
 // The stack format: a configuration as data, a list of entries applied in order
-// (docs/dev/PLAYGROUND-2.md). An entry names a preset (with options, and edits on top of
+// (../d3-hypertree-playground/docs/PLAYGROUND-2.md). An entry names a preset (with options, and edits on top of
 // it) or holds an overlay of its own, written as JSON (function options as modes,
 // values.ts). buildStack turns the entries into the named overlays the Hypertree
 // constructor takes. Part of the entry d3-hypertree/meta. (Until 2026-11-30 in

@@ -9,7 +9,7 @@ const ALWAYS = ['interaction-2']
 
 test.describe('each layer on its own', () => {
     // layer names as configured by the default layer set
-    const layers = ['background', 'cells', 'culling-r', 'mouse-r', 'focus-r', 'labels-r-𝐖', 'λ', '(0,0)',
+    const layers = ['background', 'cells', 'culling-r', 'mouse-r', 'focus-r', 'λ', '(0,0)',
         'center-node', 'path-arcs', 'link-arcs', 'stem-arc', 'nodes', 'symbols', 'highlight-marker', 'images', 'emoji-backgrounds', 'emojis',
         'labels', 'labels-force', 'labels-placed', 'traces']
     const safe = name => name.replace(/[^a-z0-9-]/gi, c => ({ '(': '', ')': '', ',': '-', 'λ': 'lambda', '𝐖': 'W' })[c] ?? '_')
@@ -29,7 +29,7 @@ test.describe('each layer on its own', () => {
             for (const [name, n] of Object.entries(counts)) {
                 if (name === layer || ALWAYS.includes(name)) continue
                 // every other data-driven layer is empty
-                if (!['background', 'λ', '(0,0)', 'stem-arc', 'center-node', 'culling-r', 'mouse-r', 'focus-r', 'labels-r-𝐖'].includes(name))
+                if (!['background', 'λ', '(0,0)', 'stem-arc', 'center-node', 'culling-r', 'mouse-r', 'focus-r'].includes(name))
                     expect(n, `${name} must be empty`).toBe(0)
             }
             await expectPlausibleScene(page)

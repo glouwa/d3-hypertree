@@ -18,9 +18,10 @@ export interface NodePrecalulations {
     
     icon:               string  
     imageHref:          string    
-    wiki:               string
     clickable:          boolean
     cell:               boolean
+    // an application's own fields (e.g. a link text for a details panel), set in its initBFS
+    [own:string]:       any
 }
 
 export interface NodeLayout {

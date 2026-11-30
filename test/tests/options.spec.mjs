@@ -3,7 +3,7 @@ import { S } from './helpers.mjs'
 
 // The option descriptors (the catalog, src/meta/catalog.ts: the entry d3-hypertree/meta) and the library's defaults must
 // match: every default of the core options and of every layer type is described,
-// every descriptor describes an existing option (docs/dev/PLAYGROUND.md, 3.1).
+// every descriptor describes an existing option (../d3-hypertree-playground/docs/PLAYGROUND.md, 3.1).
 
 test('every core default has a descriptor, every core descriptor an option', async ({ page }) => {
     await page.goto('harness.html?gen=data')

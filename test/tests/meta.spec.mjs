@@ -1,9 +1,17 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
+import { collect, render } from '../../build/ts-types.mjs'
 
 // The entry d3-hypertree/meta (src/meta: the option catalog, the values of function
 // options as data, the stack format): its two bundles, and that it runs no source text
 // by itself (docs/dev/REPOSITORIES.md, 3.2).
+
+// the TypeScript names of the options' types (src/meta/ts-types.ts, tsTypes) follow the
+// sources: after a change of an option's type, npm run ts-types
+test('src/meta/ts-types.ts is current (npm run ts-types)', () => {
+    const file = fs.readFileSync(new URL('../../src/meta/ts-types.ts', import.meta.url), 'utf8')
+    expect(file).toBe(render(collect()))
+})
 
 const bundle = name => fs.readFileSync(new URL('../../dist/' + name, import.meta.url), 'utf8')
 

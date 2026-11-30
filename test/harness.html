@@ -12,15 +12,27 @@
 </head>
 <body>
     <div id="tree"></div>
-    <script src="../dist/d3-hypertree.js"></script>
-    <script src="../node_modules/d3/dist/d3.min.js"></script>
-    <script src="../dist/d3-hypertree-meta.js"></script>
-    <script src="config.js"></script>
-    <script>
+    <!-- one copy of the library: the ES module, also for d3-hypertree/meta and the examples -->
+    <script type="importmap">
+        { "imports": { "d3-hypertree": "../dist/d3-hypertree.mjs", "d3-hypertree/meta": "../dist/d3-hypertree-meta.mjs" } }
+    </script>
+    <script type="module">
         // Test harness for d3-hypertree. Everything is configured by URL parameters
-        // (documented in config.js, shared with the playground), so every test and
-        // benchmark describes its input in one string.
-        // window.harness exposes the component, recorded callbacks and helpers.
+        // (documented in ../examples/url.mjs, shared with the playground), so every test
+        // and benchmark describes its input in one string.
+        // window.harness exposes the component, recorded callbacks and helpers; the tests
+        // read the library as window.hyt, its meta entry as window.hytMeta.
+        import * as hyt from 'd3-hypertree'
+        import * as hytMeta from 'd3-hypertree/meta'
+        import * as url from '../examples/url.mjs'
+        import examples from '../examples/index.mjs'
+        // the examples' preset (playground), named by stack entries of the tests
+        hytMeta.registerPresets(Object.fromEntries(Object.entries(examples.presets).map(([name, p]) => [name, p.build])),
+            { docs: Object.fromEntries(Object.entries(examples.presets).map(([name, p]) => [name, p.doc])), group: 'library' })
+        // (function options given as source text run here: url.devCompile)
+        const hypertreeConfig = Object.assign({}, url, { buildStack: (q, o = {}) => url.buildStack(q, Object.assign({ compile: url.devCompile }, o)) })
+        Object.assign(window, { hyt, hytMeta, hypertreeConfig })
+
         const q = new URLSearchParams(location.search)
         if (q.get('theme') === 'dark') document.getElementById('theme').href = '../dist/d3-hypertree-dark.css'
         // size=WxH: the size of the tree's element (default 900x900), e.g. a rectangle
@@ -52,6 +64,8 @@
             stack.unshift({ name: 'tests', overlay: { navigation: { zoom: { min: 1/40, max: .45 } } } })
 
         const ht = new hyt.Hypertree({ parent: document.querySelector('#tree') }, stack)
+        // (as a classic script these were global names; tests and the console use them)
+        Object.assign(window, { ht, events, q })
 
         const layerStack = () => ht.unitdisk.layerStack || ht.unitdisk.mainView.layerStack
         const r1 = v => Math.round(v * 10) / 10

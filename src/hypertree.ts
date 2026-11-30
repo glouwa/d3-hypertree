@@ -258,7 +258,16 @@ export class Hypertree
         gotoHome: ()=>     new Promise((ok, err)=> this.animateTo(ok, err, { re:0, im:0 }, null)),
         /** Animates to the start view (startView(): navigation.start), e.g. for a home button. */
         gotoStart: ()=>    { const v = this.startView(); return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ)) },
-        gotoNode: (n:N)=>  new Promise((ok, err)=> this.animateTo(ok, err, CmulR({ re:n.layout.z.re, im:n.layout.z.im }, -1), null)),
+        /**
+         * Animates a node to the center. Its path from the root is laid out at the current
+         * zoom first (the layout is computed lazily, for visible nodes only), so a node that
+         * was never visible can be the target (e.g. a search result).
+         */
+        gotoNode: (n:N)=> {
+            const λ = this.state.transformation.state.λ
+            n.ancestors().reverse().forEach(a=> this.layout.place(a, λ, true))
+            return new Promise((ok, err)=> this.animateTo(ok, err, CmulR({ re:n.layout.z.re, im:n.layout.z.im }, -1), null))
+        },
 
         goto:     (p, l)=> new Promise((ok, err)=> this.animateTo(ok, err, p, l)),
         gotoλ:    (l)=>    new Promise((ok, err)=> this.animateToλ(ok, err, l)),

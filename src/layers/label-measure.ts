@@ -41,7 +41,7 @@ function captionMetrics(ht:MeasureHost, context:CanvasRenderingContext2D) : { fo
     const html = ht.view_ && ht.view_.html
     const svg = html && (html.querySelector('.unitdisk-nav svg') || html.querySelector('svg'))
     if (!svg) return null
-    const sample = 'Hyperbolic Tree of Life 0123456789'
+    const sample = 'Hyperbolic tree labels 0123456789'
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
     text.setAttribute('class', 'caption')
     text.textContent = sample

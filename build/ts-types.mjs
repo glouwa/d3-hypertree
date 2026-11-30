@@ -1,5 +1,5 @@
 // The TypeScript names of the configuration's types for the playground's tree editor
-// (its tooltips show them above the schema; docs/dev/PLAYGROUND-2.md): every option of
+// (its tooltips show them above the schema; ../d3-hypertree-playground/docs/PLAYGROUND-2.md): every option of
 // HypertreeArgs (src/config/schema.ts) whose type names a declared type (LayerSpec,
 // ProjectionName | Projection, Growth | null, Path[], ...), and the layers' option
 // interfaces (*LayerArgs, src/layers). Inline object types and plain function types

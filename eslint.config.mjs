@@ -3,7 +3,7 @@
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-    { ignores: ['dist/**', 'node_modules/**', 'test/**', 'playground/**', 'build/**', 'docs/**'] },
+    { ignores: ['dist/**', 'node_modules/**', 'test/**', 'examples/**', 'build/**', 'docs/**'] },
     {
         files: ['src/**/*.ts'],
         languageOptions: { parser: tseslint.parser },

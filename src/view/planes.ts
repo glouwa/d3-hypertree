@@ -16,7 +16,7 @@ export const compositedPlanes : Plane[] = ['disk', 'content']
 // phase 3) or 'none'; kept switchable for measuring
 export const compositing = { mode: <'planes' | 'layers' | 'none'>'planes' }
 
-const diskLayers = ['background', 'culling-r', 'mouse-r', 'focus-r', 'labels-r-𝐖', 'λ', '(0,0)']
+const diskLayers = ['background', 'culling-r', 'mouse-r', 'focus-r', 'λ', '(0,0)']
 const overlayLayers = ['traces', 'interaction', 'interaction-2']
 
 /** The plane of a layer: its option plane, else by its name (content for all others). */
