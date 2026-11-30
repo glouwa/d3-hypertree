@@ -101,6 +101,17 @@ export class LayerStack
             layer.view.parent = this.planes[planeOf(layer)]
             layer.update.parent()
         }
+        this.showTree(!this.args.unitdisk.view.hypertree.treeHidden)
+    }
+
+    /**
+     * The tree shown or hidden, the disk always shown: every plane but the disk's (the
+     * content and the overlay with the mouse capture: a hidden tree is not dragged).
+     * Hypertree api.startAfter: nothing of the tree until the application says so.
+     */
+    public showTree(on:boolean) {
+        for (const plane of planes) if (plane !== 'disk' && this.planes[plane])
+            this.planes[plane].style('visibility', on ? null : 'hidden')
     }
 
     /**

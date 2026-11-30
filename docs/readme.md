@@ -177,7 +177,7 @@ ahead in `initBFS`.
 `ht.api.setLanguage(loader)` sets another label loader (e.g. `hyt.fromLangFile(url)`):
 the labels change, the tree and the view stay; its promise resolves when they are drawn.
 
-`ht.api.startAfter(promise)` keeps the tree invisible until the promise is done, then it
+`ht.api.startAfter(promise)` keeps the tree invisible (its disk stays) until the promise is done, then it
 shows the first frame of its start animation (`navigation.start` overview or view) and
 plays it; e.g. until a loading screen is gone. Call it right after the constructor or
 `setModel` (for that tree):

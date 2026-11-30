@@ -169,12 +169,21 @@ export class Hypertree
     startHolds : Promise<any>[] = []
     /** @internal the tree invisible until the holds are done, then its first frame of the start */
     public async waitForStart() : Promise<void> {
-        const holds = this.startHolds, html = this.view_ && this.view_.html
+        const holds = this.startHolds
         if (!holds.length) return
-        if (html) html.style.visibility = 'hidden'
+        this.setTreeHidden(true)
         await Promise.all(holds)
         animation.showStartPoint(this)
-        if (html) html.style.visibility = ''
+        this.setTreeHidden(false)
+    }
+    // the tree hidden, the disk (its background) shown: the layer stack's planes but the
+    // disk's (view/layerstack.ts; also a layer stack built while it is hidden)
+    /** @internal */
+    treeHidden = false
+    /** @internal */
+    public setTreeHidden(on:boolean) {
+        this.treeHidden = on
+        if (this.unitdisk && this.unitdisk.layerStack) this.unitdisk.layerStack.showTree(!on)
     }
 
     /** @internal tree/lifecycle.ts */
@@ -223,7 +232,7 @@ export class Hypertree
          * The tree waits for this promise before it shows anything and plays its start
          * animation (navigation.start overview or view), e.g. until a loading screen is gone:
          * `ht.api.startAfter(loadingScreenGone)`, right after the constructor or setModel (for
-         * that tree). Until then the tree's element is invisible (it is laid out and measured
+         * that tree). Until then the tree is invisible, its disk stays (it is laid out and measured
          * as usual). A rejected promise counts as done.
          */
         startAfter: (p:Promise<any>)=> { this.startHolds.push(Promise.resolve(p).catch(()=> {})) },
