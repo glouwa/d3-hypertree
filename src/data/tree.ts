@@ -4,7 +4,29 @@
  */
 
 
-import { parseString } from 'xml2js'
+// XML with the browser's DOMParser, in the shape the converters below read (the one
+// xml2js gave, the package this module used until 2026-11-30): an element is
+// { $: its attributes, _: its text, <child name>: [children] }, an element with text
+// only is that text, the result { <root name>: root }.
+function xmlObject(el: Element): any {
+  const children = Array.from(el.children)
+  const text = children.length ? '' : (el.textContent || '').trim()
+  if (!el.attributes.length && !children.length) return text
+  const o: any = {}
+  if (el.attributes.length) {
+    o.$ = {}
+    for (const a of Array.from(el.attributes)) o.$[a.name] = a.value
+  }
+  if (text) o._ = text
+  for (const c of children) (o[c.nodeName] = o[c.nodeName] || []).push(xmlObject(c))
+  return o
+}
+function parseString(data: string, callback: (err: Error | null, result: any) => void) {
+  const doc = new DOMParser().parseFromString(data, 'application/xml')
+  const error = doc.querySelector('parsererror')
+  if (error || !doc.documentElement) return callback(new Error(error ? error.textContent || 'invalid XML' : 'invalid XML'), null)
+  callback(null, { [doc.documentElement.nodeName]: xmlObject(doc.documentElement) })
+}
 
 
   declare type WeightFunction = (node: TreeNode) => void;

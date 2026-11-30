@@ -40,8 +40,7 @@
     "perf:compare": "node test/perf/compare.mjs"
   },
   "dependencies": {
-    "d3": "^7.9.2",
-    "xml2js": "^0.6.2"
+    "d3": "^7.9.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -49,7 +48,6 @@
     "@types/node": "^26.6.6",
     "browser-sync": "^3.0.4",
     "eslint": "^10.15.0",
-    "events": "^3.3.0",
     "sass": "^1.108.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0",
