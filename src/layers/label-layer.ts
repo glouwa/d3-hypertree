@@ -3,7 +3,7 @@ import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
 import { labelsWithHover } from '../filter/labels'
 import { DEFAULT_MAX_LABELS } from '../filter/labels'
 import { sizeAt, labelSizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom } from './label-geometry'
@@ -99,6 +99,28 @@ export class LabelLayer implements ILayer
         this.name = name
     }
 
+    /**
+     * Option asImage: the bitmaps of these nodes' texts made before they are drawn
+     * (prepareTextImages; Hypertree api.prepareImages). onProgress(0..1).
+     */
+    public async prepareImages(nodes:N[], onProgress?:(f:number)=> void) : Promise<void> {
+        const group = this.args.asImage && this.view.parent && this.view.parent.node()
+        if (!group) return
+        // the class as the layer draws it (setImage: caption-icon for an emoji on Linux)
+        const linux = navigator.platform.includes('inux'), byClass = new Map<string, string[]>()
+        for (const d of nodes) {
+            const text = this.args.text(d)
+            if (!text) continue
+            const c = this.args.className + (linux && d.precalc.icon ? ' caption-icon' : '')
+            if (!byClass.has(c)) byClass.set(c, [])
+            byClass.get(c).push(text)
+        }
+        const classes = [...byClass]
+        for (let i = 0; i < classes.length; i++)
+            await prepareTextImages(group, classes[i][0], classes[i][1], this.args.kind === 'emoji',
+                (done, total)=> { if (onProgress) onProgress((i + (total ? done / total : 1)) / classes.length) })
+    }
+
     // the size: draw.caption.shrinkAtRim times a text label's draw.caption.size
     // (labelSizeAt; the offset follows it), or an emoji's scale, twice as large (sizeAt)
     private transform(d:N, i?, v?) : string {
@@ -122,11 +144,11 @@ export class LabelLayer implements ILayer
                 const image = textImage(el.parentNode, className + (linux && d.precalc.icon ? ' caption-icon' : ''), $this.args.text(d), $this.args.kind === 'emoji')
                 if (!image) return
                 el.__font = font
-                el.setAttribute('href', image.href)
-                el.setAttribute('x', String(image.x))
-                el.setAttribute('y', String(image.y))
-                el.setAttribute('width', String(image.w))
-                el.setAttribute('height', String(image.h))
+                setAttr(el, 'href', image.href)
+                setAttr(el, 'x', image.x)
+                setAttr(el, 'y', image.y)
+                setAttr(el, 'width', image.w)
+                setAttr(el, 'height', image.h)
             }
             this.d3updatePattern = new D3UpdatePattern({
                 parent:            this.view.parent,
@@ -140,7 +162,7 @@ export class LabelLayer implements ILayer
                 updateTransform:   s=> {
                                         const first = s.node(), font = first ? fontKey(first.parentNode) : ''
                                         return s.each(function(d) { if (this.__font !== font) setImage(this, d, font) })
-                                                .attr("transform", offset)
+                                                .call(s=> attrs(s, "transform", offset))
                                     }
             })
             return
@@ -167,7 +189,7 @@ export class LabelLayer implements ILayer
                                         setStyle(this, 'fill', $this.args.color(d))
                                     })
                                     .call(markHoveredLabel, this),
-            updateTransform:   s=> s.attr("transform",       offset)
+            updateTransform:   s=> attrs(s, "transform", offset)
                                     .call(markHoveredLabel, this)
         })
     }
@@ -178,9 +200,22 @@ export class LabelLayer implements ILayer
  * SVG text get re-rasterized on every update, which made the emoji layer the most
  * expensive one. Each distinct text is measured once as SVG text in its layer (so
  * size and position match the text it replaces), drawn once on a canvas in the same
- * font, and then reused as an <image> with a data URL.
+ * font, and then reused as an <image>.
+ *
+ * Making a bitmap is expensive (the canvas encoded as a PNG: 100 to 400 ms on a slow
+ * phone); one made inside a frame stopped a drag for that long (docs/dev/RENDER-AUDIT.md,
+ * finding 1). So they are made before: prepareTextImages (Hypertree api.prepareImages,
+ * e.g. behind the loading screen) encodes them asynchronously (canvas.toBlob, off the
+ * main thread); textImage makes one in the frame only for a text nobody prepared.
+ *
+ * The bitmap depends on the font family and the text only; its size in SVG units also
+ * on the svg's font size (a window resize changes it): bitmaps by family and text,
+ * their geometry computed per font size.
  */
-const textImages = new Map<string, { href:string, x:number, y:number, w:number, h:number }>()
+type Bitmap = { href:string, width:number, height:number }
+const bitmaps = new Map<string, Bitmap>()
+const pending = new Set<string>()
+const bitmapKey = (family:string, text:string, centered:boolean)=> family + '\u0000' + text + (centered ? '\u0000c' : '')
 
 // The font of a caption class, measured once per class and svg font size
 // (draw.caption.size sets the svg's font size, caption-px.ts): the family, and the
@@ -188,7 +223,9 @@ const textImages = new Map<string, { href:string, x:number, y:number, w:number, 
 // the font's box height on the canvas at px). Until v2.0 every new emoji was measured
 // as SVG text with getBBox, a forced layout per emoji (9 ms each on a phone, with
 // dozens of new emojis in a frame while dragging).
-const PX = ()=> 96 * (window.devicePixelRatio || 1)        // canvas font: crisp up to ~100 px on screen
+// canvas font: crisp up to ~50 px on screen (the emojis are drawn at about 20 px; until
+// 2026-11-30 96 px: a PNG four times the size, its encoding eight times as long)
+const PX = ()=> 48 * (window.devicePixelRatio || 1)
 const classFonts = new Map<string, { family:string, unit:number, ascent:number, descent:number, y:number }>()
 function classFont(group:Element, className:string) {
     const svg = (<SVGElement>group).ownerSVGElement
@@ -225,23 +262,17 @@ export function fontKey(group:Element) : string {
     const svg = group && (<SVGElement>group).ownerSVGElement
     return (svg && svg.style.fontSize) || ''
 }
-export function textImage(group:Element, className:string, text:string, centered = false) {
-    const key = className + '\u0000' + text + (centered ? '\u0000c' : '') + '\u0000' + fontKey(group)
-    let image = textImages.get(key)
-    if (image) return image
-    const font = classFont(group, className)
-    if (!font) return undefined
-
+// the text drawn on a canvas (not yet encoded)
+function drawText(font:{ family:string, ascent:number, descent:number }, text:string, centered:boolean) : HTMLCanvasElement {
     const px = PX()
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d')
     ctx.font = `${px}px ${font.family}`
     const m = ctx.measureText(text)
-    const { ascent, descent, unit } = font
+    const { ascent, descent } = font
     if (centered) {
         // the ink box (actualBoundingBox: left and ascent are positive toward the
-        // left and up), one pixel of margin; its size in SVG units by the ratio of the
-        // SVG text's box to the font box
+        // left and up), one pixel of margin
         const left = m.actualBoundingBoxLeft || 0, right = m.actualBoundingBoxRight || m.width
         const up = m.actualBoundingBoxAscent || ascent, down = m.actualBoundingBoxDescent || descent
         const pad = 1, inkW = left + right, inkH = up + down
@@ -250,10 +281,7 @@ export function textImage(group:Element, className:string, text:string, centered
         ctx.font = `${px}px ${font.family}`
         ctx.textBaseline = 'alphabetic'
         ctx.fillText(text, pad + left, pad + up)
-        const w = canvas.width * unit, h = canvas.height * unit
-        image = { href: canvas.toDataURL(), x: -w/2, y: -h/2, w, h }
-        textImages.set(key, image)
-        return image
+        return canvas
     }
     canvas.width = Math.max(1, Math.ceil(m.width))
     canvas.height = Math.max(1, Math.ceil(ascent + descent))
@@ -263,10 +291,57 @@ export function textImage(group:Element, className:string, text:string, centered
     // other side bearings than the SVG text; emoji glyphs are centered in their box)
     const inkLeft = m.actualBoundingBoxLeft || 0, inkWidth = (m.actualBoundingBoxRight || m.width) + inkLeft
     ctx.fillText(text, (canvas.width - inkWidth) / 2 + inkLeft, ascent)
-    // the text's box at its own position: from x 0 (text-anchor start), its width from the canvas
-    image = { href: canvas.toDataURL(), x: 0, y: font.y, w: canvas.width * unit, h: canvas.height * unit }
-    textImages.set(key, image)
-    return image
+    return canvas
+}
+
+export function textImage(group:Element, className:string, text:string, centered = false) {
+    const font = classFont(group, className)
+    if (!font) return undefined
+    const key = bitmapKey(font.family, text, centered)
+    let b = bitmaps.get(key)
+    if (!b) {                    // not prepared: made now, in the frame
+        const canvas = drawText(font, text, centered)
+        bitmaps.set(key, b = { href: canvas.toDataURL(), width: canvas.width, height: canvas.height })
+    }
+    // its size in SVG units by the ratio of the SVG text's box to the font box (unit);
+    // centered: on the origin, otherwise the text's box at its own position (from x 0,
+    // text-anchor start)
+    const w = b.width * font.unit, h = b.height * font.unit
+    return centered ? { href: b.href, x: -w/2, y: -h/2, w, h } : { href: b.href, x: 0, y: font.y, w, h }
+}
+
+/**
+ * Makes the bitmaps of texts before they are drawn (textImage then finds them): drawn
+ * a few at a time between tasks, encoded asynchronously (canvas.toBlob, a blob URL).
+ * group: an element of the layer's svg (the class's font); onProgress(done, total).
+ * Resolved when all are there (also when the svg is not rendered: nothing to prepare).
+ */
+export async function prepareTextImages(group:Element, className:string, texts:string[], centered:boolean,
+                                        onProgress?:(done:number, total:number)=> void) : Promise<void> {
+    const font = classFont(group, className)
+    const todo = font ? [...new Set(texts)].filter(t=> t && !bitmaps.has(bitmapKey(font.family, t, centered)) && !pending.has(bitmapKey(font.family, t, centered))) : []
+    let done = 0
+    if (onProgress) onProgress(0, todo.length)
+    const encoded:Promise<void>[] = []
+    let slice = performance.now()
+    for (const text of todo) {
+        const key = bitmapKey(font.family, text, centered)
+        pending.add(key)
+        const canvas = drawText(font, text, centered)
+        encoded.push(new Promise<void>(ok=> canvas.toBlob(blob=> {
+            pending.delete(key)
+            // (textImage may have made it meanwhile, in a frame: that one stays)
+            if (blob && !bitmaps.has(key)) bitmaps.set(key, { href: URL.createObjectURL(blob), width: canvas.width, height: canvas.height })
+            done++
+            if (onProgress) onProgress(done, todo.length)
+            ok()
+        })))
+        // a task ends after about 50 ms of drawing: the page stays responsive (a loading
+        // screen's CSS transitions run on anyway), and few slices wait behind the frames
+        // of the start animation (with 8 ms the waiting was most of the time)
+        if (performance.now() - slice > 50) { await new Promise(ok=> setTimeout(ok, 0)); slice = performance.now() }
+    }
+    await Promise.all(encoded)
 }
 
 /**

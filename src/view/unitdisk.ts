@@ -30,7 +30,7 @@ export interface IUnitDisk
     }
 
     /** A frame: the filter (unless style only), then the layers that need the reason. */
-    frame(reason:FrameReason): void
+    frame(reason:FrameReason, keepInView?:boolean): void
     update: {
         cache:          ()=> void,
         data:           ()=> void,
@@ -74,15 +74,17 @@ export class UnitDisk implements IUnitDisk
      * A frame. 'data' and 'transform': the filter selects the visible nodes (the
      * frame cache), then the layers draw them; 'style': the hover and selection state
      * changed, the filter runs (the paths are part of the visible set) and only the
-     * layers that show the state draw.
+     * layers that show the state draw. keepInView (default: a transform frame): the
+     * view corrected when an interaction left the tree behind.
      */
-    public frame(reason:FrameReason) {
-        this.view.hypertree.highlighting.framePending = false
+    public frame(reason:FrameReason, keepInView = reason === 'transform') {
+        // what was asked for at the scheduler and this frame draws is done
+        this.view.hypertree.frames.covered(reason)
         // a style frame with the view unchanged keeps the visible set (culling.ts)
         if (reason !== 'style' || !cacheUpdateStyle(this, this.cache)) {
             cacheUpdate(this, this.cache)
             // an interaction left the tree behind: P corrected, the filter again (view-bounds.ts)
-            if (reason === 'transform' && keepTreeInView(this)) cacheUpdate(this, this.cache)
+            if (keepInView && keepTreeInView(this)) cacheUpdate(this, this.cache)
         }
         this.layerStack.frame(reason)
     }

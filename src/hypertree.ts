@@ -31,6 +31,7 @@ import { sizeCaptions, watchCaptionSize } from './layers/caption-px'
 import { Animation, Transition } from './interaction/animation'
 import * as selection          from './state/selection'
 import { Highlight }           from './state/highlight'
+import { FrameScheduler }      from './view/frame-scheduler'
 import { HypertreeState, createState, MAGIC_START } from './state/model-state'
 import * as lifecycle          from './tree/lifecycle'
 import * as configure          from './tree/configure'
@@ -113,6 +114,11 @@ export class Hypertree
     // the mouse (interaction-layer.ts) or the center node (update.centernode)
     /** @internal */
     public highlighting = new Highlight(this)
+
+    // at most one frame per browser frame: the pointer, the wheel, the animations, the
+    // weight filter and the highlight ask here (view/frame-scheduler.ts)
+    /** @internal */
+    public frames = new FrameScheduler((reason, keepInView)=> { if (this.unitdisk) this.unitdisk.frame(reason, keepInView) })
     /** the highlighted node (undefined: none) */
     public get highlighted() : N | undefined { return this.highlighting.node }
 
@@ -231,7 +237,23 @@ export class Hypertree
         gotoOverview: (o?:OverviewOptions)=> {
             const v = this.api.overview(o)
             return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ))
-        }
+        },
+        /**
+         * Makes the bitmaps the layers draw texts with (the emojis: option asImage) for
+         * every node of the tree, before they come into view. Made in a frame instead,
+         * the first time a node shows up, one takes 100 to 400 ms on a slow phone and stops
+         * a drag. E.g. behind a loading screen:
+         * `initPromise.then(()=> ht.api.prepareImages(f=> bar(f)))`. onProgress(0..1);
+         * resolved when they are there. The page stays responsive meanwhile.
+         */
+        prepareImages: async (onProgress?:(f:number)=> void) : Promise<void>=> {
+            const layers = this.data && this.unitdisk && this.unitdisk.layerStack
+                ? Object.values(this.unitdisk.layerStack.layers).filter((l:any)=> typeof l.prepareImages === 'function') : []
+            const nodes = layers.length ? this.data.descendants() : []
+            for (let i = 0; i < layers.length; i++)
+                await (<any>layers[i]).prepareImages(nodes, f=> { if (onProgress) onProgress((i + f) / layers.length) })
+            if (onProgress) onProgress(1)
+        },
     }
 
     /** @internal tree/configure.ts */

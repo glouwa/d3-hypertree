@@ -1,3 +1,4 @@
+import { attrs } from '../view/dom-write'
 import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { C }               from '../geometry/hyperbolic-math'
@@ -57,7 +58,7 @@ export class FocusLayer implements ILayer
             elementType:       'circle',
             create:            s=> s.attr('r', 1),
             updateColor:       s=> {},
-            updateTransform:   s=> s.attr('transform', this.transform()),
+            updateTransform:   s=> attrs(s, 'transform', this.transform()),
         })
     }
 }

@@ -9,7 +9,7 @@ export interface MeasureHost {
     view_: { html?: HTMLElement }
     args:  { draw: { caption: { font: string, ratio: number } } }
     state: { captionHeight: number }
-    update: { data: ()=> void }
+    frames: { request: (reason:'data')=> void }
 }
 
 const canvases = new WeakMap<object, CanvasRenderingContext2D>()
@@ -99,7 +99,7 @@ export function measureLabels(ht:MeasureHost) : void {
                 try { still = !fonts.check(metrics.probe) } catch (e) {}
                 if (still) return                  // not available: the fallback stays
                 measureLabels(ht)
-                ht.update.data()
+                ht.frames.request('data')
             })
         }
     }

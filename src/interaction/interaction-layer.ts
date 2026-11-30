@@ -154,27 +154,25 @@ export class InteractionLayer2 implements ILayer
 
     // Pointer events are processed once per animation frame, in order; consecutive
     // moves of the same pointer collapse to the latest position. One update per
-    // frame instead of one per event (several mouse or touch moves can arrive per frame).
+    // frame instead of one per event (several mouse or touch moves can arrive per frame);
+    // the frame is the scheduler's (view/frame-scheduler.ts), shared with the other sources.
     private pointerQueue : { name:string, pid, m:C }[] = []
-    private pointerFlushScheduled = false
     private enqueuePointerEvent(name:string, pid, m:C) {
         const last = this.pointerQueue[this.pointerQueue.length - 1]
         if (name === 'onPointerMove' && last && last.name === name && last.pid === pid)
             last.m = m
         else
             this.pointerQueue.push({ name, pid, m })
-        if (this.pointerFlushScheduled) return
-        this.pointerFlushScheduled = true
-        requestAnimationFrame(()=> {
-            this.pointerFlushScheduled = false
-            const queue = this.pointerQueue
-            this.pointerQueue = []
-            let update = false
-            for (const e of queue)
-                update = this[e.name](e.pid, e.m) || update
-            if (update)
-                this.view.hypertree.update.transformation()
-        })
+        this.view.hypertree.frames.beforeFrame(this.flushPointers)
+    }
+    private flushPointers = ()=> {
+        const queue = this.pointerQueue
+        this.pointerQueue = []
+        let update = false
+        for (const e of queue)
+            update = this[e.name](e.pid, e.m) || update
+        if (update)
+            this.view.hypertree.frames.request('transform')
     }
 
     private fireMouseWheelEvent(e:WheelEvent)
@@ -201,17 +199,18 @@ export class InteractionLayer2 implements ILayer
             clearTimeout(this.wheelSettleTimer)
             this.wheelSettleTimer = setTimeout(()=> {
                 ud.isWheeling = false
-                this.view.hypertree.update.transformation()
+                this.view.hypertree.frames.request('transform')
             }, InteractionLayer2.wheelSettle)
 
-            requestAnimationFrame(()=> {
+            // (several wheel events in one browser frame: their steps in order, one frame)
+            this.view.hypertree.frames.beforeFrame(()=> {
                 const t = this.transformation
                 const preservingNode = this.findUnculledNodeByCell(m)
                 t.onDragλ(newλp)
                 this.view.hypertree.updateLayoutPath_(preservingNode) // only path to center
                 t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(preservingNode))).P
 
-                this.view.hypertree.update.transformation()
+                this.view.hypertree.frames.request('transform')
             })
         }
     }
@@ -233,6 +232,8 @@ export class InteractionLayer2 implements ILayer
     private nopinch:boolean      = null
     private pinchcenter:C        = null
     private pinchPreservingNode  = null
+    // the pointer went beyond the click threshold since it was pressed: no click
+    private moved:boolean        = false
 
     private onPointerStart(pid, m:C)
     {
@@ -249,6 +250,7 @@ export class InteractionLayer2 implements ILayer
             this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true
             this.panStart = m
+            this.moved = false
             this.nopinch = true
             this.startHoldTimer(m)
         }
@@ -273,9 +275,11 @@ export class InteractionLayer2 implements ILayer
             return false
         trace.points.push(m)
 
-        // moving beyond the click threshold cancels a pending hold
-        if (this.holdTimer && this.dist(this.panStart, m) >= .006)
+        // moving beyond the click threshold cancels a pending hold and the click
+        if (!this.moved && this.dist(this.panStart, m) >= .006) {
+            this.moved = true
             this.cancelHoldTimer()
+        }
 
         if (this.traces.length === 1)
         {
@@ -326,7 +330,7 @@ export class InteractionLayer2 implements ILayer
                 return false
             }
 
-            if (this.dist(this.panStart, m) < .006 && this.nopinch) {
+            if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch) {
                 if (CktoCp(m).r < 1) {
                     this.click(m)
                     return false

@@ -1,6 +1,6 @@
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, attrs } from '../view/dom-write'
 
 export interface CellLayerArgs extends ILayerArgs
 {
@@ -78,7 +78,7 @@ export class CellLayer implements ILayer
                                         setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || fill(d))
                                     })
                                },
-            updateTransform:   s=> s.attr("points", d=> d && d.join(" ")),
+            updateTransform:   s=> attrs(s, "points", d=> d && d.join(" ")),
         })
     }
 }

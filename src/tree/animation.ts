@@ -76,8 +76,8 @@ export function updateLayoutPath_(ht:Hypertree, preservingnode:N) : void {
 // right away (a chain like animateUp, then goto: only after the last one) or the
 // user took over. Until v2 every application drew it itself (.then(drawDetailFrame)).
 export function detailFrameAfterAnimation(ht:Hypertree) {
-    requestAnimationFrame(()=> {
-        if (!ht.transition && !ht.isAnimationRunning()) ht.drawDetailFrame()
+    ht.frames.beforeFrame(()=> {
+        if (!ht.transition && !ht.isAnimationRunning()) ht.frames.request('data')
     })
 }
 
@@ -112,7 +112,7 @@ export function animateToλ(ht:Hypertree, ok, err, newλ) : void {
             const λ = newλ + waydone
             ht.state.transformation.state.λ = λ
             ht.updateLayoutPath_(ht.state.transformation.cache.centerNode)
-            ht.update.transformation()
+            ht.frames.request('transform')
         }
     })
 }
@@ -145,7 +145,7 @@ export function animateTo(ht:Hypertree, resolve, reject, newP:C, newλ:number) :
             const animP = CaddC(newP, waydone)
             state.P = { re: state.P.re, im: state.P.im }   // updateLayoutPath_ may have replaced it
             CassignC(state.P, animP)
-            ht.update.transformation()
+            ht.frames.request('transform')
         }
     })
 }

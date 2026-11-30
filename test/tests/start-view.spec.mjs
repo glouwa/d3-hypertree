@@ -111,9 +111,10 @@ test('a detail frame after an animation, one after a chain (animateUp, then goto
     await open(page)
     const frames = await page.evaluate(async () => {
         const ht = harness.ht
+        // the detail frame: a data frame (through the frame scheduler since 2026-11-30)
         let n = 0
-        const draw = ht.drawDetailFrame.bind(ht)
-        ht.drawDetailFrame = () => { n++; draw() }
+        const frame = ht.unitdisk.frame.bind(ht.unitdisk)
+        ht.unitdisk.frame = (reason, keep) => { if (reason === 'data') n++; frame(reason, keep) }
         const settle = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         await ht.api.goto({ re: .2, im: .1 }, null)
         await settle()

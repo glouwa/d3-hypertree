@@ -177,6 +177,16 @@ ahead in `initBFS`.
 `ht.api.setLanguage(loader)` sets another label loader (e.g. `hyt.fromLangFile(url)`):
 the labels change, the tree and the view stay; its promise resolves when they are drawn.
 
+`ht.api.prepareImages(onProgress)` makes the bitmaps the emojis are drawn with (layers
+with `asImage`) for every node, before they come into view; `onProgress(f)` with f from
+0 to 1, the promise resolves when they are there. Without it each bitmap is made the
+first time its emoji shows up, inside a frame (on a slow phone a stop of up to 100 ms
+while dragging). Behind a loading screen:
+
+```js
+ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoadingScreen())
+```
+
 `configure` and `reconfigure` return what they had to do: `'data'`, `'layout'`,
 `'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'` or `'none'` (the strongest).
 

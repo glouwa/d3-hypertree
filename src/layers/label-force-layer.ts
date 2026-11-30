@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
 import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt } from './label-geometry'
 import { captionFactor } from './caption-px'
@@ -258,12 +258,11 @@ export class LabelForceLayer implements ILayer
             create:            s=> s.classed("P",            d=> d.name == 'P')
                                     .classed("caption-icon", d=> d.precalc.icon && navigator.platform.includes('inux'))
                                     .style("fill",         d=> (d.pathes && d.pathes.labelcolor) || this.args.color(d))
-                                    .call(s=> setLabelText(s, this.args.text))
-                                    .attr("transform",       calctransform),
+                                    .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) { setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.color(d)) })
                                     .call(markHoveredLabel, T, marked),
-            updateTransform:   s=> s.attr("transform",       calctransform)
+            updateTransform:   s=> attrs(s, "transform", calctransform)
                                     .call(s=> setLabelText(s, this.args.text))
                                     .call(markHoveredLabel, T, marked)
         })
@@ -284,12 +283,14 @@ export class LabelForceLayer implements ILayer
             elementType:       'line',
             create:            s=> {},
             updateColor:       s=> {},
-            updateTransform:   s=> s.style('display',      d=> this.showsLine(d) ? null : 'none')
-                                    .style('opacity',      d=> { const g = this.growth(d); return g < 1 ? g : null })
-                                    .attr('x1',             d=> d.forcepoints ? lineEnd(d).x : d.cache.re)
-                                    .attr('y1',             d=> d.forcepoints ? lineEnd(d).y : d.cache.im)
-                                    .attr('x2',             d=> d.cache.re)
-                                    .attr('y2',             d=> d.cache.im)
+            updateTransform:   s=> {
+                                    styles(s, 'display',  d=> this.showsLine(d) ? null : 'none')
+                                    styles(s, 'opacity',  d=> { const g = this.growth(d); return g < 1 ? g : null })
+                                    attrs(s,  'x1',       d=> d.forcepoints ? lineEnd(d).x : d.cache.re)
+                                    attrs(s,  'y1',       d=> d.forcepoints ? lineEnd(d).y : d.cache.im)
+                                    attrs(s,  'x2',       d=> d.cache.re)
+                                    return attrs(s, 'y2', d=> d.cache.im)
+                                }
         })
     }
 }

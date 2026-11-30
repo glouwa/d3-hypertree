@@ -1,3 +1,4 @@
+import { attrs, setClass } from '../view/dom-write'
 import * as d3             from 'd3'
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
@@ -47,6 +48,7 @@ export class SymbolLayer implements ILayer
     }
 
     private attach() {
+        const $this = this
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
@@ -59,10 +61,12 @@ export class SymbolLayer implements ILayer
                                     .classed("leaf",      d=> d.parent)
                                     .classed("exit",      d=> (!d.children || !d.children.length)
                                                               && d.data && d.data.numLeafs),
-            updateColor:       s=> s.classed("hovered",   d=> showsState(this.args.hover, d, 'hover') && d.parent)
-                                    .classed("selected",  d=> showsState(this.args.selection, d, 'selection') && d.parent),
-            updateTransform:   s=> s.attr("transform",    d=> this.args.transform(d))
-                                    .attr("d",            d=> d_star),
+            // (written only when changed, dom-write.ts)
+            updateColor:       s=> s.each(function(d) {
+                                        setClass(this, 'hovered',  showsState($this.args.hover, d, 'hover') && d.parent)
+                                        setClass(this, 'selected', showsState($this.args.selection, d, 'selection') && d.parent)
+                                    }),
+            updateTransform:   s=> attrs(attrs(s, "transform", d=> this.args.transform(d)), "d", d_star),
         })
     }
 }

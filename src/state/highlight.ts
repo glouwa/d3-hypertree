@@ -16,6 +16,7 @@ import { N }              from '../data/n'
 import { HypertreeArgs }  from '../config/schema'
 import { HypertreeState } from './model-state'
 import * as selection     from './selection'
+import { FrameScheduler } from '../view/frame-scheduler'
 
 /** What the highlight needs of the hypertree. */
 export interface HighlightHost {
@@ -23,6 +24,7 @@ export interface HighlightHost {
     state:           HypertreeState
     data:            N
     update:          { pathes: ()=> void }
+    frames:          FrameScheduler
     isInitializing:  boolean
     isAnimationRunning() : boolean
 }
@@ -31,9 +33,6 @@ export class Highlight
 {
     /** the highlighted node (undefined: none) */
     node : N | undefined = undefined
-    /** a style frame is waiting (offer from inside a frame); every frame clears it (view/unitdisk.ts) */
-    framePending = false
-
     private candidate : N | undefined = undefined
     private candidateAt = 0
     private settling = false
@@ -83,15 +82,10 @@ export class Highlight
 
     // after a change from inside a frame: while the view moves the next frame comes
     // anyway; when it stands still a style frame, if no other frame comes first (the
-    // filter keeps the new path)
+    // scheduler drops it then; the filter keeps the new path)
     private requestFrame() {
-        if (this.framePending || this.ht.isAnimationRunning()) return
-        this.framePending = true
-        requestAnimationFrame(()=> {
-            if (!this.framePending) return
-            this.framePending = false
-            this.ht.update.pathes()
-        })
+        if (this.ht.isAnimationRunning()) return
+        this.ht.frames.request('style')
     }
 
     // 'settled': checks on every animation frame until the view stands still and the

@@ -1,3 +1,4 @@
+import { attrs } from '../view/dom-write'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 
@@ -45,7 +46,7 @@ export class TraceLayer implements ILayer
             elementType:       'polyline',
             create:            s=> {},
             updateColor:       s=> {},
-            updateTransform:   s=> s.attr("points", d=> d.points
+            updateTransform:   s=> attrs(s, "points", d=> d.points
                 .map(e=> `${e.re}, ${e.im}`)
                 .join(' ')
             )

@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
 import { showsState, StateDisplay } from './state-display'
 
 export interface NodeLayerArgs extends StateLayerArgs
@@ -103,9 +103,8 @@ export class NodeLayer implements ILayer
             name:              this.name,
             className:         this.args.className,
             elementType:       'circle',
-            create:            s=> s.attr("r",            d=> this.radius(d))
-                                    .classed("root",      d=> !d.parent)
-                                    .classed("lazy",      d=> !!d.hasOutChildren)
+            // (r and lazy: in updateTransform, which follows create)
+            create:            s=> s.classed("root",      d=> !d.parent)
                                     .classed("leaf",      d=> d.parent)
                                     .classed("exit",      d=> (!d.children || !d.children.length)
                                                               && d.data && d.data.numLeafs)
@@ -119,15 +118,12 @@ export class NodeLayer implements ILayer
                                     setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || $this.args.fill(d))
                                 }),
 
-            updateTransform:   s=> s.attr("transform",    d=> this.args.transform(d))
-                                    // r and lazy rarely change: write them only when they do
-                                    // (lazy was set only when a disk was created: a node that
-                                    // got or lost hidden children kept its color)
+            // (lazy was set only when a disk was created: a node that got or lost
+            // hidden children kept its color)
+            updateTransform:   s=> attrs(s, "transform", d=> this.args.transform(d))
                                     .each(function(d) {
-                                        const r = $this.radius(d)
-                                        if (this.__r !== r) { this.setAttribute('r', String(r)); this.__r = r }
-                                        const lazy = !!d.hasOutChildren
-                                        if (this.__lazy !== lazy) { this.classList.toggle('lazy', lazy); this.__lazy = lazy }
+                                        setAttr(this, 'r', $this.radius(d))
+                                        setClass(this, 'lazy', d.hasOutChildren)
                                     }),
         })
     }

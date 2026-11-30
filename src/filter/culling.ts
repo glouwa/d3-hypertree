@@ -109,7 +109,6 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     }
     else { b.last = 0; b.stoppedAt = 0 }
     b.lastN = n
-    updates.set(ud, (updates.get(ud) || 0) + 1)
     stepping.set(ud, b.last !== 0)
     if (b.last !== 0 && !plainOnly) settle(ud)
 }
@@ -118,29 +117,32 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
 // animation; when they end (zooming stops at the λ bound, the mouse rests) the filter
 // stopped wherever the last update left it (zoomed fully in, dragged, zoomed out:
 // Mammalia 1699 nodes of 750..1000, the next 60 updates brought it to 984). So after a
-// step one more update is requested for the next frame; when another update came in
-// between, it waits a frame more (that update could not request one: one was pending).
-// It ends when the count is in the range or a limit stops the steps.
+// step one more frame is asked for (the frame scheduler, view/frame-scheduler.ts: it
+// joins a frame that comes anyway, e.g. an animation's). It ends when the count is in
+// the range or a limit stops the steps.
+//
+// During a gesture (a finger or the mouse button down, a wheel burst) the filter asks
+// for no frames: the gesture's frames take its steps, the frame after the gesture
+// settles the rest. Its own frames were up to a fifth of a drag's frames, each a full
+// frame (docs/dev/RENDER-AUDIT.md, finding 3).
 //
 // When the view stands still (no drag, pinch, wheel or animation: nothing else draws),
 // the remaining steps run at once without drawing, as settleMagic before the first
 // frame, and one frame shows the result. One full frame per step (every layer drawn,
 // the labels relaxed) made 10-18 frames after a wheel burst: 0.5-0.8 s of main thread
 // on a desktop, 1.8 s on a phone. While the view moves, the frames come anyway.
-const updates = new WeakMap<object, number>()     // adjustMagic calls per unit disk
 const stepping = new WeakMap<object, boolean>()   // the last call took a step
 const settling = new WeakSet<object>()            // a frame is requested
 const SETTLE_STEPS = 50                           // steps at once; more go on frame by frame
 function settle(ud:IUnitDisk) {
-    if (settling.has(ud) || typeof requestAnimationFrame === 'undefined') return
+    if (ud.isDraging || ud.isWheeling || settling.has(ud)) return
     settling.add(ud)
-    const seen = updates.get(ud)
-    requestAnimationFrame(()=> {
+    const ht = ud.view.hypertree
+    ht.frames.beforeFrame(()=> {
         settling.delete(ud)
-        if (!stepping.get(ud)) return
-        if (updates.get(ud) !== seen) { settle(ud); return }
-        if (!ud.view.hypertree.isAnimationRunning()) settleMagic(ud, ud.cache, SETTLE_STEPS)
-        ud.view.hypertree.update.transformation()
+        if (!stepping.get(ud) || ud.isDraging || ud.isWheeling) return
+        if (!ht.isAnimationRunning()) settleMagic(ud, ud.cache, SETTLE_STEPS)
+        ht.frames.request('transform')
     })
 }
 
@@ -225,7 +227,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     
     const startNode =     path[0]
     cache.unculledNodes = []    
-    cache.spezialNodes =  [ud.args.data, startNode].filter(e=> e)
+    // (the start node may be the root: once, a node twice in a join's data is recreated in every frame)
+    cache.spezialNodes =  [ud.args.data, startNode !== ud.args.data ? startNode : null].filter(e=> e)
     cache.emojis =        []
     cache.cells =         []
   
@@ -278,6 +281,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         peocessNodeTransformation(ud, cache, ud.args.data)
         peocessNode(ud, cache, ud.args.data, cache.focusR, 0)
         // root ist nicht in uncullednodes! (gut)
+        // unless it is the start node: the dfs below processes it again and lists its
+        // emoji (twice in the emoji layer's data, its element was recreated every frame)
+        if (startNode === root && cache.emojis[cache.emojis.length - 1] === root) cache.emojis.pop()
     }
     
     // centernode will be set at this point

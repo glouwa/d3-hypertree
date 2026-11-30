@@ -117,7 +117,7 @@ export function resetData(ht:Hypertree) {
     ht.state.pathes = []
     ht.state.traces = []
 
-    requestAnimationFrame(()=> ht.update.data())
+    ht.frames.request('data')
 }
 
 export function initData(ht:Hypertree, d3h, t0, t1, dl) {

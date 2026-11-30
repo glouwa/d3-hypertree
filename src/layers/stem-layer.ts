@@ -1,3 +1,4 @@
+import { attrs, setAttr, setClass, setStyle } from '../view/dom-write'
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
@@ -69,12 +70,15 @@ export class StemLayer implements ILayer
             className:         this.args.className,
             elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
-            updateColor:       s=> s.classed("hovered",   d=> d.pathes && d.pathes.isPartOfAnyHoverPath)
-                                    .classed("selected",  d=> d.pathes && d.pathes.isPartOfAnySelectionPath)
-                                    .style("stroke",      d=> d.pathes && d.pathes.finalcolor)
-                                    .attr("stroke-width", d=> w(d)),
-            updateTransform:   s=> s.attr("d",            d=> path(d))
-                                    .attr("stroke-width", d=> w(d) + .015),
+            // (written only when changed, dom-write.ts; the width here, not in
+            // updateTransform: both run in the join, the later one won)
+            updateColor:       s=> s.each(function(d) {
+                                        setClass(this, 'hovered',  d.pathes && d.pathes.isPartOfAnyHoverPath)
+                                        setClass(this, 'selected', d.pathes && d.pathes.isPartOfAnySelectionPath)
+                                        setStyle(this, 'stroke',   d.pathes && d.pathes.finalcolor)
+                                        setAttr(this,  'stroke-width', w(d))
+                                    }),
+            updateTransform:   s=> attrs(s, "d", d=> path(d)),
         })
         this.d3updatePattern2 = new D3UpdatePattern({
             parent:            this.view.parent,
@@ -85,14 +89,14 @@ export class StemLayer implements ILayer
             className:         this.args.className,
             elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
-            updateColor:       s=> s.classed("hovered-path",  d=> d.pathes && d.pathes.isPartOfAnyHoverPath)
-                                    .classed("selected-path", d=> d.pathes && d.pathes.isPartOfAnySelectionPath)
-                                    .style("stroke",          d=> d.pathes && d.pathes.finalcolor)
-                                    .attr("stroke-width", d=> w(d) +
-                                        (((d.pathes && d.pathes.isPartOfAnySelectionPath) ||
-                                          (d.pathes && d.pathes.isPartOfAnyHoverPath)) ? .015 : 0)),
-            updateTransform:   s=> s.attr("d",            d=> path(d))
-                                    .attr("stroke-width", d=> w(d) + .015),
+            updateColor:       s=> s.each(function(d) {
+                                        const onPath = d.pathes && (d.pathes.isPartOfAnySelectionPath || d.pathes.isPartOfAnyHoverPath)
+                                        setClass(this, 'hovered-path',  d.pathes && d.pathes.isPartOfAnyHoverPath)
+                                        setClass(this, 'selected-path', d.pathes && d.pathes.isPartOfAnySelectionPath)
+                                        setStyle(this, 'stroke',        d.pathes && d.pathes.finalcolor)
+                                        setAttr(this,  'stroke-width',  w(d) + (onPath ? .015 : 0))
+                                    }),
+            updateTransform:   s=> attrs(s, "d", d=> path(d)),
         })
     }
 }

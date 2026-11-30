@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, attrs } from '../view/dom-write'
 import { StateDisplay, showsState } from './state-display'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
@@ -119,8 +119,7 @@ export class ArcLayer implements ILayer
             elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
             updateColor:       style,
-            updateTransform:   s=> s.attr("d",            d=> this.path(d))
-                                    .attr("stroke-width", d=> this.args.strokeWidth(d)),
+            updateTransform:   s=> attrs(attrs(s, "d", d=> this.path(d)), "stroke-width", d=> this.args.strokeWidth(d)),
         })
     }
 }

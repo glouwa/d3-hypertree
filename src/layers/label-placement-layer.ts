@@ -3,7 +3,7 @@ import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, captionHeight as captionHeightOf } from './label-geometry'
@@ -213,12 +213,11 @@ export class LabelPlacementLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.style("fill", d=> d.pathes && d.pathes.labelcolor)
-                                    .call(s=> setLabelText(s, this.args.text))
-                                    .attr("transform", transform),
+                                    .call(s=> setLabelText(s, this.args.text)),
             // (written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) { setStyle(this, 'fill', d.pathes && d.pathes.labelcolor) })
                                     .call(markHoveredLabel, this),
-            updateTransform:   s=> s.attr("transform", transform)
+            updateTransform:   s=> attrs(s, "transform", transform)
                                     .call(s=> setLabelText(s, this.args.text))
                                     .call(markHoveredLabel, this)
         })
@@ -236,10 +235,13 @@ export class LabelPlacementLayer implements ILayer
             elementType:       'line',
             create:            s=> {},
             updateColor:       s=> {},
-            updateTransform:   s=> s.style('display', d=> this.showsLine(d) ? null : 'none')
-                                    .style('opacity', d=> { const g = this.transitions.growth(d); return g < 1 ? g : null })
-                                    .attr('x1', d=> lineEnd(d).x).attr('y1', d=> lineEnd(d).y)
-                                    .attr('x2', d=> d.cache.re).attr('y2', d=> d.cache.im)
+            updateTransform:   s=> {
+                                    styles(s, 'display', d=> this.showsLine(d) ? null : 'none')
+                                    styles(s, 'opacity', d=> { const g = this.transitions.growth(d); return g < 1 ? g : null })
+                                    attrs(s, 'x1', d=> lineEnd(d).x); attrs(s, 'y1', d=> lineEnd(d).y)
+                                    attrs(s, 'x2', d=> d.cache.re)
+                                    return attrs(s, 'y2', d=> d.cache.im)
+                                }
         })
     }
 }

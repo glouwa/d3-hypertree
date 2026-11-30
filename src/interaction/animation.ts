@@ -4,6 +4,8 @@
 export interface AnimationHost {
     transition: Transition
     log: any[]
+    // the steps run in the frame scheduler's animation frame (view/frame-scheduler.ts)
+    frames: { beforeFrame: (task:()=> void)=> void }
 }
 
 export class Transition
@@ -109,12 +111,12 @@ export class Animation extends Transition
             }
             else {
                 args.frame(p01)
-                requestAnimationFrame(()=> frame())
+                args.hypertree.frames.beforeFrame(frame)
             }
 
             this.currentframe = undefined
         }
 
-        requestAnimationFrame(()=> frame())
+        args.hypertree.frames.beforeFrame(frame)
     }
 }

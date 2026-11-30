@@ -1,3 +1,4 @@
+import { attrs } from '../view/dom-write'
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
@@ -54,7 +55,7 @@ export class ImageLayer implements ILayer
                                     .attr('width', this.args.width)
                                     .attr('height', this.args.height),
             updateColor:       s=> {},
-            updateTransform:   s=> s.attr("transform", (d:N)=> {
+            updateTransform:   s=> attrs(s, "transform", (d:N)=> {
                 // centered on the node: half the image size back, scaled with the distance
                 const dx = -this.args.width * d.distScale / 2, dy = -this.args.height * d.distScale / 2
                 return ` translate(${dx} ${dy})`
