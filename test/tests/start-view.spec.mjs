@@ -126,3 +126,29 @@ test('a detail frame after an animation, one after a chain (animateUp, then goto
     })
     expect(frames).toEqual({ one: 1, chain: 1 })
 })
+
+test('api.startAfter: the tree shows nothing until the promise is done, then its start animation plays to the start view', async ({ page }) => {
+    const errors = collectErrors(page)
+    await open(page, { start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })
+    // a new model with a hold (the harness's first tree started already), released by the test
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht
+        let release
+        const init = ht.api.setModel(hypertreeConfig.buildStack(q, {}))
+        ht.api.startAfter(new Promise(ok => { release = ok }))
+        await init
+        await new Promise(r => setTimeout(r, 400))
+        const waiting = { hidden: ht.view_.html.style.visibility === 'hidden', animating: !!ht.transition }
+        release()
+        await new Promise(r => requestAnimationFrame(r))
+        const started = { visible: ht.view_.html.style.visibility === '', λ: ht.state.transformation.state.λ }
+        await ht.startPromise
+        const s = ht.state.transformation.state
+        return { waiting, started, done: { P: { re: s.P.re, im: s.P.im }, λ: s.λ } }
+    })
+    expect(r.waiting).toEqual({ hidden: true, animating: false })
+    expect(r.started.visible).toBe(true)
+    expect(r.started.λ).toBeLessThan(.05)                 // shown as the animation begins: a point
+    expect(close(r.done, { P: { re: 0, im: .3 }, λ: .2 }, 1e-3)).toBe(true)
+    expectNoErrors(errors)
+})

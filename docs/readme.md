@@ -177,6 +177,16 @@ ahead in `initBFS`.
 `ht.api.setLanguage(loader)` sets another label loader (e.g. `hyt.fromLangFile(url)`):
 the labels change, the tree and the view stay; its promise resolves when they are drawn.
 
+`ht.api.startAfter(promise)` keeps the tree invisible until the promise is done, then it
+shows the first frame of its start animation (`navigation.start` overview or view) and
+plays it; e.g. until a loading screen is gone. Call it right after the constructor or
+`setModel` (for that tree):
+
+```js
+const ht = new hyt.Hypertree({ parent }, model)
+ht.api.startAfter(ht.initPromise.then(() => ht.api.prepareImages()).then(() => hideLoadingScreen()))
+```
+
 `ht.api.prepareImages(onProgress)` makes the bitmaps the emojis are drawn with (layers
 with `asImage`) for every node, before they come into view; `onProgress(f)` with f from
 0 to 1, the promise resolves when they are there. Without it each bitmap is made the

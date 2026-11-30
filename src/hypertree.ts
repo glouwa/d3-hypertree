@@ -164,6 +164,19 @@ export class Hypertree
     /** @internal tree/animation.ts */
     public playStart() : Promise<void> { return animation.playStart(this) }
 
+    // what the start waits for (api.startAfter), per setModel
+    /** @internal */
+    startHolds : Promise<any>[] = []
+    /** @internal the tree invisible until the holds are done, then its first frame of the start */
+    public async waitForStart() : Promise<void> {
+        const holds = this.startHolds, html = this.view_ && this.view_.html
+        if (!holds.length) return
+        if (html) html.style.visibility = 'hidden'
+        await Promise.all(holds)
+        animation.showStartPoint(this)
+        if (html) html.style.visibility = ''
+    }
+
     /** @internal tree/lifecycle.ts */
     public loadModel(model:ModelOverlay | NamedOverlay[]) : Promise<void> { return lifecycle.loadModel(this, model) }
 
@@ -176,7 +189,8 @@ export class Hypertree
          */
         setModel: (model:ModelOverlay | NamedOverlay[])=> {
             const init = this.loadModel(model)
-            this.startPromise = init.then(()=> this.playStart())
+            this.startHolds = []
+            this.startPromise = init.then(()=> this.waitForStart()).then(()=> this.playStart())
             this.startPromise.catch(()=> {})              // a failed load: reported by init
             return init
         },
@@ -205,6 +219,14 @@ export class Hypertree
         },
         selectQuery: (query:string, prop?:string)=> selection.selectQuery(this, query),
         gotoHome: ()=>     new Promise((ok, err)=> this.animateTo(ok, err, { re:0, im:0 }, null)),
+        /**
+         * The tree waits for this promise before it shows anything and plays its start
+         * animation (navigation.start overview or view), e.g. until a loading screen is gone:
+         * `ht.api.startAfter(loadingScreenGone)`, right after the constructor or setModel (for
+         * that tree). Until then the tree's element is invisible (it is laid out and measured
+         * as usual). A rejected promise counts as done.
+         */
+        startAfter: (p:Promise<any>)=> { this.startHolds.push(Promise.resolve(p).catch(()=> {})) },
         /** Animates to the start view (startView(): navigation.start), e.g. for a home button. */
         gotoStart: ()=>    { const v = this.startView(); return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ)) },
         /**

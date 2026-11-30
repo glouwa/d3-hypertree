@@ -48,6 +48,18 @@ export function startView(ht:Hypertree) : { P:C, λ:number } {
 }
 
 // navigation.start overview or view: the start animation, zoomed up to its λ, then moved to its P
+/**
+ * After the start waited (api.startAfter), before the tree is shown: the tree as the
+ * start animation begins, a point (λ .001, the sizes grown with it), so its first visible
+ * frame is not the full tree.
+ */
+export function showStartPoint(ht:Hypertree) : void {
+    if (ht.args.navigation.start.type === 'fit' || !ht.data) return
+    ht.growTo = ht.clampλ(ht.startView().λ)
+    ht.state.transformation.state.λ = .001
+    ht.update.transformation()
+}
+
 export function playStart(ht:Hypertree) : Promise<void> {
     if (ht.args.navigation.start.type === 'fit' || !ht.data) return Promise.resolve()
     const v = ht.startView()
