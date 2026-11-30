@@ -180,8 +180,10 @@ ahead in `initBFS`.
 |---|---|
 | `ht.initPromise` | Resolved when the tree is loaded and drawn; rejected when the loader delivered nothing. |
 | `ht.startPromise` | Resolved when the start animation is done (`navigation.start` `overview` or `view`). |
-| `ht.args` | The resolved configuration: every option with its value. Read it; change it with `configure`. |
-| `ht.provenance` | `{ 'option.path': name }`: which overlay of the stack set each value (`'defaults'`, your names, `'configure'`). |
+| `ht.args` | The resolved configuration: every option with its value, the options of every layer included (`ht.args.layers.options.nodes.show`). Read it; change it with `configure`. |
+| `ht.provenance` | `{ 'option.path': name }`: which overlay of the stack set each value (`'defaults'`, your names, `'configure'`). Read it with `hyt.whence(ht.provenance, path)`. |
+| `ht.defaultArgs()` | The complete defaults for this tree: what `ht.args` is without any overlay. |
+| `ht.stats()` | `{ nodes, visible, λ, P, centerNode, layerMs, frameMs }`: the tree as it is drawn now, for a status line. |
 | `ht.data` | The root node. |
 | `ht.state` | What the user changes, apart from the configuration (below). |
 | `ht.zoomBounds` | `[min, max]` of the zoom λ in effect for the loaded tree. |

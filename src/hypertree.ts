@@ -4,6 +4,8 @@ import { clone }               from './util/ducd'
 import { HypertreeArgs, ModelOverlay, Effect, effectOf, effectOrder, closeEffects } from './config/schema'
 import { resolveModel, mergeInto, pathsOf, Provenance, completeTyped } from './config/resolve'
 import { defaults }            from './config/presets'
+import { completeLayerOptions } from './config/layer-options'
+import { LayerContext }        from './view/layer'
 import { Projection }          from './projection/projection'
 import { createProjection }    from './projection'
 import { N }                   from './data/n'
@@ -184,6 +186,7 @@ export class Hypertree
             const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: o.overlay })))
             this.args = resolved.model
             this.provenance = resolved.provenance
+            completeLayerOptions(this.args, this.provenance, this.layerContext())
             this.useTransformation()
             this.projection = createProjection(this.args.view.projection.type, this.args.layout.rootWedge, this.args.view.growth)
 
@@ -291,6 +294,56 @@ export class Hypertree
         }
     }
 
+    // The layers' context of this tree for their defaults (config/layer-options.ts): every
+    // member is read when it is used, so a default's function stays valid when the unit
+    // disk is built again. model: another model than the one in use (its defaults that
+    // read the model at once, e.g. the arcs' curvature).
+    private layerContext(model?:HypertreeArgs) : LayerContext {
+        const ht = this
+        return {
+            hypertree: ht,
+            get parent()     { return undefined },
+            get layerstack() { return ht.unitdisk && ht.unitdisk.layerStack },
+            get unitdisk()   { return ht.unitdisk },
+            get model()      { return model || ht.args },
+            get cache()      { return ht.unitdisk && ht.unitdisk.cache },
+            get projection() { return ht.projection },
+        } as LayerContext
+    }
+
+    /**
+     * The complete defaults for this tree: the library's defaults with every default
+     * layer's options (what ht.args is without any overlay). For tools that show what a
+     * value would be if nothing set it.
+     */
+    public defaultArgs() : HypertreeArgs {
+        const model = defaults()
+        completeLayerOptions(model, {}, this.layerContext(model))
+        return model
+    }
+
+    /**
+     * Numbers about the tree as it is drawn now, for a status line or a test: the nodes
+     * of the data and the visible ones, the view, the node nearest to the center, and
+     * the time each layer took for the last frame (ms).
+     */
+    public stats() : { nodes:number, visible:number, λ:number, P:C, centerNode:N | undefined, layerMs:{ [layer:string]: number }, frameMs:number } {
+        const cache = this.unitdisk && this.unitdisk.cache
+        const meta = this.unitdisk && this.unitdisk.layerStack && this.unitdisk.layerStack.d3meta
+        const s = this.state.transformation.state
+        const layerMs:{ [layer:string]: number } = {}
+        if (meta) meta.names.forEach((n:string, i:number)=> { layerMs[n] = meta.Δ[i] })
+        return {
+            nodes:      this.data ? this.data.descendants().length : 0,
+            visible:    cache && cache.unculledNodes ? cache.unculledNodes.length : 0,
+            λ:          s.λ,
+            P:          { re: s.P.re, im: s.P.im },
+            centerNode: cache ? cache.centerNode : undefined,
+            layerMs,
+            frameMs:    Object.values(layerMs).reduce((a, b)=> a + b, 0),
+        }
+    }
+
     /**
      * Changes options at runtime: the overlay is merged into the model and what the
      * changed options affect is updated (config/schema.ts
@@ -300,6 +353,8 @@ export class Hypertree
     public configure(overlay:ModelOverlay) : Effect {
         mergeInto(this.args, overlay, 'configure', this.provenance)
         completeTyped(this.args, this.provenance)          // a switched type: its defaults
+        // the layers' defaults again (one may follow a changed option, e.g. the arcs' curvature)
+        completeLayerOptions(this.args, this.provenance, this.layerContext())
         const paths = pathsOf(overlay)
         const effect = this.applyEffects(paths.map(effectOf))
         this.settleFilter(paths, effect)
@@ -331,6 +386,8 @@ export class Hypertree
         const stack:NamedOverlay[] = Array.isArray(model) ? model : [{ name: 'app', overlay: model }]
         const resolved = resolveModel(defaults(), stack.map(o=> ({ name: o.name, overlay: o.overlay })))
         const old = this.args, next = resolved.model
+        // the layers' options complete in the new model too, before the two are compared
+        completeLayerOptions(next, resolved.provenance, this.layerContext(next))
         // (the state, ht.state, stays as it is: the view, the selections, the weight
         // filter's magic; the zoom bounds are computed again by the effect)
         const paths = changedPaths(old, next)
@@ -343,6 +400,8 @@ export class Hypertree
         for (const key of Object.keys(old)) delete (old as any)[key]
         Object.assign(old, next)
         this.provenance = resolved.provenance
+        // (again on the model in use: the defaults' functions read the live context)
+        completeLayerOptions(this.args, this.provenance, this.layerContext())
         const effect = this.applyEffects(paths.map(effectOf))
         this.settleFilter(paths, effect)
         if (anchor && anchorAt && effect !== 'data') this.keepAt(anchor, anchorAt)
