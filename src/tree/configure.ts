@@ -61,20 +61,37 @@ function changedPaths(a:any, b:any) : string[] {
 }
 
 
-// The layers' context of this tree for their defaults (config/layer-options.ts): every
-// member is read when it is used, so a default's function stays valid when the unit
-// disk is built again. model: another model than the one in use (its defaults that
-// read the model at once, e.g. the arcs' curvature).
+// The layers' context of this tree for the functions of their defaults
+// (config/layer-options.ts, e.g. a link's width per node): one plain object per tree. Its
+// members are written when they change: bindLayerContext, called by configure, setModel
+// and when the unit disk is built. At render time a function reads plain members, nothing
+// is computed (until 2026-11-30 every member was a getter, a call per node and frame).
+// model: another model than the one in use (defaultArgs, reconfigure's next model before
+// it is taken over): a context of its own for it.
 export function layerContext(ht:Hypertree, model?:HypertreeArgs) : LayerContext {
-    return {
-        hypertree: ht,
-        get parent()     { return undefined },
-        get layerstack() { return ht.unitdisk && ht.unitdisk.layerStack },
-        get unitdisk()   { return ht.unitdisk },
-        get model()      { return model || ht.args },
-        get cache()      { return ht.unitdisk && ht.unitdisk.cache },
-        get projection() { return ht.projection },
-    } as LayerContext
+    if (model && model !== ht.args) return contextFor(ht, model)
+    if (!ht.layerCtx) ht.layerCtx = contextFor(ht, ht.args)
+    else bindLayerContext(ht)
+    return ht.layerCtx
+}
+const contextFor = (ht:Hypertree, model:HypertreeArgs) : LayerContext => <LayerContext>{
+    hypertree:  ht,
+    parent:     undefined,
+    model,
+    unitdisk:   ht.unitdisk,
+    layerstack: ht.unitdisk && ht.unitdisk.layerStack,
+    cache:      ht.unitdisk && ht.unitdisk.cache,
+    projection: ht.projection,
+}
+/** The tree's layer context brought up to date: the model, the unit disk, its layer stack and cache, the projection. */
+export function bindLayerContext(ht:Hypertree) : void {
+    const c = ht.layerCtx
+    if (!c) return
+    c.model = ht.args
+    c.unitdisk = ht.unitdisk
+    c.layerstack = ht.unitdisk && ht.unitdisk.layerStack
+    c.cache = ht.unitdisk && ht.unitdisk.cache
+    c.projection = ht.projection
 }
 
 /** Hypertree.defaultArgs (documented there). */

@@ -289,6 +289,9 @@ export class Hypertree
 
     /** @internal tree/configure.ts */
     public layerContext(model?:HypertreeArgs) : LayerContext { return configure.layerContext(this, model) }
+    // the layers' context (configure.ts layerContext): plain members, written when they change
+    /** @internal */
+    layerCtx : LayerContext | null = null
 
     /**
      * The complete defaults for this tree: the library's defaults with every default
@@ -479,6 +482,8 @@ export class Hypertree
             model:              this.args,
             projection:         this.projection,
         })
+        // the layers' context: the new unit disk, its layer stack and cache, the projection
+        configure.bindLayerContext(this)
     }
 
     //########################################################################################################
