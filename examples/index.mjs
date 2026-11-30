@@ -15,10 +15,6 @@ const sources = [
       doc: 'CSV, the classes as dot paths (the Flare hierarchy of the d3 examples)' },
     { value: 'file:fixtures/filesystem.d3.json', group: 'File', label: 'filesystem.d3.json', nodes: 10000,
       doc: 'a made-up file system with sizes; preset infovis.files' },
-    // two large real trees, the reference data of tests and the performance suite
-    // (test/fixtures/README.md), plain data without presets
-    { value: 'file:fixtures/primates.d3.json',    group: 'File', label: 'primates.d3.json', nodes: 1128, doc: 'primates (depth 19)' },
-    { value: 'file:fixtures/embryophyta.d3.json', group: 'File', label: 'embryophyta.d3.json', nodes: 45740, doc: 'land plants (depth 88)' },
 ]
 
 export default {

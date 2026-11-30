@@ -101,7 +101,7 @@ test('buchheim: zooming changes the link length; the tree stays consistent', asy
 
 test('buchheim: with the filter on, a large tree is drawn and zooms', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `file=fixtures/primates.d3.json&${S.layoutType('buchheim')}`)
+    await openTree(page, `file=fixtures/filesystem.d3.json&${S.layoutType('buchheim')}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht
         const vis = ht.unitdisk.cache.unculledNodes
