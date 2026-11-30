@@ -150,7 +150,7 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
     await page.mouse.move(t.x, t.y, { steps: 3 })
     const labelled = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.depth))
     await expect.poll(async () => (await labelled()).length).toBe(2)
-    expect(await labelled()).not.toContain(0)                       // without rootLabel: the path takes both
+    expect(await labelled()).not.toContain(0)                       // without rootLabel: the hover label and one by score
     await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { rootLabel: true } } } }))
     await page.mouse.move(t.x + 8, t.y + 8)
     await page.mouse.move(t.x, t.y, { steps: 3 })

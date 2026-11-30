@@ -370,20 +370,20 @@ test('nodes: default disks, inner nodes as wide as their link, leaves three time
 })
 
 // layer options hoverLabel / hoverPathLabels: the node under the mouse always gets a
-// label, then the path from it to the root, nearest first; all of them count in
-// maxLabels, the other labels get what is left
+// label, then the path from it to the root, nearest first, together at most half of
+// maxLabels; all of them count in maxLabels, the other labels get what is left
 test.describe('label layers: labels for the hovered node and its path', () => {
     for (const layer of ['labels', 'labels-force']) {
         for (const option of ['hoverLabel', 'hoverPathLabels']) {
             test(`${layer}: ${option}`, async ({ page }) => {
                 const errors = collectErrors(page)
-                const opts = { [layer]: { invisible: false, hideOnDrag: false, maxLabels: 3, [option]: true } }
+                const opts = { [layer]: { invisible: false, hideOnDrag: false, maxLabels: 4, [option]: true } }
                 if (layer === 'labels-force') opts.labels = { invisible: true }
                 await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
                 await waitForStable(page)
                 const shown = () => page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] text`)].map(t => t.__data__.mergeId), layer)
                 const before = await shown()
-                expect(before.length).toBe(3)                   // the limit
+                expect(before.length).toBe(4)                   // the limit
                 // hover a node of depth 3
                 const target = await page.evaluate(() => {
                     const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 3)
@@ -395,15 +395,16 @@ test.describe('label layers: labels for the hovered node and its path', () => {
                 await page.waitForFunction(id => harness.ht.data.descendants().find(n => n.mergeId === id).hovered, target.id)
                 await expect.poll(async () => (await shown()).includes(target.id)).toBe(true)
                 // still the limit
-                await expect.poll(async () => (await shown()).length).toBe(3)
+                await expect.poll(async () => (await shown()).length).toBe(4)
                 const ids = await shown()
                 if (option === 'hoverPathLabels') {
-                    // the hovered node and its two nearest ancestors (depth 2 and 1), not
-                    // the root: the path takes the limit, nothing is left for the others
-                    expect([...ids].sort()).toEqual(target.path.slice(0, 3).sort())
+                    // the path at most half the limit: the hovered node and its nearest
+                    // ancestor (depth 2); the other two by score, as before the hover
+                    expect(ids).toEqual(expect.arrayContaining(target.path.slice(0, 2)))
+                    expect(ids.filter(id => !target.path.slice(0, 2).includes(id)).every(id => before.includes(id))).toBe(true)
                 }
                 else {
-                    // the hovered node and two others; the path is not asked for
+                    // the hovered node and three others; the path is not asked for
                     expect(ids.filter(id => target.path.slice(1, 3).includes(id) && !before.includes(id))).toEqual([])
                 }
                 // the mouse leaves: back to the others

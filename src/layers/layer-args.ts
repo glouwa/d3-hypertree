@@ -10,7 +10,7 @@ export interface LabelChoiceLayerArgs extends ILayerArgs
     background?:      any       // falsy, true (every label, CSS color) or a function of the node: falsy, true or a color
     maxLabels?:       number    // at most this many labels
     hoverLabel?:      boolean   // always a label for the node under the mouse (counts in maxLabels)
-    hoverPathLabels?: boolean   // labels on the path from the node under the mouse to the root, first in maxLabels
+    hoverPathLabels?: boolean   // labels on the path from the node under the mouse to the root, with the hover label at most half of maxLabels
     rootLabel?:       boolean   // the root's label always (first in maxLabels, also with precalc.labelOnHover)
 }
 

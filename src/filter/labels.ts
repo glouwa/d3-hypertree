@@ -42,8 +42,9 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
 /**
  * The labels of a label layer, at most maxLabels, as its options ask:
  *   hoverLabel:      the node under the mouse (n.hovered): always, it counts
- *   hoverPathLabels: the nodes on the path from it to the root, nearest first, as far
- *                    as the limit goes (the ones near the root are left out first)
+ *   hoverPathLabels: the nodes on the path from it to the root, nearest first, together
+ *                    with the hover label at most half of maxLabels (the ones near the
+ *                    root are left out first)
  *   rootLabel:       the root (when visible): always, first, also with labelOnHover;
  *                    it counts like the hover label
  *   rootLabelHighlight: with rootLabel, the root also when it is filtered out or out of
@@ -65,9 +66,11 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
     const onPath = !args.hoverPathLabels ? [] : unculled
         .filter((n:N)=> !hover.includes(n) && !root.includes(n) && n.pathes && n.pathes.isPartOfAnyHoverPath && shown(n))
     const rings = ud.args.model.filter.labels.rings
+    // the path (with the hovered node, its head) gets at most half of the limit, the other
+    // half stays for the labels by weight (until 2026-11-30 the path took all it needed)
     const path = (rings ? withinRings(ud, onPath, rings) : onPath)
         .sort((a, b)=> b.depth - a.depth)                          // the hovered node (its head), then the nearest
-        .slice(0, Math.max(0, max - hover.length - root.length))
+        .slice(0, Math.max(0, Math.min(max - hover.length - root.length, Math.floor(max / 2) - hover.length)))
     const taken = new Set([...root, ...hover, ...path])
     const rest = Math.max(0, max - taken.size)
     // the others: the rest of the limit (a node already on the path does not count twice)
