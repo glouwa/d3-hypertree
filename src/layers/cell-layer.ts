@@ -1,6 +1,7 @@
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs } from '../view/dom-write'
+import { GLContext, widthOf } from '../webgl/draw'
 
 export interface CellLayerArgs extends ILayerArgs
 {
@@ -47,6 +48,25 @@ export class CellLayer implements ILayer
         this.view = view
         this.args = args
         this.name = name
+    }
+
+    // WebGL (view.renderer 'webgl'): the polygons filled and outlined, the classes and
+    // inline styles as in svg; clipped like the svg group
+    public drawGL(gl:GLContext) : boolean {
+        const b = gl.batch, g = this.d3updatePattern.group
+        const showHover = this.args.hover !== false, showSelection = this.args.selection !== false
+        for (const d of layerData(this.view, this.args.data, this)) {
+            const n = d.data
+            if (!n || d.length < 3) continue
+            const classes = 'cell lazy' + (showHover && n.hovered ? ' hovered' : '') + (showSelection && n.selected ? ' selected' : '')
+            const lc = d.pathes && d.pathes.labelcolor
+            const paint = gl.styles.paint(g, 'polygon', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
+            const pts:number[] = []
+            for (const p of d) pts.push(p[0], p[1])
+            b.polygon(pts, paint.fill)
+            if (paint.stroke) b.polyline(pts, widthOf(paint.width, 1), paint.px, paint.stroke, true)
+        }
+        return true
     }
 
     private attach() {

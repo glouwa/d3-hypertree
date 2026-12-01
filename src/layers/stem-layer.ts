@@ -4,6 +4,7 @@ import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
+import { GLContext, strokePath, widthOf } from '../webgl/draw'
 
 export interface StemLayerArgs extends ILayerArgs
 {
@@ -55,6 +56,20 @@ export class StemLayer implements ILayer
             this.d3updatePattern.update.style()
             this.d3updatePattern2.update.style()
         }
+    }
+
+    // WebGL (view.renderer 'webgl'): the stem as a link and as a path over it, as in svg
+    public drawGL(gl:GLContext) : boolean {
+        const root = this.view.hypertree.data
+        if (!root) return true
+        const b = gl.batch, d = stemPath(this.view, root, this.args.curvature)
+        const hovered = root.pathes && root.pathes.isPartOfAnyHoverPath, selected = root.pathes && root.pathes.isPartOfAnySelectionPath
+        const stroke = root.pathes && root.pathes.finalcolor, w = this.args.width(root)
+        const link = gl.styles.paint(this.d3updatePattern.group, 'path', this.args.className + (hovered ? ' hovered' : '') + (selected ? ' selected' : ''), undefined, stroke)
+        strokePath(b, d, widthOf(link.width, w), link.px, link.stroke)
+        const path = gl.styles.paint(this.d3updatePattern2.group, 'path', this.args.className + (hovered ? ' hovered-path' : '') + (selected ? ' selected-path' : ''), undefined, stroke)
+        strokePath(b, d, widthOf(path.width, w + (hovered || selected ? .015 : 0)), path.px, path.stroke)
+        return true
     }
 
     private attach() {

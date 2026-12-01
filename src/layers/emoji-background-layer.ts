@@ -4,6 +4,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { sizeAt }          from './label-geometry'
 import { textImage, fontKey } from './label-layer'
 import { attrs, setAttr } from '../view/dom-write'
+import { GLContext, widthOf } from '../webgl/draw'
 
 export interface EmojiBackgroundLayerArgs extends ILayerArgs
 {
@@ -65,6 +66,17 @@ export class EmojiBackgroundLayer implements ILayer
         const image = text ? textImage(group, (e.className || 'caption') + (linux ? ' caption-icon' : ''), text, true) : undefined
         const half = image ? Math.max(image.w, image.h) / 2 : .025
         return half * this.args.padding
+    }
+
+    // WebGL (view.renderer 'webgl'): the disks, as in svg
+    public drawGL(gl:GLContext) : boolean {
+        const b = gl.batch, g = this.d3updatePattern.group, scale = this.emojiArgs().scale
+        for (const d of layerData(this.view, this.args.data, this)) {
+            const paint = gl.styles.paint(g, 'circle', this.args.className, this.args.fill(d), this.args.stroke(d))
+            const k = sizeAt(this.view, scale, d) * 2, sw = widthOf(paint.width, 1)
+            b.disk(d.cache.re, d.cache.im, this.radius(g, d) * k, paint.fill, paint.stroke, paint.px ? sw : sw * k, paint.px)
+        }
+        return false
     }
 
     // at the node, scaled like the emoji (its scale, draw.caption.shrinkAtRim, twice the label size)

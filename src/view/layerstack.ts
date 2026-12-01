@@ -4,6 +4,9 @@ import { LayerSpec }   from '../config/schema'
 import { mergeInto }   from '../config/resolve'
 import { layerTypes, defaultLayers } from '../layers'
 import { planes, planeOf, compositedPlanes, compositing } from './planes'
+import { WebGLRenderer, clipShapeOf } from '../webgl/renderer'
+import { GPUTree, gpuProjection } from '../webgl/gpu-tree'
+import type { GLContext } from '../webgl/draw'
 
 export interface LayerStackArgs
 {
@@ -20,6 +23,10 @@ export class LayerStack
     planes:       { [key:string]: any }       // compositor planes (see planes.ts)
     layers:       { [key:string]: ILayer }
     d3meta
+    // the WebGL renderer (view.renderer 'webgl') and the layers it draws, in stack order
+    gl:           WebGLRenderer | null = null
+    glLayers:     ILayer[] = []
+    gpuTree:      GPUTree | null = null       // view.webgl.nodes 'all'
 
     public update = {
         parent: ()=> this.updateLayers(),
@@ -101,7 +108,57 @@ export class LayerStack
             layer.view.parent = this.planes[planeOf(layer)]
             layer.update.parent()
         }
+        this.setupGL()
         this.showTree(!this.args.unitdisk.view.hypertree.treeHidden)
+    }
+
+    /**
+     * view.renderer 'webgl': one canvas under the svg, the layers that can draw themselves
+     * there (ILayer.drawGL) drawn by it, the others stay in the svg above. Without WebGL2
+     * the svg draws everything (a warning).
+     */
+    private setupGL() {
+        const ud = this.args.unitdisk, svg = <SVGSVGElement>ud.view.parent, container = svg && svg.parentElement
+        const old = container && container.querySelector(':scope > canvas.hypertree-webgl')
+        if (old) { const r = (old as any).__renderer; if (r) r.destroy(); else old.remove() }
+        this.gl = null
+        this.glLayers = []
+        this.gpuTree = null
+        if (ud.args.model.view.renderer !== 'webgl' || !container) return
+        const gl = WebGLRenderer.create(container, svg)
+        if (!gl) { console.warn('d3-hypertree: no WebGL2, view.renderer webgl falls back to svg'); return }
+        ;(gl.canvas as any).__renderer = gl
+        gl.onNeedsFrame = ()=> ud.view.hypertree.frames.request('style')
+        this.gl = gl
+        this.glLayers = Object.values(this.layers).filter(l=> typeof l.drawGL === 'function' && (!l.canDrawGL || l.canDrawGL()))
+    }
+
+    // the WebGL layers' frame: all of them, every frame (the canvas is cleared)
+    private drawGL(reason:FrameReason, timings:number[], names:string[]) {
+        const gl = this.gl, ud = this.args.unitdisk, ht = ud.view.hypertree
+        if (!gl.begin(<any>this.mainSvgGroup.node())) return
+        const svg = <SVGSVGElement>ud.view.parent
+        const clip = clipShapeOf(svg, 'circle-clip' + ud.args.model.view.clipRadius)
+        const ctx:GLContext = { batch: gl.batch, styles: gl.styles, svg, reason, gpu: null }
+        // view.webgl.nodes 'all': the whole tree on the GPU (the disk and the rectangle;
+        // another projection: the filtered nodes), its base again when needed
+        const proj = ud.args.model.view.webgl.nodes === 'all' && ht.data ? gpuProjection(ud.args.projection) : null
+        if (proj) {
+            const s = ud.args.transformation.state
+            if (!this.gpuTree) this.gpuTree = new GPUTree(gl)
+            this.gpuTree.prepare(ht.data, s.λ, s.P, s.θ, λ=> ht.layout.place(ht.data, λ), reason === 'data')
+            ctx.gpu = { tree: this.gpuTree, root: ht.data, P: s.P, θ: s.θ, proj, clip }
+        }
+        const animating = ht.isAnimationRunning(), treeHidden = ht.treeHidden
+        for (const layer of this.glLayers) {
+            if (layer.args.invisible || (animating && layer.args.hideOnDrag)) continue
+            if (treeHidden && planeOf(layer) !== 'disk') continue      // (showTree: only the disk)
+            const t0 = performance.now()
+            const clipped = layer.drawGL(ctx)
+            gl.flush(clipped ? clip : null)
+            timings.push(performance.now() - t0)
+            names.push(layer.name)
+        }
     }
 
     /**
@@ -112,6 +169,8 @@ export class LayerStack
     public showTree(on:boolean) {
         for (const plane of planes) if (plane !== 'disk' && this.planes[plane])
             this.planes[plane].style('visibility', on ? null : 'hidden')
+        // the canvas: drawn again with or without the tree's layers
+        if (this.gl) this.args.unitdisk.view.hypertree.frames.request('style')
     }
 
     /**
@@ -121,8 +180,10 @@ export class LayerStack
      */
     public frame(reason:FrameReason) {
         const timings = [], names = []
+        const gl = this.gl ? new Set(this.glLayers) : null
         for (var l in this.layers) {
             const layer = this.layers[l]
+            if (gl && gl.has(layer)) continue           // drawn by the WebGL renderer below
             const needs = layer.needs || ['data', 'transform']
             if (!needs.includes(reason)) continue
             const t0 = performance.now()
@@ -131,6 +192,7 @@ export class LayerStack
             timings.push(performance.now() - t0)
             names.push(layer.name)
         }
+        if (gl) this.drawGL(reason, timings, names)
         this.d3meta = { Δ:timings, names:names }
     }
 }

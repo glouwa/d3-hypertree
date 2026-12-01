@@ -4,6 +4,7 @@ import { Hypertree }           from '../hypertree'
 import { HypertreeArgs }       from '../config/schema'
 import { TransformationCache } from '../filter/frame-cache'
 import { Projection }          from '../projection/projection'
+import type { GLContext }      from '../webgl/draw'
 
 /**
  * What a layer gets to draw with: the group to draw in, the resolved model, the frame
@@ -42,6 +43,15 @@ export interface ILayer
     name: string,
     /** the frames the layer draws on (default: data and transform; style for the hover/selection classes) */
     needs?: readonly FrameReason[],
+
+    /**
+     * The WebGL renderer (view.renderer 'webgl', webgl/renderer.ts): the layer draws its
+     * frame into gl.batch instead of its svg group. Returns whether the plane's clip shape
+     * applies (as the svg group's clip-path).
+     */
+    drawGL?:    (gl:GLContext)=> boolean
+    /** Whether this layer draws with WebGL (default: when it has drawGL). */
+    canDrawGL?: ()=> boolean
 
     update: {
         parent:         ()=> void,

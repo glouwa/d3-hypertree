@@ -40,6 +40,8 @@ export class D3UpdatePattern
     }
 
     private mainSvgGroup : d3.Selection<SVGElement, N, SVGElement, undefined>
+    /** The pattern's group (with the WebGL renderer empty: its layer's style probes measure in it). */
+    get group() : SVGGElement { return <any>this.mainSvgGroup.node() }
     private elements     : any
 
     constructor(args : D3UpdatePatternArgs) {

@@ -324,6 +324,24 @@ layers: { options: {
 `layers.stack` replaces the stack itself: a list of `{ type, name, options }`;
 `hyt.defaultLayers()` is the default one.
 
+### The WebGL renderer
+
+`view.renderer: 'webgl'` draws the geometric layers on one WebGL2 canvas below the
+svg: background, cells, links and paths, stem, nodes, emoji backgrounds, and emojis
+drawn as images. They are drawn every frame in stack order. Labels, the highlight
+marker, own layers and the mouse capture stay in the svg above. Colors and stroke
+widths come from the theme's CSS, as with svg. Without WebGL2 the svg layers draw
+everything. With `view.webgl.nodes: 'all'` the canvas draws the whole tree, not only
+the filter's visible nodes. The links and nodes are uploaded once, and the
+transformation and the projection run in the vertex shader (the disk and
+`schwarz-christoffel`; other projections draw the visible nodes). For that, link
+widths and node radii are taken at `distScale` 1 and scaled in the shader, so they
+must be linear in `distScale`, as the defaults are.
+
+```js
+ht.configure({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } })
+```
+
 ## <a name="presets"></a> Presets
 
 `hyt.presets[name](options)` returns an overlay.
@@ -415,4 +433,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-11-30
+Created 2017-11-01 · Last edit 2026-12-01

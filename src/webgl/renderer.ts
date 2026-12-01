@@ -1,0 +1,421 @@
+// The WebGL renderer (view.renderer 'webgl', docs/dev/WEBGL-RENDERER.md): one canvas under
+// the tree's svg, one WebGL2 context for the whole layer stack. The layers that can draw
+// themselves here (ILayer.drawGL: the background, cells, links, paths, the stem, nodes,
+// emoji disks and emojis) do so in their order, every frame; the others (labels, the
+// highlight marker, the mouse capture, …) stay in the svg above.
+//
+// A layer draws into a batch (GLBatch): convex polygons, polylines, disks, gradient disks
+// and sprites in view units (the plane's coordinates, as the svg layers). After a layer,
+// its batch is drawn: polygons, polylines, disks, gradient disks, sprites. Widths and radii
+// are view units or screen pixels; colors come from the theme's CSS (webgl/styles.ts).
+// Antialiasing in the fragment shaders (distance to the segment or the circle).
+
+import { StyleResolver, RGBA, Paint } from './styles'
+import { GPU_SEGMENT_VS, GPU_DISK_VS } from './gpu-tree'
+
+export type { RGBA, Paint }
+
+const VS_HEAD = `#version 300 es
+precision highp float;
+uniform mat3 u_m;          // view units -> clip space
+uniform float u_px;        // device pixels per view unit
+`
+const CLIP = `
+uniform int u_clipKind;    // 0 none, 1 circle (u_clip.x = r), 2 rect (u_clip = x0, y0, x1, y1)
+uniform vec4 u_clip;
+uniform vec2 u_clipRot;    // the clip shape's rotation (cos, sin)
+bool outside(vec2 p) {
+    if (u_clipKind == 0) return false;
+    vec2 q = vec2(p.x * u_clipRot.x + p.y * u_clipRot.y, -p.x * u_clipRot.y + p.y * u_clipRot.x);
+    if (u_clipKind == 1) return dot(q, q) > u_clip.x * u_clip.x;
+    return q.x < u_clip.x || q.y < u_clip.y || q.x > u_clip.z || q.y > u_clip.w;
+}
+`
+const FS_HEAD = `#version 300 es
+precision highp float;
+uniform float u_px;
+out vec4 o;
+` + CLIP
+
+// a segment of a polyline: a capsule (round ends: the joins of a polyline round too)
+const SEGMENT_VS = VS_HEAD + `
+in vec2 a_corner;
+in vec2 a_p0; in vec2 a_p1; in float a_hw; in vec4 a_color;
+out vec2 v_p; out vec2 v_p0; out vec2 v_p1; out float v_hw; out vec4 v_color;
+void main() {
+    vec2 d = a_p1 - a_p0; float len = length(d);
+    vec2 dir = len > 1e-12 ? d / len : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
+    float hw = max(a_hw, 0.5 / u_px) + 1.0 / u_px;
+    vec2 p = (a_corner.x < 0.0 ? a_p0 - dir * hw : a_p1 + dir * hw) + nrm * a_corner.y * hw;
+    v_p = p; v_p0 = a_p0; v_p1 = a_p1; v_hw = a_hw; v_color = a_color;
+    gl_Position = vec4((u_m * vec3(p, 1.0)).xy, 0.0, 1.0);
+}`
+const SEGMENT_FS = FS_HEAD + `
+in vec2 v_p; in vec2 v_p0; in vec2 v_p1; in float v_hw; in vec4 v_color;
+void main() {
+    if (outside(v_p)) discard;
+    vec2 pa = v_p - v_p0, ba = v_p1 - v_p0;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-24), 0.0, 1.0);
+    float dpx = length(pa - ba * h) * u_px, hwpx = v_hw * u_px;
+    float a = clamp(max(hwpx, 0.5) - dpx + 0.5, 0.0, 1.0) * min(1.0, hwpx * 2.0);
+    if (a <= 0.0) discard;
+    o = vec4(v_color.rgb * v_color.a, v_color.a) * a;
+}`
+
+// a disk with a stroke (centered on the radius, as in svg)
+const DISK_VS = VS_HEAD + `
+in vec2 a_corner;
+in vec2 a_c; in float a_r; in vec4 a_fill; in vec4 a_stroke; in float a_sw;
+out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw;
+void main() {
+    float e = a_r + a_sw * 0.5 + 1.5 / u_px;
+    vec2 p = a_c + a_corner * e;
+    v_p = p; v_c = a_c; v_r = a_r; v_fill = a_fill; v_stroke = a_stroke; v_sw = a_sw;
+    gl_Position = vec4((u_m * vec3(p, 1.0)).xy, 0.0, 1.0);
+}`
+const DISK_FS = FS_HEAD + `
+in vec2 v_p; in vec2 v_c; in float v_r; in vec4 v_fill; in vec4 v_stroke; in float v_sw;
+void main() {
+    if (outside(v_p)) discard;
+    float d = length(v_p - v_c) * u_px, r = v_r * u_px, sw = v_sw * u_px;
+    float fa = clamp(r - d + 0.5, 0.0, 1.0) * v_fill.a;
+    float sa = sw > 0.0 ? clamp(max(sw * 0.5, 0.5) - abs(d - r) + 0.5, 0.0, 1.0) * min(1.0, sw) * v_stroke.a : 0.0;
+    vec4 f = vec4(v_fill.rgb * fa, fa), s = vec4(v_stroke.rgb * sa, sa);
+    o = s + f * (1.0 - sa);
+    if (o.a <= 0.0) discard;
+}`
+
+// convex polygons (triangle fans, flattened): per-vertex color, no antialiasing
+const POLY_VS = VS_HEAD + `
+in vec2 a_p; in vec4 a_color;
+out vec2 v_p; out vec4 v_color;
+void main() { v_p = a_p; v_color = a_color; gl_Position = vec4((u_m * vec3(a_p, 1.0)).xy, 0.0, 1.0); }`
+const POLY_FS = FS_HEAD + `
+in vec2 v_p; in vec4 v_color;
+void main() { if (outside(v_p)) discard; o = vec4(v_color.rgb * v_color.a, v_color.a); }`
+
+// a disk filled with a radial gradient (the background), up to 6 stops
+const GRAD_VS = VS_HEAD + `
+in vec2 a_corner;
+uniform vec3 u_disk;       // center x, y, radius
+out vec2 v_p;
+void main() { v_p = u_disk.xy + a_corner * (u_disk.z + 1.5 / u_px); gl_Position = vec4((u_m * vec3(v_p, 1.0)).xy, 0.0, 1.0); }`
+const GRAD_FS = FS_HEAD + `
+in vec2 v_p;
+uniform vec3 u_disk;
+uniform int u_n; uniform float u_off[6]; uniform vec4 u_col[6];
+void main() {
+    float d = length(v_p - u_disk.xy), t = d / u_disk.z;
+    vec4 c = u_col[0];
+    for (int i = 1; i < 6; i++) { if (i >= u_n) break; if (t > u_off[i - 1]) c = mix(u_col[i - 1], u_col[i], clamp((t - u_off[i - 1]) / max(u_off[i] - u_off[i - 1], 1e-6), 0.0, 1.0)); }
+    float a = clamp((u_disk.z - d) * u_px + 0.5, 0.0, 1.0) * c.a;
+    if (a <= 0.0) discard;
+    o = vec4(c.rgb * a, a);
+}`
+
+// an image (an emoji's bitmap) on a quad
+const SPRITE_VS = VS_HEAD + `
+in vec2 a_corner;
+in vec4 a_rect;            // x, y, w, h (view units)
+out vec2 v_uv; out vec2 v_p;
+void main() {
+    vec2 uv = a_corner * 0.5 + 0.5;
+    v_uv = uv; v_p = a_rect.xy + uv * a_rect.zw;
+    gl_Position = vec4((u_m * vec3(v_p, 1.0)).xy, 0.0, 1.0);
+}`
+const SPRITE_FS = FS_HEAD + `
+in vec2 v_uv; in vec2 v_p;
+uniform sampler2D u_tex;
+void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv); if (o.a <= 0.0) discard; }`
+
+export type Program = { p:WebGLProgram, u:{ [name:string]: WebGLUniformLocation | null }, a:{ [name:string]: number } }
+
+/** What a layer draws into, in view units (GLBatch.px: view units per css pixel). */
+export class GLBatch
+{
+    polys:number[] = []             // x, y, r, g, b, a per vertex (triangles)
+    segs:number[] = []              // x0, y0, x1, y1, hw, r, g, b, a
+    disks:number[] = []             // x, y, r, fill rgba, stroke rgba, sw
+    grads:{ x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[] }[] = []
+    sprites = new Map<string, number[]>()   // href -> x, y, w, h per sprite
+    /** view units per css pixel (for widths given in pixels) */
+    unitPerPx = 1
+
+    clear() { this.polys.length = 0; this.segs.length = 0; this.disks.length = 0; this.grads.length = 0; this.sprites.clear() }
+
+    /** A convex polygon (x0, y0, x1, y1, …). */
+    polygon(pts:ArrayLike<number>, c:RGBA) {
+        if (!c || pts.length < 6) return
+        const n = pts.length / 2
+        for (let i = 1; i < n - 1; i++)
+            this.polys.push(pts[0], pts[1], c[0], c[1], c[2], c[3], pts[2*i], pts[2*i+1], c[0], c[1], c[2], c[3], pts[2*i+2], pts[2*i+3], c[0], c[1], c[2], c[3])
+    }
+    /** A polyline (x0, y0, x1, y1, …) of this width (px: in css pixels, else view units). */
+    polyline(pts:ArrayLike<number>, width:number, px:boolean, c:RGBA, closed = false) {
+        if (!c || !(width > 0) || pts.length < 4) return
+        const hw = (px ? width * this.unitPerPx : width) / 2
+        const n = pts.length / 2
+        for (let i = 0; i < n - 1; i++) this.segs.push(pts[2*i], pts[2*i+1], pts[2*i+2], pts[2*i+3], hw, c[0], c[1], c[2], c[3])
+        if (closed) this.segs.push(pts[2*n-2], pts[2*n-1], pts[0], pts[1], hw, c[0], c[1], c[2], c[3])
+    }
+    /** A disk with radius r (view units) and a stroke (width sw, px: in css pixels). */
+    disk(x:number, y:number, r:number, fill:RGBA, stroke:RGBA, sw:number, px = false) {
+        if (!(r > 0) || (!fill && !stroke)) return
+        const f = fill || [0, 0, 0, 0], s = stroke || [0, 0, 0, 0]
+        this.disks.push(x, y, r, f[0], f[1], f[2], f[3], s[0], s[1], s[2], s[3], stroke ? (px ? sw * this.unitPerPx : sw) : 0)
+    }
+    /** A disk filled with a radial gradient (stops: offset 0..1 of the radius). */
+    gradientDisk(x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[]) {
+        if (r > 0 && stops.length) this.grads.push({ x, y, r, stops: stops.slice(0, 6) })
+    }
+    /** An image at x, y (top left) with w, h (view units). */
+    sprite(href:string, x:number, y:number, w:number, h:number) {
+        if (!href || !(w > 0) || !(h > 0)) return
+        let list = this.sprites.get(href)
+        if (!list) this.sprites.set(href, list = [])
+        list.push(x, y, w, h)
+    }
+}
+
+export interface ClipShape { kind:0 | 1 | 2, shape:[number, number, number, number], cos:number, sin:number }
+
+/** One canvas, one context: the frame's layers drawn in order. */
+export class WebGLRenderer
+{
+    readonly canvas:HTMLCanvasElement
+    readonly gl:WebGL2RenderingContext
+    readonly styles = new StyleResolver()
+    readonly batch = new GLBatch()
+    private progs:{ [k:string]: Program } = {}
+    private corner:WebGLBuffer
+    private buf:WebGLBuffer
+    private vaos:{ [k:string]: WebGLVertexArrayObject } = {}
+    private m = new Float32Array(9)
+    private px = 1                 // device pixels per view unit
+    private textures = new Map<string, { tex:WebGLTexture | null, ready:boolean }>()
+    private sized = false
+    private resize:ResizeObserver | null = null
+    /** called when something arrived that needs a frame (an image loaded) */
+    onNeedsFrame: ()=> void = ()=> {}
+
+    /** null when WebGL2 is not available (the caller uses the svg layers then). */
+    static create(container:HTMLElement, before:Element) : WebGLRenderer | null {
+        const canvas = document.createElement('canvas')
+        const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true, preserveDrawingBuffer: false })
+        if (!gl) return null
+        return new WebGLRenderer(container, before, canvas, gl)
+    }
+
+    private constructor(container:HTMLElement, before:Element, canvas:HTMLCanvasElement, gl:WebGL2RenderingContext) {
+        this.canvas = canvas
+        this.gl = gl
+        canvas.className = 'hypertree-webgl'
+        Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none' })
+        container.insertBefore(canvas, before)
+        // the svg above the canvas (a positioned element paints over a static one)
+        const svg = before as HTMLElement
+        if (svg.style && !svg.style.position && getComputedStyle(svg).position === 'static') svg.style.position = 'relative'
+        if (typeof ResizeObserver !== 'undefined') { this.resize = new ResizeObserver(()=> { this.sized = false; this.onNeedsFrame() }); this.resize.observe(canvas) }
+        this.progs.seg = this.program(SEGMENT_VS, SEGMENT_FS)
+        this.progs.disk = this.program(DISK_VS, DISK_FS)
+        this.progs.poly = this.program(POLY_VS, POLY_FS)
+        this.progs.grad = this.program(GRAD_VS, GRAD_FS)
+        this.progs.sprite = this.program(SPRITE_VS, SPRITE_FS)
+        // the tree on the GPU (view.webgl.nodes 'all', gpu-tree.ts): its own vertex shaders
+        this.progs.gseg = this.program(GPU_SEGMENT_VS, SEGMENT_FS)
+        this.progs.gdisk = this.program(GPU_DISK_VS, DISK_FS)
+        this.corner = gl.createBuffer()!
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.corner)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+        this.buf = gl.createBuffer()!
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+        // the theme changed (a stylesheet added, removed or replaced): the colors again
+        new MutationObserver(()=> { setTimeout(()=> { this.styles.clear(); this.onNeedsFrame() }, 60) })
+            .observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'disabled', 'media'] })
+    }
+
+    destroy() {
+        if (this.resize) this.resize.disconnect()
+        const lose = this.gl.getExtension('WEBGL_lose_context')
+        if (lose) lose.loseContext()
+        this.canvas.remove()
+    }
+
+    private program(vs:string, fs:string) : Program {
+        const gl = this.gl
+        const sh = (type:number, src:string)=> {
+            const s = gl.createShader(type)!
+            gl.shaderSource(s, src); gl.compileShader(s)
+            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('d3-hypertree webgl: ' + gl.getShaderInfoLog(s))
+            return s
+        }
+        const p = gl.createProgram()!
+        gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p)
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('d3-hypertree webgl: ' + gl.getProgramInfoLog(p))
+        const u:Program['u'] = {}, a:Program['a'] = {}
+        for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i)!.name.replace(/\[0\]$/, ''); u[n] = gl.getUniformLocation(p, n) }
+        for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(p, i)!.name; a[n] = gl.getAttribLocation(p, n) }
+        return { p, u, a }
+    }
+
+    /**
+     * A frame starts: the canvas sized to its element, the matrix from the plane's
+     * coordinates (group: an element in the plane, e.g. a layer's group) to the canvas,
+     * cleared. Returns false when there is nothing to draw on (no size).
+     */
+    begin(group:SVGGraphicsElement) : boolean {
+        const gl = this.gl, c = this.canvas
+        const dpr = window.devicePixelRatio || 1
+        if (!this.sized) {
+            const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr))
+            if (c.width !== w || c.height !== h) { c.width = w; c.height = h }
+            this.sized = true
+            const ctm = group.getScreenCTM(), r = c.getBoundingClientRect()
+            if (!ctm || !r.width || !r.height) { this.sized = false; return false }
+            // view units -> css px of the canvas -> clip space
+            const W = r.width, H = r.height
+            const a = ctm.a, b = ctm.b, cc = ctm.c, d = ctm.d, e = ctm.e - r.left, f = ctm.f - r.top
+            this.m.set([2 * a / W, -2 * b / H, 0, 2 * cc / W, -2 * d / H, 0, 2 * e / W - 1, 1 - 2 * f / H, 1])
+            const unitPx = Math.sqrt(Math.abs(a * d - b * cc))     // css px per view unit
+            this.px = unitPx * dpr
+            this.batch.unitPerPx = 1 / unitPx
+        }
+        gl.viewport(0, 0, c.width, c.height)
+        gl.clearColor(0, 0, 0, 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        return true
+    }
+
+    /** The batch drawn (a layer's) and emptied; clip: the plane's clip shape for it. */
+    flush(clip:ClipShape | null) {
+        const gl = this.gl, b = this.batch
+        if (b.polys.length) this.draw('poly', b.polys, 6, clip, (p)=> { this.attr(p, 'a_p', 2, 24, 0, 0); this.attr(p, 'a_color', 4, 24, 8, 0) }, ()=> gl.drawArrays(gl.TRIANGLES, 0, b.polys.length / 6))
+        if (b.segs.length) this.draw('seg', b.segs, 9, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_p0', 2, 36, 0, 1); this.attr(p, 'a_p1', 2, 36, 8, 1); this.attr(p, 'a_hw', 1, 36, 16, 1); this.attr(p, 'a_color', 4, 36, 20, 1) },
+                                     ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.segs.length / 9))
+        if (b.disks.length) this.draw('disk', b.disks, 12, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_c', 2, 48, 0, 1); this.attr(p, 'a_r', 1, 48, 8, 1); this.attr(p, 'a_fill', 4, 48, 12, 1); this.attr(p, 'a_stroke', 4, 48, 28, 1); this.attr(p, 'a_sw', 1, 48, 44, 1) },
+                                      ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.disks.length / 12))
+        for (const g of b.grads) {
+            const p = this.use('grad', clip)
+            gl.uniform3f(p.u.u_disk, g.x, g.y, g.r)
+            gl.uniform1i(p.u.u_n, g.stops.length)
+            gl.uniform1fv(p.u.u_off, new Float32Array([...g.stops.map(s=> s.offset), 0, 0, 0, 0, 0, 0].slice(0, 6)))
+            gl.uniform4fv(p.u.u_col, new Float32Array([...g.stops.flatMap(s=> s.color || [0, 0, 0, 0]), ...new Array(24).fill(0)].slice(0, 24)))
+            gl.bindVertexArray(this.vao('grad', p, ()=> this.cornerAttr(p, 0)))
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        }
+        for (const [href, rects] of b.sprites) {
+            const t = this.texture(href)
+            if (!t) continue
+            gl.activeTexture(gl.TEXTURE0)
+            gl.bindTexture(gl.TEXTURE_2D, t)
+            this.draw('sprite', rects, 4, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_rect', 4, 16, 0, 1) }, ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rects.length / 4))
+        }
+        b.clear()
+    }
+
+    /** A vertex array for static instance data: the corner quad and attrs ([name, floats, byte offset]) of buf. */
+    instanceVao(p:Program, buf:WebGLBuffer, attrs:[string, number, number][], stride:number) : WebGLVertexArrayObject {
+        const gl = this.gl, v = gl.createVertexArray()!
+        gl.bindVertexArray(v)
+        this.cornerAttr(p)
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+        for (const [name, size, offset] of attrs) {
+            const loc = p.a[name]
+            if (loc === undefined || loc < 0) continue
+            gl.enableVertexAttribArray(loc)
+            gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset)
+            gl.vertexAttribDivisor(loc, 1)
+        }
+        gl.bindVertexArray(null)
+        return v
+    }
+
+    /** A program in use with the frame's matrix, pixel scale and a clip shape. */
+    useProgram(name:string, clip:ClipShape | null) : Program { return this.use(name, clip) }
+
+    private use(name:string, clip:ClipShape | null) : Program {
+        const gl = this.gl, p = this.progs[name]
+        gl.useProgram(p.p)
+        gl.uniformMatrix3fv(p.u.u_m, false, this.m)
+        gl.uniform1f(p.u.u_px, this.px)
+        gl.uniform1i(p.u.u_clipKind, clip ? clip.kind : 0)
+        if (clip) { gl.uniform4f(p.u.u_clip, ...clip.shape); gl.uniform2f(p.u.u_clipRot, clip.cos, clip.sin) }
+        else gl.uniform2f(p.u.u_clipRot, 1, 0)
+        if (p.u.u_tex) gl.uniform1i(p.u.u_tex, 0)
+        return p
+    }
+    // the instance data of a draw: uploaded into the stream buffer
+    private draw(name:string, data:number[], stride:number, clip:ClipShape | null, attrs:(p:Program)=> void, call:()=> void) {
+        const gl = this.gl, p = this.use(name, clip)
+        gl.bindVertexArray(this.vao(name, p, ()=> attrs(p)))
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buf)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STREAM_DRAW)
+        call()
+        gl.bindVertexArray(null)
+    }
+    // one vertex array per program: the corner buffer and the stream buffer's layout
+    private vao(name:string, p:Program, setup:()=> void) : WebGLVertexArrayObject {
+        let v = this.vaos[name]
+        if (v) return v
+        const gl = this.gl
+        v = this.vaos[name] = gl.createVertexArray()!
+        gl.bindVertexArray(v)
+        setup()
+        return v
+    }
+    private cornerAttr(p:Program, divisor = 0) {
+        const gl = this.gl, loc = p.a.a_corner
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.corner)
+        gl.enableVertexAttribArray(loc)
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+        gl.vertexAttribDivisor(loc, divisor)
+    }
+    private attr(p:Program, name:string, size:number, stride:number, offset:number, divisor:number) {
+        const gl = this.gl, loc = p.a[name]
+        if (loc === undefined || loc < 0) return
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buf)
+        gl.enableVertexAttribArray(loc)
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset)
+        gl.vertexAttribDivisor(loc, divisor)
+    }
+
+    // an image's texture, loaded once; until it is there nothing is drawn for it
+    private texture(href:string) : WebGLTexture | null {
+        let t = this.textures.get(href)
+        if (t) return t.ready ? t.tex : null
+        t = { tex: null, ready: false }
+        this.textures.set(href, t)
+        const img = new Image()
+        img.onload = ()=> {
+            const gl = this.gl, tex = gl.createTexture()!
+            gl.bindTexture(gl.TEXTURE_2D, tex)
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+            gl.generateMipmap(gl.TEXTURE_2D)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+            t!.tex = tex; t!.ready = true
+            this.onNeedsFrame()
+        }
+        img.src = href
+        return null
+    }
+}
+
+/**
+ * The clip shape of the plane (the svg's clipPath: a circle, or a rect, maybe rotated by
+ * a transform), in view units.
+ */
+export function clipShapeOf(svg:SVGSVGElement, id:string) : ClipShape | null {
+    const shape = svg.querySelector(`[id="${id}"] > circle, [id="${id}"] > rect`)
+    if (!shape) return null
+    const t = shape.getAttribute('transform') || ''
+    const rot = +((t.match(/rotate\(\s*(-?[\d.e+-]+)/) || [])[1] || 0) * Math.PI / 180
+    const cos = Math.cos(rot), sin = Math.sin(rot)
+    const n = (a:string)=> +(shape.getAttribute(a) || 0)
+    if (shape.tagName === 'circle') return { kind: 1, shape: [n('r'), 0, 0, 0], cos, sin }
+    return { kind: 2, shape: [n('x'), n('y'), n('x') + n('width'), n('y') + n('height')], cos, sin }
+}

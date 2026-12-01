@@ -6,6 +6,8 @@ import { setClass, setStyle, attrs } from '../view/dom-write'
 import { StateDisplay, showsState } from './state-display'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
+import { GLContext, strokePath, diskGeodesic, widthOf } from '../webgl/draw'
+import type { GPULinkStyle } from '../webgl/gpu-tree'
 
 export type { ArcCurvature }
 
@@ -93,6 +95,52 @@ export class ArcLayer implements ILayer
     private path(d:N) : string {
         const p = this.view.projection
         return d.parent ? p.geodesic(d.cache, d.parent.cache, this.args.curvature) : stemPath(this.view, d, this.args.curvature)
+    }
+
+    // WebGL (view.renderer 'webgl'): the same arcs as polylines (the disk's directly, the
+    // other projections' from their path), the classes and the inline stroke as in svg;
+    // the links clipped like their svg group
+    public drawGL(gl:GLContext) : boolean {
+        const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
+        if (links && gl.gpu) { this.drawGPU(gl); return false }
+        const poincare = this.view.projection.kind === 'poincare'
+        for (const d of this.data()) {
+            let classes = this.args.className, stroke
+            if (links) {
+                if (showsState(this.args.hover, d, 'hover')) classes += ' hovered'
+                if (showsState(this.args.selection, d, 'selection')) classes += ' selected'
+                stroke = (d.pathes && d.pathes.finalcolor) || this.args.stroke(d)
+            } else {
+                if (d.pathes && d.pathes.isPartOfAnyHoverPath) classes += ' hovered-path'
+                if (d.pathes && d.pathes.isPartOfAnySelectionPath) classes += ' selected-path'
+                stroke = d.pathes && d.pathes.finalcolor
+            }
+            const paint = gl.styles.paint(g, 'path', classes, undefined, stroke)
+            if (!paint.stroke) continue
+            const w = widthOf(paint.width, this.args.strokeWidth(d))
+            if (poincare && d.parent) b.polyline(diskGeodesic(b, d.cache, d.parent.cache, this.args.curvature), w, paint.px, paint.stroke)
+            else strokePath(b, this.path(d), w, paint.px, paint.stroke)
+        }
+        return links
+    }
+
+    // view.webgl.nodes 'all': every link of the tree from the GPU tree; its color and its
+    // width at distScale 1 (the shader scales it by the distance)
+    private drawGPU(gl:GLContext) {
+        const g = this.d3updatePattern.group, f = gl.gpu!
+        const style:GPULinkStyle = n=> {
+            let classes = this.args.className
+            if (showsState(this.args.hover, n, 'hover')) classes += ' hovered'
+            if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
+            const paint = gl.styles.paint(g, 'path', classes, undefined, (n.pathes && n.pathes.finalcolor) || this.args.stroke(n))
+            if (!paint.stroke) return null
+            const ds = n.distScale
+            n.distScale = 1
+            const w = widthOf(paint.width, this.args.strokeWidth(n))
+            n.distScale = ds
+            return { color: paint.stroke, hw0: (paint.px ? w * gl.batch.unitPerPx : w) / 2 }
+        }
+        f.tree.drawLinks(f.root, style, this.args.curvature, gl.reason !== 'transform', f.P, f.θ, f.proj, f.clip)
     }
 
     private attach() {

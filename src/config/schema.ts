@@ -150,6 +150,20 @@ export interface ViewOptions {
     growth:         Growth | null
     diskSize:       number                           // the diameter of the disk in the square view (.96); > 1: beyond the view
     clipRadius:     number                           // the radius of the clip circle of the disk
+    // how the layers are drawn: 'svg' every layer an svg group (default); 'webgl' one
+    // canvas under the svg for the layers that can (background, cells, links, paths, stem,
+    // nodes, emoji disks, emojis), the others (labels, the highlight marker, the mouse)
+    // in the svg above (webgl/renderer.ts; without WebGL2: svg)
+    renderer:       'svg' | 'webgl'
+    webgl:          WebGLOptions
+}
+
+/** The WebGL renderer (view.renderer 'webgl'). */
+export interface WebGLOptions {
+    // which nodes and links the canvas draws: 'filtered' the ones the weight filter shows
+    // (as svg); 'all' every node and link of the tree, transformed on the GPU (the filter
+    // still chooses the cells, labels, emojis and paths)
+    nodes:          'filtered' | 'all'
 }
 
 /** The layer stack (layers/index.ts). */
@@ -484,6 +498,8 @@ export const coreDefaults = () : HypertreeArgs => ({
         projection:         { type: 'poincare' },
         growth:             null,
         diskSize:           .96,
+        renderer:           'svg',
+        webgl:              { nodes: 'filtered' },
         clipRadius:         1,
     },
     draw: {

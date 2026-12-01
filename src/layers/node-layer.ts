@@ -4,6 +4,8 @@ import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
 import { showsState, StateDisplay } from './state-display'
+import { GLContext, widthOf, translateScale } from '../webgl/draw'
+import type { GPUNodeStyle } from '../webgl/gpu-tree'
 
 export interface NodeLayerArgs extends StateLayerArgs
 {
@@ -89,6 +91,50 @@ export class NodeLayer implements ILayer
     }
 
     // the radius: the layer's r, larger for nodes with hidden children (lazyScale)
+    // WebGL (view.renderer 'webgl'): disks at the transform's position and scale, the
+    // classes and inline styles as in svg (the stroke scales with the disk, as in svg)
+    public drawGL(gl:GLContext) : boolean {
+        const b = gl.batch, g = this.d3updatePattern.group
+        if (gl.gpu && !this.args.data) { this.drawGPU(gl); return false }
+        for (const d of this.data()) {
+            let classes = this.args.className
+            if (!d.parent) classes += ' root'
+            else classes += ' leaf'
+            if ((!d.children || !d.children.length) && d.data && d.data.numLeafs) classes += ' exit'
+            if (d.hasOutChildren) classes += ' lazy'
+            if (showsState(this.args.hover, d, 'hover')) classes += ' hovered'
+            if (showsState(this.args.selection, d, 'selection')) classes += ' selected'
+            const lc = d.pathes && d.pathes.labelcolor
+            const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
+            const t = translateScale(this.args.transform(d)), sw = widthOf(paint.width, 1)
+            b.disk(t.tx, t.ty, this.radius(d) * t.s, paint.fill, paint.stroke, paint.px ? sw : sw * t.s, paint.px)
+        }
+        return false
+    }
+
+    // view.webgl.nodes 'all': every node of the tree that option show asks for (without the
+    // filter: innerleaves are the leaves and the root), from the GPU tree, at distScale 1
+    private drawGPU(gl:GLContext) {
+        const g = this.d3updatePattern.group, f = gl.gpu!, show = this.args.show
+        const test = typeof show === 'function' ? show : show === 'all' ? ()=> true : show === 'leaves' ? isLeaf : (n:N)=> isLeaf(n) || !n.parent
+        const style:GPUNodeStyle = n=> {
+            if (!test(n)) return null
+            let classes = this.args.className + (n.parent ? ' leaf' : ' root')
+            if ((!n.children || !n.children.length) && n.data && n.data.numLeafs) classes += ' exit'
+            if (showsState(this.args.hover, n, 'hover')) classes += ' hovered'
+            if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
+            const lc = n.pathes && n.pathes.labelcolor
+            const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(n), lc || this.args.stroke(n), lc || this.args.strokeWidth(n))
+            const ds = n.distScale
+            n.distScale = 1
+            const s = translateScale(this.args.transform(n)).s, r = this.args.r(n) * s
+            n.distScale = ds
+            const sw = widthOf(paint.width, 1)
+            return { r0: r, fill: paint.fill, stroke: paint.stroke, sw0: paint.px ? sw * gl.batch.unitPerPx : sw * s }
+        }
+        f.tree.drawNodes(f.root, style, gl.reason !== 'transform', f.P, f.θ, f.proj)
+    }
+
     private radius(d:N) {
         const r = this.args.r(d)
         return d.hasOutChildren ? r * this.args.lazyScale : r

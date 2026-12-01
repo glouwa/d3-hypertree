@@ -421,6 +421,10 @@ new hyt.Hypertree(
             growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
             clipRadius:         number                     // the clip circle of the disk (default 1)
+            renderer:           'svg' | 'webgl'            // 'webgl': the geometric layers (background, cells, links, nodes, emoji disks, images) on one WebGL2 canvas below the svg, the labels stay svg (default 'svg'; without WebGL2: svg)
+            webgl: {
+                nodes:          'filtered' | 'all'         // what the canvas draws: the filter's visible nodes (default), or the whole tree on the GPU (the transformation in the shader; disk and Schwarz–Christoffel, other projections: filtered)
+            }
         }
         draw: {                                            // what the layers draw with
             node: {
@@ -533,4 +537,4 @@ the view (the node in the center stays where it was) and the selection. Both ret
 
 ---
 
-Created 2017-11-01 · Last edit 2026-11-30
+Created 2017-11-01 · Last edit 2026-12-01

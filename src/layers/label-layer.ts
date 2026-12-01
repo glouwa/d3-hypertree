@@ -9,6 +9,7 @@ import { DEFAULT_MAX_LABELS } from '../filter/labels'
 import { sizeAt, labelSizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom } from './label-geometry'
 import { captionFactor }   from './caption-px'
 import { captionBox }      from './label-measure'
+import { GLContext }       from '../webgl/draw'
 
 export interface LabelLayerArgs extends LabelChoiceLayerArgs
 {
@@ -123,17 +124,37 @@ export class LabelLayer implements ILayer
 
     // the size: draw.caption.shrinkAtRim times a text label's draw.caption.size
     // (labelSizeAt; the offset follows it), or an emoji's scale, twice as large (sizeAt)
-    private transform(d:N, i?, v?) : string {
+    private place(d:N, i?, v?) : { x:number, y:number, k:number } {
         const emoji = this.args.kind === 'emoji', delta = this.args.delta(d, i, v)
         const f = offsetFactor(this.view, d) * (emoji ? 1 : captionFactor(<any>this.view.hypertree, d))
         const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2 : labelSizeAt(this.view, d)
-        return ` translate(${d.cache.re + delta.re*f} ${d.cache.im + delta.im*f}) scale(${k})`
+        return { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
+    }
+    private transform(d:N, i?, v?) : string {
+        const p = this.place(d, i, v)
+        return ` translate(${p.x} ${p.y}) scale(${p.k})`
+    }
+    // the layer's data: its channel or function
+    private items() : N[] { return typeof this.args.data === 'function' ? (<any>this.args.data)(this) || [] : layerData(this.view, this.args.data) }
+
+    // WebGL (view.renderer 'webgl'): only as bitmaps (asImage: the emojis); text stays svg
+    public canDrawGL() : boolean { return !!this.args.asImage }
+    public drawGL(gl:GLContext) : boolean {
+        const b = gl.batch, g = this.d3updatePattern.group, className = this.args.className
+        const linux = navigator.platform.includes('inux')
+        this.items().forEach((d:N, i:number, v:N[])=> {
+            const image = textImage(g, className + (linux && d.precalc.icon ? ' caption-icon' : ''), this.args.text(d), this.args.kind === 'emoji')
+            if (!image) return
+            const p = this.place(d, i, v)
+            b.sprite(image.href, p.x + p.k * image.x, p.y + p.k * image.y, p.k * image.w, p.k * image.h)
+        })
+        return false
     }
 
     private attach() {
         const $this = this
         const offset = (d, i, v)=> this.transform(d, i, v)
-        const data = ()=> typeof this.args.data === 'function' ? (<any>this.args.data)(this) || [] : layerData(this.view, this.args.data)
+        const data = ()=> this.items()
 
         // option asImage: every text as a cached bitmap (see textImage)
         if (this.args.asImage) {
