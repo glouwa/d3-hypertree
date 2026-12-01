@@ -146,6 +146,91 @@ test('webgl: the rectangle (Schwarz–Christoffel) and a turned view draw too', 
     expectNoErrors(errors)
 })
 
+test('webgl: a half-transparent curve is drawn once along its length, its ends round (no overlapping joins: no beads)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(() => {
+        const gl = harness.ht.unitdisk.layerStack.gl, b = gl.batch
+        gl.begin(harness.ht.unitdisk.layerStack.mainSvgGroup.node())
+        // an arc around (0, 0) of radius .5 from angle 0 to 2 (radians), 6 px wide, blue at alpha .5
+        const arc = [.5, 0, .5 * Math.cos(2), .5 * Math.sin(2), 0, 0, 2]
+        b.curve(arc, 6, true, [0, 0, 1, .5])
+        gl.flush(null)
+        // the canvas pixel of a view position: the matrix view units -> clip space (renderer.m)
+        const m = gl.m, c = gl.canvas, ctx = gl.gl
+        const pixel = (x, y) => {
+            const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]
+            const px = Math.round((cx + 1) / 2 * c.width), py = Math.round((cy + 1) / 2 * c.height)
+            const out = new Uint8Array(4)
+            ctx.readPixels(px, py, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, out)
+            return out[3]
+        }
+        const along = []
+        for (let i = 2; i <= 98; i++) { const a = 2 * i / 100; along.push(pixel(.5 * Math.cos(a), .5 * Math.sin(a))) }
+        // beyond the start by a third of the half width (inside the round end) and by two half widths (outside)
+        const hw = 3 * b.unitPerPx
+        return { min: Math.min(...along), max: Math.max(...along), capIn: pixel(.5, -hw / 3), capOut: pixel(.5, -hw * 2) }
+    })
+    // alpha .5 everywhere along it (a join drawn twice: .75)
+    expect(r.min).toBeGreaterThan(110)
+    expect(r.max).toBeLessThan(145)
+    expect(r.capIn).toBeGreaterThan(100)
+    expect(r.capOut).toBe(0)
+    expectNoErrors(errors)
+})
+
+test('webgl: a layer group\'s CSS opacity composites the group once, as svg (#path-arcs: overlaps add nothing)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(() => {
+        const st = harness.ht.unitdisk.layerStack, gl = st.gl, b = gl.batch
+        const groupOpacity = gl.styles.groupOpacity(st.layers['path-arcs'].d3updatePattern.group)
+        gl.begin(st.mainSvgGroup.node())
+        // two curves at alpha .9 crossing at (0, 0), in one group with the theme's opacity
+        gl.beginGroup(groupOpacity)
+        b.curve([-.4, 0, .4, 0, 0, 0, 0], 8, true, [1, .6, 0, .9])
+        b.curve([0, -.4, 0, .4, 0, 0, 0], 8, true, [1, .6, 0, .9])
+        gl.flush(null)
+        gl.endGroup()
+        const m = gl.m, c = gl.canvas, ctx = gl.gl
+        const alpha = (x, y) => { const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]; const out = new Uint8Array(4); ctx.readPixels(Math.round((cx + 1) / 2 * c.width), Math.round((cy + 1) / 2 * c.height), 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, out); return out[3] }
+        return { groupOpacity, single: alpha(.2, 0), crossing: alpha(0, 0) }
+    })
+    expect(r.groupOpacity).toBeCloseTo(.3, 3)                 // the theme's #path-arcs
+    // a single curve: .9 × .3 (= 69 of 255)
+    expect(Math.abs(r.single - .27 * 255)).toBeLessThan(4)
+    // where they cross: .99 × .3 (= 76), not .27 + .27 · .73 (= 119) as drawn one by one
+    expect(r.crossing).toBeLessThan(r.single + 10)
+    expectNoErrors(errors)
+})
+
+test('webgl nodes all: the hover path\'s links and the hovered node are drawn over the GPU tree', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'all' } })}`)
+    const box = await diskBox(page)
+    await page.mouse.move(box.x + box.width * .62, box.y + box.height * .4, { steps: 4 })
+    await expect.poll(() => page.evaluate(() => !!harness.ht.unitdisk.cache.unculledNodes.find(n => n.hovered))).toBe(true)
+    const r = await page.evaluate(async () => {
+        const st = harness.ht.unitdisk.layerStack, b = st.gl.batch
+        // what the batch gets per layer in one frame (the GPU tree draws its own buffers)
+        const counts = {}
+        const curve = b.curve.bind(b), disk = b.disk.bind(b)
+        let layer = ''
+        b.curve = (...a) => { counts[layer + ' curves'] = (counts[layer + ' curves'] || 0) + 1; return curve(...a) }
+        b.disk = (...a) => { counts[layer + ' disks'] = (counts[layer + ' disks'] || 0) + 1; return disk(...a) }
+        for (const l of st.glLayers) { const f = l.drawGL.bind(l); l.drawGL = ctx => { layer = l.name; return f(ctx) } }
+        harness.ht.update.transformation()
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const ns = harness.ht.unitdisk.cache.unculledNodes
+        return { counts, onPath: ns.filter(n => n.pathes && n.pathes.isPartOfAnyHoverPath && n.parent).length, gpu: !!st.gpuTree }
+    })
+    expect(r.gpu).toBe(true)
+    expect(r.onPath).toBeGreaterThan(0)
+    expect(r.counts['link-arcs curves']).toBe(r.onPath)          // only the path's links, over the GPU's
+    expect(r.counts['nodes disks'] || 0).toBeLessThanOrEqual(1)    // the hovered node (when it has a disk)
+    expectNoErrors(errors)
+})
+
 // the canvas drawn again: which pixels are marks (not transparent, not the background's
 // most common color), kept in the page as window[key]; returns their number
 const markMask = (page, key) => page.evaluate(key => {
@@ -207,8 +292,8 @@ test('webgl nodes all: every node and link of the tree on the GPU, more than the
     await waitForStable(page)
     const all = await canvasPixels(page)
     expect(all.marks).toBeGreaterThan(filtered.marks)
-    // the GPU tree was built and draws: the links of all 3280 nodes
-    expect(await page.evaluate(() => harness.ht.unitdisk.layerStack.gpuTree && harness.ht.unitdisk.layerStack.gpuTree.segs > 3000)).toBe(true)
+    // the GPU tree was built and draws: the links of all 3280 nodes (one curve each)
+    expect(await page.evaluate(() => harness.ht.unitdisk.layerStack.gpuTree && harness.ht.unitdisk.layerStack.gpuTree.links > 3000)).toBe(true)
     // a drag: the base stays, only the uniforms change (the tree moves)
     const box = await diskBox(page)
     await page.mouse.move(box.x + box.width * .6, box.y + box.height * .5)

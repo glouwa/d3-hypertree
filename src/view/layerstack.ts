@@ -4,7 +4,7 @@ import { LayerSpec }   from '../config/schema'
 import { mergeInto }   from '../config/resolve'
 import { layerTypes, defaultLayers } from '../layers'
 import { planes, planeOf, compositedPlanes, compositing } from './planes'
-import { WebGLRenderer, clipShapeOf } from '../webgl/renderer'
+import { WebGLRenderer, clipShapeOf, ClipShape } from '../webgl/renderer'
 import { GPUTree, gpuProjection } from '../webgl/gpu-tree'
 import type { GLContext } from '../webgl/draw'
 
@@ -139,7 +139,25 @@ export class LayerStack
         if (!gl.begin(<any>this.mainSvgGroup.node())) return
         const svg = <SVGSVGElement>ud.view.parent
         const clip = clipShapeOf(svg, 'circle-clip' + ud.args.model.view.clipRadius)
-        const ctx:GLContext = { batch: gl.batch, styles: gl.styles, svg, reason, gpu: null }
+        // a layer (or a part of one) as one group with its svg group's CSS opacity
+        // (#path-arcs, #stem-path: .3), as svg composites it: drawn into a texture, laid
+        // over the canvas once (WebGLRenderer.beginGroup)
+        // (a part of a layer: flushed with the clip shape, the stem's path is clipped)
+        const group = (g:Element | null, draw:()=> void)=> {
+            const o = g ? gl.styles.groupOpacity(g) : 1
+            if (!(o < 1)) { draw(); return }
+            gl.flush(clip)                  // what the layer drew before: outside the group
+            draw()
+            composite(o, clip)
+        }
+        // the batch drawn as one group with opacity o: the texture only when there is
+        // something to draw (no path: no texture, no full-screen quad)
+        const composite = (o:number, c:ClipShape | null)=> {
+            const own = o < 1 && !gl.batch.empty && gl.beginGroup(o)
+            gl.flush(c)
+            if (own) gl.endGroup()
+        }
+        const ctx:GLContext = { batch: gl.batch, styles: gl.styles, svg, reason, gpu: null, group }
         // view.webgl.nodes 'all': the whole tree on the GPU (the disk and the rectangle;
         // another projection: the filtered nodes), its base again when needed
         const proj = ud.args.model.view.webgl.nodes === 'all' && ht.data ? gpuProjection(ud.args.projection) : null
@@ -154,8 +172,11 @@ export class LayerStack
             if (layer.args.invisible || (animating && layer.args.hideOnDrag)) continue
             if (treeHidden && planeOf(layer) !== 'disk') continue      // (showTree: only the disk)
             const t0 = performance.now()
+            // (a layer whose group has an opacity draws only into the batch; the layers that
+            // draw on the GPU directly, links and nodes with the GPU tree, have none)
+            const g = (<any>layer).d3updatePattern && (<any>layer).d3updatePattern.group
             const clipped = layer.drawGL(ctx)
-            gl.flush(clipped ? clip : null)
+            composite(g ? gl.styles.groupOpacity(g) : 1, clipped ? clip : null)
             timings.push(performance.now() - t0)
             names.push(layer.name)
         }

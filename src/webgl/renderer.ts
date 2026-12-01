@@ -4,14 +4,17 @@
 // emoji disks and emojis) do so in their order, every frame; the others (labels, the
 // highlight marker, the mouse capture, …) stay in the svg above.
 //
-// A layer draws into a batch (GLBatch): convex polygons, polylines, disks, gradient disks
-// and sprites in view units (the plane's coordinates, as the svg layers). After a layer,
-// its batch is drawn: polygons, polylines, disks, gradient disks, sprites. Widths and radii
-// are view units or screen pixels; colors come from the theme's CSS (webgl/styles.ts).
-// Antialiasing in the fragment shaders (distance to the segment or the circle).
+// A layer draws into a batch (GLBatch): convex polygons, polylines (the outlines of the
+// background and the cells), curves (links, paths, the stem: one instance per line, quadratic
+// or circular arc, the strip computed in the vertex shader), disks, gradient disks and
+// sprites in view units (the plane's coordinates, as the svg layers). After a layer, its
+// batch is drawn in that order. Widths and radii are view units or screen pixels; colors
+// come from the theme's CSS (webgl/styles.ts). Antialiasing in the fragment shaders
+// (distance to the segment, the curve's middle line or the circle).
 
 import { StyleResolver, RGBA, Paint } from './styles'
-import { GPU_SEGMENT_VS, GPU_DISK_VS } from './gpu-tree'
+import { CURVE_VS, CURVE_SEGMENTS, CURVE_VERTICES, GPU_DISK_VS } from './gpu-tree'
+import { Curve, curveLength } from './path-points'
 
 export type { RGBA, Paint }
 
@@ -61,6 +64,33 @@ void main() {
     if (a <= 0.0) discard;
     o = vec4(v_color.rgb * v_color.a, v_color.a) * a;
 }`
+
+// a curve (gpu-tree.ts CURVE_VS: a strip along it): the distance from its middle line is
+// the strip's cross coordinate (v_d), so no join overlaps (half-transparent paths showed
+// beads where the capsules of a polyline overlapped, until 2026-12-01)
+const CURVE_FS = FS_HEAD + `
+in vec2 v_p; in float v_d; in float v_u; in float v_hw; in vec4 v_color;
+void main() {
+    if (outside(v_p)) discard;
+    float dpx = length(vec2(v_u, v_d)) * u_px, hwpx = v_hw * u_px;     // (v_u: the round ends)
+    float a = clamp(max(hwpx, 0.5) - dpx + 0.5, 0.0, 1.0) * min(1.0, hwpx * 2.0);
+    if (a <= 0.0) discard;
+    o = vec4(v_color.rgb * v_color.a, v_color.a) * a;
+}`
+
+// a group laid over the canvas once with its opacity (beginGroup / endGroup): the texture
+// it was drawn into, premultiplied, times the opacity
+const COMPOSITE_VS = `#version 300 es
+precision highp float;
+in vec2 a_corner;
+out vec2 v_uv;
+void main() { v_uv = a_corner * 0.5 + 0.5; gl_Position = vec4(a_corner, 0.0, 1.0); }`
+const COMPOSITE_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_tex; uniform float u_opacity;
+out vec4 o;
+void main() { o = texture(u_tex, v_uv) * u_opacity; }`
 
 // a disk with a stroke (centered on the radius, as in svg)
 const DISK_VS = VS_HEAD + `
@@ -130,18 +160,24 @@ void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv); if (o.a <= 0.
 
 export type Program = { p:WebGLProgram, u:{ [name:string]: WebGLUniformLocation | null }, a:{ [name:string]: number } }
 
+/** Floats per curve instance (GLBatch.curves, the GPU tree's links). */
+export const CURVE_STRIDE = 13
+
 /** What a layer draws into, in view units (GLBatch.px: view units per css pixel). */
 export class GLBatch
 {
     polys:number[] = []             // x, y, r, g, b, a per vertex (triangles)
     segs:number[] = []              // x0, y0, x1, y1, hw, r, g, b, a
+    curves:number[] = []            // ax, ay, bx, by, cx, cy, sweep, segments, hw, r, g, b, a (CURVE_STRIDE)
     disks:number[] = []             // x, y, r, fill rgba, stroke rgba, sw
     grads:{ x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[] }[] = []
     sprites = new Map<string, number[]>()   // href -> x, y, w, h per sprite
     /** view units per css pixel (for widths given in pixels) */
     unitPerPx = 1
 
-    clear() { this.polys.length = 0; this.segs.length = 0; this.disks.length = 0; this.grads.length = 0; this.sprites.clear() }
+    clear() { this.polys.length = 0; this.segs.length = 0; this.curves.length = 0; this.disks.length = 0; this.grads.length = 0; this.sprites.clear() }
+    /** Nothing to draw (a group with an opacity then needs no texture: layerstack.ts). */
+    get empty() : boolean { return !this.polys.length && !this.segs.length && !this.curves.length && !this.disks.length && !this.grads.length && !this.sprites.size }
 
     /** A convex polygon (x0, y0, x1, y1, …). */
     polygon(pts:ArrayLike<number>, c:RGBA) {
@@ -157,6 +193,18 @@ export class GLBatch
         const n = pts.length / 2
         for (let i = 0; i < n - 1; i++) this.segs.push(pts[2*i], pts[2*i+1], pts[2*i+2], pts[2*i+3], hw, c[0], c[1], c[2], c[3])
         if (closed) this.segs.push(pts[2*n-2], pts[2*n-1], pts[0], pts[1], hw, c[0], c[1], c[2], c[3])
+    }
+    /**
+     * A curve (path-points.ts Curve: a line, a quadratic, a circular arc) of this width
+     * (px: in css pixels, else view units): one instance, the strip computed in the vertex
+     * shader with a point every ~6 px of its length (1 to CURVE_SEGMENTS).
+     */
+    curve(k:Curve, width:number, px:boolean, c:RGBA) {
+        if (!c || !(width > 0)) return
+        const hw = (px ? width * this.unitPerPx : width) / 2
+        const n = k[6] === 0 && k[4] === (k[0] + k[2]) / 2 && k[5] === (k[1] + k[3]) / 2 ? 1
+                : Math.max(1, Math.min(CURVE_SEGMENTS, Math.round(curveLength(k) / this.unitPerPx / 6)))
+        this.curves.push(k[0], k[1], k[2], k[3], k[4], k[5], k[6], n, hw, c[0], c[1], c[2], c[3])
     }
     /** A disk with radius r (view units) and a stroke (width sw, px: in css pixels). */
     disk(x:number, y:number, r:number, fill:RGBA, stroke:RGBA, sw:number, px = false) {
@@ -194,6 +242,11 @@ export class WebGLRenderer
     private px = 1                 // device pixels per view unit
     private textures = new Map<string, { tex:WebGLTexture | null, ready:boolean }>()
     private sized = false
+    // the group being drawn into the texture (beginGroup): its opacity; null: none
+    private groupOpacity:number | null = null
+    private fbo:WebGLFramebuffer | null = null
+    private fboTex:WebGLTexture | null = null
+    private fboSize:[number, number] = [0, 0]
     private resize:ResizeObserver | null = null
     /** called when something arrived that needs a frame (an image loaded) */
     onNeedsFrame: ()=> void = ()=> {}
@@ -221,9 +274,12 @@ export class WebGLRenderer
         this.progs.poly = this.program(POLY_VS, POLY_FS)
         this.progs.grad = this.program(GRAD_VS, GRAD_FS)
         this.progs.sprite = this.program(SPRITE_VS, SPRITE_FS)
-        // the tree on the GPU (view.webgl.nodes 'all', gpu-tree.ts): its own vertex shaders
-        this.progs.gseg = this.program(GPU_SEGMENT_VS, SEGMENT_FS)
+        // the links and paths, also of the tree on the GPU (gpu-tree.ts: the Möbius map and
+        // the projection in the shader)
+        this.progs.curve = this.program(CURVE_VS, CURVE_FS)
+        // the tree on the GPU (view.webgl.nodes 'all', gpu-tree.ts): its node disks
         this.progs.gdisk = this.program(GPU_DISK_VS, DISK_FS)
+        this.progs.composite = this.program(COMPOSITE_VS, COMPOSITE_FS)
         this.corner = gl.createBuffer()!
         gl.bindBuffer(gl.ARRAY_BUFFER, this.corner)
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
@@ -287,12 +343,59 @@ export class WebGLRenderer
         return true
     }
 
+    /**
+     * A group with an opacity below 1 (StyleResolver.groupOpacity) starts: what is drawn
+     * until endGroup goes into a texture of the canvas's size, which endGroup lays over the
+     * canvas once with the opacity, as svg composites a group with CSS opacity. Overlapping
+     * elements in it (the round ends of a path's links at a node) do not add up then: drawn
+     * one by one with .3 each they made darker spots (2026-12-01). Opacity 1, or a group
+     * already open: drawn directly (false).
+     */
+    beginGroup(opacity:number) : boolean {
+        if (!(opacity < 1) || this.groupOpacity !== null) return false
+        const gl = this.gl, w = this.canvas.width, h = this.canvas.height
+        if (!this.fbo || this.fboSize[0] !== w || this.fboSize[1] !== h) {
+            if (!this.fbo) { this.fbo = gl.createFramebuffer()!; this.fboTex = gl.createTexture()! }
+            gl.bindTexture(gl.TEXTURE_2D, this.fboTex)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+            for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+                gl.texParameteri(gl.TEXTURE_2D, p, v)
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo)
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.fboTex, 0)
+            this.fboSize = [w, h]
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo)
+        gl.viewport(0, 0, w, h)
+        gl.clearColor(0, 0, 0, 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        this.groupOpacity = opacity
+        return true
+    }
+    /** The group of beginGroup laid over the canvas with its opacity. */
+    endGroup() {
+        if (this.groupOpacity === null) return
+        const gl = this.gl, p = this.progs.composite, o = this.groupOpacity
+        this.groupOpacity = null
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height)
+        gl.useProgram(p.p)
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, this.fboTex)
+        gl.uniform1i(p.u.u_tex, 0)
+        gl.uniform1f(p.u.u_opacity, o)
+        gl.bindVertexArray(this.vao('composite', p, ()=> this.cornerAttr(p, 0)))
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        gl.bindVertexArray(null)
+    }
+
     /** The batch drawn (a layer's) and emptied; clip: the plane's clip shape for it. */
     flush(clip:ClipShape | null) {
         const gl = this.gl, b = this.batch
         if (b.polys.length) this.draw('poly', b.polys, 6, clip, (p)=> { this.attr(p, 'a_p', 2, 24, 0, 0); this.attr(p, 'a_color', 4, 24, 8, 0) }, ()=> gl.drawArrays(gl.TRIANGLES, 0, b.polys.length / 6))
         if (b.segs.length) this.draw('seg', b.segs, 9, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_p0', 2, 36, 0, 1); this.attr(p, 'a_p1', 2, 36, 8, 1); this.attr(p, 'a_hw', 1, 36, 16, 1); this.attr(p, 'a_color', 4, 36, 20, 1) },
                                      ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.segs.length / 9))
+        if (b.curves.length) this.draw('curve', b.curves, CURVE_STRIDE, clip, (p)=> this.curveAttrs(p, this.buf),
+                                       ()=> { this.identityMap(this.progs.curve); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CURVE_VERTICES, b.curves.length / CURVE_STRIDE) })
         if (b.disks.length) this.draw('disk', b.disks, 12, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_c', 2, 48, 0, 1); this.attr(p, 'a_r', 1, 48, 8, 1); this.attr(p, 'a_fill', 4, 48, 12, 1); this.attr(p, 'a_stroke', 4, 48, 28, 1); this.attr(p, 'a_sw', 1, 48, 44, 1) },
                                       ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.disks.length / 12))
         for (const g of b.grads) {
@@ -331,6 +434,25 @@ export class WebGLRenderer
         return v
     }
 
+    /** The curve program's instance attributes in buf (CURVE_STRIDE floats per curve). */
+    curveAttrs(p:Program, buf:WebGLBuffer) {
+        const gl = this.gl, s = CURVE_STRIDE * 4
+        for (const [name, size, offset] of <[string, number, number][]>[['a_a', 2, 0], ['a_b', 2, 8], ['a_c', 2, 16], ['a_sweep', 1, 24], ['a_n', 1, 28], ['a_hw', 1, 32], ['a_color', 4, 36]]) {
+            const loc = p.a[name]
+            if (loc === undefined || loc < 0) continue
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+            gl.enableVertexAttribArray(loc)
+            gl.vertexAttribPointer(loc, size, gl.FLOAT, false, s, offset)
+            gl.vertexAttribDivisor(loc, 1)
+        }
+    }
+    // the curve program for curves in view units: no Möbius map, no projection, sizes as given
+    private identityMap(p:Program) {
+        const gl = this.gl
+        gl.uniform2f(p.u.u_ma, 1, 0); gl.uniform2f(p.u.u_mb, 0, 0); gl.uniform2f(p.u.u_mc, 0, 0); gl.uniform2f(p.u.u_md, 1, 0)
+        gl.uniform1i(p.u.u_proj, 0); gl.uniform2f(p.u.u_rot, 1, 0); gl.uniform1f(p.u.u_scale0, 1); gl.uniform1i(p.u.u_sizes, 0)
+    }
+
     /** A program in use with the frame's matrix, pixel scale and a clip shape. */
     useProgram(name:string, clip:ClipShape | null) : Program { return this.use(name, clip) }
 
@@ -366,6 +488,7 @@ export class WebGLRenderer
     }
     private cornerAttr(p:Program, divisor = 0) {
         const gl = this.gl, loc = p.a.a_corner
+        if (loc === undefined || loc < 0) return           // (the curve program: gl_VertexID)
         gl.bindBuffer(gl.ARRAY_BUFFER, this.corner)
         gl.enableVertexAttribArray(loc)
         gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)

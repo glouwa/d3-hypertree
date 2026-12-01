@@ -5,11 +5,10 @@ import { GLBatch, ClipShape } from './renderer'
 import { StyleResolver } from './styles'
 import type { GPUTree, GPUProjection } from './gpu-tree'
 import type { N } from '../data/n'
-import { pathPolylines, arcPoints, translateScale } from './path-points'
-import { diskArc } from '../projection/bend'
+import { pathCurves, translateScale, geodesicCurve } from './path-points'
 import { C } from '../geometry/hyperbolic-math'
 
-export { translateScale }
+export { translateScale, geodesicCurve }
 
 export interface GLContext {
     batch:  GLBatch
@@ -19,6 +18,13 @@ export interface GLContext {
     reason: 'data' | 'transform' | 'style'
     /** view.webgl.nodes 'all': the whole tree on the GPU (the links and nodes layers draw it) */
     gpu:    GPUFrame | null
+    /**
+     * Draws what draw puts into the batch as one group with the CSS opacity of the svg
+     * group g (and its ancestors), as svg composites it: for a part of a layer in another
+     * group than the layer's own (the stem's path, #stem-path). The layer stack does this
+     * for every layer with its own group.
+     */
+    group:  (g:Element, draw:()=> void)=> void
 }
 
 /** The GPU tree's frame (gpu-tree.ts): the tree, the view, the projection's shader form. */
@@ -34,27 +40,12 @@ export interface GPUFrame {
 /** A stroke's width: the CSS's (or the inline style's) when it sets one, else the element's own. */
 export const widthOf = (cssWidth:number | null, own:number) : number => cssWidth !== null ? cssWidth : own
 
-/** The samples of a curve this long (view units) on the screen: one every ~6 px, 2 to 20. */
-export const samplesFor = (b:GLBatch, length:number) : number => Math.max(2, Math.min(20, Math.round(length / b.unitPerPx / 6)))
-
-/** A path string (a geodesic, the stem) drawn as polylines. */
+/** A path string (a geodesic of another projection, the stem) drawn as its curves. */
 export function strokePath(b:GLBatch, d:string, width:number, px:boolean, color:any) {
     if (!color || !d) return
-    for (const p of pathPolylines(d, 10)) b.polyline(p, width, px, color)
+    for (const c of pathCurves(d)) b.curve(c, width, px, color)
 }
 
-/**
- * The points of a disk geodesic from a to b (view positions of the Poincaré disk, maybe
- * turned: a rotation keeps the arcs), as the svg's arc (bend.ts diskArc, arcPath): the
- * minor arc on the side away from its circle's center.
- */
-export function diskGeodesic(b:GLBatch, a:C, z:C, curvature:number) : number[] {
-    const arc = diskArc(a, z, curvature)
-    if (!arc) return [a.re, a.im, z.re, z.im]
-    const cross = (z.re - a.re) * (arc.c.im - a.im) - (z.im - a.im) * (arc.c.re - a.re)
-    const chord = Math.hypot(z.re - a.re, z.im - a.im)
-    return [a.re, a.im, ...arcPoints(a.re, a.im, z.re, z.im, arc.r, false, cross >= 0, samplesFor(b, chord))]
-}
 
 /**
  * The attributes a projection's create function sets (projection.background(): a d3

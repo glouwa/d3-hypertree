@@ -11,8 +11,8 @@
 
 import { N } from '../data/n'
 import { C } from '../geometry/hyperbolic-math'
-import { diskArc } from '../projection/bend'
-import { arcPoints } from './path-points'
+import { geodesicCurve, curveLength } from './path-points'
+import { CURVE_STRIDE } from './renderer'
 import type { WebGLRenderer, ClipShape, RGBA } from './renderer'
 
 type Cx = [number, number]
@@ -99,25 +99,52 @@ float sizeAt(vec2 z) {
 }
 `
 
-export const GPU_SEGMENT_VS = `#version 300 es
+/** The most points a curve gets. */
+export const CURVE_SEGMENTS = 16
+/** The vertices of a curve's strip: a pair per point and one per round end. */
+export const CURVE_VERTICES = 2 * (CURVE_SEGMENTS + 1) + 4
+
+// A curve (path-points.ts Curve) as a strip, the links and paths of both modes: from a to b,
+// a quadratic with the control point c (sweep 0), else the circular arc around c by the
+// angle sweep. a_n points along it (the vertices past them repeat the last: no area);
+// each point taken through the Möbius map and the projection (the filtered layers: both
+// the identity, their curves are in view units already), the strip's normal from the
+// neighbouring points (so the joins follow the curve and never overlap). Round ends as the
+// svg's stroke-linecap: round: the first and the last pair reach half the width beyond the
+// ends (v_u, the fragment shader rounds them). Its width: as
+// given (u_sizes 0), or times the size at the point (u_sizes 1, the GPU tree: links get
+// thinner toward the rim along their length).
+export const CURVE_VS = `#version 300 es
 precision highp float;
 uniform mat3 u_m; uniform float u_px;
+uniform int u_sizes;
 ` + GLSL_MAP + `
-in vec2 a_corner;
-in vec4 a_seg; in float a_hw0; in vec4 a_color;
-out vec2 v_p; out vec2 v_p0; out vec2 v_p1; out float v_hw; out vec4 v_color;
+in vec2 a_a; in vec2 a_b; in vec2 a_c; in float a_sweep; in float a_n; in float a_hw; in vec4 a_color;
+out vec2 v_p; out float v_d; out float v_u; out float v_hw; out vec4 v_color;
+vec2 turn(vec2 v, float t) { float c = cos(t), s = sin(t); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+vec2 curveAt(float t) {
+    if (a_sweep != 0.0) return a_c + turn(a_a - a_c, t * a_sweep);
+    return mix(mix(a_a, a_c, t), mix(a_c, a_b, t), t);
+}
+vec2 pointAt(float k) { return project(mob(curveAt(k / a_n))); }
 void main() {
-    vec2 z0 = mob(a_seg.xy), z1 = mob(a_seg.zw);
-    float s = 0.5 * (sizeAt(z0) + sizeAt(z1));
-    vec2 p0 = project(z0), p1 = project(z1);
-    float hw0 = a_hw0 * s;
-    vec2 d = p1 - p0; float len = length(d);
+    // pair 0: the round start; then the points 0..a_n; the pairs past them: the round end
+    int j = gl_VertexID / 2;
+    float side = gl_VertexID % 2 == 0 ? -1.0 : 1.0;
+    float k = j == 0 ? 0.0 : min(float(j - 1), a_n), cap = j == 0 ? -1.0 : float(j - 1) > a_n ? 1.0 : 0.0;
+    vec2 z = mob(curveAt(k / a_n));
+    vec2 p = project(z);
+    vec2 d = pointAt(min(k + 1.0, a_n)) - pointAt(max(k - 1.0, 0.0));
+    float len = length(d);
     vec2 dir = len > 1e-12 ? d / len : vec2(1.0, 0.0), nrm = vec2(-dir.y, dir.x);
+    float hw0 = a_hw * (u_sizes == 1 ? sizeAt(z) : 1.0);
     float hw = max(hw0, 0.5 / u_px) + 1.0 / u_px;
-    vec2 p = (a_corner.x < 0.0 ? p0 - dir * hw : p1 + dir * hw) + nrm * a_corner.y * hw;
-    v_p = p; v_p0 = p0; v_p1 = p1; v_hw = hw0; v_color = a_color;
-    // (a link whose ends are far out: below a pixel, not drawn)
-    gl_Position = hw0 * u_px < 0.05 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4((u_m * vec3(p, 1.0)).xy, 0.0, 1.0);
+    vec2 q = p + nrm * side * hw + dir * cap * hw;
+    v_p = q; v_d = side * hw; v_u = cap * hw; v_hw = hw0; v_color = a_color;
+    // (the GPU tree: a link whose ends are both below a pixel wide, not drawn: every vertex
+    // of the instance at the same place outside, no area)
+    bool tiny = u_sizes == 1 && max(sizeAt(mob(a_a)), sizeAt(mob(a_b))) * a_hw * u_px < 0.05;
+    gl_Position = tiny ? vec4(2.0, 2.0, 2.0, 1.0) : vec4((u_m * vec3(q, 1.0)).xy, 0.0, 1.0);
 }`
 
 export const GPU_DISK_VS = `#version 300 es
@@ -173,15 +200,15 @@ export class GPUTree
     private builtFor:{ data:N, λ:number } | null = null
     private linksDirty = true
     private nodesDirty = true
-    private segs = 0
+    private links = 0
     private disks = 0
-    private segBuf:WebGLBuffer
+    private linkBuf:WebGLBuffer
     private diskBuf:WebGLBuffer
-    private segVao:WebGLVertexArrayObject | null = null
+    private linkVao:WebGLVertexArrayObject | null = null
     private diskVao:WebGLVertexArrayObject | null = null
 
     constructor(private r:WebGLRenderer) {
-        this.segBuf = r.gl.createBuffer()!
+        this.linkBuf = r.gl.createBuffer()!
         this.diskBuf = r.gl.createBuffer()!
     }
 
@@ -209,26 +236,34 @@ export class GPUTree
         if (!this.base) return
         const gl = this.r.gl
         if (this.linksDirty || restyle) {
-            const seg:number[] = []
+            // one curve per link: its geodesic in the base (path-points.ts geodesicCurve), points
+            // by its length in the base (about one per 1/60 of the disk's radius)
+            const out:number[] = []
             root.each((n:N)=> {
                 const w = this.pos.get(n), p = n.parent && this.pos.get(n.parent)
                 if (!w || !p) return
                 const l = style(n)
                 if (!l || !l.color) return
-                const c = l.color, pts = geodesicPoints(w, p, curvature)
-                for (let i = 0; i + 3 < pts.length; i += 2) seg.push(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], l.hw0, c[0], c[1], c[2], c[3])
+                const k = geodesicCurve({ re: w[0], im: w[1] }, { re: p[0], im: p[1] }, curvature), c = l.color
+                const segments = k[6] === 0 ? 1 : Math.max(2, Math.min(12, Math.round(curveLength(k) * 60)))
+                out.push(k[0], k[1], k[2], k[3], k[4], k[5], k[6], segments, l.hw0, c[0], c[1], c[2], c[3])
             })
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.segBuf)
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(seg), gl.STATIC_DRAW)
-            this.segs = seg.length / 9
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.linkBuf)
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.STATIC_DRAW)
+            this.links = out.length / CURVE_STRIDE
             this.linksDirty = false
         }
-        if (!this.segs) return
-        const p = this.r.useProgram('gseg', clip)
+        if (!this.links) return
+        const p = this.r.useProgram('curve', clip)
         this.uniforms(p, P, θ, proj)
-        if (!this.segVao) this.segVao = this.r.instanceVao(p, this.segBuf, [['a_seg', 4, 0], ['a_hw0', 1, 16], ['a_color', 4, 20]], 36)
-        gl.bindVertexArray(this.segVao)
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.segs)
+        gl.uniform1i(p.u.u_sizes, 1)
+        if (!this.linkVao) {
+            this.linkVao = gl.createVertexArray()!
+            gl.bindVertexArray(this.linkVao)
+            this.r.curveAttrs(p, this.linkBuf)
+        }
+        gl.bindVertexArray(this.linkVao)
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CURVE_VERTICES, this.links)
         gl.bindVertexArray(null)
     }
 
@@ -271,17 +306,6 @@ export class GPUTree
         gl.uniform1f(p.u.u_scale0, proj.scale0)
     }
 
-    destroy() { const gl = this.r.gl; gl.deleteBuffer(this.segBuf); gl.deleteBuffer(this.diskBuf) }
-}
-
-// a link's geodesic in the base (bend.ts diskArc: the curvature's circle), sampled
-function geodesicPoints(a:Cx, b:Cx, curvature:number) : number[] {
-    const A = { re: a[0], im: a[1] }, B = { re: b[0], im: b[1] }
-    const arc = diskArc(A, B, curvature)
-    if (!arc) return [a[0], a[1], b[0], b[1]]
-    const cross = (b[0] - a[0]) * (arc.c.im - a[1]) - (b[1] - a[1]) * (arc.c.re - a[0])
-    const chord = Math.hypot(b[0] - a[0], b[1] - a[1])
-    const n = Math.max(2, Math.min(12, Math.round(chord * 60)))
-    return [a[0], a[1], ...arcPoints(a[0], a[1], b[0], b[1], arc.r, false, cross >= 0, n)]
+    destroy() { const gl = this.r.gl; gl.deleteBuffer(this.linkBuf); gl.deleteBuffer(this.diskBuf) }
 }
 

@@ -6,7 +6,7 @@ import { setClass, setStyle, attrs } from '../view/dom-write'
 import { StateDisplay, showsState } from './state-display'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
-import { GLContext, strokePath, diskGeodesic, widthOf } from '../webgl/draw'
+import { GLContext, strokePath, geodesicCurve, widthOf } from '../webgl/draw'
 import type { GPULinkStyle } from '../webgl/gpu-tree'
 
 export type { ArcCurvature }
@@ -101,10 +101,22 @@ export class ArcLayer implements ILayer
     // other projections' from their path), the classes and the inline stroke as in svg;
     // the links clipped like their svg group
     public drawGL(gl:GLContext) : boolean {
+        const links = this.args.role !== 'paths'
+        // the links on a path last: above the others (as the svg's, moved to the end of the group)
+        const onPath = (d:N)=> links && (showsState(this.args.hover, d, 'hover') || showsState(this.args.selection, d, 'selection'))
+        const data = this.data(), path = data.filter(onPath)
+        // the whole tree from the GPU (in the tree's order), then the paths' links over it
+        // as in the filtered mode (they are visible nodes: their view positions are there)
+        if (links && gl.gpu) { this.drawGPU(gl); this.drawLinks(gl, path); return true }
+        this.drawLinks(gl, path.length ? data.filter(d=> !onPath(d)).concat(path) : data)
+        return links
+    }
+
+    // the links (or paths) of these nodes into the batch, each as one curve
+    private drawLinks(gl:GLContext, nodes:N[]) {
         const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
-        if (links && gl.gpu) { this.drawGPU(gl); return false }
         const poincare = this.view.projection.kind === 'poincare'
-        for (const d of this.data()) {
+        for (const d of nodes) {
             let classes = this.args.className, stroke
             if (links) {
                 if (showsState(this.args.hover, d, 'hover')) classes += ' hovered'
@@ -118,10 +130,9 @@ export class ArcLayer implements ILayer
             const paint = gl.styles.paint(g, 'path', classes, undefined, stroke)
             if (!paint.stroke) continue
             const w = widthOf(paint.width, this.args.strokeWidth(d))
-            if (poincare && d.parent) b.polyline(diskGeodesic(b, d.cache, d.parent.cache, this.args.curvature), w, paint.px, paint.stroke)
+            if (poincare && d.parent) b.curve(geodesicCurve(d.cache, d.parent.cache, this.args.curvature), w, paint.px, paint.stroke)
             else strokePath(b, this.path(d), w, paint.px, paint.stroke)
         }
-        return links
     }
 
     // view.webgl.nodes 'all': every link of the tree from the GPU tree; its color and its
@@ -154,8 +165,14 @@ export class ArcLayer implements ILayer
                     })
             : (s)=> s.each(function(d) {
                         setStyle(this, 'stroke', (d.pathes && d.pathes.finalcolor) || args.stroke(d))
-                        setClass(this, 'hovered',  showsState(args.hover, d, 'hover'))
-                        setClass(this, 'selected', showsState(args.selection, d, 'selection'))
+                        const hovered = showsState(args.hover, d, 'hover'), selected = showsState(args.selection, d, 'selection')
+                        setClass(this, 'hovered',  hovered)
+                        setClass(this, 'selected', selected)
+                        // a link on a path above the others (the end of the group; moved only
+                        // when a link off the paths follows it: once per change of the paths)
+                        const next = this.nextElementSibling
+                        if ((hovered || selected) && next && !next.classList.contains('hovered') && !next.classList.contains('selected'))
+                            this.parentNode.appendChild(this)
                     })
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,

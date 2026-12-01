@@ -66,6 +66,8 @@ export class StyleResolver
         if (strokeWidth !== undefined && strokeWidth !== null && strokeWidth !== '') e.style.setProperty('stroke-width', String(strokeWidth))
         group.appendChild(e)
         const s = getComputedStyle(e)
+        // the element's own opacity (its groups' opacity: groupOpacity, the renderer
+        // composites a layer as one group with it, as svg does)
         const opacity = +s.opacity || 0
         const fillUrl = (s.fill.match(/url\(["']?#([^"')]+)["']?\)/) || [])[1] || null
         // hidden by the theme (a rule for the class), not by a hidden plane (api.startAfter:
@@ -83,6 +85,25 @@ export class StyleResolver
         group.removeChild(e)
         this.cache.set(k, p)
         return p
+    }
+
+    /**
+     * The opacity of a group and its ancestors up to the svg (the theme's #path-arcs,
+     * #stem-path: .3). CSS opacity is not inherited and applies to the group as a whole:
+     * in svg the group is drawn first, then laid over the rest once with it, so where two
+     * of its elements overlap nothing adds up. The renderer does the same with it
+     * (WebGLRenderer.beginGroup / endGroup).
+     */
+    groupOpacity(group:Element) : number {
+        let id = this.ids.get(group)
+        if (!id) this.ids.set(group, id = 'g' + (this.n++))
+        const k = `opacity|${id}`
+        let o = this.cache.get(k) as number
+        if (o !== undefined) return o
+        o = 1
+        for (let g:Element | null = group; g && g.tagName.toLowerCase() !== 'svg'; g = g.parentElement) o *= +getComputedStyle(g).opacity
+        this.cache.set(k, o)
+        return o
     }
 
     /** The stops of a gradient in the svg's defs: offset (0..1) and color (× opacity: the element's fill opacity). */

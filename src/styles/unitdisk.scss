@@ -63,6 +63,15 @@
             pointer-events: none;
             //animation: fade-in 750ms ease-in-out;
         }
+        // a label with a background (the box just before the text, maybe the hovered box
+        // between them): no outline around the letters. It is there for reading on the
+        // tree; on a box it is not needed and it cut through the hovered box's border
+        // (2026-12-01)
+        .caption-background + .caption,
+        .caption-background + .caption-hover + .caption,
+        .caption-hover + .caption {
+            stroke: none;
+        }
 
         // the label of the hovered node (markHoveredLabel): an opaque box with a border
         // of always one screen pixel (whatever the zoom and the label's scale)

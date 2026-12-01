@@ -49,3 +49,40 @@ test('nodes show: the default is innerleaves; a function for anything else', asy
     expect(s.deepDisks).toBe(0)
     expectNoErrors(errors)
 })
+
+test('the hovered node lies above the other disks, the hover path\'s links above the other links; a radius that follows the hover is drawn at once', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${filterOpt}`)
+    // a radius twice as large on hover (as an application's draw.node.radius may do)
+    await page.evaluate(() => {
+        const r = harness.ht.args.draw.node.radius
+        harness.ht.configure({ draw: { node: { radius: (ud, d) => r(ud, d) * (d.hovered ? 2 : 1) } } })
+    })
+    await waitForStable(page)
+    // a node with a disk, away from the center: the mouse onto it
+    const target = await page.evaluate(() => {
+        const off = n => Math.abs(Math.hypot(n.cache.re, n.cache.im) - .5)
+        const c = [...document.querySelectorAll('[id="nodes"] circle')].map(e => e.__data__).filter(n => n.parent).sort((a, b) => off(a) - off(b))[0]
+        const m = document.querySelector('[id="nodes"]').getScreenCTM()
+        return { x: m.a * c.cache.re + m.c * c.cache.im + m.e, y: m.b * c.cache.re + m.d * c.cache.im + m.f }
+    })
+    await page.mouse.move(target.x - 6, target.y - 6)
+    await page.mouse.move(target.x, target.y, { steps: 3 })
+    await expect.poll(() => page.evaluate(() => !!harness.ht.unitdisk.cache.unculledNodes.find(n => n.hovered))).toBe(true)
+    await page.waitForTimeout(100)
+    const r = await page.evaluate(() => {
+        const circles = [...document.querySelectorAll('[id="nodes"] circle')]
+        const last = circles[circles.length - 1], head = last.__data__
+        const layer = harness.ht.unitdisk.layerStack.layers['nodes']
+        // the links: every one on the path after every other
+        const links = [...document.querySelectorAll('[id="link-arcs"] path')].map(e => e.classList.contains('hovered'))
+        const firstOnPath = links.indexOf(true)
+        return { hovered: !!head.hovered, r: +last.getAttribute('r'), expected: layer.radius(head),
+                 onPath: links.filter(x => x).length, offPathAfter: firstOnPath < 0 ? -1 : links.slice(firstOnPath).filter(x => !x).length }
+    })
+    expect(r.hovered).toBe(true)
+    expect(r.r).toBeCloseTo(r.expected, 6)
+    expect(r.onPath).toBeGreaterThan(1)
+    expect(r.offPathAfter).toBe(0)
+    expectNoErrors(errors)
+})

@@ -68,7 +68,8 @@ export class StemLayer implements ILayer
         const link = gl.styles.paint(this.d3updatePattern.group, 'path', this.args.className + (hovered ? ' hovered' : '') + (selected ? ' selected' : ''), undefined, stroke)
         strokePath(b, d, widthOf(link.width, w), link.px, link.stroke)
         const path = gl.styles.paint(this.d3updatePattern2.group, 'path', this.args.className + (hovered ? ' hovered-path' : '') + (selected ? ' selected-path' : ''), undefined, stroke)
-        strokePath(b, d, widthOf(path.width, w + (hovered || selected ? .015 : 0)), path.px, path.stroke)
+        // (in its own group, as svg: #stem-path's opacity over the link once)
+        gl.group(this.d3updatePattern2.group, ()=> strokePath(b, d, widthOf(path.width, w + (hovered || selected ? .015 : 0)), path.px, path.stroke))
         return true
     }
 

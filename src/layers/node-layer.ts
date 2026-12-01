@@ -94,9 +94,32 @@ export class NodeLayer implements ILayer
     // WebGL (view.renderer 'webgl'): disks at the transform's position and scale, the
     // classes and inline styles as in svg (the stroke scales with the disk, as in svg)
     public drawGL(gl:GLContext) : boolean {
+        // the whole tree from the GPU (in the tree's order), then the hovered node over it as
+        // in the filtered mode (when the GPU tree gives it a disk; a visible node: its view
+        // position is there)
+        if (gl.gpu && !this.args.data) {
+            this.drawGPU(gl)
+            const test = this.showTest()
+            for (const d of this.view.cache.unculledNodes) if (d.hovered && test(d)) this.drawDisk(gl, d)
+            return false
+        }
+        // the hovered node last: above the others (as the svg's, moved to the end of its group)
+        const data = this.data(), hovered = data.filter(d=> d.hovered)
+        for (const d of hovered.length ? data.filter(d=> !d.hovered).concat(hovered) : data) this.drawDisk(gl, d)
+        return false
+    }
+
+    // the nodes that get a disk without the filter (view.webgl.nodes 'all'): option show,
+    // innerleaves meaning the leaves and the root
+    private showTest() : (n:N)=> boolean {
+        const show = this.args.show
+        return typeof show === 'function' ? show : show === 'all' ? ()=> true : show === 'leaves' ? isLeaf : (n:N)=> isLeaf(n) || !n.parent
+    }
+
+    // a node's disk into the batch, at its transform's position and scale
+    private drawDisk(gl:GLContext, d:N) {
         const b = gl.batch, g = this.d3updatePattern.group
-        if (gl.gpu && !this.args.data) { this.drawGPU(gl); return false }
-        for (const d of this.data()) {
+        {
             let classes = this.args.className
             if (!d.parent) classes += ' root'
             else classes += ' leaf'
@@ -109,14 +132,12 @@ export class NodeLayer implements ILayer
             const t = translateScale(this.args.transform(d)), sw = widthOf(paint.width, 1)
             b.disk(t.tx, t.ty, this.radius(d) * t.s, paint.fill, paint.stroke, paint.px ? sw : sw * t.s, paint.px)
         }
-        return false
     }
 
     // view.webgl.nodes 'all': every node of the tree that option show asks for (without the
     // filter: innerleaves are the leaves and the root), from the GPU tree, at distScale 1
     private drawGPU(gl:GLContext) {
-        const g = this.d3updatePattern.group, f = gl.gpu!, show = this.args.show
-        const test = typeof show === 'function' ? show : show === 'all' ? ()=> true : show === 'leaves' ? isLeaf : (n:N)=> isLeaf(n) || !n.parent
+        const g = this.d3updatePattern.group, f = gl.gpu!, test = this.showTest()
         const style:GPUNodeStyle = n=> {
             if (!test(n)) return null
             let classes = this.args.className + (n.parent ? ' leaf' : ' root')
@@ -162,6 +183,10 @@ export class NodeLayer implements ILayer
                                     setClass(this, 'hovered',  showsState($this.args.hover, d, 'hover'))
                                     setClass(this, 'selected', showsState($this.args.selection, d, 'selection'))
                                     setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || $this.args.fill(d))
+                                    // the radius may follow the hover (draw.node.radius with
+                                    // n.hovered), and the hovered node lies above the others
+                                    setAttr(this, 'r', $this.radius(d))
+                                    if (d.hovered && this.parentNode && this.parentNode.lastChild !== this) this.parentNode.appendChild(this)
                                 }),
 
             // (lazy was set only when a disk was created: a node that got or lost

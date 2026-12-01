@@ -70,9 +70,8 @@ $nodeStroke:    #90caf9;
             fill: rgba(#fff, .76);
             stroke: rgb(25, 94, 4);
         }
-        .caption.caption-hovered {
-            stroke: #fff;
-        }
+        // (the hovered label's text had an opaque white outline here: on its white box it
+        // only cut the box's border; labels on a box have none, unitdisk.scss, 2026-12-01)
 
         .label-link {
             /*stroke: #2196F3;            */
