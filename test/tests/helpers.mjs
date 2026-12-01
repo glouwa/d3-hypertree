@@ -147,7 +147,7 @@ export const S = {
     layoutType:  t => stack(own('layout', { layout: { type: t } })),
     // no culling: an unreachable minimum makes the weight filter's magic grow until
     // nothing is culled, and the whole disk
-    FILTER_OFF:  stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, rangeNodes: { min: 1e9, max: 1e10 } } } } })),
+    FILTER_OFF:  stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, visibleNodes: { min: 1e9, max: 1e10 } } } } })),
     COLORS:      stack(own('colors', { layers: { options: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })),
     WEIGHT_UNIFORM: stack(own('weight uniform', { filter: { culling: { weightFilter: { weight: '@uniform' } } } })),
 }

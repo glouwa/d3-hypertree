@@ -163,6 +163,10 @@ export interface WebGLOptions {
     // which nodes and links the canvas draws: 'filtered' the ones the weight filter shows
     // (as svg); 'all' every node and link of the tree, transformed on the GPU (the filter
     // still chooses the cells, labels, emojis and paths)
+    // DOUBTFUL (2026-12-01, not decided): with 'all' the filter keeps choosing those layers
+    // while every node is drawn, so drawn nodes may lack a label or a cell; whether 'all'
+    // should bypass the filter (or keep it only for the labels) is open
+    // (docs/dev/WEBGL-RENDERER.md, GPU tree)
     nodes:          'filtered' | 'all'
 }
 
@@ -244,11 +248,11 @@ export interface BoundsOptions {
 /** What is culled (filter/culling.ts): beyond a radius, and by weight. */
 export interface CullingOptions {
     radius:         number                           // nodes beyond this radius are hidden
-    // the number of visible nodes (rangeNodes) decides what is drawn; null: no weight
+    // the number of visible nodes (visibleNodes) decides what is drawn; null: no weight
     // culling, every node within radius is visible
     weightFilter: {
         weight:     (n:N)=> number                   // the culling weight, summed over the subtree
-        rangeNodes: { min:number, max:number }
+        visibleNodes: { min:number, max:number }
         alpha:      number                           // how fast the threshold adapts per update
     } | null
 }
@@ -480,7 +484,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             weightFilter: {
                 alpha:      1.05,
                 weight:     (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
-                rangeNodes: { min:150, max:500 },
+                visibleNodes: { min:150, max:500 },
             },
         },
         focus: {
@@ -617,7 +621,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter':                     'frame',
     // with or without the weight filter the culling weights differ (data/weights.ts)
     'filter.culling.weightFilter':            'layout',
-    'filter.culling.weightFilter.rangeNodes': 'frame',
+    'filter.culling.weightFilter.visibleNodes': 'frame',
     'filter.culling.weightFilter.alpha':      'frame',
     'filter.culling.weightFilter.weight':     'layout',   // the culling weights are summed with the layout weights
     'filter.labels.score':          'frame',

@@ -19,7 +19,7 @@ export interface HypertreeState
     pathes:          Path[]             // the hover and selection paths
     traces:          Trace[]            // touch traces (interaction-layer.ts)
     // the weight filter's factor (filter/culling.ts): set at initialization so the
-    // visible node count is within filter.culling.weightFilter.rangeNodes, then adapted per frame
+    // visible node count is within filter.culling.weightFilter.visibleNodes, then adapted per frame
     magic:           number
     // the zoom bounds in effect: navigation.zoom.min / max with minFill
     // applied for the loaded tree (layout/fit.ts applyλBounds); null before a tree is

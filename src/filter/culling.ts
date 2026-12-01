@@ -11,16 +11,16 @@ import { doLabelStuff }             from './labels'
 import { doImageStuff }             from './labels'
 
 // Bounds of the internal factor magic, only a safety net: magic must not grow without
-// end for a tree that never reaches rangeNodes.min (or shrink to 0). Wide enough that
-// rangeNodes alone decides the number of visible nodes (until v1 the option
+// end for a tree that never reaches visibleNodes.min (or shrink to 0). Wide enough that
+// visibleNodes alone decides the number of visible nodes (until v1 the option
 // weightFilter.rangeCullingWeight, default 4..500, stopped it early).
 const MAGIC_MIN = 1e-12
 const MAGIC_MAX = 1e12
-// the share of rangeNodes kept for the nodes magic decides on, however many the focus
+// the share of visibleNodes kept for the nodes magic decides on, however many the focus
 // circle holds (adjustMagic)
 const FOCUS_FLOOR = .25
 
-// One step of magic per update (× or ÷ alpha) toward rangeNodes.
+// One step of magic per update (× or ÷ alpha) toward visibleNodes.
 //
 // Many nodes can share one weight: then a single step shows or hides all of them, and
 // may jump over the whole range (below min -> above max). The next step went back, and
@@ -66,7 +66,7 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     // magic is state (ht.state.magic); its learned limits per filter configuration
     const st = ud.view.hypertree.state
 
-    // Only the nodes magic decides on count against rangeNodes. The nodes in the focus
+    // Only the nodes magic decides on count against visibleNodes. The nodes in the focus
     // circle and their children are drawn whatever their weight (cache.focusCount); a
     // fan in the focus (zoomed out on a flat tree: Coleoptera, 780 of 808 nodes) filled
     // the range alone, magic kept everything else hidden (W / magic 58755 of 226332), and
@@ -76,7 +76,7 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     const focus = Math.min(cache.focusCount || 0, cache.unculledNodes.length)
     const n = cache.unculledNodes.length - focus
     const λ = ud.args.transformation.state.λ
-    const full = filter.rangeNodes
+    const full = filter.visibleNodes
     const range = { min: Math.max(full.min - focus, full.min * FOCUS_FLOOR),
                     max: Math.max(full.max - focus, full.max * FOCUS_FLOOR) }
     const alpha = filter.alpha
@@ -95,7 +95,12 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
         // when it overshoots below min: fewer rather than too many (a limit for steps
         // down kept the filter above max: the limit up expired, the one down not)
         const next = plainOnly ? undefined : cache.nextHideAt, plain = st.magic / alpha, at = next || 0
-        const m = next === null ? 0 : !at || plain <= at ? plain : at / Math.sqrt(alpha)
+        let m = next === null ? 0 : !at || plain <= at ? plain : at / Math.sqrt(alpha)
+        // far too many: the jump to the magic that keeps the middle of the range (jumpDown)
+        if (!plainOnly && n > range.max * JUMP_ABOVE && cache.hideAts && cache.hideAts.length) {
+            const j = jumpDown(cache.hideAts, n, (range.min + range.max) / 2, alpha)
+            if (j < m) m = j
+        }
         if (m > MAGIC_MIN) { st.magic = m; b.last = -1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
     }
     else if (n < range.min) {
@@ -111,6 +116,32 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     b.lastN = n
     stepping.set(ud, b.last !== 0)
     if (b.last !== 0 && !plainOnly) settle(ud)
+}
+
+// The jump when far too many nodes are visible (2026-12-01). One step per update (÷ alpha,
+// 5 %) is far too slow when the count is a multiple of visibleNodes.max: zoomed in deep at
+// the leaves, few nodes are there, so magic climbs high (Mammalia 37 000; settled zoomed
+// out 1265); pinched out fast, almost nothing is hidden and the nodes flood in (Aves up to
+// 4031 of 750..1000, svg), and lowering magic by 5 % per frame takes some 70 frames, a
+// pinch has about 25. Every one of these frames draws all of them.
+//
+// The last selection knows the threshold of every visible node magic can hide: it stays
+// visible while magic > W / w (hideAts, collectNodesByWeight). Keeping k of them is a
+// magic between the k-th and the (k+1)-th smallest threshold; with the same geometry the
+// next selection shows exactly those k. While the view moves, one frame late (a pinch
+// changes λ by about 4 % per frame). Tried on Aves, Mammalia and Insecta (magic × 30:
+// 3502–4667 nodes): the next frame showed 845–856 of the target 875. Equal thresholds at
+// the cut (all leaves of one weight): all of them hidden, fewer rather than too many.
+// Only downward: the hidden subtrees are not visited, how many nodes a larger magic
+// would show is unknown (the steps, jumps to nextShowAt and limits above stay).
+const JUMP_ABOVE = 1.1             // the jump when the count is above visibleNodes.max by more than this
+function jumpDown(hideAts:number[], n:number, target:number, alpha:number) : number {
+    const a = Float64Array.from(hideAts).sort()
+    // the visible nodes outside the focus that magic cannot hide (the start node, ...)
+    const k = Math.round(target - (n - a.length))
+    if (k <= 0) return a[0] / Math.sqrt(alpha)                  // even all of them: below the smallest
+    if (k >= a.length) return Infinity                          // (no jump: the steps)
+    return a[k] > a[k - 1] ? Math.sqrt(a[k - 1] * a[k]) : a[k - 1]
 }
 
 // A step shows its effect on the next update only. Updates come from interaction and
@@ -164,7 +195,7 @@ export function relatednessFactor(rel:RelatednessOptions, up:number, down:number
     const t = rel.up
     const f = up < t.length ? t[up] : t[t.length - 1] * Math.pow(rel.beyond, up - t.length + 1)
     // the floor: far relatives less likely, never impossible (on long chains beyond^up
-    // reached 1e-20: no magic brought them back, rangeNodes was out of reach)
+    // reached 1e-20: no magic brought them back, visibleNodes was out of reach)
     return Math.max(f, rel.min || 0)
 }
 function commonAncestor(a:N, b:N) : N {
@@ -235,6 +266,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const mf = ud.view.hypertree.isAnimationRunning() ? 1:1 // todo: make configurable
     // for adjustMagic: where the next node is hidden / shows (W / w, see adjustMagic)
     let nextHideAt:number|null = null, nextShowAt:number|null = null
+    // the thresholds of all visible nodes magic can hide (adjustMagic's jump, jumpDown)
+    const hideAts:number[] = []
     // the visible nodes drawn whatever their weight: in the focus circle, or a child of
     // a node in it (for adjustMagic)
     let focusCount = 0
@@ -262,6 +295,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
             }
             else if (!n.isOut && n.isOutλ && (!n.parent || n.parent.isOutλ)) {      // visible, hideable
                 if (nextHideAt === null || at > nextHideAt) nextHideAt = at
+                hideAts.push(at)
             }
         }
         // the start node (nearest visible node on the path to the center) always: an
@@ -298,6 +332,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 
     cache.nextHideAt = nextHideAt
     cache.nextShowAt = nextShowAt
+    cache.hideAts = hideAts
     cache.focusCount = focusCount
 
     // Hysteresis for the center node: it decides the path the next frame starts from
@@ -340,11 +375,11 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
  * magic decides how much smaller than the focus a node's culling weight may be
  * before the node is hidden (minWeight = weight at the focus / magic): a larger
  * magic shows more nodes. adjustMagic changes it by one step (× or ÷ alpha) per
- * update until the number of visible nodes lies within rangeNodes. Done frame by
+ * update until the number of visible nodes lies within visibleNodes. Done frame by
  * frame, the visible set kept changing for many frames after loading.
  *
  * This runs the same steps right away, without drawing, until magic doesn't
- * change any more: the number of visible nodes is within rangeNodes, or magic
+ * change any more: the number of visible nodes is within visibleNodes, or magic
  * reached its internal bound, or every node is visible already. The
  * result equals the state the frame-by-frame adaptation used to settle in.
  * Returns the number of steps.
@@ -357,7 +392,7 @@ export function settleMagic(ud:IUnitDisk, cache:TransformationCache, maxSteps = 
         collectNodesByWeight(ud, cache, pathToLastVisible(ud, cache))   // one adjustMagic step + selection
         if (st.magic === before) return step
         // every node visible: a larger magic can't show more
-        if (cache.unculledNodes.length + 1 >= total && cache.unculledNodes.length < filter.rangeNodes.min) return step
+        if (cache.unculledNodes.length + 1 >= total && cache.unculledNodes.length < filter.visibleNodes.min) return step
     }
     return maxSteps
 }

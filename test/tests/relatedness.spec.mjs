@@ -27,7 +27,7 @@ const stats = page => page.evaluate(() => {
 
 test('filter.relatedness: more of the center node\'s subtree drawn and labeled, fewer far relatives; the count stays', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { rangeNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 120, max: 180 } } } })}`)
     await page.evaluate(() => harness.ht.api.gotoNode(harness.ht.data.children[0].children[1].children[2]))
     await waitForStable(page)
     const off = await stats(page)
@@ -39,7 +39,7 @@ test('filter.relatedness: more of the center node\'s subtree drawn and labeled, 
     expect(on.below).toBeGreaterThan(off.below)
     expect(on.far).toBeLessThan(off.far)
     expect(on.labelsBelow).toBeGreaterThanOrEqual(off.labelsBelow)
-    expect(on.n).toBeLessThanOrEqual(180 * 1.5)            // rangeNodes still steers the count
+    expect(on.n).toBeLessThanOrEqual(180 * 1.5)            // visibleNodes still steers the count
     // off again: as before
     await page.evaluate(() => harness.ht.configure({ filter: { relatedness: null } }))
     await waitForStable(page)

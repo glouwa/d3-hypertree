@@ -5,8 +5,8 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // ('innerleaves' default, 'leaves', 'all'), a function for anything else. (Until 2026-11-29
 // 'leaves' meant innerleaves and its test was the core option draw.node.filter.)
 
-// a tree too large for rangeNodes: the filter hides children, so some inner nodes end the drawn tree
-const filterOpt = S.filter({ culling: { weightFilter: { rangeNodes: { min: 60, max: 120 } } } })
+// a tree too large for visibleNodes: the filter hides children, so some inner nodes end the drawn tree
+const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } })
 
 const drawn = page => page.evaluate(() => {
     const visible = harness.ht.unitdisk.cache.unculledNodes

@@ -99,7 +99,7 @@ export default {
         playground: {
             doc:   'The playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center.',
             build: ()=> ({
-                filter:      { culling: { weightFilter: { rangeNodes: { min: 150, max: 750 } } } },
+                filter:      { culling: { weightFilter: { visibleNodes: { min: 150, max: 750 } } } },
                 layers:      { options: { emojis: { invisible: true } } },
                 interaction: { click: { action: 'goto' } },
             }),

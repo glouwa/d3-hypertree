@@ -183,7 +183,7 @@ test('webgl nodes all: the radial projections (the ball: equal-area) and stretch
     // a small tree the filter shows completely: the GPU tree draws the same picture (the disk
     // itself: about .88 of the pixels shared, the rectangle .75, by the antialiasing of thin links)
     await openTree(page, `gen=nTree&depth=4&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
-    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { rangeNodes: { min: 900, max: 1000 } } } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { visibleNodes: { min: 900, max: 1000 } } } } }))
     for (const type of TYPES) {
         const r = await compare(type)
         expect({ type, size: Math.abs(r.all / r.filtered - 1) < .15, kept: r.kept > .55 }).toEqual({ type, size: true, kept: true })
@@ -191,7 +191,7 @@ test('webgl nodes all: the radial projections (the ball: equal-area) and stretch
     // a large tree, the filter at 60–100 nodes: the GPU tree draws many more (gans: its box
     // shows only the middle of the disk, where the filtered nodes are already all)
     await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
-    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { rangeNodes: { min: 60, max: 100 } } } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { visibleNodes: { min: 60, max: 100 } } } } }))
     for (const type of TYPES.filter(t => t !== 'gans')) {
         const r = await compare(type)
         expect({ type, more: r.all > r.filtered * 1.3 }).toEqual({ type, more: true })

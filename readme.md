@@ -390,7 +390,7 @@ new hyt.Hypertree(
                 radius:         number                     // nodes beyond it are hidden (default .99)
                 weightFilter:   null | {                   // null: no culling by weight
                     weight:     (n)=> number
-                    rangeNodes: { min:number, max:number }   // number of visible nodes (target)
+                    visibleNodes: { min:number, max:number }   // number of visible nodes (target)
                     alpha:      number                       // adaptation step per update
                 }
             }
@@ -406,7 +406,7 @@ new hyt.Hypertree(
             relatedness:        null | {                   // experimental: × a factor by the relation in the tree to the center node (default null)
                 up:             number[]                   // the branch leaves the path to the center node 0, 1 (siblings), 2 (cousins) … levels above it
                 beyond:         number                     // beyond the table: its last value × beyond per level more
-                min:            number                     // the floor (e.g. .01): far relatives less likely, never impossible (else rangeNodes may be out of reach on deep trees)
+                min:            number                     // the floor (e.g. .01): far relatives less likely, never impossible (else visibleNodes may be out of reach on deep trees)
                 below:          number[]                   // the center node's subtree: the center, its children, grandchildren …; deeper 1
                 culling:        boolean                    // the culling weight × the factor
                 labels:         boolean                    // the label score × the factor

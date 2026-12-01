@@ -75,7 +75,7 @@ export const FEATURES = {
     halfBand:         { query: projection('half-band') },
     icons:            { query: 'icons=1' },
     multiline:        { query: 'multiline=1' },
-    filterOff:        { query: stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, rangeNodes: { min: 1e9, max: 1e10 } } } } })) },
+    filterOff:        { query: stack(own('filter off', { filter: { culling: { radius: 1, weightFilter: { alpha: 2, visibleNodes: { min: 1e9, max: 1e10 } } } } })) },
     weightUniform:    { query: stack(own('weight uniform', { filter: { culling: { weightFilter: { weight: '@uniform' } } } })) },
     colors:           { query: stack(own('colors', { layers: { options: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })) },
     noCells:          { layers: { options: { cells: { invisible: true } } } },

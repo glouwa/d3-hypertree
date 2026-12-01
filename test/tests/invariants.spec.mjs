@@ -3,7 +3,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox } from 
 
 // Invariants of a rendered tree that must hold for every tree shape, before and after
 // interacting: positions in the disk, the visible set connected and within
-// rangeNodes, links and cells matching the visible nodes, the center node the
+// visibleNodes, links and cells matching the visible nodes, the center node the
 // nearest one, labels within maxlabels.
 
 const trees = [
@@ -23,7 +23,7 @@ const check = (page, afterLoading) => page.evaluate(afterLoading => {
     const unculled = cache.unculledNodes
     const set = new Set(unculled)
     const all = ht.data.descendants()
-    const range = ht.args.filter.culling.weightFilter && ht.args.filter.culling.weightFilter.rangeNodes
+    const range = ht.args.filter.culling.weightFilter && ht.args.filter.culling.weightFilter.visibleNodes
     const finite = c => c && isFinite(c.re) && isFinite(c.im)
 
     if (unculled[0] !== ht.data) problems.push('the first visible node is not the root')
@@ -34,10 +34,10 @@ const check = (page, afterLoading) => page.evaluate(afterLoading => {
     // (hidden nodes may keep a layout of an older zoom: only the visible ones)
     for (const n of unculled) if (!finite(n.layout.z) || Math.hypot(n.layout.z.re, n.layout.z.im) >= 1) { problems.push(`layout of ${n.mergeId} outside the disk`); break }
 
-    // the visible count within rangeNodes (unless the whole tree is smaller). After
+    // the visible count within visibleNodes (unless the whole tree is smaller). After
     // zooming in, nodes beyond the rim are gone for good: the minimum only after loading
     if (range && all.length > range.min && ((afterLoading && unculled.length < range.min * .9) || unculled.length > range.max * 1.1))
-        problems.push(`${unculled.length} visible nodes, rangeNodes ${range.min}..${range.max}`)
+        problems.push(`${unculled.length} visible nodes, visibleNodes ${range.min}..${range.max}`)
 
     // links and cells match the visible nodes
     const linkEls = document.querySelectorAll('[id="link-arcs"] > *').length

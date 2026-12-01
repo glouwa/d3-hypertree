@@ -10,7 +10,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.multirow', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
-        'filter.culling.weightFilter', 'filter.culling.weightFilter.rangeNodes', 'navigation.start', 'navigation.zoom.minFill',
+        'filter.culling.weightFilter', 'filter.culling.weightFilter.visibleNodes', 'navigation.start', 'navigation.zoom.minFill',
         'draw.caption.size', 'view.projection', 'layout.inactive.berge.multirow',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
@@ -21,7 +21,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'data.loader':                            'data',
         'lang.initBFS':                           'lang',
         'filter.culling.weightFilter':            'layout bounds start frame',   // the culling weights differ with and without it
-        'filter.culling.weightFilter.rangeNodes': 'frame',
+        'filter.culling.weightFilter.visibleNodes': 'frame',
         'navigation.start':                       'start',
         'navigation.zoom.minFill':                'bounds frame',
         'draw.caption.size':                      'none',

@@ -97,13 +97,13 @@ test('docs: langmap translates node labels', async ({ page }) => {
     expect(await page.evaluate(() => harness.scene().labels)).toContain('Ast A')
 })
 
-// "Filter Options": weightFilter.rangeNodes { min, max } = range of visible nodes
+// "Filter Options": weightFilter.visibleNodes { min, max } = range of visible nodes
 // The range is a target: nodes inside the focus area are never culled by weight, so a
 // tree may not reach every range.
-test('docs: filter.culling.weightFilter.rangeNodes limits the number of visible nodes', async ({ page }) => {
+test('docs: filter.culling.weightFilter.visibleNodes limits the number of visible nodes', async ({ page }) => {
     const visible = async range => {
-        await openTree(page, `gen=nTree&depth=5&childs=4&${m({ filter: { culling: { weightFilter: { rangeNodes: range } } } })}`)
-        expect(await page.evaluate(() => harness.ht.args.filter.culling.weightFilter.rangeNodes)).toEqual(range)
+        await openTree(page, `gen=nTree&depth=5&childs=4&${m({ filter: { culling: { weightFilter: { visibleNodes: range } } } })}`)
+        expect(await page.evaluate(() => harness.ht.args.filter.culling.weightFilter.visibleNodes)).toEqual(range)
         return page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.length)
     }
     const few = await visible({ min: 10, max: 20 })

@@ -148,9 +148,9 @@ export function reconfigure(ht:Hypertree, model:ModelOverlay | NamedOverlay[]) :
 }
 
 // A changed filter option (e.g. filter.relatedness) can change how many nodes are
-// visible without changing rangeNodes. The frame of the effect ran adjustMagic with
+// visible without changing visibleNodes. The frame of the effect ran adjustMagic with
 // the count from before (in the range: no step) and nothing followed: the tree stayed
-// below rangeNodes.min until the next interaction. So magic settles at once (the
+// below visibleNodes.min until the next interaction. So magic settles at once (the
 // steps without drawing, as settleMagic after a wheel burst), then one frame shows it.
 // (A 'data' effect settles in its initialization.)
 export function settleFilter(ht:Hypertree, paths:string[], effect:Effect) {

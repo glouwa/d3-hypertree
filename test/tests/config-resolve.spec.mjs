@@ -10,13 +10,13 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     const r = await page.evaluate(() => {
         const { model, provenance } = hyt.resolveModel(hyt.defaults(), [
             { name: 'preset', overlay: { filter: { culling: { radius: .5 } }, navigation: { zoom: { min: .1, max: .2 } } } },
-            { name: 'app',    overlay: { filter: { culling: { weightFilter: { rangeNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { max: .4 } } } },
+            { name: 'app',    overlay: { filter: { culling: { weightFilter: { visibleNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { max: .4 } } } },
         ])
         return {
             alpha: model.filter.culling.weightFilter.alpha,
-            range: model.filter.culling.weightFilter.rangeNodes,
+            range: model.filter.culling.weightFilter.visibleNodes,
             layers: model.layers.stack.length,
-            whence: ['filter.culling.radius', 'filter.culling.weightFilter.alpha', 'filter.culling.weightFilter.rangeNodes.min', 'navigation.zoom.min', 'navigation.zoom.max', 'layers.stack']
+            whence: ['filter.culling.radius', 'filter.culling.weightFilter.alpha', 'filter.culling.weightFilter.visibleNodes.min', 'navigation.zoom.min', 'navigation.zoom.max', 'layers.stack']
                 .map(p => [p, hyt.whence(provenance, p)]),
             λbounds: [model.navigation.zoom.min, model.navigation.zoom.max],
             culling: {
@@ -30,7 +30,7 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     expect(r.λbounds).toEqual([.1, .4])           // objects merge: the later overlay wins where it sets a member
     expect(r.layers).toBeGreaterThan(10)
     expect(r.whence).toEqual([
-        ['filter.culling.radius', 'preset'], ['filter.culling.weightFilter.alpha', 'defaults'], ['filter.culling.weightFilter.rangeNodes.min', 'app'],
+        ['filter.culling.radius', 'preset'], ['filter.culling.weightFilter.alpha', 'defaults'], ['filter.culling.weightFilter.visibleNodes.min', 'app'],
         ['navigation.zoom.min', 'preset'], ['navigation.zoom.max', 'app'], ['layers.stack', 'defaults'],
     ])
 })
