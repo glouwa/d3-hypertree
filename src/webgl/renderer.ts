@@ -387,28 +387,49 @@ export class WebGLRenderer
         return n
     }
 
+    /**
+     * Makes the textures of these images now (Hypertree api.prepareImages: behind a loading
+     * screen, while the tree is hidden), so the first frames that show them neither decode
+     * nor upload. onProgress(0..1); resolved when all are there (a failed image counts as
+     * done).
+     */
+    preload(hrefs:string[], onProgress?:(f:number)=> void) : Promise<void> {
+        const todo = hrefs.filter(h=> !this.textures.has(h))
+        if (!todo.length) { if (onProgress) onProgress(1); return Promise.resolve() }
+        let done = 0
+        return Promise.all(todo.map(h=> this.load(h).then(()=> { done++; if (onProgress) onProgress(done / todo.length) }))).then(()=> {})
+    }
+
     // an image's texture, loaded once; until it is there nothing is drawn for it
     private texture(href:string) : WebGLTexture | null {
-        let t = this.textures.get(href)
+        const t = this.textures.get(href)
         if (t) return t.ready ? t.tex : null
-        t = { tex: null, ready: false }
-        this.textures.set(href, t)
-        const img = new Image()
-        img.onload = ()=> {
-            const gl = this.gl, tex = gl.createTexture()!
-            gl.bindTexture(gl.TEXTURE_2D, tex)
-            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
-            gl.generateMipmap(gl.TEXTURE_2D)
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-            t!.tex = tex; t!.ready = true
-            this.onNeedsFrame()
-        }
-        img.src = href
+        this.load(href).then(()=> this.onNeedsFrame())
         return null
+    }
+
+    // loads an image into a texture (once per href); resolved when it is there or failed
+    private load(href:string) : Promise<void> {
+        const t:{ tex:WebGLTexture | null, ready:boolean } = { tex: null, ready: false }
+        this.textures.set(href, t)
+        return new Promise<void>(ok=> {
+            const img = new Image()
+            img.onerror = ()=> { t.ready = true; ok() }           // nothing drawn for it
+            img.onload = ()=> {
+                const gl = this.gl, tex = gl.createTexture()!
+                gl.bindTexture(gl.TEXTURE_2D, tex)
+                gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+                gl.generateMipmap(gl.TEXTURE_2D)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+                t.tex = tex; t.ready = true
+                ok()
+            }
+            img.src = href
+        })
     }
 }
 

@@ -172,6 +172,10 @@ export class Hypertree
         const holds = this.startHolds
         if (!holds.length) return
         this.setTreeHidden(true)
+        // the start view now, while the holds (e.g. a loading screen) still run: api.overview
+        // lays the tree out several times (about 120 ms for 50 000 nodes on a desktop); until
+        // 2026-12-01 computed in showStartPoint, after the loading screen was gone
+        animation.startView(this)
         await Promise.all(holds)
         animation.showStartPoint(this)
         this.setTreeHidden(false)
@@ -235,7 +239,10 @@ export class Hypertree
          * that tree). Until then the tree is invisible, its disk stays (it is laid out and measured
          * as usual). A rejected promise counts as done.
          */
-        startAfter: (p:Promise<any>)=> { this.startHolds.push(Promise.resolve(p).catch(()=> {})) },
+        // (the tree hidden at once: also the frames while the data loads and the tree is
+        // initialized draw nothing of it; until 2026-12-01 hidden only after init, its
+        // cells and links flashed up behind a loading screen)
+        startAfter: (p:Promise<any>)=> { this.startHolds.push(Promise.resolve(p).catch(()=> {})); this.setTreeHidden(true) },
         /** Animates to the start view (startView(): navigation.start), e.g. for a home button. */
         gotoStart: ()=>    { const v = this.startView(); return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ)) },
         /**
@@ -276,13 +283,18 @@ export class Hypertree
          * a drag. E.g. behind a loading screen:
          * `initPromise.then(()=> ht.api.prepareImages(f=> bar(f)))`. onProgress(0..1);
          * resolved when they are there. The page stays responsive meanwhile.
+         * With view.renderer 'webgl' also their textures (decoded and uploaded: the last
+         * tenth of the progress), which the canvas otherwise makes when they first show.
          */
         prepareImages: async (onProgress?:(f:number)=> void) : Promise<void>=> {
-            const layers = this.data && this.unitdisk && this.unitdisk.layerStack
-                ? Object.values(this.unitdisk.layerStack.layers).filter((l:any)=> typeof l.prepareImages === 'function') : []
+            const stack = this.data && this.unitdisk && this.unitdisk.layerStack
+            const layers = stack ? Object.values(stack.layers).filter((l:any)=> typeof l.prepareImages === 'function') : []
             const nodes = layers.length ? this.data.descendants() : []
+            const gl = stack && stack.gl, share = gl ? .9 : 1
+            const hrefs:string[] = []
             for (let i = 0; i < layers.length; i++)
-                await (<any>layers[i]).prepareImages(nodes, f=> { if (onProgress) onProgress((i + f) / layers.length) })
+                hrefs.push(...(await (<any>layers[i]).prepareImages(nodes, f=> { if (onProgress) onProgress(share * (i + f) / layers.length) }) || []))
+            if (gl && hrefs.length) await gl.preload(hrefs, f=> { if (onProgress) onProgress(share + (1 - share) * f) })
             if (onProgress) onProgress(1)
         },
     }

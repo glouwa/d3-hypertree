@@ -102,11 +102,12 @@ export class LabelLayer implements ILayer
 
     /**
      * Option asImage: the bitmaps of these nodes' texts made before they are drawn
-     * (prepareTextImages; Hypertree api.prepareImages). onProgress(0..1).
+     * (prepareTextImages; Hypertree api.prepareImages). onProgress(0..1). Resolved with
+     * the bitmaps' URLs (WebGL makes its textures of them before the tree is shown).
      */
-    public async prepareImages(nodes:N[], onProgress?:(f:number)=> void) : Promise<void> {
+    public async prepareImages(nodes:N[], onProgress?:(f:number)=> void) : Promise<string[]> {
         const group = this.args.asImage && this.view.parent && this.view.parent.node()
-        if (!group) return
+        if (!group) return []
         // the class as the layer draws it (setImage: caption-icon for an emoji on Linux)
         const linux = navigator.platform.includes('inux'), byClass = new Map<string, string[]>()
         for (const d of nodes) {
@@ -120,6 +121,12 @@ export class LabelLayer implements ILayer
         for (let i = 0; i < classes.length; i++)
             await prepareTextImages(group, classes[i][0], classes[i][1], this.args.kind === 'emoji',
                 (done, total)=> { if (onProgress) onProgress((i + (total ? done / total : 1)) / classes.length) })
+        const hrefs = new Set<string>()
+        for (const [className, texts] of classes) for (const text of new Set(texts)) {
+            const image = textImage(group, className, text, this.args.kind === 'emoji')
+            if (image) hrefs.add(image.href)
+        }
+        return [...hrefs]
     }
 
     // the size: draw.caption.shrinkAtRim times a text label's draw.caption.size

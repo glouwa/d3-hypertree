@@ -49,6 +49,29 @@ test('webgl: the geometric layers on one canvas, nothing of them in the svg; the
     expectNoErrors(errors)
 })
 
+test('webgl: api.prepareImages also makes the textures of every emoji of the tree, not only of the visible ones', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, stack = ht.unitdisk.layerStack, gl = stack.gl
+        const progress = []
+        await ht.api.prepareImages(f => progress.push(f))
+        // the URLs of all the tree's emoji bitmaps (made already: returned at once)
+        const hrefs = await stack.layers['emojis'].prepareImages(ht.data.descendants())
+        const textures = gl.textures
+        return {
+            hrefs: hrefs.length,
+            missing: hrefs.filter(h => !textures.has(h) || !textures.get(h).ready || !textures.get(h).tex).length,
+            pending: gl.pendingImages,
+            last: progress[progress.length - 1],
+            rising: progress.every((f, i) => i === 0 || f >= progress[i - 1]),
+        }
+    })
+    expect(r.hrefs).toBeGreaterThan(1)
+    expect(r).toEqual({ hrefs: r.hrefs, missing: 0, pending: 0, last: 1, rising: true })
+    expectNoErrors(errors)
+})
+
 // the red channel of the page along a row through the disk's lower right (the background's gradient)
 const rowColors = async page => {
     const png = (await page.screenshot()).toString('base64')

@@ -179,7 +179,9 @@ the labels change, the tree and the view stay; its promise resolves when they ar
 
 `ht.api.startAfter(promise)` keeps the tree invisible (its disk stays) until the promise is done, then it
 shows the first frame of its start animation (`navigation.start` overview or view) and
-plays it; e.g. until a loading screen is gone. Call it right after the constructor or
+plays it; e.g. until a loading screen is gone. The start view (for `overview` the tree
+laid out several times) is computed while the promise still runs, so a loading screen
+covers it. Call it right after the constructor or
 `setModel` (for that tree):
 
 ```js
@@ -191,7 +193,9 @@ ht.api.startAfter(ht.initPromise.then(() => ht.api.prepareImages()).then(() => h
 with `asImage`) for every node, before they come into view; `onProgress(f)` with f from
 0 to 1, the promise resolves when they are there. Without it each bitmap is made the
 first time its emoji shows up, inside a frame (on a slow phone a stop of up to 100 ms
-while dragging). Behind a loading screen:
+while dragging). With `view.renderer: 'webgl'` it also makes their textures (decoded and
+uploaded, the last tenth of the progress), which the canvas otherwise makes when they
+first show. Behind a loading screen:
 
 ```js
 ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoadingScreen())
