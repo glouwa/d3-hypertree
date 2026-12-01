@@ -380,6 +380,13 @@ export class WebGLRenderer
         gl.vertexAttribDivisor(loc, divisor)
     }
 
+    /** How many images (emojis as sprites) are still loading: not drawn yet (e.g. for a test before a screenshot). */
+    get pendingImages() : number {
+        let n = 0
+        for (const t of this.textures.values()) if (!t.ready) n++
+        return n
+    }
+
     // an image's texture, loaded once; until it is there nothing is drawn for it
     private texture(href:string) : WebGLTexture | null {
         let t = this.textures.get(href)

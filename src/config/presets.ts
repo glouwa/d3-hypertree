@@ -28,6 +28,12 @@ export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
     // or a marker on it that moves along the tree to the next one (layer highlight-marker)
     'highlight.cell':   ()=> highlightCell(),
     'highlight.marker': (o?:HighlightMarkerOptions)=> highlightMarker(o),
+
+    // the renderer (view.renderer): svg, or WebGL (webgl/renderer.ts: the geometric layers
+    // on one canvas) with the filtered nodes or with the whole tree on the GPU
+    'renderer.svg':            ()=> ({ view: { renderer: 'svg' } }),
+    'renderer.webgl.filtered': ()=> ({ view: { renderer: 'webgl', webgl: { nodes: 'filtered' } } }),
+    'renderer.webgl.all':      ()=> ({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } }),
 }
 
 /** The highlighted node shown by its voronoi cell (the theme's .hovered.cell), no marker. */

@@ -17,17 +17,24 @@ test('every preset opens on its own: a plausible scene, no errors', async ({ pag
     for (const name of names) {
         const errors = collectErrors(page)
         await openTree(page, `${tree}&${S.stack(S.preset(name))}`)
-        expect(await page.evaluate(() => harness.scene().nodes.length), name).toBeGreaterThan(5)
+        expect(await page.evaluate(drawnNodes), name).toBeGreaterThan(5)
         await expectPlausibleScene(page)
         expectNoErrors(errors)
     }
 })
+
+// the nodes drawn: the svg's circles, or with the WebGL renderer (presets
+// renderer.webgl.*) the filtered nodes on its canvas
+const drawnNodes = () => document.querySelector('canvas.hypertree-webgl')
+    ? harness.ht.unitdisk.cache.unculledNodes.length : harness.scene().nodes.length
 
 // presets made to be stacked
 const PAIRS = [
     ['infovis', 'highlight.marker'],
     ['infovis.files', 'highlight.cell'],
     ['playground', 'infovis.emoji'],
+    ['infovis.emoji', 'renderer.webgl.filtered'],
+    ['playground', 'renderer.webgl.all'],
 ]
 for (const pair of PAIRS) {
     test(`stacked presets: ${pair.join(' + ')}`, async ({ page }) => {
@@ -35,7 +42,7 @@ for (const pair of PAIRS) {
         await openTree(page, `${tree}&${S.stack(...pair.map(n => S.preset(n)))}`)
         const names = await page.evaluate(() => hytMeta.parseStack(new URLSearchParams(location.search)).map(e => e.name))
         expect(names).toEqual(pair)
-        expect(await page.evaluate(() => harness.scene().nodes.length)).toBeGreaterThan(5)
+        expect(await page.evaluate(drawnNodes)).toBeGreaterThan(5)
         await expectPlausibleScene(page)
         expectNoErrors(errors)
     })
