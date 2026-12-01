@@ -146,6 +146,59 @@ test('webgl: the rectangle (Schwarz–Christoffel) and a turned view draw too', 
     expectNoErrors(errors)
 })
 
+// the canvas drawn again: which pixels are marks (not transparent, not the background's
+// most common color), kept in the page as window[key]; returns their number
+const markMask = (page, key) => page.evaluate(key => {
+    const c = document.querySelector('canvas.hypertree-webgl')
+    harness.ht.update.data()
+    const gl = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const counts = new Map()
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 8) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; counts.set(k, (counts.get(k) || 0) + 1) }
+    const bg = [...counts].sort((a, b) => b[1] - a[1])[0][0]
+    const mask = new Uint8Array(w * h)
+    let n = 0
+    for (let i = 0, j = 0; i < px.length; i += 4, j++)
+        if (px[i + 3] > 8 && ((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]) !== bg) { mask[j] = 1; n++ }
+    window[key] = mask
+    return n
+}, key)
+
+test('webgl nodes all: the radial projections (the ball: equal-area) and stretch on the GPU too, where the filtered nodes are', async ({ page }) => {
+    const errors = collectErrors(page)
+    // only links and nodes (no background, cells, labels, emojis)
+    const layers = S.layers({ 'labels-force': { invisible: true }, 'emojis': { invisible: true }, 'cells': { invisible: true }, 'background': { invisible: true } })
+    const TYPES = ['equal-area', 'klein', 'equidistant', 'gans', 'stretch']
+    const compare = async (type) => {
+        await page.evaluate(type => harness.ht.configure({ view: { projection: { type }, webgl: { nodes: 'filtered' } } }), type)
+        await waitForStable(page)
+        const filtered = await markMask(page, '__filtered')
+        await page.evaluate(() => harness.ht.configure({ view: { webgl: { nodes: 'all' } } }))
+        await waitForStable(page)
+        const all = await markMask(page, '__all')
+        // the share of the filtered marks (CPU geometry) the GPU tree drew at the same pixels
+        const kept = await page.evaluate(() => { let k = 0, n = 0; for (let i = 0; i < __filtered.length; i++) if (__filtered[i]) { n++; if (__all[i]) k++ } return k / n })
+        return { filtered, all, kept }
+    }
+    // a small tree the filter shows completely: the GPU tree draws the same picture (the disk
+    // itself: about .88 of the pixels shared, the rectangle .75, by the antialiasing of thin links)
+    await openTree(page, `gen=nTree&depth=4&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { rangeNodes: { min: 900, max: 1000 } } } } }))
+    for (const type of TYPES) {
+        const r = await compare(type)
+        expect({ type, size: Math.abs(r.all / r.filtered - 1) < .15, kept: r.kept > .55 }).toEqual({ type, size: true, kept: true })
+    }
+    // a large tree, the filter at 60–100 nodes: the GPU tree draws many more (gans: its box
+    // shows only the middle of the disk, where the filtered nodes are already all)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { rangeNodes: { min: 60, max: 100 } } } } }))
+    for (const type of TYPES.filter(t => t !== 'gans')) {
+        const r = await compare(type)
+        expect({ type, more: r.all > r.filtered * 1.3 }).toEqual({ type, more: true })
+    }
+    expectNoErrors(errors)
+})
+
 test('webgl nodes all: every node and link of the tree on the GPU, more than the filter shows', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}`)

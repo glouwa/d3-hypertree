@@ -337,8 +337,9 @@ marker, own layers and the mouse capture stay in the svg above. Colors and strok
 widths come from the theme's CSS, as with svg. Without WebGL2 the svg layers draw
 everything. With `view.webgl.nodes: 'all'` the canvas draws the whole tree, not only
 the filter's visible nodes. The links and nodes are uploaded once, and the
-transformation and the projection run in the vertex shader (the disk and
-`schwarz-christoffel`; other projections draw the visible nodes). For that, link
+transformation and the projection run in the vertex shader (the disk,
+`schwarz-christoffel`, `klein`, `equal-area`, `equidistant`, `gans` and `stretch`;
+the other projections draw the visible nodes). For that, link
 widths and node radii are taken at `distScale` 1 and scaled in the shader, so they
 must be linear in `distScale`, as the defaults are.
 

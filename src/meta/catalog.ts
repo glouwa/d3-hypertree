@@ -125,7 +125,7 @@ const options : { [path:string]: OptionInfo } = {
                                       band:                  '**Band** (strip): the half-plane under the complex logarithm, a horizontal strip, the rim on its top and bottom edges, the gap at the left end, the stem along the axis. Conformal, infinitely long.',
                                       'half-band':           '**Half band**: the half-plane under arccosh, the strip closed at the right end, the rim on its top, bottom and right edges, the gap at the open left end. Conformal.',
                                       klein:                 '**Klein disk**: geodesics are straight lines (Beltrami–Klein).',
-                                      'equal-area':          '**Ball** (equal-area disk): drawn area = hyperbolic area for small areas, saturating at the rim; more room toward the rim than the Poincaré disk.',
+                                      'equal-area':          '**Ball** (equal-area disk, radial): drawn area = hyperbolic area for small areas around the center, saturating at the rim; the middle twice as large as in the Poincaré disk, the rim more compressed.',
                                       equidistant:           '**Equidistant disk**: the hyperbolic distance from the center halved, more context at the rim.',
                                       gans:                  '**Gans plane**: the orthographic image of the hyperboloid, unbounded.',
                                       stretch:               '**Stretched disk**: the disk stretched to an ellipse that fills the box.',

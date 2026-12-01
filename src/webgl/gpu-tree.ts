@@ -31,9 +31,10 @@ const mobCompose = (f:Mob, g:Mob) : Mob => [ca(cm(f[0], g[0]), cm(f[1], g[2])), 
 // --- GLSL: complex numbers, the Möbius map, the projections ------------------------------------
 const GLSL_MAP = `
 uniform vec2 u_ma; uniform vec2 u_mb; uniform vec2 u_mc; uniform vec2 u_md;
-uniform int u_proj;          // 0 the disk, 1 the rectangle (Schwarz–Christoffel)
+uniform int u_proj;          // 0 the disk, 1 the rectangle (Schwarz–Christoffel), 2 a radial map, 3 stretch
 uniform vec2 u_rot;          // the view's turn (view.growth): cos, sin
-uniform vec2 u_g;            // the rectangle: the disk direction to its bottom edge
+uniform vec2 u_g;            // the rectangle: the disk direction to its bottom edge; radial: x the map
+                             // (0 klein, 1 equal-area, 2 equidistant, 3 gans); stretch: x the aspect A
 uniform vec4 u_sc;           // the rectangle's map: k, K, K', a
 uniform float u_scale0;      // the sizes' factor (the rectangle: its scale at the center)
 vec2 cmul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
@@ -63,10 +64,38 @@ vec2 scmap(vec2 z) {
     vec2 w = cmul(zt, carlsonRF(vec2(1.0, 0.0) - z2, vec2(1.0, 0.0) - k * k * z2, vec2(1.0, 0.0)));
     return vec2(w.x / K, (w.y - Kp * 0.5) / K);
 }
+// the radial maps f(r) (projection/euclidean.ts RADIAL) as the factor f(r)/r, and their
+// local scale relative to the center √(f′(r)·f(r)/r) / f(0)′
+float atanh_(float x) { return 0.5 * log((1.0 + x) / (1.0 - x)); }
+float radialK(float r) {
+    int m = int(u_g.x + 0.5);
+    r = min(r, 0.999999);
+    if (m == 0) return 2.0 / (1.0 + r * r);
+    if (m == 1) return 2.0 / sqrt(1.0 + 3.0 * r * r);
+    if (m == 2) return r < 1e-6 ? 0.5 : tanh(atanh_(r) * 0.5) / r;
+    return 0.5 / (1.0 - r * r);
+}
+float radialScale(float r) {
+    int m = int(u_g.x + 0.5);
+    r = min(r, 0.999999);
+    float q = 1.0 + r * r, p = 1.0 - r * r;
+    if (m == 0) return sqrt(p / (q * q * q));
+    if (m == 1) return 1.0 / (1.0 + 3.0 * r * r);
+    if (m == 2) { float f = tanh(atanh_(r) * 0.5), k = r < 1e-6 ? 0.5 : f / r; return sqrt((1.0 - f * f) / (2.0 * p) * k) / 0.5; }
+    return sqrt(q / (p * p * p));
+}
 vec2 project(vec2 z) {
     vec2 v = z;
     if (u_proj == 1) v = scmap(vec2(z.x * u_g.x + z.y * u_g.y, z.y * u_g.x - z.x * u_g.y));
+    else if (u_proj == 2) v = z * radialK(length(z));
+    else if (u_proj == 3) v = vec2(z.x * u_g.x, z.y);
     return vec2(v.x * u_rot.x - v.y * u_rot.y, v.x * u_rot.y + v.y * u_rot.x);
+}
+// the sizes at z (dscale times the map's local scale relative to the center, at most 1:
+// projection/mapped.ts project)
+float sizeAt(vec2 z) {
+    if (u_proj == 2) return min(dscale(z) * radialScale(length(z)), 1.0) * u_scale0;
+    return dscale(z) * u_scale0;
 }
 `
 
@@ -79,7 +108,7 @@ in vec4 a_seg; in float a_hw0; in vec4 a_color;
 out vec2 v_p; out vec2 v_p0; out vec2 v_p1; out float v_hw; out vec4 v_color;
 void main() {
     vec2 z0 = mob(a_seg.xy), z1 = mob(a_seg.zw);
-    float s = 0.5 * (dscale(z0) + dscale(z1)) * u_scale0;
+    float s = 0.5 * (sizeAt(z0) + sizeAt(z1));
     vec2 p0 = project(z0), p1 = project(z1);
     float hw0 = a_hw0 * s;
     vec2 d = p1 - p0; float len = length(d);
@@ -100,7 +129,7 @@ in vec2 a_c; in float a_r; in vec4 a_fill; in vec4 a_stroke; in float a_sw;
 out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw;
 void main() {
     vec2 z = mob(a_c);
-    float s = dscale(z) * u_scale0;
+    float s = sizeAt(z);
     vec2 c = project(z);
     float r = a_r * s, sw = a_sw * s;
     float e = r + sw * 0.5 + 1.5 / u_px;
@@ -110,7 +139,9 @@ void main() {
 }`
 
 /** What the GPU tree needs of the projection: which map, its parameters, the turn. */
-export interface GPUProjection { kind:0 | 1, rot:Cx, g:Cx, sc:[number, number, number, number], scale0:number }
+export interface GPUProjection { kind:0 | 1 | 2 | 3, rot:Cx, g:Cx, sc:[number, number, number, number], scale0:number }
+// the radial maps by their index in the shader (radialK, radialScale)
+const RADIAL_MAPS = ['klein', 'equal-area', 'equidistant', 'gans']
 
 /** The projection's parameters for the shader, or null when it has no GPU form (then 'filtered'). */
 export function gpuProjection(p:any) : GPUProjection | null {
@@ -120,6 +151,8 @@ export function gpuProjection(p:any) : GPUProjection | null {
     if (inner.kind === 'poincare') return { kind: 0, rot, g: [1, 0], sc: [0, 0, 0, 0], scale0: 1 }
     if (inner.kind === 'schwarz-christoffel' && inner.map && inner.g)
         return { kind: 1, rot, g: [inner.g.re, inner.g.im], sc: [inner.map.k, inner.map.K, inner.map.Kp, inner.map.a], scale0: inner.scale0 }
+    if (RADIAL_MAPS.includes(inner.kind)) return { kind: 2, rot, g: [RADIAL_MAPS.indexOf(inner.kind), 0], sc: [0, 0, 0, 0], scale0: 1 }
+    if (inner.kind === 'stretch' && inner.aspect > 0) return { kind: 3, rot, g: [inner.aspect, 0], sc: [0, 0, 0, 0], scale0: 1 }
     return null
 }
 

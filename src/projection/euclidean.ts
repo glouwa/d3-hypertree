@@ -12,7 +12,9 @@ import { toHalfPlane, viewToDisk, viewScale } from '../geometry/cayley'
 //     'equal-area'   f = 2r/√(1+3r²)            the drawn area of the disk around the center is
 //                                                πf² = πH/(H+π), H its hyperbolic area: equal for
 //                                                small areas, saturating toward π (a bounded map
-//                                                cannot keep the infinite area)
+//                                                cannot keep the infinite area); the center
+//                                                magnified 2×, the rim compressed (the Poincaré
+//                                                disk is πr² = πH/(H+4π)): docs/dev/EQUAL-AREA-PROJECTION.md
 //     'equidistant'  f = tanh(artanh(r)/2)      hyperbolic distance from the center halved, then
 //                                                bounded: more context near the rim than the disk
 //     'gans'         f = 2r/(1−r²) / 4          the orthographic image of the hyperboloid;
