@@ -256,7 +256,6 @@ export class LabelForceLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
-                                    .classed("caption-icon", d=> d.precalc.icon && navigator.platform.includes('inux'))
                                     .style("fill",         d=> (d.pathes && d.pathes.labelcolor) || this.args.color(d))
                                     .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)

@@ -87,3 +87,19 @@ test('caption.size as a function: per node a factor in the label\'s transform; c
     expect(await probePx(page)).toBeCloseTo(12, 1)
     expectNoErrors(errors)
 })
+
+test('on Linux and Android a text label keeps its font when its node has an emoji (only the emoji gets the emoji font)', async ({ page }) => {
+    const errors = collectErrors(page)
+    // Android reports 'Linux …' as its platform
+    await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }))
+    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1&icons=1&' + S.layers({ 'labels-force': { invisible: false } }))
+    const r = await page.evaluate(() => {
+        const texts = [...document.querySelectorAll('[id="labels-force"] text')].filter(t => t.__data__ && t.__data__.precalc.icon)
+        return { withIcon: texts.length, emojiFont: texts.filter(t => t.classList.contains('caption-icon')).length }
+    })
+    // (until 2026-12-01 these labels had the class caption-icon: the emoji font first, its
+    // space twice as wide, the text wider than its measured box)
+    expect(r.withIcon).toBeGreaterThan(0)
+    expect(r.emojiFont).toBe(0)
+    expectNoErrors(errors)
+})

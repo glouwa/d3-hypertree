@@ -113,7 +113,7 @@ export class LabelLayer implements ILayer
         for (const d of nodes) {
             const text = this.args.text(d)
             if (!text) continue
-            const c = this.args.className + (linux && d.precalc.icon ? ' caption-icon' : '')
+            const c = this.args.className + (linux && this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : '')
             if (!byClass.has(c)) byClass.set(c, [])
             byClass.get(c).push(text)
         }
@@ -150,7 +150,7 @@ export class LabelLayer implements ILayer
         const b = gl.batch, g = this.d3updatePattern.group, className = this.args.className
         const linux = navigator.platform.includes('inux')
         this.items().forEach((d:N, i:number, v:N[])=> {
-            const image = textImage(g, className + (linux && d.precalc.icon ? ' caption-icon' : ''), this.args.text(d), this.args.kind === 'emoji')
+            const image = textImage(g, className + (linux && this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : ''), this.args.text(d), this.args.kind === 'emoji')
             if (!image) return
             const p = this.place(d, i, v)
             b.sprite(image.href, p.x + p.k * image.x, p.y + p.k * image.y, p.k * image.w, p.k * image.h)
@@ -169,7 +169,7 @@ export class LabelLayer implements ILayer
             const linux = navigator.platform.includes('inux')
             // the bitmap and its size for the svg's font now (fontKey); again when it changed
             const setImage = (el:any, d:N, font:string)=> {
-                const image = textImage(el.parentNode, className + (linux && d.precalc.icon ? ' caption-icon' : ''), $this.args.text(d), $this.args.kind === 'emoji')
+                const image = textImage(el.parentNode, className + (linux && $this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : ''), $this.args.text(d), $this.args.kind === 'emoji')
                 if (!image) return
                 el.__font = font
                 setAttr(el, 'href', image.href)
@@ -204,7 +204,9 @@ export class LabelLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
-                                    .classed("caption-icon", d=> d.precalc.icon && navigator.platform.includes('inux'))
+                                    // (caption-icon: the emoji font for the emojis on Linux and Android; never for a text
+                                    // label: its space came from the emoji font, twice as wide, 2026-12-01)
+                                    .classed("caption-icon", d=> this.args.kind === 'emoji' && d.precalc.icon && navigator.platform.includes('inux'))
                                     // emojis as text: centered on the node
                                     .attr("text-anchor",       this.args.kind === 'emoji' ? 'middle' : null)
                                     .attr("dominant-baseline", this.args.kind === 'emoji' ? 'central' : null)
