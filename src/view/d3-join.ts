@@ -3,6 +3,7 @@ import { N } from '../data/n'
 import { ILayer } from './layer'
 import { paddingsFor, captionHeight } from '../layers/label-geometry'
 import { captionBox } from '../layers/label-measure'
+import { setAttr, setStyle } from './dom-write'
 
 export interface D3UpdatePatternArgs
 {
@@ -91,49 +92,51 @@ export class D3UpdatePattern
 
     // background: true (every label, color from the CSS) or a function of the node:
     // falsy = no background, a color string = filled with it, true = CSS color
+    // A join keyed by the node (since 2026-12-02): a rect stays while its label is drawn,
+    // its attributes are written only when they change (dom-write.ts). Until then every
+    // data frame removed all rects and inserted new ones, also on every drag frame of a
+    // layer that shows its labels while dragging.
     public addTextBackgroundRects(paddingLeftRight, paddingTopBottom, height, layername, background:any = true)
     {
-        this.mainSvgGroup.selectAll('rect.caption-background').remove()
-        var svgRootHere = this.mainSvgGroup
-        var layerView = this.args.layer.view
-        var hypertree = layerView.hypertree
-
-        this.mainSvgGroup.selectAll("text")
-        .each(function(d:N, i, v:SVGTextElement[])
-        {
-            // every label gets a background (an older version limited it to the
-            // center node and nodes with r < 0.6)
-            var view:any = v[i]
-            var w = d.precalc[layername+'len'] || 0
-            var lines = view.childElementCount || 1          // multi-line labels: one tspan per line
-            var ch = captionHeight(layerView)
-            var h = ch * lines
-            // the room around the text grows with the caption height (paddingsFor); the box is
-            // centered on the text (captionBox: measured), not on a point a fixed .01 above
-            // the baseline: a font larger than the one that was calibrated for sat high
-            // in its box (the main page of the Tree of Life: 2.5 px above, 5 below)
-            var pad = paddingsFor(ch)
-            var box = captionBox(hypertree) || { center: -pad.tb / 2, line: 0 }
-            var H = h + pad.tb
-            var middle = box.center + (lines - 1) * box.line / 2
-
+        const svgRootHere = this.mainSvgGroup
+        const layerView = this.args.layer.view
+        const hypertree = layerView.hypertree
+        // every label gets a background (an older version limited it to the center node
+        // and nodes with r < 0.6); nodes without a measured label get none
+        const ch = captionHeight(layerView)
+        // the room around the text grows with the caption height (paddingsFor); the box is
+        // centered on the text (captionBox: measured), not on a point a fixed .01 above
+        // the baseline: a font larger than the one that was calibrated for sat high
+        // in its box (the main page of the Tree of Life: 2.5 px above, 5 below)
+        const pad = paddingsFor(ch)
+        const box = captionBox(hypertree) || { center: -pad.tb / 2, line: 0 }
+        const items:{ d:N, text:SVGTextElement, b:any, w:number }[] = []
+        svgRootHere.selectAll('text').each(function(d:N) {
+            const w = d.precalc[layername + 'len'] || 0
             const b = typeof background === 'function' ? background(d) : background
-            // before the text, and before the box of the hovered label
-            // (rect.caption-hover, markHoveredLabel), which covers the background
-            const text = <Element><unknown>this
-            const prev = text.previousElementSibling
-            const before = prev && prev.classList.contains('caption-hover') ? prev : text
-            if (w && b)   // nodes without a measured label get no background
-                svgRootHere.insert('rect', d=> before)
-                    .attr("x",         x=> -pad.lr/2)
-                    .attr("y",         x=> middle - H/2)
-                    .attr("rx",        x=> .01 * ch / .05)
-                    .attr("ry",        x=> .03 * ch / .05)
-                    .attr("width",     x=> w + pad.lr)
-                    .attr("height",    x=> H)
-                    .attr("transform", x=> view.attributes.transform.value)
-                    .classed('caption-background', true)
-                    .style('fill', typeof b === 'string' ? b : null)
+            if (w && b) items.push({ d, text: <SVGTextElement><unknown>this, b, w })
         })
+        svgRootHere.selectAll('rect.caption-background')
+            .data(items, (it:any)=> it.d.mergeId)
+            .join((enter:any)=> enter.append('rect').classed('caption-background', true))
+            .each(function(it:{ d:N, text:SVGTextElement, b:any, w:number }) {
+                const rect = <Element><unknown>this
+                const lines = it.text.childElementCount || 1          // multi-line labels: one tspan per line
+                const H = ch * lines + pad.tb
+                const middle = box.center + (lines - 1) * box.line / 2
+                setAttr(rect, 'x', -pad.lr / 2)
+                setAttr(rect, 'y', middle - H / 2)
+                setAttr(rect, 'rx', .01 * ch / .05)
+                setAttr(rect, 'ry', .03 * ch / .05)
+                setAttr(rect, 'width', it.w + pad.lr)
+                setAttr(rect, 'height', H)
+                setAttr(rect, 'transform', it.text.getAttribute('transform'))
+                setStyle(rect, 'fill', typeof it.b === 'string' ? it.b : null)
+                // before the text, and before the box of the hovered label (rect.caption-hover,
+                // markHoveredLabel), which covers the background
+                const prev = it.text.previousElementSibling
+                const before = prev && prev.classList.contains('caption-hover') ? prev : it.text
+                if (rect.nextSibling !== before) before.parentNode.insertBefore(rect, before)
+            })
     }
 }
