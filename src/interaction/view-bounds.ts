@@ -51,7 +51,9 @@ export interface ViewBoundsHost {
         model: { navigation: { bounds: { keepTreeInView: boolean } }, layout: { rootWedge: { orientation:number, angle:number } } }
         projection: { kind: string }
     }
-    cache: { unculledNodes: N[] }
+    // (frameNo, nearestVisible: filled by the filter, filter/frame-cache.ts; without them
+    // the check searches the visible nodes itself)
+    cache: { unculledNodes: N[], frameNo?: number, nearestVisible?: N }
     isDraging: boolean
     isWheeling: boolean
     // the layout in use: its rules hold only for a tree spread in wedges (layout-types.ts)
@@ -152,6 +154,19 @@ export function currentViewMargin(ud:ViewBoundsHost) : number | null {
 
 function currentTipMargin(ud:ViewBoundsHost) : number {
     const root = ud.args.data
+    const c = ud.cache
+    if (c.frameNo !== undefined) {
+        // the filter found the nearest visible node in its pass (cache.nearestVisible); a
+        // node is visible when that pass processed it (n.seen) and kept it, or it is the
+        // root. The same as the search below, without the set and the copy on every
+        // transform frame (1.4 ms of a phone's frame, 2026-12-02)
+        const near = c.nearestVisible
+        if (!near) return 1
+        const vis = (n:N)=> n === root || (n.seen === c.frameNo && !n.isOut)
+        const parent = near.parent && vis(near.parent) ? near.parent : null
+        const hasChild = !!near.children && near.children.some(vis)
+        return viewMargin(diskPos(near), parent ? diskPos(parent) : null, hasChild, diskPos(root))
+    }
     const v = visible(ud)
     const near = nearestTo(v.nodes, diskPos)
     if (!near) return 1

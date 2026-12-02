@@ -7,7 +7,7 @@
 // (docs/dev/CONFIG-TYPES.md).
 import { N }                                     from '../data/n'
 import { T, C }                                  from '../geometry/hyperbolic-math'
-import { h2e, lengthDilledation }                from '../geometry/hyperbolic-math'
+import { h2e, h2eInto, lengthDilledation }       from '../geometry/hyperbolic-math'
 import { TransformationCache }                   from '../filter/frame-cache'
 export { TransformationCache }                   from '../filter/frame-cache'
 import { registerTypedFamily }                   from '../config/typed'
@@ -18,6 +18,9 @@ export interface Transformation<OT>
     cache:          TransformationCache,    // the frame's center node and paths (filter/frame-cache.ts)
 
     transformPoint: (n:C)=> C,              // a disk position after the navigation
+    // the same written into out, without allocating (the filter, for every visited node
+    // and frame; optional: without it the filter copies transformPoint's result)
+    transformPointInto?: (n:C, out:C)=> C,
     transformDist:  (p:C)=> number,         // the display scale at a transformed position (distScale)
 
     onDragλ:        (l:number)=> void,      // a new zoom (the wheel, pinch, gotoλ)
@@ -31,6 +34,7 @@ export class HyperbolicTransformation implements Transformation<N>
     constructor(tp:T)  { this.state = tp }
 
     transformPoint = (p:C)=> h2e(this.state, p)
+    transformPointInto = (p:C, out:C)=> h2eInto(this.state, p, out)
     transformDist =  (p:C)=> lengthDilledation(p)
     onDragλ =        (l:number)=> this.state.λ = l
 }

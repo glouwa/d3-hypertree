@@ -46,6 +46,7 @@ export interface NodeTransformation {
     diskDistScale?:       number,    // distScale before the projection (filter/culling.ts): the rim shrink of labels and emojis
     dampedDiskDistScale?: number,
 
+    seen?:                number,    // the filter pass that processed the node last (cache.frameNo)
     isOutλ,
     isOut99,
     isOutWeight,

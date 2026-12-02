@@ -117,6 +117,24 @@ export function h2e(t:T, z:C) : C
     return CdivC(oben, unten)
 }
 
+/**
+ * h2e written into `out` (no allocation), in rectangular form: (θz + P) / (P̄θz + 1).
+ * The same map as h2e, which divides in polar form (two atan2, a cos, a sin and two
+ * square roots per point); the results agree to about 1e-15. The filter transforms
+ * every visited node with it on every frame (culling.ts, 2026-12-02).
+ */
+export function h2eInto(t:T, z:C, out:C) : C
+{
+    const a = t.θ.re, b = t.θ.im, p = t.P.re, q = t.P.im, x = z.re, y = z.im
+    const or = a * x - b * y + p, oi = a * y + b * x + q        // θ z + P
+    const c = p * a + q * b, d = p * b - q * a                  // P̄ θ
+    const ur = c * x - d * y + 1, ui = c * y + d * x            // P̄ θ z + 1
+    const den = ur * ur + ui * ui
+    out.re = (or * ur + oi * ui) / den
+    out.im = (oi * ur - or * ui) / den
+    return out
+}
+
 function e2h(t:T, z:C) : C
 {
     var θ = Cneg(CmulC(Ccon(t.θ), t.P))

@@ -5,6 +5,7 @@ import { TransformationCache }      from './frame-cache'
 import { C, CptoCk, CktoCp, πify }  from '../geometry/hyperbolic-math'
 import { CassignC }                 from '../geometry/hyperbolic-math'
 import { RelatednessOptions }       from '../config/schema'
+import { diskPos }                  from '../geometry/cayley'
 
 import { doVoronoiStuff }           from './labels'
 import { doLabelStuff }             from './labels'
@@ -287,7 +288,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // select visible nodes
     
     const startNode =     path[0]
-    cache.unculledNodes = []    
+    // this pass's number: every node the pass processes is stamped (n.seen), so "visited
+    // in this frame and visible" is a test on the node (view-bounds.ts, since 2026-12-02)
+    cache.frameNo = (cache.frameNo || 0) + 1
+    cache.startNode = startNode
+    cache.unculledNodes = []
     // (the start node may be the root: once, a node twice in a join's data is recreated in every frame)
     cache.spezialNodes =  [ud.args.data, startNode !== ud.args.data ? startNode : null].filter(e=> e)
     cache.emojis =        []
@@ -454,6 +459,18 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
     const inView = (n:N)=> !n.outOfView
     cache.emojis = cache.emojis.filter(inView)
     cache.spezialNodes = cache.spezialNodes.filter(inView)
+    // the visible node nearest to the center of the disk, the root counted whether visible
+    // or not (navigation.bounds.keepTreeInView, view-bounds.ts; until 2026-12-02 found there
+    // with a set and a copy of the visible nodes on every transform frame)
+    let near:N | undefined, nd = Infinity, rootCounted = false
+    for (const n of cache.unculledNodes) {
+        if (n.isOut) continue
+        const p = diskPos(n), d = Math.hypot(p.re, p.im)
+        if (d < nd) { nd = d; near = n }
+        if (n === root) rootCounted = true
+    }
+    if (root && root.cache && !rootCounted) { const p = diskPos(root); if (Math.hypot(p.re, p.im) < nd) near = root }
+    cache.nearestVisible = near
 
     // groups of nodes
     cache.links =      cache.unculledNodes.slice(1)
@@ -594,13 +611,19 @@ export function layoutNode(ht, n:N, λ:number) {
     L2.type = type
 }
 
+// (the position written into the node's own objects, since 2026-12-02: no allocation per
+// node and frame; before, the Möbius map made five objects and cachep a sixth)
 function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N) {
     n.cache = n.cache || { re:0, im:0 }
     n.cacheDisk = undefined
     n.outOfView = undefined
     layoutNode(ud.view.hypertree, n, ud.args.transformation.state.λ)
-    CassignC(n.cache, ud.args.transform(n)) 
-    n.cachep = CktoCp(n.cache)   
+    const T = ud.args.transformation
+    if (T.transformPointInto) T.transformPointInto(n.layout.z, n.cache)
+    else CassignC(n.cache, ud.args.transform(n))
+    const c = n.cache, p = n.cachep
+    if (p) { p.θ = Math.atan2(c.im, c.re); p.r = Math.sqrt(c.re * c.re + c.im * c.im) }
+    else n.cachep = CktoCp(c)
 }
 
 // factor: the culling weight's factor (filter.relatedness), 1 without
@@ -608,6 +631,7 @@ function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
 // transformStrCacheZ, scaleStrText; two were read by no one, the others only by the svg
 // node and symbol layers, which build them themselves now)
 function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, factor = 1) {
+    n.seen =                       cache.frameNo
     n.isOutλ =                     n.cachep.r >= focusR
     n.isOut99 =                    n.cachep.r >= ud.args.model.filter.culling.radius
     n.isOutWeight =                n.precalc.cullingWeight * factor <= minWeight
