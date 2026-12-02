@@ -300,9 +300,9 @@ export interface LabelChoiceOptions {
     rings:          LabelRings | null
     // the nodes that always get a label (like the root and the hovered node; they count in
     // maxLabels): chosen by the application from the candidates of the frame (the visible
-    // nodes with a label), e.g. the strongest fork in view. reference: as for score.
-    // null: none
-    pinned:         ((candidates:N[], reference?:N)=> N[]) | null
+    // nodes with a label), e.g. the strongest fork in view. reference: as for score;
+    // center: the node in the center of the view (its ancestors: the stem). null: none
+    pinned:         ((candidates:N[], reference?:N, center?:N)=> N[]) | null
 }
 
 /** Rings of the distance from the center of the view with a label quota each. */

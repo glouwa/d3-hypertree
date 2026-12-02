@@ -68,7 +68,7 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
     const hover = args.hoverLabel ? unculled.filter((n:N)=> n.hovered && shown(n) && !root.includes(n)) : []
     // filter.labels.pinned: the nodes the application always labels (from the candidates:
     // visible, with a label, not labelOnHover), after the root and the hovered node
-    const pinned = !pinnedOf ? [] : pinnedOf(unculled.filter((n:N)=> shown(n) && !n.precalc.labelOnHover && !root.includes(n) && !hover.includes(n)), ud.cache.relReference)
+    const pinned = !pinnedOf ? [] : pinnedOf(unculled.filter((n:N)=> shown(n) && !n.precalc.labelOnHover && !root.includes(n) && !hover.includes(n)), ud.cache.relReference, ud.cache.centerNode)
         .slice(0, Math.max(0, max - root.length - hover.length))
     const fixed = [...root, ...hover, ...pinned]
     const onPath = !args.hoverPathLabels ? [] : unculled

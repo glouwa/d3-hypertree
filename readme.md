@@ -402,7 +402,7 @@ new hyt.Hypertree(
                 score?:         (n:N, reference?:N)=> number   // default: the subtree weight; reference: the relatedness reference of the frame
                 centerDistance: number                     // how much the distance from the view's center lowers the score: score × distScale^centerDistance, distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim); 2 (default), 0: the score alone (more labels at the rim); no effect without a hyperbolic transformation
                 rings:          null | { bounds:number[], max:number[] }   // experimental: the hover path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
-                pinned:         null | ((candidates:N[], reference?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; default null
+                pinned:         null | ((candidates:N[], reference?:N, center?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; center: the node in the center (its ancestors: the stem); default null
             }
             relatedness:        null | {                   // experimental: × a factor by the relation in the tree to the center node (default null)
                 up:             number[]                   // the branch leaves the path to the center node 0, 1 (siblings), 2 (cousins) … levels above it
