@@ -14,6 +14,8 @@ export { coreDefaults, effectOf, effectsOf, effectDocs, effectOrder } from './co
 export { defaults, presets }         from './config/presets'
 export { resolveModel, mergeInto, composeOverlays, whence, pathsOf } from './config/resolve'
 export { typedFamilies, registerTypedFamily } from './config/typed'
+export { SCALE_TYPES, SCALE_INPUTS, scaleOf, scaleFunction, inputOf, domainOf, cssCurve, isScaleSpec } from './config/scale'
+export type { ScaleSpec }            from './config/scale'
 export type { TypedFamily }          from './config/typed'
 export type { CaptionSize, CaptionCss } from './layers/caption-px'
 // values of the data as sizes and colors (the infovis presets' building blocks)

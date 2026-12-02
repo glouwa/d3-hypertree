@@ -204,6 +204,34 @@ ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoad
 `configure` and `reconfigure` return what they had to do: `'data'`, `'layout'`,
 `'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'` or `'none'` (the strongest).
 
+### <a name="scales"></a> Scales
+
+An option that maps a node to a value (a radius, a width, a factor, a color: e.g.
+`draw.node.radius`, `draw.link.width`, the nodes layer's `fill`) takes, besides a function,
+a **scale**: a plain object naming a value of the node (`input`) and a d3 scale with its
+parameters. The library builds the function with d3-scale itself; the object is JSON, so it
+fits presets and URLs.
+
+```js
+ht.configure({ draw: { node: { radius: { scale: 'sqrt', input: 'leaves', domain: [1, 500], range: [.004, .02], clamp: true } } } })
+ht.configure({ layers: { options: { nodes: { fill: { scale: 'sequential', input: 'depth', domain: [0, 12], interpolator: 'Viridis' } } } } })
+ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curve: 'ease-in', domain: [0, 1], range: [.001, .01] } } } })
+```
+
+- `scale`: `linear`, `log` (`base`), `pow` (`exponent`), `sqrt`, `symlog` (`constant`) with
+  `domain`, `range` (two or more stops), `clamp`, `nice`; `sequential` (`domain` [min, max])
+  and `diverging` ([min, mid, max]) with an `interpolator` (a d3-scale-chromatic name:
+  `Viridis`, `Blues`, `RdBu`, …) or colors as `range`; `ordinal` (`domain` the values, `range`
+  or a `scheme`: `Category10`, …); and `curve`, a CSS easing curve (`linear`, `ease`,
+  `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(…)`) from `domain` onto `range`.
+- `input`: `depth`, `height`, `children`, `leaves`, `layoutWeight`, `visWeight`,
+  `cullingWeight`, `weightScale`, `distScale` (changes with every movement), or `data.<field>`
+  (`SCALE_INPUTS`). Default `depth`.
+- `unknown`: the value for an input the scale cannot take (a log of 0, an unknown category).
+
+`ht.args` holds the function, which keeps its description (`fn.scale`): a later overlay
+that sets a part (only `range`) changes that part.
+
 ## <a name="hypertree"></a> The `Hypertree` object
 
 | Member | What |
@@ -382,6 +410,7 @@ scale)` build such functions for single options.
 |---|---|
 | configuration | `coreDefaults`, `defaults`, `resolveModel`, `composeOverlays`, `mergeInto`, `pathsOf`, `whence(provenance, path)` |
 | what an option affects | `effectOf(path)`, `effectsOf`, `effectDocs`, `effectOrder` |
+| scales ([below](#scales)) | `SCALE_TYPES`, `SCALE_INPUTS` (the values of a node a scale can take), `scaleOf(spec)` (the d3 scale of a description), `scaleFunction(spec)` (the option's function), `inputOf(spec)`, `cssCurve(name)`, `isScaleSpec(v)` |
 | layouts | `layoutTypes`, `registerLayout`, `createLayout`, the classes `Layout`, `BergeLayout`, `BuchheimLayout`, `SpiralLayout`, `UnitLinesLayout`, `UnitVectorsLayout`, `FunctionLayout` |
 | projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
@@ -426,12 +455,13 @@ new hyt.Hypertree({ parent }, [{ name: 'data', overlay: { data: { loader } } }, 
 
 | Name | What |
 |---|---|
-| `options`, `layerOptions`, `optionInfo(path)`, `layerOptionInfos(type)`, `layerOptionInfo(type, option)` | the catalog: kind, bounds, unit, docs, and `when(model)` (whether the option has an effect now) |
+| `options`, `layerOptions`, `optionInfo(path)`, `layerOptionInfos(type)`, `layerOptionInfo(type, option)` | the catalog: kind, bounds, unit, docs, and `when(model)` (whether the option has an effect now); a function or callback with its signature as TypeScript writes it (`params: ['n: N']`, `returns: 'color'`) |
 | `groupDocs`, `layerDocs`, `presetDocs` | Markdown for the option groups, the layer types, the presets |
-| `tsTypes` | the TypeScript names of the options' types |
+| `tsTypes` | the TypeScript names of the options' types (`core` by path, `layerMembers` per layer type), among them the names of the choices (`ShrinkAtRim`, `LeaderLines`, …) |
 | `parseStack(urlSearchParams)`, `buildStack(entries, { compile })` | the stack: from a URL's `stack=` parameters, and into the named overlays for the constructor |
 | `registerPresets(presets, { docs })`, `presetNames()`, `presetFactory(name)`, `entryKind(entry)` | your own presets, by the names entries use |
-| `resolveNamed(overlay, layerTypeOf, compile)` | an overlay written as JSON into one with functions: constants, `"@name"` (a named value), `{ "@scale": … }`, source text |
+| `resolveNamed(overlay, layerTypeOf, compile)` | an overlay written as JSON into one with functions: constants, `"@name"` (a named value), source text; a [scale](#scales) stays its description (the library builds it) |
+| `interpolators`, `divergingInterpolators`, `schemes`, `scaleTypes`, `valueNames()` | what a tool offers for a scale: the d3 color interpolators and schemes, the scale types, the inputs |
 | `UNSET`, `applyUnset`, `merge` | helpers for edits on top of a preset |
 
 A function option written as source text (`"n => n.depth"`) is only turned into a
@@ -441,4 +471,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-01
+Created 2017-11-01 · Last edit 2026-12-02

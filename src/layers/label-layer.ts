@@ -11,12 +11,16 @@ import { captionFactor }   from './caption-px'
 import { captionBox }      from './label-measure'
 import { GLContext }       from '../webgl/draw'
 
+/**
+ * What a label layer draws: 'text' the labels (precalc.label) beside their node; 'emoji'
+ * the emojis (precalc.icon) centered on their node, as bitmaps (asImage).
+ */
+export type LabelKind = 'text' | 'emoji'
+
 export interface LabelLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
-    // 'text': the labels (precalc.label) beside their node; 'emoji': the emojis
-    // (precalc.icon) centered on their node, as bitmaps (asImage)
-    kind?:       'text' | 'emoji',
+    kind?:       LabelKind,
     text?:       (d:N)=> string,
     delta?:      (d:N, i?, v?)=> C,    // the offset from the node (measured at the damped scale)
     color?:      (d:N)=> any,

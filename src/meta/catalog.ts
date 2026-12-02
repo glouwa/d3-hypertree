@@ -21,7 +21,10 @@ export interface OptionInfo {
     unit?:      string
     values?:    any[]                           // enum: the values
     valueDocs?: { [value:string]: string }
-    returns?:   string                          // function: what it returns ('number', 'color', 'string', 'boolean')
+    returns?:   string                          // function: what it returns ('number', 'color', 'string', 'boolean', 'point'; a callback 'void')
+    params?:    string[]                        // function, callback: its parameters as TypeScript writes them, e.g. ['n: N'], ['t: number']
+    scale?:     'length' | 'factor' | 'color'   // function of the node that also takes a scale (docs/dev/SCALES.md): what its output is
+    format?:    string                          // string: what the text is (JSON Schema format), e.g. 'font-size' (a CSS size)
     types?:     { [type:string]: string }       // typed: a doc per type
     when?:      (model:any, ...more:any[])=> boolean   // whether the option takes effect now
     note?:      string                          // why not (with when)
@@ -154,7 +157,7 @@ const options : { [path:string]: OptionInfo } = {
                                     types: {
                                         hyperbolic: '**Hyperbolic** (default): the Möbius transformation, an isometry of the hyperbolic plane: dragging moves the plane under the pointer, the rim stays infinitely far away.' } },
 
-    'draw.caption.size':     { kind: 'string', doc: 'The labels\' font size as a CSS size, in **screen pixels whatever the projection and the window size**: `12px` (default), `0.9rem`, `1.2em` (resolved in the tree\'s element). Toward the rim it shrinks by `shrinkAtRim`.\n\nIn code also a function of the node, `(n, css)=> string`:\n- some labels larger, bound to the data: `n => n.data.important ? \'16px\' : \'12px\'`\n- `css.var(name, fallback)` reads a CSS variable of the tree\'s element as a number, e.g. a factor per script set by `:lang` rules\n\nThe playground edits it as a string. Emojis follow the same font (twice the label size).' },
+    'draw.caption.size':     { kind: 'string', format: 'font-size', doc: 'The labels\' font size as a CSS size, in **screen pixels whatever the projection and the window size**: `12px` (default), `0.9rem`, `1.2em` (resolved in the tree\'s element). Toward the rim it shrinks by `shrinkAtRim`.\n\nIn code also a function of the node, `(n, css)=> string`:\n- some labels larger, bound to the data: `n => n.data.important ? \'16px\' : \'12px\'`\n- `css.var(name, fallback)` reads a CSS variable of the tree\'s element as a number, e.g. a factor per script set by `:lang` rules\n\nThe playground edits it as a string. Emojis follow the same font (twice the label size).' },
     'draw.caption.ratio':    { kind: 'number', min: 1, max: 2, step: .05, doc: 'The height of a label line (its box) this many times the font size (default `1.25`; the measured height in disk units is `ht.state.captionHeight`).\n\nLarger: more room between placed labels and thicker backgrounds; smaller: denser labels.' },
 
     'navigation.bounds.pointerRadius': { kind: 'number', min: .3, max: .97, step: .01, doc: 'Where the pointer acts, as a share of the disk radius (default `.9`):\n\n- the capture circle of clicks, hover and drag\n- the clamp of a drag point and of the pinch center: beyond it, a hyperbolic shift grows without bound and the tree would jump\n\nLayers › Indicators › `mouse-r` draws it. Takes effect when the layers are built again (the effect `layers`).' },
@@ -312,6 +315,51 @@ layerOptions.emojis = Object.fromEntries(['kind', 'text', 'delta', 'color', 'bac
 layerOptions.emojis.text = { kind: 'function', returns: 'string', doc: 'The icon of a node. Default: `precalc.icon` (from `data.iconmap` or `data.initBFS`).' }
 // (only the emojis: a text label's size is draw.caption.size; until 2026-11-29 every label layer had a scale)
 layerOptions.emojis.scale = { kind: 'function', returns: 'number', min: .2, max: 3, step: .05, doc: 'The emojis\' size (twice the label font) times this: a constant or a function of the node, bound to the data (default `1`; `infovis.emoji` by a value), times `draw.caption.shrinkAtRim`.\n\nText labels have no factor of their own: their size is `draw.caption.size`, a CSS size or a function of the node.' }
+
+// the options of the node that also take a scale (docs/dev/SCALES.md), by what their output is
+for (const [path, out] of Object.entries({ 'draw.node.radius': 'length', 'draw.node.scale': 'factor', 'draw.link.width': 'length' }))
+    options[path] = Object.assign({}, options[path], { scale: out })
+for (const [type, opts] of Object.entries({
+    'nodes':  { r: 'length', strokeWidth: 'length', fill: 'color', stroke: 'color' },
+    'cells':  { strokeWidth: 'length', fill: 'color', stroke: 'color' },
+    'arcs':   { strokeWidth: 'length', stroke: 'color' },
+    'stem':   { width: 'length' },
+    'labels': { color: 'color' }, 'labels-force': { color: 'color' }, 'labels-placed': { color: 'color' },
+    'emoji-backgrounds': { fill: 'color', stroke: 'color' },
+    'highlight-marker':  { r: 'length', fill: 'color', stroke: 'color' },
+    'emojis': { scale: 'factor' },
+}))
+    for (const [k, out] of Object.entries(opts))
+        if (layerOptions[type] && layerOptions[type][k]) layerOptions[type][k] = Object.assign({}, layerOptions[type][k], { scale: out })
+
+// what a function or callback is called with, as TypeScript would write the parameters
+// (src/config/schema.ts, the layers' option interfaces): a function option of the node
+// by default; the tools show the signature `(n: N) => color` (params, returns)
+const PARAMS : { [path:string]: string[] } = {
+    'draw.node.radius':               ['ud: IUnitDisk', 'n: N'],
+    'interaction.animation.easing':   ['t: number'],
+    'data.loader':                    ['ok: (root: N) => void'],
+    'lang.loader':                    ['ok: (map: object) => void'],
+    'data.initBFS':                   ['ht: Hypertree', 'n: N'],
+    'lang.initBFS':                   ['ht: Hypertree', 'n: N'],
+    'interaction.click.onClick':      ['n: N | undefined', 'position: C', 'layer: string'],
+    'interaction.selection.onChange': ['n: N', 'selected: boolean'],
+    'interaction.hold.onHold':        ['n: N'],
+    'interaction.highlight.onChange': ['n: N | undefined'],
+    'interaction.onCenterNodeChange': ['n: N', 'path: string'],
+}
+const LAYER_PARAMS : { [type:string]: { [k:string]: string[] } } = {
+    'cells':            { fill: ['c: Cell'], stroke: ['c: Cell'], strokeWidth: ['c: Cell'] },
+    'focus':            { r: ['ctx: LayerContext'], center: ['ctx: LayerContext'] },
+    'highlight-marker': { r: ['ctx: LayerContext'] },
+}
+const withParams = (info:OptionInfo, params?:string[]) : OptionInfo =>
+    info.kind === 'function' ? Object.assign({}, info, { params: params || ['n: N'] })
+    : info.kind === 'callback' ? Object.assign({}, info, { params: params || [], returns: 'void' })
+    : info
+for (const path of Object.keys(options)) options[path] = withParams(options[path], PARAMS[path])
+for (const [type, opts] of Object.entries(layerOptions))
+    for (const k of Object.keys(opts)) opts[k] = withParams(opts[k], (LAYER_PARAMS[type] || {})[k])
 
 // what a layer type draws
 const layerDocs = {

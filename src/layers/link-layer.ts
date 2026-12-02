@@ -11,12 +11,16 @@ import type { GPULinkStyle } from '../webgl/gpu-tree'
 
 export type { ArcCurvature }
 
+/**
+ * What an arc layer draws: 'links' the links of the tree; 'paths' the hover and selection
+ * paths (drawn over the links, thicker, in the path's color).
+ */
+export type ArcRole = 'links' | 'paths'
+
 export interface ArcLayerArgs extends StateLayerArgs
 {
     className?:  string,
-    // 'links': the links of the tree; 'paths': the hover and selection paths (drawn
-    // over the links, thicker, in the path's color)
-    role?:       'links' | 'paths',
+    role?:       ArcRole,
     curvature?:  ArcCurvature,          // 1 the geodesic, −1 a sphere's great circle, 0 straight; default draw.link.curvature
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> number,          // default draw.link.width

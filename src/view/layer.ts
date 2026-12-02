@@ -25,11 +25,14 @@ export interface LayerContext
 /** The data of a layer: a channel of the frame cache by name, or a function (of the layer). */
 export type LayerData = string | ((layer?:ILayer)=> any)
 
+/** The compositor plane a layer is drawn in (planes.ts). */
+export type Plane = 'disk' | 'content' | 'overlay'
+
 export interface ILayerArgs
 {
     invisible?:  boolean,
     hideOnDrag?: boolean,
-    plane?:      'disk' | 'content' | 'overlay',   // compositor plane (default by layer name, see planes.ts)
+    plane?:      Plane,                           // compositor plane (default by layer name, see planes.ts)
     data?:       LayerData,
 }
 

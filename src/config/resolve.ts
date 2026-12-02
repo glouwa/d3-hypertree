@@ -14,6 +14,7 @@
 
 import { HypertreeArgs, ModelOverlay } from './schema'
 import { typedFamilies, TypedFamily, typeKey, membersOf } from './typed'
+import { isScaleFunction, compileScales } from './scale'
 
 const isPlain = (v:any)=> v !== null && typeof v === 'object' && !Array.isArray(v)
     && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
@@ -38,6 +39,12 @@ export function mergeInto(target:any, overlay:any, source = 'overlay', prov?:Pro
         }
         if (isPlain(v) && isPlain(target[key])) {
             mergeInto(target[key], v, source, prov, p)
+            continue
+        }
+        // a scale built before (scale.ts): an object merges into its description (e.g.
+        // only a new range); compileScales builds it again
+        if (isPlain(v) && isScaleFunction(target[key])) {
+            target[key] = mergeInto(JSON.parse(JSON.stringify(target[key].scale)), v, source, prov, p)
             continue
         }
         target[key] = isPlain(v) ? mergeInto({}, v, source, prov, p) : v
@@ -156,6 +163,7 @@ export function resolveModel(defaults:HypertreeArgs, overlays:{ name:string, ove
     for (const o of overlays)
         if (o && o.overlay) mergeInto(model, o.overlay, o.name, provenance)
     completeTyped(model, provenance)
+    compileScales(model)                       // scale descriptions into their functions (scale.ts)
     return { model, provenance }
 }
 

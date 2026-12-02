@@ -4,6 +4,9 @@
 import { ILayerArgs }   from '../view/layer'
 import { StateDisplay } from './state-display'
 
+/** When a label is joined to its node by a line (labels-force, labels-placed). */
+export type LeaderLines = 'auto' | 'always' | 'never'
+
 /** A layer that chooses which nodes get a label: labels, labels-force, labels-placed. */
 export interface LabelChoiceLayerArgs extends ILayerArgs
 {

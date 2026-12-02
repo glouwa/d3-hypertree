@@ -1,8 +1,10 @@
 // The values of function options in an overlay written as JSON (a stack entry of a
-// URL or a file): a constant, "@name" (a named value), a scale spec
-// { "@scale": { value, scale, interpolator, opacity | range } }, or own source (a
-// function expression as text). resolveNamed turns them into functions.
-// Part of the entry d3-hypertree/meta. (Until 2026-11-30 in playground/options.js.)
+// URL or a file): a constant, "@name" (a named value), a scale (the library's description,
+// { scale, input, domain, range, … }, docs/dev/SCALES.md: it stays as it is, the library
+// builds its function), or own source (a function expression as text). resolveNamed turns
+// the others into functions.
+// Part of the entry d3-hypertree/meta. (Until 2026-11-30 in playground/options.js; until
+// 2026-12-01 its own scales { "@scale": { value, scale, interpolator, opacity | range } }.)
 import * as hyt from 'd3-hypertree'
 import * as chromatic from 'd3-scale-chromatic'
 import { optionInfo, layerOptionInfo } from './catalog'
@@ -32,35 +34,20 @@ function namedFor(path) {
 }
 
 // ---------------------------------------------------------------------------------
-// scale specs: { "@scale": { value, scale, interpolator, opacity } } (colors) or
-// { "@scale": { value, scale, range } } (numbers) -> hyt.colorBy / hyt.sizeBy
+// scales: the library's descriptions (hyt.isScaleSpec), kept as they are; the names a tool
+// offers for them
 
+// the color interpolators (d3-scale-chromatic) of sequential and diverging scales
 const interpolators = ['Viridis', 'Inferno', 'Magma', 'Plasma', 'Cividis', 'Turbo', 'Warm', 'Cool', 'Rainbow', 'Sinebow',
     'Blues', 'Greens', 'Greys', 'Oranges', 'Purples', 'Reds', 'BuGn', 'BuPu', 'GnBu', 'OrRd', 'PuBu', 'PuRd', 'RdPu', 'YlGn', 'YlOrRd',
     'BrBG', 'PRGn', 'PiYG', 'PuOr', 'RdBu', 'RdYlBu', 'RdYlGn', 'Spectral']
-const scaleTypes = ['linear', 'sqrt', 'log']
-const valueNames = () => Object.keys(hyt.nodeValues)
-/** The node value of a scale spec: a name of hyt.nodeValues or data.<key>. */
-function nodeValue(name) {
-    if (hyt.nodeValues[name]) return hyt.nodeValues[name]
-    if (typeof name === 'string' && name.startsWith('data.')) {
-        const key = name.slice(5)
-        return n => (n && n.data && typeof n.data[key] === 'number' ? n.data[key] : NaN)
-    }
-    return hyt.nodeValues.weight
-}
-function scaleFunction(spec, returns, info) {
-    const value = nodeValue(spec.value)
-    const scale = scaleTypes.includes(spec.scale) ? spec.scale : 'sqrt'
-    if (returns === 'color') {
-        const interpolator = (chromatic as any)['interpolate' + (spec.interpolator || 'Viridis')] || (t => `rgb(${Math.round(t * 255)},80,${Math.round((1 - t) * 255)})`)
-        return hyt.colorBy(value, interpolator, spec.opacity === undefined ? 1 : spec.opacity, scale)
-    }
-    const range = Array.isArray(spec.range) && spec.range.length === 2 ? spec.range
-        : [info && info.min !== undefined ? info.min : 0, info && info.max !== undefined ? info.max : 1]
-    return hyt.sizeBy(value, range, scale)
-}
-const isScaleSpec = v => v && typeof v === 'object' && !Array.isArray(v) && '@scale' in v
+// the diverging ones among them (a middle color)
+const divergingInterpolators = ['BrBG', 'PRGn', 'PiYG', 'PuOr', 'RdBu', 'RdYlBu', 'RdYlGn', 'Spectral']
+// the categorical schemes of ordinal scales
+const schemes = ['Category10', 'Accent', 'Dark2', 'Paired', 'Pastel1', 'Pastel2', 'Set1', 'Set2', 'Set3', 'Tableau10']
+const scaleTypes = hyt.SCALE_TYPES
+const valueNames = () => Object.keys(hyt.SCALE_INPUTS)
+const isScaleSpec = (v:any) => hyt.isScaleSpec(v)
 
 // own source: a string that is a function expression (an arrow function or
 // function ...). A color constant ("#e53935") is not one.
@@ -81,17 +68,18 @@ function fromSource(src:string, compile?:Compile) : Function {
 /**
  * The function of a function option from its mode in the overlay: a function as
  * is, "@name" from the registry, own source (a function expression as text; needs
- * compile), a scale spec, a constant (a boolean stays one).
+ * compile), a constant (a boolean stays one). A scale stays its description: the library
+ * builds its function (config/scale.ts).
  */
 function resolveValue(path, v, info, compile?:Compile) {
     if (v === null || v === undefined || typeof v === 'function') return v
+    if (isScaleSpec(v)) return v
     if (isSource(v)) return fromSource(v, compile)
     if (typeof v === 'string' && v.startsWith('@')) {
         const f = namedFor(path)[v.slice(1)]
         if (!f) console.warn(`d3-hypertree/meta: no named value ${v} for ${path}`)
         return f
     }
-    if (isScaleSpec(v)) return scaleFunction(v['@scale'], info && info.returns, info)
     if (typeof v === 'boolean' && info && info.returns === 'boolean') return v
     return () => v
 }
@@ -139,4 +127,4 @@ const defaultTypeOf = name => { const s = hyt.defaultLayers().find(s => s.name =
 /** A d3 color interpolator by its name (interpolators), e.g. 'Viridis'. */
 const interpolator = (name:string) : ((t:number)=> string) | undefined => (chromatic as any)['interpolate' + name]
 
-export { named, namedFor, registerNamedValues, interpolator, interpolators, scaleTypes, valueNames, isScaleSpec, isSource, resolveValue, resolveNamed, defaultTypeOf }
+export { named, namedFor, registerNamedValues, interpolator, interpolators, divergingInterpolators, schemes, scaleTypes, valueNames, isScaleSpec, isSource, resolveValue, resolveNamed, defaultTypeOf }

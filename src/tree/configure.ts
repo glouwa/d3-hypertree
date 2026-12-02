@@ -9,6 +9,7 @@ import { HypertreeArgs, ModelOverlay, Effect, effectOf, effectOrder, closeEffect
 import { resolveModel, mergeInto, pathsOf, Provenance, completeTyped } from '../config/resolve'
 import { defaults }            from '../config/presets'
 import { completeLayerOptions } from '../config/layer-options'
+import { compileScales }       from '../config/scale'
 import { LayerContext }        from '../view/layer'
 import { Projection }          from '../projection/projection'
 import { createProjection }    from '../projection'
@@ -107,6 +108,7 @@ export function configure(ht:Hypertree, overlay:ModelOverlay) : Effect {
     completeTyped(ht.args, ht.provenance)          // a switched type: its defaults
     // the layers' defaults again (one may follow a changed option, e.g. the arcs' curvature)
     completeLayerOptions(ht.args, ht.provenance, ht.layerContext())
+    compileScales(ht.args)                         // scale descriptions into their functions (config/scale.ts)
     const paths = pathsOf(overlay)
     const effect = ht.applyEffects(paths.map(effectOf))
     ht.settleFilter(paths, effect)

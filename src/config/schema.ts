@@ -25,6 +25,19 @@ import type { Growth }          from '../projection/projection'
 export type { ArcCurvature } from '../projection/projection'
 import type { ArcCurvature } from '../projection/projection'
 
+// The choices of the options, each a named type (an enum, as C# would declare it): the
+// tools list them by name (build/ts-types.mjs → src/meta/ts-types.ts, the playground's
+// type filter). Their meanings are at the options below.
+export type ChildOrder       = 'data' | 'balanced' | 'alternating'      // layout.childOrder
+export type Renderer         = 'svg' | 'webgl'                          // view.renderer
+export type WebGLNodes       = 'filtered' | 'all'                       // view.webgl.nodes
+export type RelatednessReference = 'center' | 'middle'                  // filter.relatedness.reference
+export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.caption.shrinkAtRim
+export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
+export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
+export type LabelFallback    = 'none' | 'ancestor'                      // interaction.highlight.labelFallback
+export type SelectionMode    = 'none' | 'single' | 'multi'              // interaction.selection.mode
+
 /** A layer of the stack: its type (layerTypes), name, cache channel and options. */
 export interface LayerSpec {
     type:       string                   // a registered layer type (layers/index.ts)
@@ -93,7 +106,7 @@ export interface LayoutBase {
     // order of the children in their wedge: 'data' (as given) or 'balanced' (the
     // heaviest child in the middle, the others on the lighter side: the heaviest path
     // runs straight, like a spruce; children-order.ts)
-    childOrder:     'data' | 'balanced' | 'alternating'
+    childOrder:     ChildOrder
     rootWedge:      RootWedge
     // the members of the other types, kept when the type was switched (no effect)
     inactive?:      { [type:string]: { [member:string]: any } }
@@ -154,7 +167,7 @@ export interface ViewOptions {
     // canvas under the svg for the layers that can (background, cells, links, paths, stem,
     // nodes, emoji disks, emojis), the others (labels, the highlight marker, the mouse)
     // in the svg above (webgl/renderer.ts; without WebGL2: svg)
-    renderer:       'svg' | 'webgl'
+    renderer:       Renderer
     webgl:          WebGLOptions
 }
 
@@ -167,7 +180,7 @@ export interface WebGLOptions {
     // while every node is drawn, so drawn nodes may lack a label or a cell; whether 'all'
     // should bypass the filter (or keep it only for the labels) is open
     // (docs/dev/WEBGL-RENDERER.md, GPU tree)
-    nodes:          'filtered' | 'all'
+    nodes:          WebGLNodes
 }
 
 /** The layer stack (layers/index.ts). */
@@ -309,7 +322,7 @@ export interface RelatednessOptions {
     labels:         boolean                          // the label score × ρ
     ancestors?:     boolean                          // labels: the center's ancestors weakened by their level like a sibling branch there (the culling keeps them: the path)
     named?:         boolean                          // up counts only the named ancestors (precalc.label), not every level (trees with many unnamed levels)
-    reference?:     'center' | 'middle'              // from what: the center node (default), or the common ancestor of the visible nodes within middleRadius of the center of the view (steadier)
+    reference?:     RelatednessReference             // from what: the center node (default), or the common ancestor of the visible nodes within middleRadius of the center of the view (steadier)
     middleRadius?:  number                           // for reference 'middle' (default .5)
     boost?:         number                           // with boostRadius: the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
     boostRadius?:   number                           // e.g. .5
@@ -345,7 +358,7 @@ export interface CaptionOptions {
     // the height of a label line (its box) this many times the font: measured into
     // ht.state.captionHeight (disk units)
     ratio:          number
-    shrinkAtRim:    'none' | 'damped' | 'full'       // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
+    shrinkAtRim:    ShrinkAtRim                      // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
 }
 
 /** The members of every start type. */
@@ -378,21 +391,21 @@ export type StartOptions = StartBase & (
 export interface HighlightOptions {
     // where it comes from: 'mousehover' the node under the mouse, 'center' the node
     // nearest to the center (also while dragging; touch screens), 'none'
-    node:           'mousehover' | 'center' | 'none'
+    node:           HighlightNode
     // when: 'live' at once (every mouse move, every frame while dragging), 'settled'
     // when the view stands still and the mouse / center rested delay ms
-    update:         'live' | 'settled'
+    update:         HighlightUpdate
     delay:          number
     // a highlighted node without a label: 'ancestor' shows its nearest ancestor's label
     // (only as the hover label), 'none' no label
-    labelFallback:  'none' | 'ancestor'
+    labelFallback:  LabelFallback
     // the highlighted node changed (mouse or center; undefined when leaving the tree)
     onChange:       (n:N)=> void
 }
 
 /** The selected nodes (n.selected, ht.state.selections; state/selection.ts). */
 export interface SelectionOptions {
-    mode:           'none' | 'single' | 'multi'      // 'single': a new selection replaces the old one
+    mode:           SelectionMode                    // 'single': a new selection replaces the old one
     max:            number                           // 'multi': the oldest selection is dropped beyond this
     // every selection change (api.toggleSelection/select/deselect/clearSelection,
     // clickAction 'select', replaced or dropped selections); selected = new state

@@ -313,6 +313,9 @@ export class InteractionLayer2 implements ILayer
 
     private onPointerEnd(pid, m)
     {
+        // a pointer that didn't start on the component (pressed outside the disk): nothing
+        // to end (until 2026-12-01 its release read panStart, null before the first gesture)
+        if (!this.findTrace(pid)) return false
         this.traces = this.traces.filter(e=> e.id !== pid)
 
         this.pinchcenter = undefined

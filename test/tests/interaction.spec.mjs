@@ -173,6 +173,21 @@ test('hover: highlights the path from the root to the hovered node', async ({ pa
 
 // The mouse's back and forward buttons (3, 4) belong to the browser: the tree neither
 // cancels them (that kept the browser from going back) nor drags with them
+test('a press outside the disk and its release (the first pointer of the page) change nothing and throw nothing', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=nTree&depth=6&childs=2')
+    const box = await diskBox(page)
+    const P0 = await page.evaluate(() => ({ ...harness.ht.state.transformation.state.P }))
+    // the corner of the disk's square: outside the disk, on the capture circle
+    await page.mouse.move(box.x + 4, box.y + 4)
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.waitForTimeout(100)
+    const P1 = await page.evaluate(() => harness.ht.state.transformation.state.P)
+    expect(Math.hypot(P1.re - P0.re, P1.im - P0.im)).toBeLessThan(1e-12)
+    expectNoErrors(errors)
+})
+
 test('the back and forward mouse buttons are left to the browser', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=nTree&depth=6&childs=2')

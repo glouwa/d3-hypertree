@@ -1,7 +1,7 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
-import { LabelChoiceLayerArgs } from './layer-args'
+import { LabelChoiceLayerArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
@@ -18,7 +18,7 @@ export interface LabelPlacementLayerArgs extends LabelChoiceLayerArgs
     // also an option scale here)
     // a line from a label to its node: 'auto' for labels placed away from their node,
     // 'always', 'never'
-    leaderLines?: 'auto' | 'always' | 'never',
+    leaderLines?: LeaderLines,
     // ms: a label that appears grows from size 0, one that disappears shrinks to 0, a
     // label that changes its place glides there (0: no animation)
     transition?:  number,

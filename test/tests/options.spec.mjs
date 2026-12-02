@@ -59,7 +59,7 @@ test('every option of every layer type has a descriptor, and the other way round
     expect(r.undescribedTypes).toEqual([])
 })
 
-test('resolveNamed: a constant, a named value and a scale become functions; booleans and enums stay', async ({ page }) => {
+test('resolveNamed: a constant and a named value become functions; a scale stays its description (the library builds it); booleans and enums stay', async ({ page }) => {
     await page.goto('harness.html?gen=nTree&depth=3&childs=2&values=1')
     await page.waitForFunction(() => window.harness)
     await page.evaluate(() => harness.ready)
@@ -70,7 +70,7 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
             layers: {
                 options: {
                     'nodes': { fill: '@by depth', show: 'all', hover: 'none' },
-                    'cells': { fill: { '@scale': { value: 'value', interpolator: 'Turbo', opacity: .5 } }, hover: false },
+                    'cells': { fill: { scale: 'sequential', input: 'value', interpolator: 'Turbo', opacity: .5 }, hover: false },
                     'labels': { background: true, maxLabels: 7, color: '#ff0000' },
                     'stem-arc': { width: .01 },
                 },
@@ -81,7 +81,7 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
                     radius: .02,
                 },
                 link: {
-                    width: { '@scale': { value: 'depth', scale: 'linear', range: [.001, .01] } },
+                    width: { scale: 'linear', input: 'depth', range: [.001, .01] },          // (no domain: the tree's depths)
                 },
             },
         })
@@ -89,9 +89,9 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
         return {
             type: o.layout.type === 'spiral', childOrder: o.layout.childOrder,          // a typed option: the name stays
             weight: o.filter.culling.weightFilter.weight(leaf), radius: o.draw.node.radius(null, leaf),
-            widthRoot: o.draw.link.width(root), widthLeaf: o.draw.link.width(leaf),
+            widthSpec: hyt.isScaleSpec(o.draw.link.width), widthRoot: hyt.scaleFunction(o.draw.link.width)(root), widthLeaf: hyt.scaleFunction(o.draw.link.width)(leaf),
             fill: typeof o.layers.options.nodes.fill(leaf), show: o.layers.options.nodes.show, hover: o.layers.options.nodes.hover,
-            cellFill: o.layers.options.cells.fill(leaf), cellHover: o.layers.options.cells.hover,
+            cellFill: hyt.scaleFunction(o.layers.options.cells.fill)({ data: leaf }), cellHover: o.layers.options.cells.hover,
             background: o.layers.options.labels.background, maxLabels: o.layers.options.labels.maxLabels, color: o.layers.options.labels.color(leaf),
             stem: o.layers.options['stem-arc'].width(leaf),
             layers: [o.layers.stack[0], typeof o.layers.stack[1].options.r, o.layers.stack[1].options.r(leaf), typeof o.layers.stack[1].options.fill],
@@ -101,6 +101,7 @@ test('resolveNamed: a constant, a named value and a scale become functions; bool
     expect(r.childOrder).toBe('balanced')
     expect(r.weight).toBe(1)
     expect(r.radius).toBe(.02)
+    expect(r.widthSpec).toBe(true)
     expect(r.widthRoot).toBeCloseTo(.001, 5)        // depth 0 -> the start of the range
     expect(r.widthLeaf).toBeCloseTo(.01, 5)         // the deepest -> the end
     expect(r.fill).toBe('string')

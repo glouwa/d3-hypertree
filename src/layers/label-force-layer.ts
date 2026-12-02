@@ -1,6 +1,6 @@
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
-import { LabelChoiceLayerArgs } from './layer-args'
+import { LabelChoiceLayerArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel } from './label-layer'
@@ -23,7 +23,7 @@ export interface LabelForceLayerArgs extends LabelChoiceLayerArgs
     rootLabelHighlight?: boolean,
     // a line from a label to its node: 'auto' when the label was pushed away from its
     // node, 'always', 'never'
-    leaderLines?: 'auto' | 'always' | 'never',
+    leaderLines?: LeaderLines,
     // ms: a label that appears grows from size 0, one that disappears shrinks to 0, and
     // the labels it pushes move smoothly (0: no animation)
     transition?:  number,
