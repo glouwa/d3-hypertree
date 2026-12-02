@@ -17,6 +17,19 @@ export const GROUPS = [
         { key: 'filterMs',    label: 'filter ms/frame', digits: 1 },
         { key: 'frames',      label: 'frames during', digits: 0 },
         { key: 'visible',     label: 'visible nodes', digits: 0 },
+        // (2026-12-02, lib.mjs gestureStats)
+        { key: 'p95Ms',       label: 'JS ms of the p95 frame', digits: 1 },
+        { key: 'usPerNode',   label: 'JS µs per visible node and frame', digits: 1 },
+        { key: 'rafP95',      label: 'displayed: frame interval p95 ms', digits: 1 },
+        { key: 'jank',        label: 'displayed: intervals > 33 ms', digits: 1 },
+        { key: 'heapMB',      label: 'heap growth MB', digits: 1 },
+    ] },
+    { key: 'dragParts', title: 'Drag: the parts of a moving frame (median JS ms)', rowLabel: 'tree, mode', metrics: [
+        { key: 'pathMs',    label: 'filter: path to the center', digits: 2 },
+        { key: 'selectMs',  label: 'filter: selection walk', digits: 2 },
+        { key: 'projectMs', label: 'filter: projection, groups', digits: 2 },
+        { key: 'labelsMs',  label: 'filter: labels, voronoi, images', digits: 2 },
+        { key: 'layersMs',  label: 'layers (SVG updates, WebGL batch)', digits: 2 },
     ] },
     { key: 'afterDrag', title: 'After the drag (4 s)', rowLabel: 'tree, mode', metrics: [
         { key: 'frames',   label: 'frames', digits: 1 },
@@ -33,6 +46,9 @@ export const GROUPS = [
         { key: 'mainPerStep', label: 'main thread ms/step', digits: 1 },
         { key: 'fps',         label: 'frames/sec (JS of the median frame)', digits: 0 },
         { key: 'frames',      label: 'frames during', digits: 0 },
+        { key: 'p95Ms',       label: 'JS ms of the p95 frame', digits: 1 },
+        { key: 'rafP95',      label: 'displayed: frame interval p95 ms', digits: 1 },
+        { key: 'jank',        label: 'displayed: intervals > 33 ms', digits: 1 },
     ] },
     { key: 'hover', title: 'Hover sweep (40 mouse positions, desktop)', rowLabel: 'tree, mode', metrics: [
         { key: 'mainPerStep',  label: 'main thread ms/position', digits: 1 },
@@ -47,12 +63,18 @@ export const GROUPS = [
         { key: 'fps',         label: 'frames/sec (JS of the median frame)', digits: 0 },
         { key: 'frames',      label: 'frames during', digits: 0 },
         { key: 'visible',     label: 'visible nodes', digits: 0 },
+        { key: 'usPerNode',   label: 'JS µs per visible node and frame', digits: 1 },
+        { key: 'rafP95',      label: 'displayed: frame interval p95 ms', digits: 1 },
+        { key: 'gpuMs',       label: 'GPU ms/frame (WebGL)', digits: 2 },
     ] },
     { key: 'presets', title: 'Presets: a drag with a library preset applied', rowLabel: 'tree, mode, preset', metrics: [
         { key: 'readyMs',     label: 'ready ms', digits: 0 },
         { key: 'mainPerStep', label: 'main thread ms/step', digits: 1 },
         { key: 'fps',         label: 'frames/sec (JS of the median frame)', digits: 0 },
         { key: 'visible',     label: 'visible nodes', digits: 0 },
+        { key: 'usPerNode',   label: 'JS µs per visible node and frame', digits: 1 },
+        { key: 'rafP95',      label: 'displayed: frame interval p95 ms', digits: 1 },
+        { key: 'gpuMs',       label: 'GPU ms/frame (WebGL)', digits: 2 },
     ] },
 ]
 
@@ -89,6 +111,10 @@ export const FEATURES = {
     straightLinks:    { layers: { options: { 'link-arcs': { curvature: 0 }, 'path-arcs': { curvature: 0 } } } },
     noNodes:          { layers: { options: { nodes: { invisible: true } } } },
     noLinks:          { layers: { options: { 'link-arcs': { invisible: true } } } },
+    // the WebGL renderer (view.renderer, docs/dev/WEBGL-RENDERER.md; 2026-12-02): the
+    // filtered nodes on the canvas, and the whole tree on the GPU
+    webgl:            { query: stack(own('webgl', { view: { renderer: 'webgl' } })) },
+    webglAll:         { query: stack(own('webgl all', { view: { renderer: 'webgl', webgl: { nodes: 'all' } } })) },
 }
 
 // the library's presets (src/config/presets.ts): a stack entry each; `url` replaces

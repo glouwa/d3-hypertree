@@ -42,7 +42,8 @@ export async function open(browser, base, treeName, modeName, extraQuery = '', f
     await page.goto(`${base}/test/harness.html?${query}`)
     await page.waitForFunction(() => window.harness, null, { timeout: 300_000 })
     await page.evaluate(() => harness.ready)
-    await page.waitForFunction(() => harness.ht.unitdisk.cache.unculledNodes && document.querySelector('#nodes circle'), null, { timeout: 300_000, polling: 50 })
+    // (the nodes drawn: svg circles, or the WebGL canvas, view.renderer 'webgl')
+    await page.waitForFunction(() => harness.ht.unitdisk.cache.unculledNodes && (document.querySelector('#nodes circle') || harness.ht.unitdisk.layerStack.gl), null, { timeout: 300_000, polling: 50 })
     const readyMs = Date.now() - t0
     await page.waitForTimeout(800)
     if (mode.rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: mode.rate })
@@ -56,12 +57,47 @@ export async function open(browser, base, treeName, modeName, extraQuery = '', f
  */
 export const HOOKS = () => {
     const ht = window.__ht(), ud = ht.unitdisk
-    const R = window.__rp = { frames: [], t0: performance.now() }
+    const R = window.__rp = { frames: [], raf: [], pending: [], t0: performance.now() }
+    // the displayed frames: the time of every animation frame (the intervals between them
+    // are what the user sees, GPU and compositor included). The loop runs only during a
+    // gesture (RAF_ON ... RAF): running always, it cost 18 ms of main thread in 3 s idle on
+    // the desktop and 110 ms on the phone (longterm of 2026-12-02)
+    window.__rpRafLoop = t => {
+        if (!window.__rp.rafOn) { window.__rp.rafRunning = false; return }
+        window.__rp.raf.push(+(t - window.__rp.t0).toFixed(2)); requestAnimationFrame(window.__rpRafLoop)
+    }
+    // the GPU time of the WebGL layers per frame (EXT_disjoint_timer_query_webgl2 around the
+    // layer stack's drawGL); the results come a few frames later (__rpPoll)
+    window.__rpPoll = () => {
+        const keep = []
+        for (const p of window.__rp.pending) {
+            if (!p.gl.getQueryParameter(p.q, p.gl.QUERY_RESULT_AVAILABLE)) { keep.push(p); continue }
+            const f = window.__rp.frames[p.frame]
+            if (f && !p.gl.getParameter(p.ext.GPU_DISJOINT_EXT)) f.gpu = +(p.gl.getQueryParameter(p.q, p.gl.QUERY_RESULT) / 1e6).toFixed(3)
+            p.gl.deleteQuery(p.q)
+        }
+        window.__rp.pending = keep
+    }
+    const LS = Object.getPrototypeOf(ud.layerStack)
+    if (!LS.__rpHooked && typeof LS.drawGL === 'function') {
+        LS.__rpHooked = true
+        const drawGL = LS.drawGL
+        LS.drawGL = function (...a) {
+            const gl = this.gl && this.gl.gl
+            const ext = gl && (this.__rpExt === undefined ? (this.__rpExt = gl.getExtension('EXT_disjoint_timer_query_webgl2')) : this.__rpExt)
+            if (!ext) return drawGL.apply(this, a)
+            const q = gl.createQuery()
+            gl.beginQuery(ext.TIME_ELAPSED_EXT, q)
+            try { return drawGL.apply(this, a) }
+            finally { gl.endQuery(ext.TIME_ELAPSED_EXT); window.__rp.pending.push({ q, gl, ext, frame: window.__rp.frames.length }) }
+        }
+    }
     const UD = Object.getPrototypeOf(ud)
     if (!UD.__rpHooked) {
         UD.__rpHooked = true
         const frame = UD.frame
         UD.frame = function (reason) {
+            window.__rpPoll()
             const t0 = performance.now()
             frame.call(this, reason)
             const t1 = performance.now()
@@ -76,10 +112,24 @@ export const HOOKS = () => {
             })
         }
     }
-    return { nodes: ht.data.descendants().length, visible: ud.cache.unculledNodes.length }
+    const gl = ud.layerStack.gl && ud.layerStack.gl.gl, dbg = gl && gl.getExtension('WEBGL_debug_renderer_info')
+    return { nodes: ht.data.descendants().length, visible: ud.cache.unculledNodes.length,
+             gpu: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null }
 }
-export const RESET = () => { window.__rp.frames.length = 0; window.__rp.t0 = performance.now() }
-export const FRAMES = () => window.__rp.frames
+export const RESET = () => {
+    const R = window.__rp
+    for (const p of R.pending) p.gl.deleteQuery(p.q)
+    R.pending = []; R.frames.length = 0; R.raf.length = 0; R.t0 = performance.now()
+}
+// the frames (with the GPU times available by now) and the animation frame times
+export const FRAMES = () => { window.__rpPoll(); return window.__rp.frames }
+// starts the animation frame loop (after RESET, before a gesture); RAF reads and stops it
+export const RAF_ON = () => {
+    const R = window.__rp
+    R.rafOn = true
+    if (!R.rafRunning) { R.rafRunning = true; requestAnimationFrame(window.__rpRafLoop) }
+}
+export const RAF = () => { window.__rp.rafOn = false; return window.__rp.raf }
 
 export async function diskCenter(page) {
     const box = await page.locator('.unitDisc').first().boundingBox()
@@ -133,3 +183,34 @@ export const median = a => { const s = nums(a).sort((x, y) => x - y); return s.l
 export const mean = a => { const s = nums(a); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : NaN }
 export const sd = a => { const s = nums(a); if (s.length < 2) return NaN; const m = mean(s); return Math.sqrt(s.reduce((x, y) => x + (y - m) ** 2, 0) / (s.length - 1)) }
 export const stats = a => ({ n: nums(a).length, mean: mean(a), sd: sd(a), values: nums(a) })
+export const quantile = (a, q) => { const s = nums(a).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : NaN }
+
+/**
+ * What a gesture's frames say beyond the median (2026-12-02): the frames are the moving
+ * ones (the gesture), raf the animation frame times of the same recording.
+ *   p95Ms:     the JS of the 95th percentile tree frame (the slow frames the median hides)
+ *   usPerNode: µs of JS per visible node and frame (median; comparable across node counts)
+ *   rafP95:    the 95th percentile interval between animation frames while the gesture
+ *              ran: what the screen shows, GPU and compositor included
+ *   jank:      intervals above 33.4 ms (fewer than 30 frames per second for that moment)
+ *   gpuMs:     the GPU time of the WebGL layers per frame (median; WebGL only)
+ *   pathMs, selectMs, projectMs, labelsMs: the filter's parts (cacheMeta.Δ: the path to the
+ *              center, the selection walk, projection and groups, labels + voronoi + images)
+ *   layersMs:  the layers' JS (SVG updates and the WebGL batch), summed
+ */
+export function gestureStats(frames, raf) {
+    const out = {}
+    if (!frames.length) return out
+    out.p95Ms = quantile(frames.map(f => f.js), .95)
+    out.usPerNode = median(frames.filter(f => f.n > 0).map(f => f.js / f.n * 1000))
+    const t0 = frames[0].t, t1 = frames[frames.length - 1].t + frames[frames.length - 1].js
+    const ts = raf.filter(t => t >= t0 && t <= t1 + 1)
+    const iv = ts.slice(1).map((t, i) => t - ts[i])
+    if (iv.length) { out.rafP95 = quantile(iv, .95); out.jank = iv.filter(x => x > 33.4).length }
+    const gpu = frames.filter(f => typeof f.gpu === 'number').map(f => f.gpu)
+    if (gpu.length) out.gpuMs = median(gpu)
+    const part = i => median(frames.map(f => f.filter && f.filter.length > i ? f.filter[i] : NaN))
+    out.pathMs = part(0); out.selectMs = part(1); out.projectMs = part(2); out.labelsMs = part(3)
+    out.layersMs = median(frames.map(f => f.layers.reduce((a, l) => a + l[1], 0)))
+    return out
+}

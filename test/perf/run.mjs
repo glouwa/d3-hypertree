@@ -87,6 +87,14 @@ const movingOf = frames => frames.filter(f => f.moving)
 const layerMs = (frames, name) => L.median(frames.map(f => { const l = f.layers.find(x => x[0] === name); return l ? l[1] : NaN }))
 // frames per second the JS of the median frame would allow (1000 / its ms)
 const fpsOf = frames => { const ms = L.median(frames.map(f => f.js)); return ms > 0 ? 1000 / ms : NaN }
+// the GPU of the WebGL canvas (the first variant that has one)
+let gpuName = null
+// a gesture's frames and the animation frame times, after a short wait: the GPU timer
+// results arrive a few frames late (lib.mjs HOOKS)
+const framesAfterGesture = async page => { await page.waitForTimeout(120); return { F: await page.evaluate(L.FRAMES), raf: await page.evaluate(L.RAF) } }
+// adds gestureStats (lib.mjs) of the moving frames, the metrics the group has
+const addStats = (group, row, moving, raf, keys) => { const s = L.gestureStats(moving, raf); for (const k of keys) add(group, row, k, s[k]) }
+const heapMB = (m0, m1) => (m1.JSHeapUsedSize - m0.JSHeapUsedSize) / 1e6
 
 async function measureTree(browser, treeName, modeName) {
     const row = `${treeName} ${modeName}`, mode = L.MODES[modeName], pause = L.pauseFor(mode)
@@ -107,15 +115,19 @@ async function measureTree(browser, treeName, modeName) {
 
     // drag
     await page.mouse.move(c.cx, c.cy); await page.waitForTimeout(400)
-    await reset(); m0 = await L.metrics(cdp)
+    await reset(); await page.evaluate(L.RAF_ON); m0 = await L.metrics(cdp)
     await L.drag(page, c, pause)
-    m1 = await L.metrics(cdp); F = await frames()
+    m1 = await L.metrics(cdp)
+    let G = await framesAfterGesture(page); F = G.F
     let moving = movingOf(F)
     add('drag', row, 'mainPerStep', L.msBetween(m0, m1) / (L.DRAG_STEPS + 1))
     add('drag', row, 'fps', fpsOf(moving))
     add('drag', row, 'filterMs', L.median(moving.map(f => f.filter ? f.filter.reduce((a, b) => a + b, 0) : NaN)))
     add('drag', row, 'frames', moving.length)
     add('drag', row, 'visible', L.median(moving.map(f => f.n)))
+    addStats('drag', row, moving, G.raf, ['p95Ms', 'usPerNode', 'rafP95', 'jank'])
+    add('drag', row, 'heapMB', heapMB(m0, m1))
+    addStats('dragParts', row, moving, G.raf, ['pathMs', 'selectMs', 'projectMs', 'labelsMs', 'layersMs'])
     // every layer that costs measurable time (>= 0.05 ms per frame): the frames/sec it alone would allow
     const names = [...LAYERS, ...new Set(moving.flatMap(f => f.layers.map(l => l[0])).filter(n => !LAYERS.includes(n)))]
     for (const name of names) { const ms = layerMs(moving, name); if (ms >= .05) add('layers', `${row} ${name}`, 'fps', 1000 / ms) }
@@ -150,12 +162,14 @@ async function measureTree(browser, treeName, modeName) {
         add('hover', row, 'fps', fpsOf(style)); add('hover', row, 'styleFrames', style.length)
     } else {
         // pinch
-        await reset(); m0 = await L.metrics(cdp)
+        await reset(); await page.evaluate(L.RAF_ON); m0 = await L.metrics(cdp)
         await L.pinch(page, cdp, c, pause)
-        m1 = await L.metrics(cdp); F = await frames()
+        m1 = await L.metrics(cdp)
+        G = await framesAfterGesture(page); F = G.F
         moving = movingOf(F)
         add('pinch', row, 'mainPerStep', L.msBetween(m0, m1) / L.PINCH_STEPS)
         add('pinch', row, 'fps', fpsOf(moving)); add('pinch', row, 'frames', moving.length)
+        addStats('pinch', row, moving, G.raf, ['p95Ms', 'rafP95', 'jank'])
     }
     await o.ctx.close()
 }
@@ -167,15 +181,17 @@ async function measureVariant(browser, group, variant, V) {
     const { page, cdp } = o
     if (V && !V.query && !V.url) { await page.evaluate(ov => window.__ht().configure(ov), V); await page.waitForTimeout(800) }
     if (group === 'presets') add(group, row, 'readyMs', o.readyMs)
-    await page.evaluate(L.HOOKS)
+    const counts = await page.evaluate(L.HOOKS)
+    if (counts.gpu && !gpuName) gpuName = counts.gpu
     const c = await L.diskCenter(page)
     await page.mouse.move(c.cx, c.cy); await page.waitForTimeout(400)
-    await page.evaluate(L.RESET); const m0 = await L.metrics(cdp)
+    await page.evaluate(L.RESET); await page.evaluate(L.RAF_ON); const m0 = await L.metrics(cdp)
     await L.drag(page, c, L.pauseFor(mode))
-    const m1 = await L.metrics(cdp); const moving = movingOf(await page.evaluate(L.FRAMES))
+    const m1 = await L.metrics(cdp); const G = await framesAfterGesture(page), moving = movingOf(G.F)
     add(group, row, 'mainPerStep', L.msBetween(m0, m1) / (L.DRAG_STEPS + 1))
     add(group, row, 'fps', fpsOf(moving))
     add(group, row, 'frames', moving.length); add(group, row, 'visible', L.median(moving.map(f => f.n)))
+    addStats(group, row, moving, G.raf, ['usPerNode', 'rafP95', 'gpuMs'])
     await o.ctx.close()
 }
 
@@ -199,7 +215,7 @@ const rows = {}
 for (const [key, metrics] of Object.entries(samples)) rows[key] = Object.fromEntries(Object.entries(metrics).map(([m, v]) => [m, L.stats(v)]))
 const result = {
     kind, date: new Date().toISOString(), label, iterations, commit, dirty,
-    machine: { cpu: cpus()[0].model.trim(), cores: cpus().length, os: `${platform()} ${release()}`, node: process.version, edge },
+    machine: { cpu: cpus()[0].model.trim(), cores: cpus().length, os: `${platform()} ${release()}`, node: process.version, edge, gpu: gpuName },
     settings: { trees, modes, features, presets, featureTree, base, quick },
     runtimeMin: +((Date.now() - tStart) / 60000).toFixed(1),
     rows,
@@ -216,10 +232,11 @@ function markdown(r, prev, lt) {
         `Generated by test/perf/run.mjs, do not edit. ${r.date.slice(0, 16).replace('T', ' ')}${r.label ? `, "${r.label}"` : ''}. ` +
         `${r.iterations} iteration(s); cells are mean ± standard deviation over the iterations.`, '',
         `Commit ${r.commit}${r.dirty ? ' (uncommitted changes)' : ''}. ` +
-        `${r.machine.cpu}, ${r.machine.cores} cores, ${r.machine.os}, Node ${r.machine.node}, Edge ${r.machine.edge}. Runtime ${r.runtimeMin} min.`, '',
+        `${r.machine.cpu}, ${r.machine.cores} cores, ${r.machine.os}, Node ${r.machine.node}, Edge ${r.machine.edge}${r.machine.gpu ? `, GPU ${r.machine.gpu}` : ''}. Runtime ${r.runtimeMin} min.`, '',
         `Trees: ${r.settings.trees.map(t => `${t} = ${L.TREES[t].label}`).join('; ')}. Modes ${r.settings.modes.join(', ')} (slow: CPU 6× slower, touch). ` +
         `Features ${r.settings.features.length ? r.settings.features.join(', ') : 'none'} and presets ${r.settings.presets.length ? r.settings.presets.join(', ') : 'none'} on ${r.settings.featureTree} (desktop). ` +
-        'Main thread = renderer task time (CDP). frames/sec = 1000 / the median JS time of the unit disk\'s frame function measured in the page: the rate the JS alone would allow, not the displayed frame rate.', '',
+        'Main thread = renderer task time (CDP). frames/sec = 1000 / the median JS time of the unit disk\'s frame function measured in the page: the rate the JS alone would allow, not the displayed frame rate. ' +
+        'The displayed frames: the intervals between animation frames during the gesture (p95, and the count above 33 ms); GPU ms: the WebGL layers\' GPU time per frame (timer query; features webgl, webglAll).', '',
         prev ? `The percentage after each value: the change against the previous ${title.toLowerCase()} (${prev.date.slice(0, 16).replace('T', ' ')}, commit ${prev.commit}${prev.dirty ? '+' : ''}, ${prev.iterations} iteration(s)); `
              + '<span style="color:#2e7d32">green</span> better, <span style="color:#c62828">red</span> worse (both results from at least 3 iterations, beyond twice the larger standard deviation and 10 %), <span style="color:#888888">gray</span> within the noise, from fewer iterations, or a count without a direction (nodes, visible nodes).'
              : 'No previous result of this kind: no changes shown.', '']
