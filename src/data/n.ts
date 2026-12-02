@@ -32,6 +32,7 @@ export interface NodeLayout {
     },
     z?:                 Ck,
     zp?:                Cp,
+    dist?:              number,      // the link's hyperbolic length (to the parent; culling.ts layoutNode)
 }
 
 export interface NodeTransformation {
@@ -47,6 +48,7 @@ export interface NodeTransformation {
     dampedDiskDistScale?: number,
 
     seen?:                number,    // the filter pass that processed the node last (cache.frameNo)
+    dh?:                  number,    // the hyperbolic distance from the center of the view (2·atanh r; culling.ts)
     isOutλ,
     isOut99,
     isOutWeight,
@@ -57,6 +59,42 @@ export interface NodeTransformation {
 
     forcepoints?:         { x:number, y:number }                     // labels-force: center of the label
     placedLabel?:         { x:number, y:number, w:number, h:number } // labels-placed: box of the label
+}
+
+/**
+ * Every per-frame field of a node set once, in one order, when the tree is loaded
+ * (tree/lifecycle.ts initData): all nodes then share one object shape, and the filter's
+ * and the layers' property accesses stay monomorphic. Before (until 2026-12-02) the fields
+ * appeared on a node when the filter first touched it, in whatever order its path took,
+ * which gave the nodes many shapes and the hot loops polymorphic accesses.
+ */
+export function initNodeFields(n:any) {
+    n.cache = { re: 0, im: 0 }
+    n.cacheDisk = undefined
+    n.outOfView = undefined
+    n.cachep = { θ: 0, r: 0 }
+    n.distScale = 1
+    n.dampedDistScale = 1
+    n.diskDistScale = 1
+    n.dampedDiskDistScale = 1
+    n.seen = 0
+    n.dh = undefined
+    n.minWeight = 0
+    n.isOutλ = false
+    n.isOut99 = false
+    n.isOutWeight = false
+    n.isOut = false
+    n.hasOutPeriChildren = false
+    n.hasOutWeightChildren = false
+    n.hasOutChildren = false
+    n.relUp = undefined
+    n.relDown = undefined
+    n.relatedness = undefined
+    n.relFrame = 0
+    n.hovered = false
+    n.selected = false
+    n.forcepoints = undefined
+    n.placedLabel = undefined
 }
 
 export interface NodePath {

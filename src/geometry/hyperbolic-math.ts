@@ -135,6 +135,20 @@ export function h2eInto(t:T, z:C, out:C) : C
     return out
 }
 
+/**
+ * The hyperbolic distance of two points of the Poincaré disk, in the metric where a point
+ * at radius r is 2·atanh(r) from the center: 2·atanh(|a − b| / |1 − āb|). A Möbius map
+ * (h2e) keeps it, so a link's length in the layout is its length in the view (culling.ts:
+ * the bound on a child's distance from the center, 2026-12-02).
+ */
+export function hyperbolicDistance(a:C, b:C) : number
+{
+    const dr = a.re - b.re, di = a.im - b.im
+    const cr = 1 - (a.re * b.re + a.im * b.im), ci = -(a.re * b.im - a.im * b.re)
+    const q = Math.sqrt(dr * dr + di * di) / Math.sqrt(cr * cr + ci * ci)
+    return 2 * Math.atanh(Math.min(q, 1 - 1e-12))
+}
+
 function e2h(t:T, z:C) : C
 {
     var θ = Cneg(CmulC(Ccon(t.θ), t.P))

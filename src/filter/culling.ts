@@ -6,6 +6,7 @@ import { C, CptoCk, CktoCp, πify }  from '../geometry/hyperbolic-math'
 import { CassignC }                 from '../geometry/hyperbolic-math'
 import { RelatednessOptions }       from '../config/schema'
 import { diskPos }                  from '../geometry/cayley'
+import { hyperbolicDistance }       from '../geometry/hyperbolic-math'
 
 import { doVoronoiStuff }           from './labels'
 import { doLabelStuff }             from './labels'
@@ -260,9 +261,10 @@ function referenceUps(rel:RelatednessOptions, ref:N) : Map<N, number> {
     return ups
 }
 // up / down of n from its parent (visited before it in this frame's walk), else by its
-// nearest ancestor on the reference's path; n.cachep must be set (the boost by radius)
+// nearest ancestor on the reference's path; r: the node's distance from the center of the
+// view for the boost by radius (default n.cachep.r, which must be set then)
 let relFrame = 0
-function setRelatedness(rel:RelatednessOptions, n:N, ups:Map<N, number>) {
+function setRelatedness(rel:RelatednessOptions, n:N, ups:Map<N, number>, r?:number) {
     const m = <any>n, p = <any>n.parent
     const up = ups.get(n)
     if (up !== undefined) { m.relUp = up; m.relDown = 0 }
@@ -273,7 +275,7 @@ function setRelatedness(rel:RelatednessOptions, n:N, ups:Map<N, number>) {
         m.relUp = a ? ups.get(a) : 0; m.relDown = a ? d : 0
     }
     m.relFrame = relFrame
-    m.relatedness = relatednessFactor(rel, m.relUp, m.relDown, n.cachep ? n.cachep.r : 0)
+    m.relatedness = relatednessFactor(rel, m.relUp, m.relDown, r !== undefined ? r : n.cachep ? n.cachep.r : 0)
 }
 
 function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
@@ -317,12 +319,62 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     cache.relReference = relRef
     relFrame++
 
+    // The walk's pre-test (2026-12-02): a child of a node outside the focus circle that its
+    // weight hides is drawn only when it lies inside the focus circle itself. How near to
+    // the center it can be is bounded by its parent's distance and the link's hyperbolic
+    // length (the Möbius map keeps lengths: n.dh, n.layout.dist): r >= tanh((dh − dist) / 2).
+    // When even that is beyond the focus circle and beyond boostRadius (ρ no longer depends
+    // on the position there), not nearer than the center node found so far, and the
+    // culling radius is decided as well (the far side of the bound inside it, or the near
+    // side beyond), the node is out by its weight without its transformation: the same
+    // decision the full test takes, within EPS of the disk. The fringe of a fan (every
+    // child of a visible node) was a multiple of the visible nodes, each one transformed
+    // only to be dropped.
+    // (compared as hyperbolic distances: dh = 2·atanh r, so the test is subtractions only;
+    // EPS in r, so the full test decides within it of a radius)
+    const EPS = 1e-9, dOf = (r:number)=> 2 * Math.atanh(Math.min(r, 1 - 1e-12))
+    const R99 = ud.args.model.filter.culling.radius
+    const dSkip = dOf(Math.max(cache.focusR, rel && rel.boostRadius ? rel.boostRadius : 0) + EPS)
+    const dOut99 = dOf(Math.min(R99 + EPS, 1)), dIn99 = dOf(Math.max(R99 - EPS, 0))
+    const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
+    let visited = 0, skipped = 0
+
     function abortfilter(n, idx, highway) { // return false to abort
+        visited++
         const wf = ud.args.model.filter.culling.weightFilter
         n.minWeight = wf === null ? 0                     // no weight culling
                     : highway[0].precalc.cullingWeight / ud.view.hypertree.state.magic / mf
+        const p = n.parent
+        let relDone = false
+        if (wf !== null && n !== startNode && p && p.isOutλ && p.dh !== undefined) {
+            layoutNode(ht, n, λ)
+            const dist = (<any>n.layout).dist
+            if (dist !== undefined) {
+                const dMin = p.dh - dist, dMax = p.dh + dist
+                const out99 = dMin >= dOut99, in99 = dMax < dIn99
+                const center = cache.centerNode
+                if (dMin >= dSkip && (out99 || in99) && (!center || center.dh === undefined || dMin >= center.dh)) {
+                    // (ρ: at or beyond boostRadius the boost is 1, the position no longer counts)
+                    if (rel) { setRelatedness(rel, n, relUps, 1); relDone = true }
+                    const factor = relCulling ? n.relatedness : 1
+                    if (n.precalc.cullingWeight * factor <= n.minWeight) {
+                        skipped++
+                        n.seen = cache.frameNo
+                        n.isOutλ = true; n.isOutWeight = true; n.isOut = true; n.isOut99 = out99
+                        n.hasOutPeriChildren = n.hasOutWeightChildren = n.hasOutChildren = false
+                        p.hasOutWeightChildren = true; p.hasOutChildren = true
+                        if (out99) p.hasOutPeriChildren = true
+                        if (!out99 && n.precalc.cullingWeight * factor > 0) {       // hidden by its weight: where it shows
+                            const at = highway[0].precalc.cullingWeight / (n.precalc.cullingWeight * factor)
+                            if (nextShowAt === null || at < nextShowAt) nextShowAt = at
+                        }
+                        return false
+                    }
+                }
+            }
+        }
         peocessNodeTransformation(ud, cache, n)
-        if (rel) setRelatedness(rel, n, relUps)
+        if (rel && !relDone) setRelatedness(rel, n, relUps)
         const factor = relCulling ? n.relatedness : 1     // the culling weight × ρ
         peocessNode(ud, cache, n, cache.focusR, n.minWeight, factor)
         if (!n.isOut && (!n.isOutλ || (n.parent && !n.parent.isOutλ))) focusCount++
@@ -372,6 +424,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     cache.nextShowAt = nextShowAt
     cache.hideAts = hideAts
     cache.focusCount = focusCount
+    cache.visited = visited
+    cache.skipped = skipped
 
     // Hysteresis for the center node: it decides the path the next frame starts from
     // (and so the weight each branch is compared with). When two nodes are about
@@ -609,6 +663,8 @@ export function layoutNode(ht, n:N, λ:number) {
     L2.λ = λ
     L2.basis = n.parent && n.parent.layout ? n.parent.layout.z : null
     L2.type = type
+    // the link's hyperbolic length, the same in every view (the bound in the walk's pre-test)
+    L2.dist = L2.basis && L2.z ? hyperbolicDistance(L2.basis, L2.z) : undefined
 }
 
 // (the position written into the node's own objects, since 2026-12-02: no allocation per
@@ -624,6 +680,9 @@ function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
     const c = n.cache, p = n.cachep
     if (p) { p.θ = Math.atan2(c.im, c.re); p.r = Math.sqrt(c.re * c.re + c.im * c.im) }
     else n.cachep = CktoCp(c)
+    // its hyperbolic distance from the center: the bound for its children (abortfilter),
+    // so only a node with children needs it (and the center node, peocessNode)
+    n.dh = n.children && n.children.length ? 2 * Math.atanh(Math.min(n.cachep.r, 1 - 1e-12)) : undefined
 }
 
 // factor: the culling weight's factor (filter.relatedness), 1 without
@@ -649,8 +708,10 @@ function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWe
     if (n.parent && n.isOutWeight) n.parent.hasOutWeightChildren = true
     if (n.parent && n.isOut)       n.parent.hasOutChildren = true
 
-    if (!cache.centerNode || cache.centerNode.cachep.r > n.cachep.r)
+    if (!cache.centerNode || cache.centerNode.cachep.r > n.cachep.r) {
         cache.centerNode = n
+        if (n.dh === undefined) n.dh = 2 * Math.atanh(Math.min(n.cachep.r, 1 - 1e-12))   // (the pre-test compares with it)
+    }
 
     if (n.precalc.icon && !n.isOut)
         cache.emojis.push(n)

@@ -108,6 +108,7 @@ export const HOOKS = () => {
                 filter: this.cacheMeta ? this.cacheMeta.Δ.map(x => +x.toFixed(2)) : null,
                 layers: m.names.map((n, k) => [n, +m.Δ[k].toFixed(2)]),
                 n: c.unculledNodes ? c.unculledNodes.length : 0,
+                v: c.visited, sk: c.skipped,          // the walk's counts (culling.ts, since 2026-12-02)
                 moving: this.view.hypertree.isAnimationRunning(),
             })
         }
@@ -197,6 +198,8 @@ export const quantile = (a, q) => { const s = nums(a).sort((x, y) => x - y); ret
  *   pathMs, selectMs, projectMs, labelsMs: the filter's parts (cacheMeta.Δ: the path to the
  *              center, the selection walk, projection and groups, labels + voronoi + images)
  *   layersMs:  the layers' JS (SVG updates and the WebGL batch), summed
+ *   visited, skipped: the nodes the filter's walk looked at per frame, and of those the
+ *              ones its pre-test dropped without transforming them (medians)
  */
 export function gestureStats(frames, raf) {
     const out = {}
@@ -212,5 +215,7 @@ export function gestureStats(frames, raf) {
     const part = i => median(frames.map(f => f.filter && f.filter.length > i ? f.filter[i] : NaN))
     out.pathMs = part(0); out.selectMs = part(1); out.projectMs = part(2); out.labelsMs = part(3)
     out.layersMs = median(frames.map(f => f.layers.reduce((a, l) => a + l[1], 0)))
+    out.visited = median(frames.map(f => typeof f.v === 'number' ? f.v : NaN))
+    out.skipped = median(frames.map(f => typeof f.sk === 'number' ? f.sk : NaN))
     return out
 }

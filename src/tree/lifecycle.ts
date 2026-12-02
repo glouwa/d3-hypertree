@@ -11,7 +11,7 @@ import { completeLayerOptions } from '../config/layer-options'
 import { LayerContext }        from '../view/layer'
 import { Projection }          from '../projection/projection'
 import { createProjection }    from '../projection'
-import { N }                   from '../data/n'
+import { N, initNodeFields }   from '../data/n'
 import { Path }                from '../state/path'
 import { computeWeights }      from '../data/weights'
 import { orderChildren }       from '../data/children-order'
@@ -134,6 +134,7 @@ export function initData(ht:Hypertree, d3h, t0, t1, dl) {
             n.pathes = {}
             n.layout = null
             n.layoutReference = null
+            initNodeFields(n)                 // one object shape for every node (data/n.ts)
         })
     ht.unitdisk.args.data = ht.data
     ht.state.transformation.cache.N = ht.data.descendants().length

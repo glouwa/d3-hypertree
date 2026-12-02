@@ -30,6 +30,9 @@ export const GROUPS = [
         { key: 'projectMs', label: 'filter: projection, groups', digits: 2 },
         { key: 'labelsMs',  label: 'filter: labels, voronoi, images', digits: 2 },
         { key: 'layersMs',  label: 'layers (SVG updates, WebGL batch)', digits: 2 },
+        // the walk's counts (culling.ts; since 2026-12-02)
+        { key: 'visited',   label: 'filter: nodes the walk looked at', digits: 0 },
+        { key: 'skipped',   label: 'filter: of those dropped without transformation', digits: 0 },
     ] },
     { key: 'afterDrag', title: 'After the drag (4 s)', rowLabel: 'tree, mode', metrics: [
         { key: 'frames',   label: 'frames', digits: 1 },

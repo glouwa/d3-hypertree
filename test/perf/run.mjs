@@ -127,7 +127,7 @@ async function measureTree(browser, treeName, modeName) {
     add('drag', row, 'visible', L.median(moving.map(f => f.n)))
     addStats('drag', row, moving, G.raf, ['p95Ms', 'usPerNode', 'rafP95', 'jank'])
     add('drag', row, 'heapMB', heapMB(m0, m1))
-    addStats('dragParts', row, moving, G.raf, ['pathMs', 'selectMs', 'projectMs', 'labelsMs', 'layersMs'])
+    addStats('dragParts', row, moving, G.raf, ['pathMs', 'selectMs', 'projectMs', 'labelsMs', 'layersMs', 'visited', 'skipped'])
     // every layer that costs measurable time (>= 0.05 ms per frame): the frames/sec it alone would allow
     const names = [...LAYERS, ...new Set(moving.flatMap(f => f.layers.map(l => l[0])).filter(n => !LAYERS.includes(n)))]
     for (const name of names) { const ms = layerMs(moving, name); if (ms >= .05) add('layers', `${row} ${name}`, 'fps', 1000 / ms) }

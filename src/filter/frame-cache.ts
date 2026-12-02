@@ -19,6 +19,10 @@ export class TransformationCache
     frameNo?:       number
     startNode?:     N
     nearestVisible?: N
+    // the walk's counts (the perf suites): nodes the walk looked at, and of those the
+    // ones its pre-test dropped without transforming them (culling.ts abortfilter)
+    visited?:       number
+    skipped?:       number
     // the weight filter's last selection (magic-filter.ts adjustMagic): the magic at
     // which the next visible node is hidden, the next hidden one shows (null: none)
     nextHideAt?:    number | null
