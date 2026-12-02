@@ -132,8 +132,15 @@ export const RAF_ON = () => {
 }
 export const RAF = () => { window.__rp.rafOn = false; return window.__rp.raf }
 
+// the middle of the view (the unit disk's svg): where the gestures start. Until 2026-12-02
+// the center of the .unitDisc element, which the half-plane and half-band views move far
+// off the screen (the drag then started outside the window: 0 frames for those variants)
 export async function diskCenter(page) {
-    const box = await page.locator('.unitDisc').first().boundingBox()
+    const box = await page.evaluate(() => {
+        const d = document.querySelector('.unitDisc'), svg = d && d.ownerSVGElement
+        const r = (svg || d).getBoundingClientRect()
+        return { x: r.x, y: r.y, width: r.width, height: r.height }
+    })
     return { cx: box.x + box.width / 2, cy: box.y + box.height / 2, r: Math.min(box.width, box.height) / 2 }
 }
 
