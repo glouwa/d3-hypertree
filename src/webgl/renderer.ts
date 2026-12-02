@@ -634,11 +634,46 @@ export class WebGLRenderer
  */
 export function clipShapeOf(svg:SVGSVGElement, id:string) : ClipShape | null {
     const shape = svg.querySelector(`[id="${id}"] > circle, [id="${id}"] > rect`)
-    if (!shape) return null
+    return shape ? parseClipShape(shape) : null
+}
+function parseClipShape(shape:Element) : ClipShape {
     const t = shape.getAttribute('transform') || ''
     const rot = +((t.match(/rotate\(\s*(-?[\d.e+-]+)/) || [])[1] || 0) * Math.PI / 180
     const cos = Math.cos(rot), sin = Math.sin(rot)
     const n = (a:string)=> +(shape.getAttribute(a) || 0)
     if (shape.tagName === 'circle') return { kind: 1, shape: [n('r'), 0, 0, 0], cos, sin }
     return { kind: 2, shape: [n('x'), n('y'), n('x') + n('width'), n('y') + n('height')], cos, sin }
+}
+
+const CLIP_ATTRS = ['transform', 'r', 'x', 'y', 'width', 'height']
+
+/**
+ * The clip shape kept between frames: the element is looked up again only when it is
+ * gone (the clipPath is rebuilt with the projection), and parsed again only when one of
+ * its attributes changed. Until 2026-12-02 every frame ran the querySelector and the
+ * regular expression (layerstack.ts drawGL).
+ */
+export class ClipShapeCache
+{
+    private el:Element | null = null
+    private id = ''
+    private attrs:(string | null)[] = []
+    private shape:ClipShape | null = null
+
+    get(svg:SVGSVGElement, id:string) : ClipShape | null {
+        if (!this.el || this.id !== id || !this.el.isConnected) {
+            this.el = svg.querySelector(`[id="${id}"] > circle, [id="${id}"] > rect`)
+            this.id = id
+            this.attrs = []
+        }
+        const e = this.el
+        if (!e) return null
+        let same = this.attrs.length === CLIP_ATTRS.length
+        for (let i = 0; i < CLIP_ATTRS.length; i++) {
+            const v = e.getAttribute(CLIP_ATTRS[i])
+            if (v !== this.attrs[i]) { same = false; this.attrs[i] = v }
+        }
+        if (!same) this.shape = parseClipShape(e)
+        return this.shape
+    }
 }

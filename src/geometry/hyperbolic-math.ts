@@ -34,27 +34,23 @@ function visit(args:VisitArgs)
 {
 }
 
+/**
+ * A depth-first walk from node: abortFilter(n, idx, highway) decides whether n and its
+ * subtree are visited (false: not), preAction sees every visited node. highway: a path
+ * from node downward; a child on it gets the path from itself on. (The recursion with
+ * plain arguments since 2026-12-02: the object per visited node, built only to be
+ * destructured, was one allocation per node and frame in the filter's walk.)
+ */
 export function dfs2({ node, abortFilter, preAction, highway, idx=0 }) {
-    if (!node) 
-        return 
-    if (!abortFilter(node, idx, highway)) 
-        return 
-    if (preAction) 
-        preAction(node, idx, highway) 
-    if (node.children)        
-        for (var i=0; i < node.children.length; i++) {
-            var h = highway
-            if (highway.length > 1)
-                if (node.children[i] == highway[1])
-                    h = highway.slice(1) 
-            dfs2({
-                node:node.children[i], 
-                abortFilter:abortFilter,  
-                preAction:preAction, 
-                highway:h,
-                idx:i
-            })
-        }
+    const walk = (n, i, hw)=> {
+        if (!n || !abortFilter(n, i, hw)) return
+        if (preAction) preAction(n, i, hw)
+        const cs = n.children
+        if (!cs) return
+        for (let k = 0; k < cs.length; k++)
+            walk(cs[k], k, hw.length > 1 && cs[k] === hw[1] ? hw.slice(1) : hw)
+    }
+    walk(node, idx, highway)
 }
 
 export function dfsFlat2(n, f?) {    

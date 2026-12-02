@@ -4,7 +4,7 @@ import { LayerSpec }   from '../config/schema'
 import { mergeInto }   from '../config/resolve'
 import { layerTypes, defaultLayers } from '../layers'
 import { planes, planeOf, compositedPlanes, compositing } from './planes'
-import { WebGLRenderer, clipShapeOf, ClipShape } from '../webgl/renderer'
+import { WebGLRenderer, ClipShapeCache, ClipShape } from '../webgl/renderer'
 import { GPUTree, gpuProjection } from '../webgl/gpu-tree'
 import type { GLContext } from '../webgl/draw'
 
@@ -26,6 +26,7 @@ export class LayerStack
     // the WebGL renderer (view.renderer 'webgl') and the layers it draws, in stack order
     gl:           WebGLRenderer | null = null
     glLayers:     ILayer[] = []
+    private clipCache = new ClipShapeCache()  // the plane's clip shape for drawGL, kept between frames
     gpuTree:      GPUTree | null = null       // view.webgl.nodes 'all'
 
     public update = {
@@ -138,7 +139,7 @@ export class LayerStack
         const gl = this.gl, ud = this.args.unitdisk, ht = ud.view.hypertree
         if (!gl.begin(<any>this.mainSvgGroup.node())) return
         const svg = <SVGSVGElement>ud.view.parent
-        const clip = clipShapeOf(svg, 'circle-clip' + ud.args.model.view.clipRadius)
+        const clip = this.clipCache.get(svg, 'circle-clip' + ud.args.model.view.clipRadius)
         // a layer (or a part of one) as one group with its svg group's CSS opacity
         // (#path-arcs, #stem-path: .3), as svg composites it: drawn into a texture, laid
         // over the canvas once (WebGLRenderer.beginGroup)

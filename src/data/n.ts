@@ -48,14 +48,15 @@ export interface NodeTransformation {
     dampedDiskDistScale?: number,
 
     seen?:                number,    // the filter pass that processed the node last (cache.frameNo)
+    pathSeen?:            number,    // the pass that added the node for a selected path (culling.ts addPathToUnculled)
     dh?:                  number,    // the hyperbolic distance from the center of the view (2·atanh r; culling.ts)
-    isOutλ,
-    isOut99,
-    isOutWeight,
-    isOut,
-    hasOutPeriChildren,
-    hasOutWeightChildren,
-    hasOutChildren:       boolean,            
+    minWeight?:           number,    // the weight below which the filter hides the node this frame
+    isOutλ?:              boolean,   // outside the focus circle
+    isOut99?:             boolean,   // outside the culling radius
+    isOutWeight?:         boolean,   // hidden by its weight
+    isOut?:               boolean,   // not drawn (culling.ts processNode)
+    hasOutChildren?:      boolean,   // some child is not drawn (the lazy dot)
+    // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
 
     forcepoints?:         { x:number, y:number }                     // labels-force: center of the label
     placedLabel?:         { x:number, y:number, w:number, h:number } // labels-placed: box of the label
@@ -78,14 +79,13 @@ export function initNodeFields(n:any) {
     n.diskDistScale = 1
     n.dampedDiskDistScale = 1
     n.seen = 0
+    n.pathSeen = 0
     n.dh = undefined
     n.minWeight = 0
     n.isOutλ = false
     n.isOut99 = false
     n.isOutWeight = false
     n.isOut = false
-    n.hasOutPeriChildren = false
-    n.hasOutWeightChildren = false
     n.hasOutChildren = false
     n.relUp = undefined
     n.relDown = undefined

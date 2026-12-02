@@ -283,7 +283,6 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const normλ =     ud.args.transformation.state.λ
     cache.focusR = Math.min(normλ * ud.args.model.filter.focus.extension, ud.args.model.filter.focus.maxRadius)
 
-    console.assert(cache.focusR < 1 && cache.focusR > 0)
     adjustMagic(ud, cache)
     const lastVisible = cache.unculledNodes            // (filter.relatedness: the reference 'middle')
 
@@ -300,7 +299,6 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     cache.emojis =        []
     cache.cells =         []
   
-    const mf = ud.view.hypertree.isAnimationRunning() ? 1:1 // todo: make configurable
     // for adjustMagic: where the next node is hidden / shows (W / w, see adjustMagic)
     let nextHideAt:number|null = null, nextShowAt:number|null = null
     // the thresholds of all visible nodes magic can hide (adjustMagic's jump, jumpDown)
@@ -343,7 +341,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         visited++
         const wf = ud.args.model.filter.culling.weightFilter
         n.minWeight = wf === null ? 0                     // no weight culling
-                    : highway[0].precalc.cullingWeight / ud.view.hypertree.state.magic / mf
+                    : highway[0].precalc.cullingWeight / ud.view.hypertree.state.magic
         const p = n.parent
         let relDone = false
         if (wf !== null && n !== startNode && p && p.isOutλ && p.dh !== undefined) {
@@ -361,9 +359,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                         skipped++
                         n.seen = cache.frameNo
                         n.isOutλ = true; n.isOutWeight = true; n.isOut = true; n.isOut99 = out99
-                        n.hasOutPeriChildren = n.hasOutWeightChildren = n.hasOutChildren = false
-                        p.hasOutWeightChildren = true; p.hasOutChildren = true
-                        if (out99) p.hasOutPeriChildren = true
+                        n.hasOutChildren = false
+                        p.hasOutChildren = true
                         if (!out99 && n.precalc.cullingWeight * factor > 0) {       // hidden by its weight: where it shows
                             const at = highway[0].precalc.cullingWeight / (n.precalc.cullingWeight * factor)
                             if (nextShowAt === null || at < nextShowAt) nextShowAt = at
@@ -373,10 +370,10 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                 }
             }
         }
-        peocessNodeTransformation(ud, cache, n)
+        processNodeTransformation(ud, cache, n)
         if (rel && !relDone) setRelatedness(rel, n, relUps)
         const factor = relCulling ? n.relatedness : 1     // the culling weight × ρ
-        peocessNode(ud, cache, n, cache.focusR, n.minWeight, factor)
+        processNode(ud, cache, n, cache.focusR, n.minWeight, factor)
         if (!n.isOut && (!n.isOutλ || (n.parent && !n.parent.isOutλ))) focusCount++
         if (n !== startNode && !n.isOut99 && n.precalc.cullingWeight * factor > 0) {
             const at = highway[0].precalc.cullingWeight / (n.precalc.cullingWeight * factor)
@@ -402,8 +399,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     if (ud.args.data) {
         const root = <any>ud.args.data
         root.relUp = root.relDown = undefined; root.relatedness = 1      // an ancestor of every node
-        peocessNodeTransformation(ud, cache, ud.args.data)
-        peocessNode(ud, cache, ud.args.data, cache.focusR, 0)
+        processNodeTransformation(ud, cache, ud.args.data)
+        processNode(ud, cache, ud.args.data, cache.focusR, 0)
         // root ist nicht in uncullednodes! (gut)
         // unless it is the start node: the dfs below processes it again and lists its
         // emoji (twice in the emoji layer's data, its element was recreated every frame)
@@ -432,11 +429,12 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // equally near the center, e.g. while dragging, the center switched between them
     // on every frame and branches showed and hid with it (flicker). The last center
     // stays while it is visible and no node is clearly nearer.
+    // (visible this frame: processed in this pass and kept; until 2026-12-02 a search in
+    // unculledNodes, O(n) per frame)
     const centerMargin = .02
     if (lastCenter && cache.centerNode && lastCenter !== cache.centerNode
-     && !lastCenter.isOut && lastCenter.cachep
-     && lastCenter.cachep.r < cache.centerNode.cachep.r + centerMargin
-     && cache.unculledNodes.includes(lastCenter))
+     && lastCenter.seen === cache.frameNo && !lastCenter.isOut
+     && lastCenter.cachep.r < cache.centerNode.cachep.r + centerMargin)
         cache.centerNode = lastCenter
     return t1
 }
@@ -444,21 +442,26 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
 {
     if (p.type !== 'HoverPath') {
-        const pathnodes = []
+        // a node is in unculledNodes when this pass processed it and kept it (or it is the
+        // start node, or a node of a path added before: n.pathSeen); until 2026-12-02 a search
+        // in unculledNodes for every node of the path
+        const inUnculled = (n:N)=> n.seen === cache.frameNo && (!n.isOut || n === cache.startNode || n.pathSeen === cache.frameNo)
+        const pathnodes:N[] = []
         // go down
         let n = p.head
-        while (n.parent && !cache.unculledNodes.includes(n)) {                
+        while (n.parent && !inUnculled(n)) {
             pathnodes.push(n)
             n = n.parent
         }
         // go up and transform
         pathnodes.reverse().forEach(n=> {
             (<any>n).relatedness = 1                                     // drawn anyway (a selected path)
-            peocessNodeTransformation(ud, cache, n)
-            peocessNode(ud, cache, n, cache.focusR, 0)
+            processNodeTransformation(ud, cache, n)
+            processNode(ud, cache, n, cache.focusR, 0)
+            n.pathSeen = cache.frameNo
         })
-        cache.unculledNodes = cache.unculledNodes.concat(pathnodes)            
-    }   
+        cache.unculledNodes = cache.unculledNodes.concat(pathnodes)
+    }
 }
 
 /**
@@ -621,18 +624,22 @@ export function cacheUpdateStyle(ud:IUnitDisk, cache:TransformationCache) : bool
 function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
     if (!ud.args.data) return []
     const R = ud.args.model.filter.culling.radius
+    // the chain from the root down to n laid out and transformed, each node once (top-down:
+    // the recursion places the parent first; until 2026-12-02 an ancestors() array per node)
     const placed = new Set<N>()
-    const place = (n:N)=> n.ancestors().reverse().forEach(a=> {
-        if (placed.has(a)) return
-        placed.add(a)
-        peocessNodeTransformation(ud, cache, a)
-    })
+    const place = (n:N)=> {
+        if (!n || placed.has(n)) return
+        place(n.parent)
+        placed.add(n)
+        processNodeTransformation(ud, cache, n)
+    }
     const nearest = (ns:N[])=> ns.reduce((a, n)=> !a || n.cachep.r < a.cachep.r ? n : a, <N>null)
+    const nearestAncestor = (n:N)=> { let best = n; for (let a = n.parent; a; a = a.parent) if (a.cachep.r < best.cachep.r) best = a; return best }
 
     const center = cache.centerNode || ud.args.data
     place(center)
     let start = center
-    if (start.cachep.r >= R) start = nearest(center.ancestors())
+    if (start.cachep.r >= R) start = nearestAncestor(center)
     if (start.cachep.r >= R && cache.unculledNodes && cache.unculledNodes.length) {
         cache.unculledNodes.forEach(place)
         start = nearest(cache.unculledNodes)
@@ -669,7 +676,7 @@ export function layoutNode(ht, n:N, λ:number) {
 
 // (the position written into the node's own objects, since 2026-12-02: no allocation per
 // node and frame; before, the Möbius map made five objects and cachep a sixth)
-function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N) {
+function processNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N) {
     n.cache = n.cache || { re:0, im:0 }
     n.cacheDisk = undefined
     n.outOfView = undefined
@@ -681,7 +688,7 @@ function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
     if (p) { p.θ = Math.atan2(c.im, c.re); p.r = Math.sqrt(c.re * c.re + c.im * c.im) }
     else n.cachep = CktoCp(c)
     // its hyperbolic distance from the center: the bound for its children (abortfilter),
-    // so only a node with children needs it (and the center node, peocessNode)
+    // so only a node with children needs it (and the center node, processNode)
     n.dh = n.children && n.children.length ? 2 * Math.atanh(Math.min(n.cachep.r, 1 - 1e-12)) : undefined
 }
 
@@ -689,7 +696,7 @@ function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
 // (until 2026-12-02 also four strings per node and frame: strCache, transformStrCache,
 // transformStrCacheZ, scaleStrText; two were read by no one, the others only by the svg
 // node and symbol layers, which build them themselves now)
-function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, factor = 1) {
+function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, factor = 1) {
     n.seen =                       cache.frameNo
     n.isOutλ =                     n.cachep.r >= focusR
     n.isOut99 =                    n.cachep.r >= ud.args.model.filter.culling.radius
@@ -702,10 +709,8 @@ function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWe
     n.dampedDiskDistScale =        n.dampedDistScale
     n.isOut =                     !(!(n.isOut99 || n.isOutWeight) || !n.isOutλ || (n.parent && !n.parent.isOutλ))
 
-    n.hasOutPeriChildren = n.hasOutWeightChildren = n.hasOutChildren = false
-
-    if (n.parent && n.isOut99)     n.parent.hasOutPeriChildren = true
-    if (n.parent && n.isOutWeight) n.parent.hasOutWeightChildren = true
+    // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
+    n.hasOutChildren = false
     if (n.parent && n.isOut)       n.parent.hasOutChildren = true
 
     if (!cache.centerNode || cache.centerNode.cachep.r > n.cachep.r) {
