@@ -65,8 +65,6 @@ export class OrientedProjection implements Projection
             if (!n.cacheDisk) n.cacheDisk = { re: n.cache.re, im: n.cache.im }
             n.cache = this.rotPos(n.cache)
             n.cachep = CktoCp(n.cache)
-            n.strCache = `${n.cache.re} ${n.cache.im}`
-            n.transformStrCache = ` translate(${n.strCache})`
         }
         return nodes
     }

@@ -88,9 +88,6 @@ export class GlatzhoferProjection implements Projection
             // bottom the half-plane grows, the compression shrinks it again)
             n.distScale = Math.min(n.distScale * this.scale(z, w), 1)
             n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
-            n.strCache = `${n.cache.re} ${n.cache.im}`
-            n.transformStrCache = ` translate(${n.strCache})`
-            n.scaleStrText = ` scale(${n.dampedDistScale})`
         }
         return nodes
     }

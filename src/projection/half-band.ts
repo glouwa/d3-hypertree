@@ -98,9 +98,6 @@ export class HalfBandProjection implements Projection
             n.cachep = CktoCp(n.cache)
             n.distScale = Math.min(n.distScale * this.scaleOf(z) / this.scale0, 1)
             n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
-            n.strCache = `${n.cache.re} ${n.cache.im}`
-            n.transformStrCache = ` translate(${n.strCache})`
-            n.scaleStrText = ` scale(${n.dampedDistScale})`
         }
         return nodes
     }

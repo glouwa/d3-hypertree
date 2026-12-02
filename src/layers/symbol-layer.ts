@@ -22,7 +22,7 @@ export class SymbolLayer implements ILayer
             invisible:  false,
             hideOnDrag: false,
             data:       'spezialNodes',
-            transform:  (d:N)=> d.transformStrCache + ` scale(${d.dampedDistScale})`,
+            transform:  (d:N)=> ` translate(${d.cache.re} ${d.cache.im}) scale(${d.dampedDistScale})`,
             hover:      'path',
             selection:  'path',
         }),

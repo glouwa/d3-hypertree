@@ -34,6 +34,17 @@ export interface NodeLayerArgs extends StateLayerArgs
  */
 export type NodeShow = 'all' | 'leaves' | 'innerleaves' | ((n:N)=> boolean)
 
+// the default of option transform: the node's position, scaled by draw.node.scale. The
+// WebGL path recognizes it and takes the numbers directly (place): building the string
+// and parsing it back (translateScale) cost 4 ms of a phone's frame on the Tree of Life
+// (2026-12-02). An own transform function is parsed as before.
+const DEFAULT_TRANSFORMS = new WeakSet<Function>()
+function defaultTransform(ctx:LayerContext) : (d:N)=> string {
+    const f = (d:N)=> ` translate(${d.cache.re} ${d.cache.im}) scale(${ctx.model.draw.node.scale(d)})`
+    DEFAULT_TRANSFORMS.add(f)
+    return f
+}
+
 const isLeaf = (n:N)=> !n.children || !n.children.length
 const showTests : { [name:string]: (n:N)=> boolean } = {
     all:         ()=> true,
@@ -51,7 +62,7 @@ export class NodeLayer implements ILayer
             className:   'node',
             show:        'innerleaves',
             r:           (d:N)=> ctx.model.draw.node.radius(ctx.unitdisk, d),
-            transform:   (d:N)=> d.transformStrCache + ` scale(${ctx.model.draw.node.scale(d)})`,
+            transform:   defaultTransform(ctx),
             fill:        n=> undefined,
             stroke:      n=> undefined,
             strokeWidth: n=> undefined,
@@ -116,6 +127,18 @@ export class NodeLayer implements ILayer
         return typeof show === 'function' ? show : show === 'all' ? ()=> true : show === 'leaves' ? isLeaf : (n:N)=> isLeaf(n) || !n.parent
     }
 
+    // a node's position and scale for the WebGL path: the numbers of the default transform,
+    // or an own transform function's string parsed
+    private place(d:N) : { tx:number, ty:number, s:number } {
+        if (DEFAULT_TRANSFORMS.has(this.args.transform)) return { tx: d.cache.re, ty: d.cache.im, s: this.view.model.draw.node.scale(d) }
+        return translateScale(this.args.transform(d))
+    }
+    // the scale alone (the GPU tree: the nodes have no view position, the shader places them)
+    private scaleOf(d:N) : number {
+        if (DEFAULT_TRANSFORMS.has(this.args.transform)) return this.view.model.draw.node.scale(d)
+        return translateScale(this.args.transform(d)).s
+    }
+
     // a node's disk into the batch, at its transform's position and scale
     private drawDisk(gl:GLContext, d:N) {
         const b = gl.batch, g = this.d3updatePattern.group
@@ -129,7 +152,7 @@ export class NodeLayer implements ILayer
             if (showsState(this.args.selection, d, 'selection')) classes += ' selected'
             const lc = d.pathes && d.pathes.labelcolor
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
-            const t = translateScale(this.args.transform(d)), sw = widthOf(paint.width, 1)
+            const t = this.place(d), sw = widthOf(paint.width, 1)
             b.disk(t.tx, t.ty, this.radius(d) * t.s, paint.fill, paint.stroke, paint.px ? sw : sw * t.s, paint.px)
         }
     }
@@ -148,7 +171,7 @@ export class NodeLayer implements ILayer
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(n), lc || this.args.stroke(n), lc || this.args.strokeWidth(n))
             const ds = n.distScale
             n.distScale = 1
-            const s = translateScale(this.args.transform(n)).s, r = this.args.r(n) * s
+            const s = this.scaleOf(n), r = this.args.r(n) * s
             n.distScale = ds
             const sw = widthOf(paint.width, 1)
             return { r0: r, fill: paint.fill, stroke: paint.stroke, sw0: paint.px ? sw * gl.batch.unitPerPx : sw * s }

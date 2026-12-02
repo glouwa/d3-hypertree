@@ -18,8 +18,7 @@ export function setZ(container, z) {
     z = maxR(z, .99999999)
     container.layout = container.layout || {}    
     container.layout.z = z
-    container.layout.zStrCache = `${z.re} ${z.im}`
-    container.layout.zp = CktoCp(z)    
+    container.layout.zp = CktoCp(z)
 }
 
 export function layoutUnitVectors(root) {

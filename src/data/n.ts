@@ -31,7 +31,6 @@ export interface NodeLayout {
         L?:             number,
     },
     z?:                 Ck,
-    zStrCache?:         string,
     zp?:                Cp,
 }
 
@@ -40,11 +39,8 @@ export interface NodeTransformation {
     cacheDisk?:           C,         // half-plane view: the disk position (cache holds the view position)
     outOfView?:           boolean,   // half-plane view: far above the view (no labels, emojis, symbols)
     cachep?:              Cp,
-    strCache?:            string,    
-    transformStrCache?:   string,
-    transformStrCacheZ?:  string,
-
-    scaleStrText?:        string,
+    // (until 2026-12-02 also strCache, transformStrCache, transformStrCacheZ and
+    // scaleStrText, strings built on every frame; a layer builds its transform from cache)
     distScale?:           number,
     dampedDistScale?:     number,
     diskDistScale?:       number,    // distScale before the projection (filter/culling.ts): the rim shrink of labels and emojis

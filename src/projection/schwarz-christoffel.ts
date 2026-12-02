@@ -67,9 +67,6 @@ export class SchwarzChristoffelProjection implements Projection
             // too thick there)
             n.distScale = n.distScale * this.scale0
             n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
-            n.strCache = `${n.cache.re} ${n.cache.im}`
-            n.transformStrCache = ` translate(${n.strCache})`
-            n.scaleStrText = ` scale(${n.dampedDistScale})`
         }
         return nodes
     }

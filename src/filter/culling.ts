@@ -604,11 +604,10 @@ function peocessNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
 }
 
 // factor: the culling weight's factor (filter.relatedness), 1 without
+// (until 2026-12-02 also four strings per node and frame: strCache, transformStrCache,
+// transformStrCacheZ, scaleStrText; two were read by no one, the others only by the svg
+// node and symbol layers, which build them themselves now)
 function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, factor = 1) {
-    n.strCache =                   `${n.cache.re} ${n.cache.im}`    
-    n.transformStrCache =          ` translate(${n.strCache})`
-    n.transformStrCacheZ =         ` translate(${n.layout.zStrCache})`
-    
     n.isOutλ =                     n.cachep.r >= focusR
     n.isOut99 =                    n.cachep.r >= ud.args.model.filter.culling.radius
     n.isOutWeight =                n.precalc.cullingWeight * factor <= minWeight
@@ -618,8 +617,7 @@ function peocessNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWe
     // distance in the disk alone: label-geometry.ts rimScale)
     n.diskDistScale =              n.distScale
     n.dampedDiskDistScale =        n.dampedDistScale
-    n.scaleStrText =               ` scale(${n.dampedDistScale})`
-    n.isOut =                      !(!(n.isOut99 || n.isOutWeight) || !n.isOutλ || (n.parent && !n.parent.isOutλ))
+    n.isOut =                     !(!(n.isOut99 || n.isOutWeight) || !n.isOutλ || (n.parent && !n.parent.isOutλ))
 
     n.hasOutPeriChildren = n.hasOutWeightChildren = n.hasOutChildren = false
 

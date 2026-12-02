@@ -109,9 +109,6 @@ export function mapToView(nodes:N[], g:C = ONE) : N[] {
         // the center (the ancestors) huge
         n.distScale = Math.min(n.distScale * viewScale(z, g) / 2, 1)
         n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
-        n.strCache = `${n.cache.re} ${n.cache.im}`
-        n.transformStrCache = ` translate(${n.strCache})`
-        n.scaleStrText = ` scale(${n.dampedDistScale})`
     }
     return nodes
 }
