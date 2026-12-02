@@ -67,6 +67,7 @@ export class LabelForceLayer implements ILayer
             maxLabels:   DEFAULT_MAX_LABELS,
             hoverLabel:  false,
             hoverPathLabels: false,
+            hoverPathMax: null,
             rootLabel:   false,
             rootLabelHighlight: false,
             leaderLines: 'auto',

@@ -298,6 +298,11 @@ export interface LabelChoiceOptions {
     // bounds[last]), the path nodes with the highest score first; the path keeps its
     // place before the other labels. null: no limit (docs/dev/WEIGHTS-CONCEPT.md)
     rings:          LabelRings | null
+    // the nodes that always get a label (like the root and the hovered node; they count in
+    // maxLabels): chosen by the application from the candidates of the frame (the visible
+    // nodes with a label), e.g. the strongest fork in view. reference: as for score.
+    // null: none
+    pinned:         ((candidates:N[], reference?:N)=> N[]) | null
 }
 
 /** Rings of the distance from the center of the view with a label quota each. */
@@ -509,6 +514,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             score:          null,
             centerDistance: 2,
             rings:          null,
+            pinned:         null,
         },
         relatedness:        null,
     },
@@ -641,6 +647,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.labels.score':          'frame',
     'filter.labels.centerDistance': 'frame',
     'filter.labels.rings':          'frame',
+    'filter.labels.pinned':         'frame',
     'filter.relatedness':           'frame',
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'layers':                     'layers',

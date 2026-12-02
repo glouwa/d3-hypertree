@@ -52,6 +52,7 @@ export class LabelPlacementLayer implements ILayer
             maxLabels:   DEFAULT_MAX_LABELS,
             hoverLabel:  false,
             hoverPathLabels: false,
+            hoverPathMax: null,
             rootLabel:   false,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,

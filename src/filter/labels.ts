@@ -43,41 +43,51 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
  * The labels of a label layer, at most maxLabels, as its options ask:
  *   hoverLabel:      the node under the mouse (n.hovered): always, it counts
  *   hoverPathLabels: the nodes on the path from it to the root, nearest first, together
- *                    with the hover label at most half of maxLabels (the ones near the
- *                    root are left out first)
+ *                    with the hover label at most hoverPathMax, by default half of
+ *                    maxLabels (the ones near the root are left out first)
  *   rootLabel:       the root (when visible): always, first, also with labelOnHover;
  *                    it counts like the hover label
  *   rootLabelHighlight: with rootLabel, the root also when it is filtered out or out of
  *                    view (labels-force keeps its label in the view)
+ *   filter.labels.pinned: the nodes the application always labels (e.g. the strongest
+ *                    fork in view); they count, after the root and the hover label
  *   the rest of the limit: the labels by weight and distance from the view's center (labelsFor)
  * only visible nodes with a label. Nodes with precalc.labelOnHover show their label only
  * on the hover path.
  */
-export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLabel?:boolean, hoverPathLabels?:boolean, rootLabel?:boolean, rootLabelHighlight?:boolean }) : N[] {
+export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLabel?:boolean, hoverPathLabels?:boolean, hoverPathMax?:number | null, rootLabel?:boolean, rootLabelHighlight?:boolean }) : N[] {
     const shown = (n:N)=> n.precalc.label && !n.outOfView
     const unculled = ud.cache.unculledNodes
     // the root: while visible; with rootLabelHighlight always (the layer keeps its label
     // in the view)
     const r = !args.rootLabel ? undefined : args.rootLabelHighlight ? ud.view.hypertree.data : unculled.find((n:N)=> !n.parent)
     const root = r && (args.rootLabelHighlight ? !!r.precalc.label : shown(r)) ? [r] : []
-    if (!args.hoverLabel && !args.hoverPathLabels && !root.length) return labelsFor(ud, args.maxLabels)
+    const pinnedOf = ud.args.model.filter.labels.pinned
+    if (!args.hoverLabel && !args.hoverPathLabels && !root.length && !pinnedOf) return labelsFor(ud, args.maxLabels)
     const max = args.maxLabels === undefined || args.maxLabels === null ? DEFAULT_MAX_LABELS : args.maxLabels
     const hover = args.hoverLabel ? unculled.filter((n:N)=> n.hovered && shown(n) && !root.includes(n)) : []
+    // filter.labels.pinned: the nodes the application always labels (from the candidates:
+    // visible, with a label, not labelOnHover), after the root and the hovered node
+    const pinned = !pinnedOf ? [] : pinnedOf(unculled.filter((n:N)=> shown(n) && !n.precalc.labelOnHover && !root.includes(n) && !hover.includes(n)), ud.cache.relReference)
+        .slice(0, Math.max(0, max - root.length - hover.length))
+    const fixed = [...root, ...hover, ...pinned]
     const onPath = !args.hoverPathLabels ? [] : unculled
-        .filter((n:N)=> !hover.includes(n) && !root.includes(n) && n.pathes && n.pathes.isPartOfAnyHoverPath && shown(n))
+        .filter((n:N)=> !fixed.includes(n) && n.pathes && n.pathes.isPartOfAnyHoverPath && shown(n))
     const rings = ud.args.model.filter.labels.rings
-    // the path (with the hovered node, its head) gets at most half of the limit, the other
-    // half stays for the labels by weight (until 2026-11-30 the path took all it needed)
+    // the path (with the hovered node, its head) gets at most hoverPathMax, by default half
+    // of the limit; the rest stays for the labels by weight (until 2026-11-30 the path took
+    // all it needed)
+    const pathMax = args.hoverPathMax === undefined || args.hoverPathMax === null ? Math.floor(max / 2) : args.hoverPathMax
     const path = (rings ? withinRings(ud, onPath, rings) : onPath)
         .sort((a, b)=> b.depth - a.depth)                          // the hovered node (its head), then the nearest
-        .slice(0, Math.max(0, Math.min(max - hover.length - root.length, Math.floor(max / 2) - hover.length)))
-    const taken = new Set([...root, ...hover, ...path])
+        .slice(0, Math.max(0, Math.min(max - fixed.length, pathMax - hover.length)))
+    const taken = new Set([...fixed, ...path])
     const rest = Math.max(0, max - taken.size)
     // the others: the rest of the limit (a node already on the path does not count twice)
     let base = rest ? labelsFor(ud, rest) : []
     const twice = base.filter(n=> taken.has(n)).length
     if (twice) base = labelsFor(ud, rest + twice)
-    return base.filter(n=> !taken.has(n)).slice(0, rest).concat(root, hover, path)
+    return base.filter(n=> !taken.has(n)).slice(0, rest).concat(root, hover, pinned, path)
 }
 
 /**

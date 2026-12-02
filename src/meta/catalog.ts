@@ -35,6 +35,9 @@ const π = Math.PI
 const stateDisplay = { kind: 'enum', values: ['path', 'node', 'none'],
                        valueDocs: { path: 'the path from the node to the root', node: 'the node only', none: 'not at all' } }
 const curvature = { kind: 'number', min: -5, max: 5, step: .1 }
+// the label layers' quota of the hover path
+const hoverPathMax = { kind: 'number', min: 0, max: 50, step: 1, nullable: true, when: (m, a) => !!a.hoverPathLabels && m.interaction.highlight.node !== 'none', note: 'hoverPathLabels is off or nothing is highlighted',
+                       doc: 'With `hoverPathLabels`: at most this many labels for the path, the hover label included, e.g. `4`: the hovered node and three on its way to the root, whatever `maxLabels` is.\n\nOff (default): half of `maxLabels`.' }
 // conditions shared by several options
 const weightFilterOn = m => !!m.filter.culling.weightFilter
 const highlighting = m => m.interaction.highlight.node !== 'none'
@@ -102,6 +105,7 @@ const options : { [path:string]: OptionInfo } = {
                                       bounds: { kind: 'numbers', min: 0, max: 1, step: .05, doc: 'The rings\' outer bounds, ascending (`r`: 0 center, 1 rim), e.g. `[.5, .75, .9]`.' },
                                       max:    { kind: 'numbers', min: 0, max: 1000, step: 1, doc: 'The labels per ring, one more than `bounds` (the last ring beyond the last bound), e.g. `[1000, 1000, 2, 1]`.' } },
                                   doc: '**Experimental.** At most `max[i]` labels of the hover path per ring of the distance from the center of the view, the most important first.\n\nE.g. `{ bounds: [.5, .75, .9], max: [Infinity, Infinity, 2, 1] }`: unlimited in the middle, two labels in the third ring, one beyond. Keeps the long hover paths of deep trees from filling the rim with labels.\n\nOff (default): no limit.' },
+    'filter.labels.pinned':       { kind: 'function', returns: 'N[]', nullable: true, doc: 'The nodes that **always get a label**, like the root and the hovered node, chosen by the application from the candidates of the frame (the visible nodes with a label): e.g. the strongest fork in view, so a crossing where the user has to decide is never left unnamed.\n\nThey count in each layer\'s `maxLabels` (after the root and the hover label). The second argument: the relatedness reference, as for `score`.\n\nOff (default): none.' },
     'filter.relatedness':         { kind: 'object', nullable: true, members: {
                                       up:           { kind: 'numbers', min: 0, max: 1, step: .05, doc: 'The factor of a branch by how many levels above the reference it leaves the path: `0` the path itself, `1` siblings, `2` cousins, … e.g. `[1, .8, .6, .4]`.' },
                                       beyond:       { kind: 'number', min: 0, max: 1, step: .05, doc: 'Beyond the `up` table: its last value × `beyond` per further level (e.g. `.3`).' },
@@ -264,7 +268,8 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         background: { kind: 'function', returns: 'boolean', doc: 'A background box behind the label: on for every label, off, or per node (a function).\n\nBoxes make labels readable over links and cells, and cost a little per label.' },
         maxLabels:  { kind: 'number', min: 0, max: 200, step: 1, doc: 'At most this many labels: the highest score × display scale² first (big subtrees near the center; the root always).\n\nThe hover label and the hover path labels count in it. More labels: more to read, more work per frame.' },
         hoverLabel: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Always a label for the highlighted node, even when it has too low a score. It counts in `maxLabels`.' },
-        hoverPathLabels: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Labels on the path from the highlighted node to the root, nearest first: they say where the node belongs. Together with the hover label at most half of `maxLabels`; the other half stays for the labels by score.' },
+        hoverPathLabels: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Labels on the path from the highlighted node to the root, nearest first: they say where the node belongs. Together with the hover label at most `hoverPathMax` (default half of `maxLabels`); the rest stays for the labels by score.' },
+        hoverPathMax: hoverPathMax,
         rootLabel:  { kind: 'boolean', doc: 'The root\'s label always while the root is visible, first in `maxLabels` (like the hover label), also when the root has `precalc.labelOnHover`.' },
         asImage:    { kind: 'boolean', doc: 'Every distinct text drawn once as a cached bitmap and reused: much faster with many labels (the browser does not lay out text in every frame), a little blurry when the browser zooms in.' },
     },
@@ -274,7 +279,8 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         background: { kind: 'function', returns: 'boolean', doc: 'A background box behind the label: on, off, or per node (default: the root\'s only).' },
         maxLabels:  { kind: 'number', min: 0, max: 200, step: 1, doc: 'At most this many labels, the highest score first. The app: 25 on the desktop, 6 on a phone\'s branch page.' },
         hoverLabel: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Always a label for the highlighted node, even when it has too low a score. It counts in `maxLabels`.' },
-        hoverPathLabels: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Labels on the path from the highlighted node to the root, nearest first: they say where the node belongs. Together with the hover label at most half of `maxLabels`; the other half stays for the labels by score.' },
+        hoverPathLabels: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Labels on the path from the highlighted node to the root, nearest first: they say where the node belongs. Together with the hover label at most `hoverPathMax` (default half of `maxLabels`); the rest stays for the labels by score.' },
+        hoverPathMax: hoverPathMax,
         rootLabel:  { kind: 'boolean', doc: 'The root\'s label always while the root is visible, first in `maxLabels` (like the hover label), also when the root has `precalc.labelOnHover`.' },
         rootLabelHighlight: { kind: 'boolean', when: (m, a) => !!a.rootLabel, note: 'rootLabel is off', doc: 'The root\'s label drawn like the highlighted label (box, border), at full size also at the rim, and kept inside the view when the root is filtered out or out of view.\n\nIt says where one is, e.g. on a phone without a page title.' },
         leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node, so a label pushed aside still points at its node.',
@@ -287,7 +293,8 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         background: { kind: 'function', returns: 'boolean', doc: 'A background box behind the label: on, off, or per node.' },
         maxLabels:  { kind: 'number', min: 0, max: 200, step: 1, doc: 'At most this many labels, the highest score first; fewer when there is no free place.' },
         hoverLabel: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Always a label for the highlighted node, even when it has too low a score. It counts in `maxLabels`.' },
-        hoverPathLabels: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Labels on the path from the highlighted node to the root, nearest first. Together with the hover label at most half of `maxLabels`; the other half stays for the labels by score.' },
+        hoverPathLabels: { kind: 'boolean', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'Labels on the path from the highlighted node to the root, nearest first. Together with the hover label at most `hoverPathMax` (default half of `maxLabels`); the rest stays for the labels by score.' },
+        hoverPathMax: hoverPathMax,
         rootLabel:  { kind: 'boolean', doc: 'The root\'s label always while the root is visible, first in `maxLabels` (like the hover label), also when the root has `precalc.labelOnHover`.' },
         leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node.',
                        valueDocs: { auto: 'for labels placed away from their node', always: 'always', never: 'never' } },
@@ -340,6 +347,7 @@ const PARAMS : { [path:string]: string[] } = {
     'draw.node.radius':               ['ud: IUnitDisk', 'n: N'],
     'interaction.animation.easing':   ['t: number'],
     'filter.labels.score':            ['n: N', 'reference?: N'],
+    'filter.labels.pinned':           ['candidates: N[]', 'reference?: N'],
     'data.loader':                    ['ok: (root: N) => void'],
     'lang.loader':                    ['ok: (map: object) => void'],
     'data.initBFS':                   ['ht: Hypertree', 'n: N'],

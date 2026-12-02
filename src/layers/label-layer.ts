@@ -50,6 +50,7 @@ export class LabelLayer implements ILayer
             maxLabels:  DEFAULT_MAX_LABELS,
             hoverLabel: false,
             hoverPathLabels: false,
+            hoverPathMax: null,
             rootLabel:  false,
             asImage:    false,
         }),

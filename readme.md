@@ -399,9 +399,10 @@ new hyt.Hypertree(
                 maxRadius:      number
             }
             labels: {                                      // which nodes get a label
-                score?:         (n:N)=> number             // default: the subtree weight
+                score?:         (n:N, reference?:N)=> number   // default: the subtree weight; reference: the relatedness reference of the frame
                 centerDistance: number                     // how much the distance from the view's center lowers the score: score × distScale^centerDistance, distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim); 2 (default), 0: the score alone (more labels at the rim); no effect without a hyperbolic transformation
                 rings:          null | { bounds:number[], max:number[] }   // experimental: the hover path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
+                pinned:         null | ((candidates:N[], reference?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; default null
             }
             relatedness:        null | {                   // experimental: × a factor by the relation in the tree to the center node (default null)
                 up:             number[]                   // the branch leaves the path to the center node 0, 1 (siblings), 2 (cousins) … levels above it
@@ -412,7 +413,7 @@ new hyt.Hypertree(
                 labels:         boolean                    // the label score × the factor
                 ancestors?:     boolean                    // labels: the center's ancestors weakened by their level too (the culling keeps them: the path)
                 named?:         boolean                    // up counts only the named levels (precalc.label), not every level (the Open Tree's unnamed MRCA levels)
-                reference?:     'center' | 'middle'        // measured from the center node (default) or the common ancestor of the visible nodes within middleRadius (default .5) of the view's center: steadier
+                reference?:     'center' | 'middle' | 'majority'   // measured from the center node (default), the common ancestor of the visible nodes within middleRadius (default .5) of the view's center (steadier), or the deepest node below which most of them lie
                 boost?, boostRadius?: number               // the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
             }
         }
@@ -537,4 +538,4 @@ the view (the node in the center stays where it was) and the selection. Both ret
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-01
+Created 2017-11-01 · Last edit 2026-12-02
