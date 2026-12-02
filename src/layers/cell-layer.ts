@@ -59,8 +59,10 @@ export class CellLayer implements ILayer
             const n = d.data
             if (!n || d.length < 3) continue
             const classes = 'cell lazy' + (showHover && n.hovered ? ' hovered' : '') + (showSelection && n.selected ? ' selected' : '')
-            const lc = d.pathes && d.pathes.labelcolor
-            const paint = gl.styles.paint(g, 'polygon', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
+            // the colors: the layer's options and the theme only; a selected path colors
+            // its links and labels, not the cells (the user, 2026-12-02: an application
+            // that wants that writes it into its fill lambda)
+            const paint = gl.styles.paint(g, 'polygon', classes, this.args.fill(d), this.args.stroke(d), this.args.strokeWidth(d))
             const pts:number[] = []
             for (const p of d) pts.push(p[0], p[1])
             b.polygon(pts, paint.fill)
@@ -81,8 +83,8 @@ export class CellLayer implements ILayer
             create:            s=> s.attr('id', d=> 'cell-' + d.data.mergeId)
                                     .classed("leaf", false)
                                     .classed("lazy", true)
-                                    .style("stroke",       d=> (d.pathes && d.pathes.labelcolor) || this.args.stroke(d))
-                                    .style("stroke-width", d=> (d.pathes && d.pathes.labelcolor) || this.args.strokeWidth(d)),
+                                    .style("stroke",       d=> this.args.stroke(d))
+                                    .style("stroke-width", d=> this.args.strokeWidth(d)),
             // d is a voronoi polygon; d.data is its node. Only the cell of the node
             // under the mouse is "hovered", and only cells of selected nodes are
             // "selected" (not every cell on the path to them).
@@ -95,7 +97,7 @@ export class CellLayer implements ILayer
                                     return s.each(function(d) {
                                         setClass(this, 'hovered',  showHover && !!d.data.hovered)
                                         setClass(this, 'selected', showSelection && !!d.data.selected)
-                                        setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || fill(d))
+                                        setStyle(this, 'fill', fill(d))
                                     })
                                },
             updateTransform:   s=> attrs(s, "points", d=> d && d.join(" ")),
