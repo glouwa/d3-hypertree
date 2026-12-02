@@ -20,6 +20,9 @@ export class TransformationCache
     // of the visible nodes those drawn whatever their weight (in the focus circle or a
     // child of a node in it); adjustMagic counts only the others against visibleNodes
     focusCount?:    number
+    // filter.relatedness: the node the relation is measured from in this frame (culling.ts
+    // referenceNode; undefined without relatedness); the label score gets it
+    relReference?:  N
     links:          N[]
     spezialNodes:   N[]
     paths:          N[]

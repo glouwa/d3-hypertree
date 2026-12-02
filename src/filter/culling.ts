@@ -208,13 +208,43 @@ function commonAncestor(a:N, b:N) : N {
 // ancestor of the last frame's visible nodes within rel.middleRadius (default .5) of the
 // center of the view; when the middle is empty space between branches it is a node
 // further up, and a small move changes it little (the nearest node jumped between tiny
-// side branches, and with it the visibility of many nodes). Else the center node.
+// side branches, and with it the visibility of many nodes). 'majority': the deepest node
+// below which more than half of those nodes lie (majorityNode): a few nodes of another
+// branch in the middle no longer pull it far up (10 aphids among 459 beetles made the
+// common ancestor Neoptera). Else the center node.
 function referenceNode(rel:RelatednessOptions, center:N, last:N[] | undefined) : N {
-    if (rel.reference !== 'middle' || !last || !last.length) return center
+    if ((rel.reference !== 'middle' && rel.reference !== 'majority') || !last || !last.length) return center
     const R = rel.middleRadius || .5
+    if (rel.reference === 'majority') return majorityNode(last, R) || center
     let lca:N = null
     for (const n of last) if (n.cachep && n.cachep.r < R) lca = lca ? commonAncestor(lca, n) : n
     return lca || center
+}
+/**
+ * The deepest node below which more than half of the nodes within R of the center of the
+ * view lie (the node itself counts). nodes: the last frame's visible nodes in the walk's
+ * order (a depth-first walk from the start node: a parent before its children). Two
+ * disjoint subtrees cannot both hold more than half, so the nodes with a majority form one
+ * chain from the start node down; the result is its end. O(n): the counts summed backwards
+ * over the list (each node to its parent), then at most one step per level down the chain.
+ */
+export function majorityNode(nodes:N[], R:number) : N | null {
+    const count = new Map<N, number>()
+    let m = 0
+    for (const n of nodes) if (n.cachep && n.cachep.r < R) { count.set(n, 1); m++ }
+    if (!m) return null
+    for (let i = nodes.length - 1; i >= 0; i--) {
+        const n = nodes[i], c = count.get(n)
+        if (c && n.parent) count.set(n.parent, (count.get(n.parent) || 0) + c)
+    }
+    const more = (n:N)=> (count.get(n) || 0) * 2 > m
+    let a = nodes[0]
+    if (!more(a)) return null
+    for (;;) {
+        const next = (a.children || []).find(more)
+        if (!next) return a
+        a = next
+    }
 }
 // up of the reference's ancestors (and the reference: 0). rel.named: only the named
 // ancestors (precalc.label) count as a level: the Open Tree has many unnamed MRCA levels
@@ -276,7 +306,10 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // node) or the common ancestor of the middle (referenceNode)
     const rel = ud.args.model.filter.relatedness
     const relCulling = !!(rel && rel.culling)
-    const relUps = rel ? referenceUps(rel, referenceNode(rel, path[path.length - 1], lastVisible)) : null
+    const relRef = rel ? referenceNode(rel, path[path.length - 1], lastVisible) : undefined
+    const relUps = rel ? referenceUps(rel, relRef) : null
+    // (the label score gets it: filter.labels.score(n, reference), labels.ts labelWeight)
+    cache.relReference = relRef
     relFrame++
 
     function abortfilter(n, idx, highway) { // return false to abort

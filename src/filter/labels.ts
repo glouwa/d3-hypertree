@@ -1,7 +1,7 @@
 import { N }                        from '../data/n'
 import { IUnitDisk }                from "../view/unitdisk"
 import { TransformationCache }      from './frame-cache'
-import { LabelRings }               from '../config/schema'
+import { LabelRings, RelatednessOptions } from '../config/schema'
 import { relatednessFactor }        from './culling'
 
 // The parts of the frame after the culling: the voronoi cells, the label selection
@@ -101,11 +101,13 @@ function withinRings(ud:IUnitDisk, nodes:N[], rings:LabelRings) : N[] {
 /**
  * The weight of a node when choosing labels (label layers, labels-placed priority):
  * filter.labels.score (e.g. a felt importance), else (or when it gives undefined, null
- * or NaN) the subtree weight precalc.cullingWeight.
+ * or NaN) the subtree weight precalc.cullingWeight. The score gets the node the
+ * relatedness is measured from (filter.relatedness; the region the user explores, e.g. to
+ * weigh a node relative to it), undefined without relatedness.
  */
 export function labelWeight(ud:IUnitDisk, n:N) : number {
     const labelScore = ud.args.model.filter.labels.score
-    const s = labelScore ? labelScore(n) : undefined
+    const s = labelScore ? labelScore(n, ud.cache ? ud.cache.relReference : undefined) : undefined
     return s === undefined || s === null || isNaN(s) ? (n.precalc.cullingWeight || 1) : s
 }
 
@@ -115,6 +117,11 @@ export function labelWeight(ud:IUnitDisk, n:N) : number {
  * the power filter.labels.centerDistance. By default squared: heavy nodes near the center
  * first; 0: the weight alone.
  */
+/** The largest ρ filter.relatedness gives: the boost in the middle, else the largest of below (at least 1). */
+export function relatednessMax(rel:RelatednessOptions) : number {
+    return Math.max(1, rel.boostRadius ? (rel.boost || 1) : Math.max(1, ...(rel.below || [])))
+}
+
 export function labelPriority(ud:IUnitDisk, n:N) : number {
     const p = ud.args.model.filter.labels.centerDistance
     // filter.relatedness (experimental): × the relation to the center node, set by the culling
@@ -122,9 +129,10 @@ export function labelPriority(ud:IUnitDisk, n:N) : number {
     // (with rel.ancestors the ancestors of the center node weakened by their level as a
     // sibling branch there, labels only: the culling needs the path to the center)
     const m = <any>n
+    // (ρ over its largest possible value, boost or the largest of below: 0 … 1, the label
+    // priority a product of factors 0 … 1 when the score is one too; no change of ranking)
     const ρ = !rel || !rel.labels || m.relatedness === undefined ? 1
-            : rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1)
-            : m.relatedness
+            : (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / relatednessMax(rel)
     const w = labelWeight(ud, n) * ρ
     return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
 }

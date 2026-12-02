@@ -31,7 +31,7 @@ import type { ArcCurvature } from '../projection/projection'
 export type ChildOrder       = 'data' | 'balanced' | 'alternating'      // layout.childOrder
 export type Renderer         = 'svg' | 'webgl'                          // view.renderer
 export type WebGLNodes       = 'filtered' | 'all'                       // view.webgl.nodes
-export type RelatednessReference = 'center' | 'middle'                  // filter.relatedness.reference
+export type RelatednessReference = 'center' | 'middle' | 'majority'     // filter.relatedness.reference
 export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.caption.shrinkAtRim
 export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
 export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
@@ -281,8 +281,9 @@ export interface LabelChoiceOptions {
     // the weight of a node when the label layers choose which nodes get a label
     // (times distScale^centerDistance): default its subtree weight (precalc.cullingWeight);
     // e.g. a felt importance from the data. A function returning undefined or null for
-    // a node falls back to the subtree weight.
-    score:          ((n:N)=> number) | null
+    // a node falls back to the subtree weight. reference: the node filter.relatedness
+    // measures from in this frame (the region the user explores), undefined without it.
+    score:          ((n:N, reference?:N)=> number) | null
     // how much a node's distance from the center of the view lowers its label score:
     // score × distScale^centerDistance. The center is a point of the view (the center of
     // the unit disk after the transformation, the middle of the picture in every
@@ -322,8 +323,8 @@ export interface RelatednessOptions {
     labels:         boolean                          // the label score × ρ
     ancestors?:     boolean                          // labels: the center's ancestors weakened by their level like a sibling branch there (the culling keeps them: the path)
     named?:         boolean                          // up counts only the named ancestors (precalc.label), not every level (trees with many unnamed levels)
-    reference?:     RelatednessReference             // from what: the center node (default), or the common ancestor of the visible nodes within middleRadius of the center of the view (steadier)
-    middleRadius?:  number                           // for reference 'middle' (default .5)
+    reference?:     RelatednessReference             // from what: the center node (default), the common ancestor of the visible nodes within middleRadius of the center of the view (steadier), or the deepest node below which most of them lie ('majority')
+    middleRadius?:  number                           // for reference 'middle' and 'majority' (default .5)
     boost?:         number                           // with boostRadius: the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
     boostRadius?:   number                           // e.g. .5
 }

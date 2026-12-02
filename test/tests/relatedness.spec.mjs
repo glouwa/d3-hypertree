@@ -47,6 +47,39 @@ test('filter.relatedness: more of the center node\'s subtree drawn and labeled, 
     expectNoErrors(errors)
 })
 
+// reference 'majority' (2026-12-02): the deepest node below which more than half of the
+// visible nodes within middleRadius lie, checked against counting by ancestors; below or
+// at the common ancestor ('middle'); the label score gets it as its second argument
+test('filter.relatedness.reference majority: the deepest node over most of the middle; the score gets the reference', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await page.evaluate(() => harness.ht.api.gotoNode(harness.ht.data.children[0].children[1].children[2]))
+    await waitForStable(page)
+    const refOf = reference => page.evaluate(async reference => {
+        const ht = harness.ht
+        let seen
+        ht.configure({ filter: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1], culling: false, labels: true, reference, middleRadius: .5 },
+                                 labels: { score: (n, ref) => { seen = ref; return 1 } } } })
+        // two frames: the reference uses the last frame's visible nodes
+        for (let i = 0; i < 2; i++) { ht.frames.request('transform'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }
+        const cache = ht.unitdisk.cache
+        hyt.labelsWithHover(ht.unitdisk, { maxLabels: 25 })
+        // the majority by counting along the ancestors (O(m · d), the test's own way)
+        const mid = cache.unculledNodes.filter(n => n.cachep && n.cachep.r < .5), count = new Map()
+        for (const n of mid) for (const a of n.ancestors()) count.set(a, (count.get(a) || 0) + 1)
+        const deepest = [...count].filter(([, c]) => c * 2 > mid.length).map(([a]) => a).sort((a, b) => b.depth - a.depth)[0]
+        const ref = cache.relReference
+        return { ref: ref && ref.mergeId, refDepth: ref && ref.depth, expected: deepest && deepest.mergeId, seen: seen && seen.mergeId,
+                 m: mid.length, refAncestors: ref ? ref.ancestors().map(a => a.mergeId) : [] }
+    }, reference)
+    const majority = await refOf('majority'), middle = await refOf('middle')
+    expect(majority.m).toBeGreaterThan(3)
+    expect(majority.ref).toBe(majority.expected)
+    expect(majority.seen).toBe(majority.ref)                   // filter.labels.score(n, reference)
+    expect(majority.refAncestors).toContain(middle.ref)        // at or below the common ancestor
+    expectNoErrors(errors)
+})
+
 test('filter.labels.rings: the hover path\'s labels at most the quota of their ring', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=9&childs=2&labels=1&${S.FILTER_OFF}`)
