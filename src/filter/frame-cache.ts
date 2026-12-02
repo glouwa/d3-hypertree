@@ -1,5 +1,6 @@
 import { N }                              from '../data/n'
 import { VoronoiDiagram, VoronoiPolygon } from './voronoi'
+import type { LabelRanking }              from './labels'
 
 // The result of a frame of the filter (filter/culling.ts cacheUpdate): the visible
 // nodes, the center node, the groups the layers draw (links, paths, labels, emojis,
@@ -27,7 +28,10 @@ export class TransformationCache
     spezialNodes:   N[]
     paths:          N[]
     weights:        N[]
-    labels:         N[]
+    // the labels (labels.ts): computed when a label layer asks, once per frame and limit
+    // (since 2026-12-02; before, `labels` was sorted on every frame)
+    labelRanking?:  LabelRanking             // the frame's candidates, the root apart, the others ranked once
+    labels?:        N[]                      // the labels of the default limit (DEFAULT_MAX_LABELS)
     labelsByMax?:   { [max:number]: N[] }   // labels of layers with their own maxLabels
     emojis:         N[]
     images:         N[]

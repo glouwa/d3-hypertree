@@ -18,8 +18,15 @@ export function doVoronoiStuff(ud:IUnitDisk, cache:TransformationCache) {
     cache.cells = cache.voronoiDiagram.polygons()
 }
 
+/**
+ * A new frame: the label lists are computed when a label layer asks (labelsFor,
+ * labelsWithHover). Until 2026-12-02 the default limit's list was sorted here on every
+ * frame, with the score in the sort's comparator, and read by no one when every layer
+ * has its own maxLabels (the application's: 30, 50, 12).
+ */
 export function doLabelStuff(ud:IUnitDisk, cache:TransformationCache) {
-    cache.labels = selectLabels(ud, cache, DEFAULT_MAX_LABELS)
+    cache.labelRanking = undefined
+    cache.labels = undefined
     cache.labelsByMax = {}
 }
 
@@ -29,14 +36,56 @@ export function doImageStuff(ud:IUnitDisk, cache:TransformationCache) {
 }
 
 /**
+ * The frame's label candidates (cache.labelRanking, once per frame): the visible nodes
+ * with a label that are not labelOnHover; the root apart from the others. `ranked`: the
+ * others by labelPriority, the best first, sorted once when a layer needs more than fit
+ * (null until then: with few candidates they are taken in the walk's order, as always).
+ */
+export interface LabelRanking { root:N | undefined, others:N[], ranked:N[] | null }
+
+export function labelRanking(ud:IUnitDisk) : LabelRanking {
+    const cache = ud.cache
+    if (cache.labelRanking) return cache.labelRanking
+    // the label layers draw precalc.label: nodes with only an icon are drawn by the emoji layer
+    // (half-plane view: not the nodes far above the view; precalc.labelOnHover: only
+    // shown for the hovered node and its path)
+    const candidates = cache.unculledNodes.filter((n:N)=> n.precalc.label && !n.outOfView && !n.precalc.labelOnHover)
+    const root = candidates.find(n=> !n.parent)
+    const others = root ? candidates.filter(n=> n !== root) : candidates
+    return cache.labelRanking = { root, others, ranked: null }
+}
+
+// the others by priority, the best first: the priority once per candidate, then a
+// stable sort (until 2026-12-02 the score was called in the comparator, twice per
+// comparison and in up to three sorts per frame: ~36 calls per candidate and frame, 21 ms
+// of a phone's frame of the Tree of Life; the order is the same, the sort is stable)
+function ranked(ud:IUnitDisk, r:LabelRanking) : N[] {
+    if (r.ranked) return r.ranked
+    const rel = ud.args.model.filter.relatedness
+    const ρmax = rel && rel.labels ? relatednessMax(rel) : 1
+    const pairs = r.others.map(n=> ({ n, p: labelPriority(ud, n, ρmax) }))
+    pairs.sort((a, b)=> b.p - a.p)
+    return r.ranked = pairs.map(x=> x.n)
+}
+
+/**
  * The labels of a label layer with the layer option maxLabels (the default limit
- * gives cache.labels). Computed once per update and limit.
+ * gives cache.labels). Computed once per update and limit: the root (when visible)
+ * and the best of the others (labelRanking).
  */
 export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
     const cache = ud.cache
-    if (max === undefined || max === null || max === DEFAULT_MAX_LABELS) return cache.labels
+    const m = max === undefined || max === null ? DEFAULT_MAX_LABELS : max
     if (!cache.labelsByMax) cache.labelsByMax = {}
-    return cache.labelsByMax[max] || (cache.labelsByMax[max] = selectLabels(ud, cache, max))
+    let list = cache.labelsByMax[m]
+    if (!list) {
+        const r = labelRanking(ud)
+        const n = Math.max(0, r.root ? m - 1 : m)
+        const nearest = r.others.length > n ? ranked(ud, r).slice(0, n) : r.others
+        list = cache.labelsByMax[m] = r.root ? [r.root, ...nearest] : nearest
+        if (m === DEFAULT_MAX_LABELS) cache.labels = list
+    }
+    return list
 }
 
 /**
@@ -66,10 +115,17 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
     if (!args.hoverLabel && !args.hoverPathLabels && !root.length && !pinnedOf) return labelsFor(ud, args.maxLabels)
     const max = args.maxLabels === undefined || args.maxLabels === null ? DEFAULT_MAX_LABELS : args.maxLabels
     const hover = args.hoverLabel ? unculled.filter((n:N)=> n.hovered && shown(n) && !root.includes(n)) : []
-    // filter.labels.pinned: the nodes the application always labels (from the candidates:
-    // visible, with a label, not labelOnHover), after the root and the hovered node
-    const pinned = !pinnedOf ? [] : pinnedOf(unculled.filter((n:N)=> shown(n) && !n.precalc.labelOnHover && !root.includes(n) && !hover.includes(n)), ud.cache.relReference, ud.cache.centerNode)
-        .slice(0, Math.max(0, max - root.length - hover.length))
+    // filter.labels.pinned: the nodes the application always labels, from the candidates
+    // (visible, with a label, not labelOnHover; the ranking's root first, then the others
+    // by priority, since 2026-12-02; before in the walk's order), after the root and the
+    // hovered node
+    let pinned:N[] = []
+    if (pinnedOf) {
+        const rk = labelRanking(ud)
+        const candidates = (rk.root ? [rk.root, ...ranked(ud, rk)] : ranked(ud, rk)).filter(n=> !root.includes(n) && !hover.includes(n))
+        pinned = pinnedOf(candidates, ud.cache.relReference, ud.cache.centerNode)
+            .slice(0, Math.max(0, max - root.length - hover.length))
+    }
     const fixed = [...root, ...hover, ...pinned]
     const onPath = !args.hoverPathLabels ? [] : unculled
         .filter((n:N)=> !fixed.includes(n) && n.pathes && n.pathes.isPartOfAnyHoverPath && shown(n))
@@ -83,7 +139,8 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, hoverLab
         .slice(0, Math.max(0, Math.min(max - fixed.length, pathMax - hover.length)))
     const taken = new Set([...fixed, ...path])
     const rest = Math.max(0, max - taken.size)
-    // the others: the rest of the limit (a node already on the path does not count twice)
+    // the others: the rest of the limit (a node already on the path does not count twice;
+    // both lists are prefixes of the ranking, labelsFor)
     let base = rest ? labelsFor(ud, rest) : []
     const twice = base.filter(n=> taken.has(n)).length
     if (twice) base = labelsFor(ud, rest + twice)
@@ -121,18 +178,19 @@ export function labelWeight(ud:IUnitDisk, n:N) : number {
     return s === undefined || s === null || isNaN(s) ? (n.precalc.cullingWeight || 1) : s
 }
 
-/**
- * The score of a node when choosing labels and when placed labels compete for room:
- * its weight (labelWeight) times its display scale (1 at the center, 0 at the rim) to
- * the power filter.labels.centerDistance. By default squared: heavy nodes near the center
- * first; 0: the weight alone.
- */
 /** The largest ρ filter.relatedness gives: the boost in the middle, else the largest of below (at least 1). */
 export function relatednessMax(rel:RelatednessOptions) : number {
     return Math.max(1, rel.boostRadius ? (rel.boost || 1) : Math.max(1, ...(rel.below || [])))
 }
 
-export function labelPriority(ud:IUnitDisk, n:N) : number {
+/**
+ * The score of a node when choosing labels and when placed labels compete for room:
+ * its weight (labelWeight) times its display scale (1 at the center, 0 at the rim) to
+ * the power filter.labels.centerDistance. By default squared: heavy nodes near the center
+ * first; 0: the weight alone. ρmax: relatednessMax of the frame's relatedness options,
+ * when the caller has it (the ranking computes it once per frame).
+ */
+export function labelPriority(ud:IUnitDisk, n:N, ρmax?:number) : number {
     const p = ud.args.model.filter.labels.centerDistance
     // filter.relatedness (experimental): × the relation to the center node, set by the culling
     const rel = ud.args.model.filter.relatedness
@@ -142,23 +200,7 @@ export function labelPriority(ud:IUnitDisk, n:N) : number {
     // (ρ over its largest possible value, boost or the largest of below: 0 … 1, the label
     // priority a product of factors 0 … 1 when the score is one too; no change of ranking)
     const ρ = !rel || !rel.labels || m.relatedness === undefined ? 1
-            : (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / relatednessMax(rel)
+            : (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / (ρmax === undefined ? relatednessMax(rel) : ρmax)
     const w = labelWeight(ud, n) * ρ
     return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
-}
-
-function selectLabels(ud:IUnitDisk, cache:TransformationCache, max:number) : N[] {
-    // the label layers draw precalc.label: nodes with only an icon are drawn by the emoji layer
-    // (half-plane view: not the nodes far above the view; precalc.labelOnHover: only
-    // shown for the hovered node and its path)
-    const candidates = cache.unculledNodes.filter((n:N)=> n.precalc.label && !n.outOfView && !n.precalc.labelOnHover)
-    const root = candidates.find(n=> !n.parent)
-    const others = candidates.filter(n=> n !== root)
-    // score: labelPriority (by default heavy nodes near the center first)
-    const score = (n:N)=> labelPriority(ud, n)
-    if (others.length > max)
-        others.sort((a, b)=> score(b) - score(a))
-    const n = Math.max(0, root ? max - 1 : max)
-    const nearest = others.length > n ? others.slice(0, n) : others
-    return root ? [root, ...nearest] : nearest
 }

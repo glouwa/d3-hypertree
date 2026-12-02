@@ -167,12 +167,15 @@ export class LabelForceLayer implements ILayer
     private relax(iterations:number) {
         const visible = new Set<N>(this.view.cache.unculledNodes || [])
         const proj = this.view.projection
+        // the layer's labels, once per relaxation (until 2026-12-02 asked twice: the whole
+        // selection with filter.labels.pinned ran twice per frame)
+        const data = this.data()
         // the pinned root also when the filter left it out: its position this frame
-        for (const n of this.data()) if (this.pinned(n) && !visible.has(n)) {
+        for (const n of data) if (this.pinned(n) && !visible.has(n)) {
             const t = this.view.unitdisk.args.transformation
             n.cache = proj.toView(t.transformPoint(n.layout.z)) as any
         }
-        const labels = this.drawn = this.transitions.advance(this.data(), n=> (visible.has(n) && !n.outOfView) || this.pinned(n))
+        const labels = this.drawn = this.transitions.advance(data, n=> (visible.has(n) && !n.outOfView) || this.pinned(n))
         const rest = new Map<N, { x:number, y:number }>()
         for (const n of labels) {
             const k = this.size(n)
