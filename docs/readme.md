@@ -428,8 +428,10 @@ import { CaddC, CmulR, h2e, compose, shift, toHalfPlane, RectangleMap, layoutBer
 ```
 
 The hyperbolic geometry the library is built on, as pure functions: complex numbers
-and Möbius transformations (`CaddC`, `CsubC`, `CmulR`, `CktoCp`, `CptoCk`, `h2e`,
-`compose`, `shift`, `arcCenter`, `πify`), the half-plane and the view (`toHalfPlane`,
+and Möbius transformations (`CaddC`, `CsubC`, `CmulR`, `CktoCp`, `CptoCk`, `h2e`, `h2eInto`,
+`e2h`, `compose`, `shift`, `hyperbolicDistance`, `arcCenter`, `πify`), the hyperboloid
+model for barycenters (`toHyperboloid`, `fromHyperboloid`, `minkowski`, `hyperboloidWeights`,
+`hyperboloidMix`; since 2026-12-02), the half-plane and the view (`toHalfPlane`,
 `toView`, `viewToDisk`, `viewScale`, `infinityOf`, `circleToView`), the rectangle
 (`RectangleMap`, `ellipticK`, `carlsonRF`) and the layout functions (`layoutBergé`,
 `layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`, `layoutUnitVectors`, `setZ`). The

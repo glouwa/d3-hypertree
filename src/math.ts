@@ -3,7 +3,10 @@
 // tree. Built to dist/d3-hypertree-math.mjs (vite.math.config.mjs).
 //
 //   complex numbers and Möbius transformations   CaddC, CsubC, CmulR, CktoCp, CptoCk,
-//                                                h2e, compose, shift, arcCenter, πify, ...
+//                                                h2e, h2eInto, e2h, compose, shift,
+//                                                hyperbolicDistance, arcCenter, πify, ...
+//   the hyperboloid model (barycenters)          toHyperboloid, fromHyperboloid, minkowski,
+//                                                hyperboloidWeights, hyperboloidMix
 //   the half-plane and the view                  toHalfPlane, toView, viewToDisk,
 //                                                viewScale, infinityOf, circleToView
 //   the rectangle (Schwarz–Christoffel)          RectangleMap, ellipticK, carlsonRF

@@ -146,11 +146,49 @@ export function hyperbolicDistance(a:C, b:C) : number
     return 2 * Math.atanh(Math.min(q, 1 - 1e-12))
 }
 
-function e2h(t:T, z:C) : C
+/**
+ * The inverse of h2e: the disk point z of the view back to the untransformed plane:
+ * w = (θz + P) / (P̄θz + 1) ⇔ z = θ̄ (w − P) / (1 − P̄ w), i.e. h2e with P' = −θ̄P and θ' = θ̄.
+ * (Until 2026-12-02 the two were swapped, unused then; the pinch's anchors use it.)
+ */
+export function e2h(t:T, z:C) : C
 {
-    var θ = Cneg(CmulC(Ccon(t.θ), t.P))
-    var P = Ccon(t.θ)
-    return h2e(makeT(P, θ), z)
+    return h2e(makeT(Cneg(CmulC(Ccon(t.θ), t.P)), Ccon(t.θ)), z)
+}
+
+// --- the hyperboloid model (docs/dev/PINCH.md section 3): a disk point as a vector
+// (x, y, t) with ⟨X, X⟩ = x² + y² − t² = −1. Isometries are linear there, so a normalized
+// linear combination of points is a hyperbolic barycenter that moves with the points.
+export type Hyperboloid = [number, number, number]
+export function toHyperboloid(m:C) : Hyperboloid {
+    const s = 1 - (m.re * m.re + m.im * m.im)
+    return [2 * m.re / s, 2 * m.im / s, (1 + m.re * m.re + m.im * m.im) / s]
+}
+export function fromHyperboloid(X:Hyperboloid) : C {
+    return { re: X[0] / (1 + X[2]), im: X[1] / (1 + X[2]) }
+}
+export const minkowski = (a:Hyperboloid, b:Hyperboloid)=> a[0] * b[0] + a[1] * b[1] - a[2] * b[2]
+/**
+ * The weights w with w₀X₀ + w₁X₁ + w₂X₂ = P (Cramer's rule), or null when the three
+ * points are (nearly) dependent.
+ */
+export function hyperboloidWeights(X:Hyperboloid[], P:Hyperboloid) : number[] | null {
+    const [a, b, c] = X
+    const det = (m:number[][])=> m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+    const M = [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]]
+    const D = det(M)
+    if (Math.abs(D) < 1e-9) return null
+    const col = (i:number)=> M.map((row, r)=> row.map((v, j)=> j === i ? P[r] : v))
+    return [det(col(0)) / D, det(col(1)) / D, det(col(2)) / D]
+}
+/** The normalized combination Σ wᵢXᵢ as a disk point, or null when it is not a point of the hyperboloid (not timelike). */
+export function hyperboloidMix(X:Hyperboloid[], w:number[]) : C | null {
+    const V:Hyperboloid = [0, 0, 0]
+    for (let i = 0; i < X.length; i++) { V[0] += w[i] * X[i][0]; V[1] += w[i] * X[i][1]; V[2] += w[i] * X[i][2] }
+    const q = -minkowski(V, V)
+    if (!(q > 1e-12) || V[2] <= 0) return null
+    const s = 1 / Math.sqrt(q)
+    return fromHyperboloid([V[0] * s, V[1] * s, V[2] * s])
 }
 
 export function compose(t1:T, t2:T) : T

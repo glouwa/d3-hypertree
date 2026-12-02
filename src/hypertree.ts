@@ -521,6 +521,8 @@ export class Hypertree
 
     /** @internal tree/animation.ts */
     public updateLayoutPath_(preservingnode:N) : void { animation.updateLayoutPath_(this, preservingnode) }
+    /** @internal the chain root → n laid out for λ, P untouched (the pinch's anchors) */
+    public layoutChain(n:N, λ:number) : void { animation.layoutChain(this, n, λ) }
 
     //########################################################################################################
     //##

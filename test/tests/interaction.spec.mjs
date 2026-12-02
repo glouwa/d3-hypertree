@@ -110,9 +110,11 @@ for (const [name, query] of configs) {
                 expectNoErrors(errors)
             })
 
-            test('pinch: fingers together zoom out, apart zoom in', async ({ page }, testInfo) => {
+            // the pinch per interaction.pinch.mode (docs/dev/PINCH.md); ratio keeps the old scenes
+            for (const mode of ['ratio', 'nodes', 'points']) test(`pinch (${mode}): fingers together zoom out, apart zoom in`, async ({ page }, testInfo) => {
                 const errors = collectErrors(page)
-                await openTree(page, query)
+                const suffix = mode === 'ratio' ? '' : '-' + mode
+                await openTree(page, query + (mode === 'ratio' ? '' : '&' + S.interaction({ pinch: { mode } })))
                 await page.evaluate(() => harness.ht.api.gotoλ(0.3))
                 await waitForStable(page)
                 const box = await diskBox(page)
@@ -133,11 +135,11 @@ for (const [name, query] of configs) {
                 await pinch(150, 110)
                 const s1 = await state(page)
                 expect(s1.λ).toBeLessThan(s0.λ)
-                await expectScene(page, testInfo, `${name}-pinch-out`)
+                await expectScene(page, testInfo, `${name}-pinch-out${suffix}`)
                 await pinch(110, 150)
                 expect((await state(page)).λ).toBeGreaterThan(s1.λ)
                 await expectPlausibleScene(page)
-                await expectScene(page, testInfo, `${name}-pinch-in`)
+                await expectScene(page, testInfo, `${name}-pinch-in${suffix}`)
                 expectNoErrors(errors)
             })
         })

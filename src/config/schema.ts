@@ -85,6 +85,7 @@ export interface HypertreeArgs
         selection:          SelectionOptions
         hold:               HoldOptions
         click:              ClickOptions
+        pinch:              PinchOptions
         wheelFactor:        number                   // zoom step per wheel notch (the zoom's bounds: navigation.zoom)
         animation:          AnimationOptions
         onCenterNodeChange: (n:N, s:string)=> void
@@ -421,6 +422,25 @@ export interface SelectionOptions {
 }
 
 /** Holding the pointer on a node (interaction-layer.ts). */
+/**
+ * The two-finger pinch (interaction-layer.ts, docs/dev/PINCH.md): what stays under the
+ * fingers. An experiment (2026-12-02): the modes can be compared, the rotation stays
+ * locked in every mode.
+ *   ratio:  λ × (finger distance / its start), the node under the fingers' midpoint moves
+ *           with the midpoint (the behavior until 2026-12-02)
+ *   nodes:  the node under each finger is an anchor: λ is solved so that the anchors'
+ *           screen distance is the finger distance, P puts them under the fingers
+ *   points: the picture point under each finger is an anchor: a mix of its three nearest
+ *           nodes (hyperboloid barycenter) that moves with them when λ changes
+ *   anchor: with nodes and points, where P puts the anchors: their midpoint under the
+ *           fingers' midpoint (the rotation rest split on both), or the first anchor
+ *           exactly under the first finger
+ */
+export interface PinchOptions {
+    mode:           'ratio' | 'nodes' | 'points'
+    anchor:         'midpoint' | 'first'
+}
+
 export interface HoldOptions {
     duration:       number                           // ms without moving
     // pointer pressed on a node for duration ms without moving; no click follows.
@@ -577,6 +597,10 @@ export const coreDefaults = () : HypertreeArgs => ({
         hold: {
             duration:       500,
             onHold:         null,
+        },
+        pinch: {
+            mode:           'ratio',
+            anchor:         'midpoint',
         },
         wheelFactor:        1.175,
         animation: {

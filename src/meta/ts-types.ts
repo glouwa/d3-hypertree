@@ -48,6 +48,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "interaction.hold": "HoldOptions",
         "interaction.click": "ClickOptions",
         "interaction.click.action": "ClickAction",
+        "interaction.pinch": "PinchOptions",
         "interaction.animation": "AnimationOptions"
     },
     "layerTypes": {

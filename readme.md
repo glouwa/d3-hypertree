@@ -509,6 +509,10 @@ new hyt.Hypertree(
                 duration:       number                       // default 500
                 onHold:         (n:N, m:C, l:ILayer)=> void  // pressed for duration ms without moving; no click follows (default null)
             }
+            pinch: {                                         // experimental: what the two-finger pinch keeps under the fingers (docs/dev/PINCH.md)
+                mode:           'ratio' | 'nodes' | 'points' // default 'ratio': λ by the finger distance, the midpoint's node moves along; 'nodes': the two nodes under the fingers stay under them; 'points': the two picture points (a mix of their nearest nodes)
+                anchor:         'midpoint' | 'first'         // nodes, points: the anchors' midpoint under the fingers' midpoint (default), or the first anchor exactly under the first finger
+            }
             wheelFactor:        number                       // zoom step per wheel notch (default 1.175; the zoom's bounds: navigation.zoom)
             animation: {
                 duration:       number                       // ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview (default 750)
