@@ -16,6 +16,15 @@ import { diskPos }                from '../geometry/cayley'
 // from the first node
 interface PinchAnchor { nodes:N[], w:number[] | null, offset:C | null }
 
+// Mode ratio: λ × f^γ, f the finger distance over its start, γ by the fingers' start
+// distance in the disk (docs/dev/PINCH.md section 2). With γ = 1 (until 2026-12-02) the
+// nodes under the fingers ran ahead of them when the fingers started close together and
+// lagged when they started far apart (the Tree of Life's Mammalia page on a phone: the
+// exponent the exact solution of mode nodes implies was .44 at a start distance of .36
+// of the radius, .84 at .54, 1.12 at .72, 1.51 at .89, 1.64 at 1.16); a line through
+// those points, clamped. An approximation: it ignores where the fingers are.
+const PINCH_GAMMA = { perDisk: 1.5, min: .5, max: 1.6 }
+
 // pointing within this many screen pixels of a node's position hits the node, even
 // if a label of another node lies over it (nodeAt)
 const NODE_HIT_PX = 8
@@ -242,6 +251,7 @@ export class InteractionLayer2 implements ILayer
     private pinchPreservingNode  = null
     private pinchAnchors:PinchAnchor[] = null   // modes nodes / points: one anchor per finger
     private pinchLastDist:number = null
+    private pinchγ:number = 1                   // mode ratio: the exponent of the finger distance (PINCH_GAMMA)
     // the pointer went beyond the click threshold since it was pressed: no click
     private moved:boolean        = false
 
@@ -273,6 +283,7 @@ export class InteractionLayer2 implements ILayer
             this.pinchPreservingNode = this.findUnculledNodeByCell(this.pinchcenter)
             this.pinchInitDist = this.dist(t0e, m)
             this.pinchInitλp = this.transformation.state.λ
+            this.pinchγ = Math.min(PINCH_GAMMA.max, Math.max(PINCH_GAMMA.min, PINCH_GAMMA.perDisk * this.pinchInitDist))
             this.nopinch = false
             // modes nodes / points: an anchor under each finger (ratio: the midpoint's node above)
             const mode = this.interaction.pinch.mode
@@ -311,7 +322,8 @@ export class InteractionLayer2 implements ILayer
             const dist = this.dist(t0e, t1e)
             const f = dist / this.pinchInitDist
             // the pan part of the pinch continues at zoom.min / max, only the zoom stops
-            const newλp = this.view.hypertree.clampλ(this.pinchInitλp * f)
+            // (λ × f^γ: the exponent by the fingers' start distance, PINCH_GAMMA; × f until 2026-12-02)
+            const newλp = this.view.hypertree.clampλ(this.pinchInitλp * Math.pow(f, this.pinchγ))
 
             const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.pointerRadius)
 

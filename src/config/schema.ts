@@ -426,8 +426,10 @@ export interface SelectionOptions {
  * The two-finger pinch (interaction-layer.ts, docs/dev/PINCH.md): what stays under the
  * fingers. An experiment (2026-12-02): the modes can be compared, the rotation stays
  * locked in every mode.
- *   ratio:  λ × (finger distance / its start), the node under the fingers' midpoint moves
- *           with the midpoint (the behavior until 2026-12-02)
+ *   ratio:  λ × (finger distance / its start)^γ, γ by the fingers' start distance (close
+ *           together .5 … far apart 1.6; interaction-layer.ts PINCH_GAMMA, measured against
+ *           mode nodes; the exponent was 1 until 2026-12-02), the node under the fingers'
+ *           midpoint moves with the midpoint
  *   nodes:  the node under each finger is an anchor: λ is solved so that the anchors'
  *           screen distance is the finger distance, P puts them under the fingers
  *   points: the picture point under each finger is an anchor: a mix of its three nearest
