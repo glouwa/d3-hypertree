@@ -79,10 +79,11 @@ export function sigmoid01(x) {
     return (sigmoid(x) - sigmoid0) / (sigmoid1 - sigmoid0)
 }
 
+/** c, or the point at radius v in its direction when it lies beyond (a new object; no trigonometry since 2026-12-02: the layout calls it for every placed node). */
 export function maxR(c:C, v:number) {
-    var mp = CktoCp(c);
-    mp.r = mp.r>v?v:mp.r;
-    return CptoCk(mp)
+    const r2 = c.re * c.re + c.im * c.im
+    const f = r2 > v * v ? v / Math.sqrt(r2) : 1
+    return { re: c.re * f, im: c.im * f }
 }
 
 export function setR(c:C, r) {

@@ -4,7 +4,7 @@ import { T, makeT, one }       from '../geometry/hyperbolic-math'
 import { C, CktoCp, CptoCk }   from '../geometry/hyperbolic-math'
 import { Cneg, CmulR }         from '../geometry/hyperbolic-math'
 import { Clog, Cpow }          from '../geometry/hyperbolic-math'
-import { h2e }                 from '../geometry/hyperbolic-math'
+import { h2e, h2eInto }        from '../geometry/hyperbolic-math'
 import { πify, dfs, dfsFlat }  from '../geometry/hyperbolic-math' 
 import { maxR }                from '../geometry/hyperbolic-math' 
 
@@ -172,13 +172,23 @@ export function layoutLamping(n, wedge = { p:{ re:0, im:0 }, m:{ re:0, im:1 }, �
     return n
 }
 
+// the translation by P (no rotation) for the layout's Möbius maps, and scratch points: the
+// layout places every visited node again whenever λ changes (wheel, pinch, the start
+// animation), so it runs without allocating and without the polar division (h2eInto, since
+// 2026-12-02; before: h2e with two atan2, cos, sin and square roots per point, and six
+// objects)
+const SHIFT:T = { P: one, θ: one, λ: null }
+const S1:C = { re: 0, im: 0 }, S2:C = { re: 0, im: 0 }
+const shiftBy = (P:C)=> { SHIFT.P = P; return SHIFT }
+
 function wedgeTranslate(w, P)
 {
-    const t = makeT(P, one)
-    const pα = { re:Math.cos(w.α), im:Math.sin(w.α) }    
-    const pΩ = { re:Math.cos(w.Ω), im:Math.sin(w.Ω) }
-    w.α = CktoCp(h2e(t, pα)).θ
-    w.Ω = CktoCp(h2e(t, pΩ)).θ
+    const t = shiftBy(P)
+    S1.re = Math.cos(w.α); S1.im = Math.sin(w.α)
+    S2.re = Math.cos(w.Ω); S2.im = Math.sin(w.Ω)
+    const a = h2eInto(t, S1, S1), b = h2eInto(t, S2, S2)
+    w.α = Math.atan2(a.im, a.re)
+    w.Ω = Math.atan2(b.im, b.re)
 }
 
 function r2g(r) {
@@ -217,8 +227,9 @@ export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions =
             if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootLinkLength
             const decay = o.linkDecay === 1 ? 1 : Math.pow(o.linkDecay, n.depth - 1)
 
-            const nz1 = CptoCk({ θ:bisectionAngle, r:Math.min(.999, λ*decay*(deflen+L||1)) })
-            setZ(n, h2e(makeT(n.parent.layout.z, one), nz1))
+            const r = Math.min(.999, λ*decay*(deflen+L||1))
+            S1.re = r * Math.cos(bisectionAngle); S1.im = r * Math.sin(bisectionAngle)
+            setZ(n, h2eInto(shiftBy(n.parent.layout.z), S1, { re: 0, im: 0 }))
 
             // the translated wedge is only used to place the children: skip it for
             // leaves (most nodes; 4 Möbius transformations each)

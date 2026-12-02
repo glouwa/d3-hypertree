@@ -169,9 +169,23 @@ export class LayerStack
             ctx.gpu = { tree: this.gpuTree, root: ht.data, P: s.P, θ: s.θ, proj, clip }
         }
         const animating = ht.isAnimationRunning(), treeHidden = ht.treeHidden
+        // the tree hidden (showTree, api.startAfter: only the disk is drawn): a layer's batch
+        // is still built and drawn into a group's texture that is dropped, nothing reaches
+        // the canvas. So the first visible frame finds the style probes answered, the buffers
+        // grown, the programs and the texture used and the code warm: until 2026-12-02 the
+        // layers were skipped while hidden, and the first frame after the loading screen
+        // took four times as long as the next (a clade page on a phone: 80 ms, the WebGL
+        // layers 47 of them). Not with the GPU tree, which draws directly.
+        const warm:GLContext = { ...ctx, group: (_g, draw)=> draw() }
         for (const layer of this.glLayers) {
             if (layer.args.invisible || (animating && layer.args.hideOnDrag)) continue
-            if (treeHidden && planeOf(layer) !== 'disk') continue      // (showTree: only the disk)
+            if (treeHidden && planeOf(layer) !== 'disk') {
+                if (!ctx.gpu) {
+                    layer.drawGL(warm)
+                    if (gl.beginGroup(.5)) { gl.flush(clip); gl.abortGroup() } else gl.batch.clear()
+                }
+                continue
+            }
             const t0 = performance.now()
             // (a layer whose group has an opacity draws only into the batch; the layers that
             // draw on the GPU directly, links and nodes with the GPU tree, have none)

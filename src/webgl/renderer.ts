@@ -441,6 +441,18 @@ export class WebGLRenderer
         this.groupOpacity = opacity
         return true
     }
+    /**
+     * Ends the group of beginGroup without laying it over the canvas: what was drawn into
+     * its texture is dropped (the warm-up behind the loading screen, layerstack.ts drawGL:
+     * the programs, buffers and the texture are used once, nothing shows).
+     */
+    abortGroup() {
+        if (this.groupOpacity === null) return
+        const gl = this.gl
+        this.groupOpacity = null
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height)
+    }
     /** The group of beginGroup laid over the canvas with its opacity. */
     endGroup() {
         if (this.groupOpacity === null) return
