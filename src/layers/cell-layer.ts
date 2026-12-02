@@ -14,6 +14,9 @@ export interface CellLayerArgs extends ILayerArgs
     strokeWidth?:(d)=> any,
 }
 
+// the class strings of a cell by its state (bit 0 hovered, bit 1 selected), built once
+const CELL_CLASSES = ['cell lazy', 'cell lazy hovered', 'cell lazy selected', 'cell lazy hovered selected']
+
 // The voronoi cells of the clickable nodes (the click areas); invisible by default,
 // the themes color the hovered and selected cells.
 export class CellLayer implements ILayer
@@ -58,15 +61,14 @@ export class CellLayer implements ILayer
         for (const d of layerData(this.view, this.args.data, this)) {
             const n = d.data
             if (!n || d.length < 3) continue
-            const classes = 'cell lazy' + (showHover && n.hovered ? ' hovered' : '') + (showSelection && n.selected ? ' selected' : '')
+            const classes = CELL_CLASSES[(showHover && n.hovered ? 1 : 0) + (showSelection && n.selected ? 2 : 0)]
             // the colors: the layer's options and the theme only; a selected path colors
             // its links and labels, not the cells (the user, 2026-12-02: an application
             // that wants that writes it into its fill lambda)
             const paint = gl.styles.paint(g, 'polygon', classes, this.args.fill(d), this.args.stroke(d), this.args.strokeWidth(d))
-            const pts:number[] = []
-            for (const p of d) pts.push(p[0], p[1])
-            b.polygon(pts, paint.fill)
-            if (paint.stroke) b.polyline(pts, widthOf(paint.width, 1), paint.px, paint.stroke, true)
+            // (the polygon's pairs straight into the batch: until 2026-12-02 a flat copy per cell)
+            b.polygonPairs(d, paint.fill)
+            if (paint.stroke) b.polylinePairs(d, widthOf(paint.width, 1), paint.px, paint.stroke, true)
         }
         return true
     }

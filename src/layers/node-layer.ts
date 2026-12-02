@@ -139,17 +139,32 @@ export class NodeLayer implements ILayer
         return translateScale(this.args.transform(d)).s
     }
 
+    // the class string of a node by its state bits (root, exit, lazy, hovered, selected),
+    // built once per combination (until 2026-12-02 five concatenations per node and frame)
+    private classStrings:string[] = []
+    private classesOf(d:N, lazy:boolean) : string {
+        const bits = (d.parent ? 0 : 1)
+                   + ((!d.children || !d.children.length) && d.data && d.data.numLeafs ? 2 : 0)
+                   + (lazy && d.hasOutChildren ? 4 : 0)
+                   + (showsState(this.args.hover, d, 'hover') ? 8 : 0)
+                   + (showsState(this.args.selection, d, 'selection') ? 16 : 0)
+        let s = this.classStrings[bits]
+        if (s === undefined) {
+            s = this.args.className + (bits & 1 ? ' root' : ' leaf')
+            if (bits & 2) s += ' exit'
+            if (bits & 4) s += ' lazy'
+            if (bits & 8) s += ' hovered'
+            if (bits & 16) s += ' selected'
+            this.classStrings[bits] = s
+        }
+        return s
+    }
+
     // a node's disk into the batch, at its transform's position and scale
     private drawDisk(gl:GLContext, d:N) {
         const b = gl.batch, g = this.d3updatePattern.group
         {
-            let classes = this.args.className
-            if (!d.parent) classes += ' root'
-            else classes += ' leaf'
-            if ((!d.children || !d.children.length) && d.data && d.data.numLeafs) classes += ' exit'
-            if (d.hasOutChildren) classes += ' lazy'
-            if (showsState(this.args.hover, d, 'hover')) classes += ' hovered'
-            if (showsState(this.args.selection, d, 'selection')) classes += ' selected'
+            const classes = this.classesOf(d, true)
             const lc = d.pathes && d.pathes.labelcolor
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
             const t = this.place(d), sw = widthOf(paint.width, 1)
@@ -163,10 +178,7 @@ export class NodeLayer implements ILayer
         const g = this.d3updatePattern.group, f = gl.gpu!, test = this.showTest()
         const style:GPUNodeStyle = n=> {
             if (!test(n)) return null
-            let classes = this.args.className + (n.parent ? ' leaf' : ' root')
-            if ((!n.children || !n.children.length) && n.data && n.data.numLeafs) classes += ' exit'
-            if (showsState(this.args.hover, n, 'hover')) classes += ' hovered'
-            if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
+            const classes = this.classesOf(n, false)
             const lc = n.pathes && n.pathes.labelcolor
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(n), lc || this.args.stroke(n), lc || this.args.strokeWidth(n))
             const ds = n.distScale

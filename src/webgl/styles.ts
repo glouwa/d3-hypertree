@@ -37,25 +37,44 @@ export function parseColor(c:string, opacity = 1) : RGBA {
     return a <= 0 ? null : [+m[1] / 255, +m[2] / 255, +m[3] / 255, a]
 }
 
+const none = (v:any)=> v === undefined || v === null || v === ''
+
 export class StyleResolver
 {
     private cache = new Map<string, any>()
     private ids = new WeakMap<Element, string>()
     private n = 0
+    // the paints by group, tag, classes and the inline part ('' without inline styles):
+    // nested maps, so the frequent lookup (a node, a link, a cell per frame) builds no key
+    // string (until 2026-12-02 one template string of six parts per element and frame,
+    // 4.7 ms of a phone's frame on the Tree of Life)
+    private paints = new WeakMap<Element, Map<string, Map<string, Map<string, Paint>>>>()
 
     /** Forgets everything (the theme's CSS changed). */
-    clear() { this.cache.clear() }
+    clear() { this.cache.clear(); this.paints = new WeakMap() }
 
     /**
      * The paint of an element of this tag and class in group, with these inline styles
      * (null / undefined: none). group: the layer's own group (the theme's selectors).
      */
     paint(group:Element, tag:string, classes:string, fill?:any, stroke?:any, strokeWidth?:any, attrs?:{ [k:string]: string }) : Paint {
-        let id = this.ids.get(group)
-        if (!id) this.ids.set(group, id = 'g' + (this.n++))
-        const k = `${id}|${tag}|${classes}|${fill}|${stroke}|${strokeWidth}` + (attrs ? '|' + JSON.stringify(attrs) : '')
-        let p = this.cache.get(k) as Paint
+        let byTag = this.paints.get(group)
+        if (!byTag) this.paints.set(group, byTag = new Map())
+        let byClasses = byTag.get(tag)
+        if (!byClasses) byTag.set(tag, byClasses = new Map())
+        let byInline = byClasses.get(classes)
+        if (!byInline) byClasses.set(classes, byInline = new Map())
+        const k = !attrs && none(fill) && none(stroke) && none(strokeWidth) ? ''
+                : `${fill}|${stroke}|${strokeWidth}` + (attrs ? '|' + JSON.stringify(attrs) : '')
+        let p = byInline.get(k)
         if (p) return p
+        p = this.probe(group, tag, classes, fill, stroke, strokeWidth, attrs)
+        byInline.set(k, p)
+        return p
+    }
+
+    // the paint measured on a probe element in the group
+    private probe(group:Element, tag:string, classes:string, fill?:any, stroke?:any, strokeWidth?:any, attrs?:{ [k:string]: string }) : Paint {
         const e = document.createElementNS(NS, tag)
         if (classes) e.setAttribute('class', classes)
         // presentation attributes (the CSS wins over them, as on the svg element)
@@ -74,7 +93,7 @@ export class StyleResolver
         // the probe inherits that, it must not be cached as the class's paint)
         const hidden = s.display === 'none' || (s.visibility === 'hidden' && getComputedStyle(group).visibility !== 'hidden')
         const sw = parseFloat(s.strokeWidth)
-        p = {
+        const p:Paint = {
             fill:    hidden || fillUrl ? null : parseColor(s.fill, opacity * (+s.fillOpacity || 0)),
             fillUrl: hidden ? null : fillUrl,
             fillOpacity: opacity * (+s.fillOpacity || 0),
@@ -83,7 +102,6 @@ export class StyleResolver
             px:      s.vectorEffect === 'non-scaling-stroke',
         }
         group.removeChild(e)
-        this.cache.set(k, p)
         return p
     }
 

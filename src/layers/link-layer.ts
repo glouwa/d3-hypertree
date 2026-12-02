@@ -68,6 +68,7 @@ export class ArcLayer implements ILayer
     args:            ArcLayerArgs
     d3updatePattern: D3UpdatePattern
     name:            string
+    private classStrings?: string[]      // the WebGL path's class strings by state (drawLinks)
     needs = <const>['data', 'transform', 'style']
 
     constructor(view:LayerContext, name:string, args:ArcLayerArgs) {
@@ -120,15 +121,17 @@ export class ArcLayer implements ILayer
     private drawLinks(gl:GLContext, nodes:N[]) {
         const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
         const poincare = this.view.projection.kind === 'poincare'
+        // the class strings by state (bit 0 hovered, bit 1 selected), built once
+        const C = this.classStrings || (this.classStrings = links
+            ? ['', ' hovered', ' selected', ' hovered selected'].map(s=> this.args.className + s)
+            : ['', ' hovered-path', ' selected-path', ' hovered-path selected-path'].map(s=> this.args.className + s))
         for (const d of nodes) {
-            let classes = this.args.className, stroke
+            let classes:string, stroke
             if (links) {
-                if (showsState(this.args.hover, d, 'hover')) classes += ' hovered'
-                if (showsState(this.args.selection, d, 'selection')) classes += ' selected'
+                classes = C[(showsState(this.args.hover, d, 'hover') ? 1 : 0) + (showsState(this.args.selection, d, 'selection') ? 2 : 0)]
                 stroke = (d.pathes && d.pathes.finalcolor) || this.args.stroke(d)
             } else {
-                if (d.pathes && d.pathes.isPartOfAnyHoverPath) classes += ' hovered-path'
-                if (d.pathes && d.pathes.isPartOfAnySelectionPath) classes += ' selected-path'
+                classes = C[(d.pathes && d.pathes.isPartOfAnyHoverPath ? 1 : 0) + (d.pathes && d.pathes.isPartOfAnySelectionPath ? 2 : 0)]
                 stroke = d.pathes && d.pathes.finalcolor
             }
             const paint = gl.styles.paint(g, 'path', classes, undefined, stroke)

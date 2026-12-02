@@ -163,36 +163,96 @@ export type Program = { p:WebGLProgram, u:{ [name:string]: WebGLUniformLocation 
 /** Floats per curve instance (GLBatch.curves, the GPU tree's links). */
 export const CURVE_STRIDE = 13
 
+/**
+ * A growing Float32Array: the batch's data, written in place and uploaded as a view, the
+ * array kept between frames (until 2026-12-02 the batch pushed into number[] and copied
+ * them into a new Float32Array on every draw: ~150 000 numbers per frame for the cells
+ * of the Tree of Life, and as much garbage).
+ */
+export class FloatList
+{
+    data = new Float32Array(4096)
+    length = 0
+    clear() { this.length = 0 }
+    /** Room for k more floats; returns the index to write at (the caller sets length). */
+    reserve(k:number) : number {
+        const need = this.length + k
+        if (need > this.data.length) {
+            let n = this.data.length * 2
+            while (n < need) n *= 2
+            const d = new Float32Array(n)
+            d.set(this.data.subarray(0, this.length))
+            this.data = d
+        }
+        return this.length
+    }
+    /** The written part (for gl.bufferData: uploaded without a copy). */
+    get view() : Float32Array { return this.data.subarray(0, this.length) }
+}
+
 /** What a layer draws into, in view units (GLBatch.px: view units per css pixel). */
 export class GLBatch
 {
-    polys:number[] = []             // x, y, r, g, b, a per vertex (triangles)
-    segs:number[] = []              // x0, y0, x1, y1, hw, r, g, b, a
-    curves:number[] = []            // ax, ay, bx, by, cx, cy, sweep, segments, hw, r, g, b, a (CURVE_STRIDE)
-    disks:number[] = []             // x, y, r, fill rgba, stroke rgba, sw
+    polys = new FloatList()         // x, y, r, g, b, a per vertex (triangles)
+    segs = new FloatList()          // x0, y0, x1, y1, hw, r, g, b, a
+    curves = new FloatList()        // ax, ay, bx, by, cx, cy, sweep, segments, hw, r, g, b, a (CURVE_STRIDE)
+    disks = new FloatList()         // x, y, r, fill rgba, stroke rgba, sw
     grads:{ x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[] }[] = []
-    sprites = new Map<string, number[]>()   // href -> x, y, w, h per sprite
+    sprites = new Map<string, FloatList>()   // href -> x, y, w, h per sprite (the lists kept, emptied per frame)
     /** view units per css pixel (for widths given in pixels) */
     unitPerPx = 1
 
-    clear() { this.polys.length = 0; this.segs.length = 0; this.curves.length = 0; this.disks.length = 0; this.grads.length = 0; this.sprites.clear() }
+    clear() { this.polys.clear(); this.segs.clear(); this.curves.clear(); this.disks.clear(); this.grads.length = 0; for (const l of this.sprites.values()) l.clear() }
     /** Nothing to draw (a group with an opacity then needs no texture: layerstack.ts). */
-    get empty() : boolean { return !this.polys.length && !this.segs.length && !this.curves.length && !this.disks.length && !this.grads.length && !this.sprites.size }
+    get empty() : boolean {
+        if (this.polys.length || this.segs.length || this.curves.length || this.disks.length || this.grads.length) return false
+        for (const l of this.sprites.values()) if (l.length) return false
+        return true
+    }
+
+    // a triangle fan of n points: x(i), y(i) give the i-th point
+    private fan(n:number, x:(i:number)=> number, y:(i:number)=> number, c:RGBA) {
+        const L = this.polys, r = c[0], g = c[1], b = c[2], a = c[3]
+        let k = L.reserve(18 * (n - 2))
+        const d = L.data, x0 = x(0), y0 = y(0)
+        for (let i = 1; i < n - 1; i++) {
+            d[k++] = x0; d[k++] = y0; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+            d[k++] = x(i); d[k++] = y(i); d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+            d[k++] = x(i + 1); d[k++] = y(i + 1); d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+        }
+        L.length = k
+    }
+    // the segments of a polyline of n points
+    private strip(n:number, x:(i:number)=> number, y:(i:number)=> number, hw:number, c:RGBA, closed:boolean) {
+        const L = this.segs, r = c[0], g = c[1], b = c[2], a = c[3]
+        let k = L.reserve(9 * (n - 1 + (closed ? 1 : 0)))
+        const d = L.data
+        for (let i = 0; i < n - 1; i++) {
+            d[k++] = x(i); d[k++] = y(i); d[k++] = x(i + 1); d[k++] = y(i + 1); d[k++] = hw; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+        }
+        if (closed) { d[k++] = x(n - 1); d[k++] = y(n - 1); d[k++] = x(0); d[k++] = y(0); d[k++] = hw; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a }
+        L.length = k
+    }
 
     /** A convex polygon (x0, y0, x1, y1, …). */
     polygon(pts:ArrayLike<number>, c:RGBA) {
         if (!c || pts.length < 6) return
-        const n = pts.length / 2
-        for (let i = 1; i < n - 1; i++)
-            this.polys.push(pts[0], pts[1], c[0], c[1], c[2], c[3], pts[2*i], pts[2*i+1], c[0], c[1], c[2], c[3], pts[2*i+2], pts[2*i+3], c[0], c[1], c[2], c[3])
+        this.fan(pts.length / 2, i=> pts[2 * i], i=> pts[2 * i + 1], c)
+    }
+    /** A convex polygon given as [x, y] pairs (a voronoi cell: no copy into a flat array). */
+    polygonPairs(pts:ArrayLike<[number, number]>, c:RGBA) {
+        if (!c || pts.length < 3) return
+        this.fan(pts.length, i=> pts[i][0], i=> pts[i][1], c)
     }
     /** A polyline (x0, y0, x1, y1, …) of this width (px: in css pixels, else view units). */
     polyline(pts:ArrayLike<number>, width:number, px:boolean, c:RGBA, closed = false) {
         if (!c || !(width > 0) || pts.length < 4) return
-        const hw = (px ? width * this.unitPerPx : width) / 2
-        const n = pts.length / 2
-        for (let i = 0; i < n - 1; i++) this.segs.push(pts[2*i], pts[2*i+1], pts[2*i+2], pts[2*i+3], hw, c[0], c[1], c[2], c[3])
-        if (closed) this.segs.push(pts[2*n-2], pts[2*n-1], pts[0], pts[1], hw, c[0], c[1], c[2], c[3])
+        this.strip(pts.length / 2, i=> pts[2 * i], i=> pts[2 * i + 1], (px ? width * this.unitPerPx : width) / 2, c, closed)
+    }
+    /** A polyline given as [x, y] pairs. */
+    polylinePairs(pts:ArrayLike<[number, number]>, width:number, px:boolean, c:RGBA, closed = false) {
+        if (!c || !(width > 0) || pts.length < 2) return
+        this.strip(pts.length, i=> pts[i][0], i=> pts[i][1], (px ? width * this.unitPerPx : width) / 2, c, closed)
     }
     /**
      * A curve (path-points.ts Curve: a line, a quadratic, a circular arc) of this width
@@ -204,13 +264,21 @@ export class GLBatch
         const hw = (px ? width * this.unitPerPx : width) / 2
         const n = k[6] === 0 && k[4] === (k[0] + k[2]) / 2 && k[5] === (k[1] + k[3]) / 2 ? 1
                 : Math.max(1, Math.min(CURVE_SEGMENTS, Math.round(curveLength(k) / this.unitPerPx / 6)))
-        this.curves.push(k[0], k[1], k[2], k[3], k[4], k[5], k[6], n, hw, c[0], c[1], c[2], c[3])
+        const L = this.curves, d = L.data, i = L.reserve(CURVE_STRIDE)
+        d[i] = k[0]; d[i+1] = k[1]; d[i+2] = k[2]; d[i+3] = k[3]; d[i+4] = k[4]; d[i+5] = k[5]; d[i+6] = k[6]
+        d[i+7] = n; d[i+8] = hw; d[i+9] = c[0]; d[i+10] = c[1]; d[i+11] = c[2]; d[i+12] = c[3]
+        L.length = i + CURVE_STRIDE
     }
     /** A disk with radius r (view units) and a stroke (width sw, px: in css pixels). */
     disk(x:number, y:number, r:number, fill:RGBA, stroke:RGBA, sw:number, px = false) {
         if (!(r > 0) || (!fill && !stroke)) return
-        const f = fill || [0, 0, 0, 0], s = stroke || [0, 0, 0, 0]
-        this.disks.push(x, y, r, f[0], f[1], f[2], f[3], s[0], s[1], s[2], s[3], stroke ? (px ? sw * this.unitPerPx : sw) : 0)
+        const L = this.disks, i = L.reserve(12)
+        const d = L.data
+        d[i] = x; d[i+1] = y; d[i+2] = r
+        if (fill) { d[i+3] = fill[0]; d[i+4] = fill[1]; d[i+5] = fill[2]; d[i+6] = fill[3] } else { d[i+3] = 0; d[i+4] = 0; d[i+5] = 0; d[i+6] = 0 }
+        if (stroke) { d[i+7] = stroke[0]; d[i+8] = stroke[1]; d[i+9] = stroke[2]; d[i+10] = stroke[3]; d[i+11] = px ? sw * this.unitPerPx : sw }
+        else { d[i+7] = 0; d[i+8] = 0; d[i+9] = 0; d[i+10] = 0; d[i+11] = 0 }
+        L.length = i + 12
     }
     /** A disk filled with a radial gradient (stops: offset 0..1 of the radius). */
     gradientDisk(x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[]) {
@@ -220,8 +288,10 @@ export class GLBatch
     sprite(href:string, x:number, y:number, w:number, h:number) {
         if (!href || !(w > 0) || !(h > 0)) return
         let list = this.sprites.get(href)
-        if (!list) this.sprites.set(href, list = [])
-        list.push(x, y, w, h)
+        if (!list) this.sprites.set(href, list = new FloatList())
+        const i = list.reserve(4), d = list.data
+        d[i] = x; d[i+1] = y; d[i+2] = w; d[i+3] = h
+        list.length = i + 4
     }
 }
 
@@ -408,6 +478,7 @@ export class WebGLRenderer
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
         }
         for (const [href, rects] of b.sprites) {
+            if (!rects.length) continue
             const t = this.texture(href)
             if (!t) continue
             gl.activeTexture(gl.TEXTURE0)
@@ -467,12 +538,13 @@ export class WebGLRenderer
         if (p.u.u_tex) gl.uniform1i(p.u.u_tex, 0)
         return p
     }
-    // the instance data of a draw: uploaded into the stream buffer
-    private draw(name:string, data:number[], stride:number, clip:ClipShape | null, attrs:(p:Program)=> void, call:()=> void) {
+    // the instance data of a draw: uploaded into the stream buffer (the list's written part
+    // as a view, no copy)
+    private draw(name:string, data:FloatList, stride:number, clip:ClipShape | null, attrs:(p:Program)=> void, call:()=> void) {
         const gl = this.gl, p = this.use(name, clip)
         gl.bindVertexArray(this.vao(name, p, ()=> attrs(p)))
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buf)
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STREAM_DRAW)
+        gl.bufferData(gl.ARRAY_BUFFER, data.view, gl.STREAM_DRAW)
         call()
         gl.bindVertexArray(null)
     }
