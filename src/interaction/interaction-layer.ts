@@ -170,11 +170,23 @@ export class InteractionLayer2 implements ILayer
     private flushPointers = ()=> {
         const queue = this.pointerQueue
         this.pointerQueue = []
+        const s = this.transformation.state, P0 = { re: s.P.re, im: s.P.im }
         let update = false
         for (const e of queue)
             update = this[e.name](e.pid, e.m) || update
+        this.keepValidP(P0)
         if (update)
             this.view.hypertree.frames.request('transform')
+    }
+
+    // A translation is a point of the disk: |P| < 1. Whatever a gesture computed, another P
+    // (or no number) is never left in the view: it maps the tree out of the disk. The view
+    // then stays where it was before the gesture's step.
+    private keepValidP(before:C) {
+        const s = this.transformation.state
+        if (Math.hypot(s.P.re, s.P.im) < 1) return           // (false for NaN too)
+        s.P = { re: before.re, im: before.im }
+        this.panGrab = null                                  // (the drag grabs again from the view as it is)
     }
 
     private fireMouseWheelEvent(e:WheelEvent)
@@ -237,10 +249,11 @@ export class InteractionLayer2 implements ILayer
 
     // one wheel step: λ, the path of the node under the pointer laid out, that node kept in place
     private wheelStepTo(λ:number, preservingNode:N) {
-        const t = this.transformation
+        const t = this.transformation, P0 = { re: t.state.P.re, im: t.state.P.im }
         t.onDragλ(λ)
         this.view.hypertree.updateLayoutPath_(preservingNode) // only path to center
         t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(preservingNode))).P
+        this.keepValidP(P0)
     }
 
     // the full detail frame wheelSettle ms after the last wheel event or the glide's end
@@ -389,9 +402,16 @@ export class InteractionLayer2 implements ILayer
         }
         else if (this.traces.length === 1)
         {
+            // The finger that stays goes on as a drag from where it is. It may be beyond the
+            // disk (a pinch can take a finger anywhere, a drag only starts inside): there
+            // is no point of the tree there to grab, so the point on the pointer circle in
+            // its direction is grabbed. Until 2026-12-03 the finger's own position was the
+            // grabbed point: the first move of that finger then set a translation with
+            // |P| > 1 (5.5 measured), which maps the whole tree out of the disk. The tree
+            // was gone until the next drag from inside.
             const otherPoints = this.traces[0].points
             this.panStart = otherPoints[otherPoints.length-1]
-            this.panLast = this.panStart
+            this.panLast = maxR(this.panStart, this.pointerRadius)
             this.panGrab = null
 
             this.dST = clone(this.transformation.state)
