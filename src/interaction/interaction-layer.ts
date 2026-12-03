@@ -6,6 +6,7 @@ import { CktoCp, ArrtoC }         from '../geometry/hyperbolic-math'
 import { CsubC }                  from '../geometry/hyperbolic-math'
 import { clone }                  from '../geometry/hyperbolic-math'
 import { compose, shift }         from '../geometry/hyperbolic-math'
+import { e2h, translationTo }     from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
 import { Pinch, createPinch }     from './pinch'
 
@@ -263,7 +264,10 @@ export class InteractionLayer2 implements ILayer
 
     //-----------------------------------------------------------------------------------------
 
-    private panStart:C           = null
+    private panStart:C           = null         // where the drag began (the click threshold)
+    private panLast:C            = null         // where the last move put the grabbed point
+    private panGrab:C            = null         // the grabbed point of the tree (layout coordinates)
+    private panSetP:C            = null         // the view's P as the last move set it
     private nopinch:boolean      = null
     private pinch:Pinch          = null         // two fingers: the variant of interaction.pinch.mode (pinch/)
     // the pointer went beyond the click threshold since it was pressed: no click
@@ -285,6 +289,8 @@ export class InteractionLayer2 implements ILayer
             this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true
             this.panStart = m
+            this.panLast = m                      // (not clamped: the point that was grabbed)
+            this.panGrab = null
             this.moved = false
             this.nopinch = true
             this.startHoldTimer(m)
@@ -322,7 +328,23 @@ export class InteractionLayer2 implements ILayer
         if (this.traces.length === 1)
         {
             const t = this.transformation
-            t.state.P = compose(this.dST, shift(this.dST, this.panStart, maxR(m, this.pointerRadius))).P
+            // the view moves by the pointer's step since the last move, from the view as it
+            // is (after navigation.bounds.keepTreeInView held it). Until 2026-12-03 the view
+            // was computed from the drag's start: pushed against the bound, the uncorrected
+            // view lay far beyond it and each frame was corrected back from there; and the
+            // tree only followed again once the pointer was back where it had hit the bound
+            // The grabbed point of the tree goes to where the pointer is now, exactly
+            // (translationTo: compose(shift).P drops the rotation of the composition). It
+            // stays the same point for the whole drag, unless something else moved the
+            // view since the last move (the bound's correction): then the point that is
+            // now where the last move put it is grabbed
+            const s = t.state
+            if (!this.panGrab || !this.panSetP || s.P.re !== this.panSetP.re || s.P.im !== this.panSetP.im)
+                this.panGrab = e2h(s, this.panLast)
+            const to = maxR(m, this.pointerRadius)
+            s.P = translationTo(s.θ, this.panGrab, to)
+            this.panSetP = { re: s.P.re, im: s.P.im }
+            this.panLast = to
         }
         else if (this.traces.length === 2)
         {
@@ -369,6 +391,8 @@ export class InteractionLayer2 implements ILayer
         {
             const otherPoints = this.traces[0].points
             this.panStart = otherPoints[otherPoints.length-1]
+            this.panLast = this.panStart
+            this.panGrab = null
 
             this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true

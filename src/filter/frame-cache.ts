@@ -14,11 +14,9 @@ export class TransformationCache
     centerNode:     N
     unculledNodes:  N[]
     // the pass that filled this cache (culling.ts collectNodesByWeight): a node with
-    // n.seen === frameNo was processed in it; the start node of its walk; the visible
-    // node nearest to the center of the disk, the root counted (view-bounds.ts)
+    // n.seen === frameNo was processed in it; the start node of its walk
     frameNo?:       number
     startNode?:     N
-    nearestVisible?: N
     // the walk's counts (the perf suites): nodes the walk looked at, and of those the
     // ones its pre-test dropped without transforming them (culling.ts abortfilter)
     visited?:       number

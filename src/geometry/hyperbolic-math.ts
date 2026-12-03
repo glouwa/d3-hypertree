@@ -151,6 +151,22 @@ export function hyperbolicDistance(a:C, b:C) : number
  * w = (θz + P) / (P̄θz + 1) ⇔ z = θ̄ (w − P) / (1 − P̄ w), i.e. h2e with P' = −θ̄P and θ' = θ̄.
  * (Until 2026-12-02 the two were swapped, unused then; the pinch's anchors use it.)
  */
+/**
+ * The translation P that, with the rotation θ, maps the layout point z to the disk point b:
+ * h2e({ P, θ }, z) = b. From (θz + P) / (P̄θz + 1) = b with w = θz: P − (bw)P̄ = b − w, two
+ * linear equations in P's parts (determinant 1 − |bw|² > 0 inside the disk). A drag keeps
+ * the point under the pointer with it (interaction-layer.ts): exact for any step, where
+ * compose(state, shift(state, a, b)).P drops the rotation of the composition.
+ */
+export function translationTo(θ:C, z:C, b:C) : C
+{
+    const wr = θ.re * z.re - θ.im * z.im, wi = θ.re * z.im + θ.im * z.re
+    const cr = b.re * wr - b.im * wi, ci = b.re * wi + b.im * wr
+    const dr = b.re - wr, di = b.im - wi
+    const det = 1 - cr * cr - ci * ci
+    return { re: ((1 + cr) * dr + ci * di) / det, im: (ci * dr + (1 - cr) * di) / det }
+}
+
 export function e2h(t:T, z:C) : C
 {
     return h2e(makeT(Cneg(CmulC(Ccon(t.θ), t.P)), Ccon(t.θ)), z)

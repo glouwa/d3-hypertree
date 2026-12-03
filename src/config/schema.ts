@@ -254,10 +254,9 @@ registerTypedFamily('interaction.click.action', {
 
 /** Where the view may go (interaction/view-bounds.ts). */
 export interface BoundsOptions {
-    // the center of the view never lies beyond the tip of the tree (the node nearest to
-    // the center, if the tree ends there: outside the circle with the diameter
-    // center–root*) nor in the root's stem gap: dragging, pinching and the wheel keep the
-    // translation on the boundary (the disk view only)
+    // the center of the view stays in the hyperbolic convex hull of the tree's nodes, or
+    // beside it by at most a slack: dragging, pinching and zooming out can't take it
+    // farther (the disk view only; view-bounds.ts has the rule)
     keepTreeInView: boolean
     // the radius (disk units) within which the pointer acts: the capture circle of clicks,
     // hover and drag (the interaction layer), the clamp of a drag point and of the pinch

@@ -516,18 +516,6 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
     const inView = (n:N)=> !n.outOfView
     cache.emojis = cache.emojis.filter(inView)
     cache.spezialNodes = cache.spezialNodes.filter(inView)
-    // the visible node nearest to the center of the disk, the root counted whether visible
-    // or not (navigation.bounds.keepTreeInView, view-bounds.ts; until 2026-12-02 found there
-    // with a set and a copy of the visible nodes on every transform frame)
-    let near:N | undefined, nd = Infinity, rootCounted = false
-    for (const n of cache.unculledNodes) {
-        if (n.isOut) continue
-        const p = diskPos(n), d = Math.hypot(p.re, p.im)
-        if (d < nd) { nd = d; near = n }
-        if (n === root) rootCounted = true
-    }
-    if (root && root.cache && !rootCounted) { const p = diskPos(root); if (Math.hypot(p.re, p.im) < nd) near = root }
-    cache.nearestVisible = near
 
     // groups of nodes
     cache.links =      cache.unculledNodes.slice(1)
