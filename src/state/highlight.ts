@@ -46,6 +46,7 @@ export class Highlight
      * frame's layers draw the new state, no redraw here.
      */
     offer(n:N | undefined, inFrame = false) {
+        if (this.held) return                            // (a gesture holds it: hold)
         if (this.ht.args.interaction.highlight.update === 'settled') {
             this.candidate = n
             this.candidateAt = performance.now()
@@ -58,8 +59,30 @@ export class Highlight
 
     /** No node (the mouse left the tree): at once, also with 'settled'. */
     clear() {
+        if (this.held) return
         this.candidate = undefined
         this.set(undefined)
+    }
+
+    // a gesture holds the highlight (hold ... release): the sources' offers are ignored
+    private held = false
+
+    /**
+     * A gesture highlights n until release, whatever highlight.node and highlight.update say
+     * (the pinch: the node that keeps its place, interaction/pinch/; 2026-12-03, the user).
+     * The mouse's and the center's offers meanwhile are ignored.
+     */
+    hold(n:N) {
+        this.held = true
+        this.candidate = undefined
+        this.set(n)
+    }
+
+    /** The gesture ended: the sources decide again; next: what the source offers now, if known (the center node). */
+    release(next?:N) {
+        if (!this.held) return
+        this.held = false
+        if (next !== undefined) this.offer(next)
     }
 
     /**
@@ -95,6 +118,7 @@ export class Highlight
         this.settling = true
         let busyAt = 0
         const tick = ()=> {
+            if (this.held) { this.settling = false; return }   // (a gesture took it over)
             const now = performance.now()
             if (this.ht.isInitializing || this.ht.isAnimationRunning()) busyAt = now
             const rest = this.ht.args.interaction.highlight.delay || 0

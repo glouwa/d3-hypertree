@@ -321,6 +321,11 @@ export class InteractionLayer2 implements ILayer
                 options:        this.interaction.pinch,
             }, t0e, m)
             this.view.unitdisk.pinchcenter = this.pinch ? this.pinch.center : undefined
+            // the node that keeps its place is the highlighted one while pinching, whether
+            // the highlight follows the mouse or the center (not with highlight.node 'none';
+            // 2026-12-03, the user): its hover path, its label, its cell
+            if (this.pinch && this.interaction.highlight.node !== 'none')
+                this.view.hypertree.highlighting.hold(this.pinch.anchor)
         }
         return false
     }
@@ -380,6 +385,10 @@ export class InteractionLayer2 implements ILayer
         this.traces = this.traces.filter(e=> e.id !== pid)
 
         this.view.unitdisk.pinchcenter = undefined
+        // the pinch's highlight ends with it: 'center' takes the center node again at once
+        // (it is offered only when it changes); 'mousehover' at the next mouse move
+        if (this.pinch) this.view.hypertree.highlighting.release(
+            this.interaction.highlight.node === 'center' ? this.view.cache.centerNode : undefined)
         this.pinch = null
 
         if (this.traces.length === 0)

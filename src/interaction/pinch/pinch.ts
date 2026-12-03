@@ -25,6 +25,11 @@ export interface Pinch {
     move(m1:C, m2:C) : void
     /** The fingers' midpoint as the variant tracks it (unitdisk.pinchcenter, the zoom layers' center). */
     readonly center : C
+    /**
+     * The highlighted node while pinching: the one whose cell the fingers' midpoint hits at
+     * the start (in mode ratio also the node that keeps its place).
+     */
+    readonly anchor : N
 }
 
 /**

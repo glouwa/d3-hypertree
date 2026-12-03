@@ -143,6 +143,45 @@ for (const [name, query] of configs) {
                 expectNoErrors(errors)
             })
 
+            // While pinching the highlighted node is the one whose cell the fingers' midpoint
+            // hits at the start, whatever highlight.node says; after it the source decides again
+            for (const node of ['center', 'mousehover']) test(`pinch: the node under the fingers' midpoint is highlighted (highlight.node ${node})`, async ({ page }) => {
+                const errors = collectErrors(page)
+                await openTree(page, query + '&' + S.interaction({ highlight: { node } }))
+                await page.evaluate(() => harness.ht.api.gotoλ(0.2))
+                await waitForStable(page)
+                const disk = await page.evaluate(() => {
+                    const m = harness.ht.unitdisk.layerStack.mainSvgGroup.node().getScreenCTM()
+                    return { cx: m.e, cy: m.f, r: Math.hypot(m.a, m.b) }
+                })
+                // the midpoint a third of the radius to the upper right, away from the center node
+                const mx = disk.cx + disk.r * .3, my = disk.cy - disk.r * .3
+                const expected = await page.evaluate(([x, y]) => {
+                    const m = harness.ht.unitdisk.layerStack.mainSvgGroup.node().getScreenCTM()
+                    const d = { re: (x - m.e) / m.a, im: (y - m.f) / m.d }
+                    let best = null, bd = Infinity
+                    for (const n of harness.ht.unitdisk.cache.unculledNodes) {
+                        const z = n.cacheDisk || n.cache, dd = Math.hypot(z.re - d.re, z.im - d.im)
+                        if (dd < bd) { bd = dd; best = n }
+                    }
+                    return { id: best.mergeId, center: harness.ht.unitdisk.cache.centerNode.mergeId }
+                }, [mx, my])
+                expect(expected.id).not.toBe(expected.center)
+                const cdp = await page.context().newCDPSession(page)
+                const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) })
+                const highlighted = () => page.evaluate(() => harness.ht.highlighted && harness.ht.highlighted.mergeId)
+                await send('touchStart', [[0, mx - 30, my]])
+                await send('touchStart', [[0, mx - 30, my], [1, mx + 30, my]])
+                for (let i = 1; i <= 10; i++) { await send('touchMove', [[0, mx - 30 - 3 * i, my], [1, mx + 30 + 3 * i, my]]); await page.waitForTimeout(16) }
+                expect(await highlighted()).toBe(expected.id)
+                await send('touchEnd', [])
+                await waitForStable(page)
+                // 'center': the center node at once; 'mousehover': it stays until the mouse moves
+                if (node === 'center')
+                    expect(await highlighted()).toBe(await page.evaluate(() => harness.ht.unitdisk.cache.centerNode.mergeId))
+                expectNoErrors(errors)
+            })
+
             // The user's long-sought bug (found 2026-12-03): a pinch takes one finger beyond the
             // disk, the other finger lifts, and the first move of the finger that stays threw
             // the tree out of the disk (a translation with |P| = 5.5; a drag from inside

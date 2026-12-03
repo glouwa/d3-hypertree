@@ -1,7 +1,7 @@
 import { N }                  from '../../data/n'
 import { C, maxR, compose, shift, h2e, one } from '../../geometry/hyperbolic-math'
 import { hyperboloidMix, toHyperboloid } from '../../geometry/hyperbolic-math'
-import { Pinch, PinchContext, dist, midpoint } from './pinch'
+import { Pinch, PinchContext, dist, midpoint, nearestUnculled } from './pinch'
 
 // The solver of the two exact variants, nodes (nodes.ts) and points (points.ts): they differ
 // only in their anchors.
@@ -29,10 +29,14 @@ export function anchorLayout(a:PinchAnchor) : C {
 export class AnchorPinch implements Pinch {
     center:C
     private lastDist:number
+    // the highlighted node while pinching: the one whose cell the fingers' midpoint hits at
+    // the start, as in mode ratio (the user, 2026-12-03; for an hour the first anchor's node)
+    readonly anchor:N
 
     constructor(private ctx:PinchContext, private anchors:[PinchAnchor, PinchAnchor], m1:C, m2:C) {
         this.center = midpoint(m1, m2)
         this.lastDist = dist(m1, m2)
+        this.anchor = nearestUnculled(ctx.unculledNodes, this.center, 1)[0] || anchors[0].nodes[0]
     }
 
     move(m1raw:C, m2raw:C) {

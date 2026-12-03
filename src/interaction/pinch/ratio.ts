@@ -20,6 +20,8 @@ class RatioPinch implements Pinch {
     private initλ:number
     private γ:number
 
+    get anchor() { return this.preserving }
+
     constructor(private ctx:PinchContext, private preserving:N, m1:C, m2:C) {
         this.center = midpoint(m1, m2)
         this.initDist = dist(m1, m2)
