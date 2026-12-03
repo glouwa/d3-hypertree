@@ -3,27 +3,11 @@ import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { N }                      from '../data/n'
 import { C, maxR }                from '../geometry/hyperbolic-math'
 import { CktoCp, ArrtoC }         from '../geometry/hyperbolic-math'
-import { CaddC, CsubC, CmulR }    from '../geometry/hyperbolic-math'
+import { CsubC }                  from '../geometry/hyperbolic-math'
 import { clone }                  from '../geometry/hyperbolic-math'
 import { compose, shift }         from '../geometry/hyperbolic-math'
-import { h2e, e2h, one, Cneg }    from '../geometry/hyperbolic-math'
-import { toHyperboloid, hyperboloidWeights, hyperboloidMix } from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
-
-// An anchor of the pinch (interaction.pinch.mode nodes / points, docs/dev/PINCH.md): the
-// nodes the touched point is a mix of (one for nodes, three for points) with the weights
-// on their hyperboloid vectors, or, when the mix is degenerate, a rigid hyperbolic offset
-// from the first node
-interface PinchAnchor { nodes:N[], w:number[] | null, offset:C | null }
-
-// Mode ratio: λ × f^γ, f the finger distance over its start, γ by the fingers' start
-// distance in the disk (docs/dev/PINCH.md section 2). With γ = 1 (until 2026-12-02) the
-// nodes under the fingers ran ahead of them when the fingers started close together and
-// lagged when they started far apart (the Tree of Life's Mammalia page on a phone: the
-// exponent the exact solution of mode nodes implies was .44 at a start distance of .36
-// of the radius, .84 at .54, 1.12 at .72, 1.51 at .89, 1.64 at 1.16); a line through
-// those points, clamped. An approximation: it ignores where the fingers are.
-const PINCH_GAMMA = { perDisk: 1.5, min: .5, max: 1.6 }
+import { Pinch, createPinch }     from './pinch'
 
 // pointing within this many screen pixels of a node's position hits the node, even
 // if a label of another node lies over it (nodeAt)
@@ -199,37 +183,73 @@ export class InteractionLayer2 implements ILayer
 
         this.view.hypertree.stopAnimation()
         const mΔ = e.deltaY
-        const oldλp = this.transformation.state.λ
+        const glide = this.interaction.wheelGlide
+        // a notch during a glide goes on from its target: quick notches add up
+        const fromλ = this.wheelTarget !== null ? this.wheelTarget : this.transformation.state.λ
         const Δsens = this.interaction.wheelFactor
         // zoom stops at navigation.zoom.min / max
-        const newλp = this.view.hypertree.clampλ(mΔ>=0 ? oldλp/Δsens : oldλp*Δsens)
+        const newλp = this.view.hypertree.clampλ(mΔ>=0 ? fromλ/Δsens : fromλ*Δsens)
+        if (newλp === fromλ) return
 
-        if (newλp !== oldλp)
-        {
-            const m = this.toDisk(this.mousePosAsC(e))
+        const m = this.toDisk(this.mousePosAsC(e))
+        // A wheel burst is an interaction like dragging: low detail (no voronoi,
+        // no labels, hideOnDrag layers hidden) until no wheel event came and the glide
+        // ended for wheelSettle ms, then one full detail frame.
+        this.view.unitdisk.isWheeling = true
+        this.wheelSettle()
 
-            // A wheel burst is an interaction like dragging: low detail (no voronoi,
-            // no labels, hideOnDrag layers hidden) until no wheel event came for
-            // wheelSettle ms, then one full detail frame.
-            const ud = this.view.unitdisk
-            ud.isWheeling = true
-            clearTimeout(this.wheelSettleTimer)
-            this.wheelSettleTimer = setTimeout(()=> {
-                ud.isWheeling = false
-                this.view.hypertree.frames.request('transform')
-            }, InteractionLayer2.wheelSettle)
-
+        if (!(glide > 0)) {
             // (several wheel events in one browser frame: their steps in order, one frame)
             this.view.hypertree.frames.beforeFrame(()=> {
-                const t = this.transformation
-                const preservingNode = this.findUnculledNodeByCell(m)
-                t.onDragλ(newλp)
-                this.view.hypertree.updateLayoutPath_(preservingNode) // only path to center
-                t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(preservingNode))).P
-
+                this.wheelStepTo(newλp, this.findUnculledNodeByCell(m))
                 this.view.hypertree.frames.request('transform')
             })
+            return
         }
+        // interaction.wheelGlide: λ glides to the target at a constant speed (on log λ) and
+        // reaches it glide ms after the latest notch; the node under the pointer stays
+        this.wheelTarget = newλp
+        this.wheelGlideEnd = performance.now() + glide
+        this.wheelAt = m
+        if (this.wheelGliding) return
+        this.wheelGliding = true
+        let last = performance.now()
+        const frame = ()=> {
+            if (this.wheelTarget === null) { this.wheelGliding = false; return }     // a pointer took over
+            const now = performance.now(), remaining = this.wheelGlideEnd - now
+            const λ = this.transformation.state.λ, target = this.wheelTarget
+            const k = remaining <= 0 ? 1 : Math.min(1, (now - last) / (remaining + now - last))
+            last = now
+            this.wheelStepTo(k >= 1 ? target : λ * Math.pow(target / λ, k), this.findUnculledNodeByCell(this.wheelAt))
+            this.view.hypertree.frames.request('transform')
+            if (k >= 1) { this.wheelTarget = null; this.wheelGliding = false; this.wheelSettle(); return }
+            this.view.hypertree.frames.beforeFrame(frame)
+        }
+        this.view.hypertree.frames.beforeFrame(frame)
+    }
+
+    // the wheel's glide (interaction.wheelGlide): the target λ, when it is reached, where the pointer is
+    private wheelTarget : number = null
+    private wheelGlideEnd = 0
+    private wheelAt : C = null
+    private wheelGliding = false
+
+    // one wheel step: λ, the path of the node under the pointer laid out, that node kept in place
+    private wheelStepTo(λ:number, preservingNode:N) {
+        const t = this.transformation
+        t.onDragλ(λ)
+        this.view.hypertree.updateLayoutPath_(preservingNode) // only path to center
+        t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(preservingNode))).P
+    }
+
+    // the full detail frame wheelSettle ms after the last wheel event or the glide's end
+    private wheelSettle() {
+        clearTimeout(this.wheelSettleTimer)
+        this.wheelSettleTimer = setTimeout(()=> {
+            if (this.wheelGliding) return                       // (the glide's end sets it again)
+            this.view.unitdisk.isWheeling = false
+            this.view.hypertree.frames.request('transform')
+        }, InteractionLayer2.wheelSettle)
     }
 
     private fireTouchEvent(e:TouchEvent, eventName:string) {
@@ -244,14 +264,8 @@ export class InteractionLayer2 implements ILayer
     //-----------------------------------------------------------------------------------------
 
     private panStart:C           = null
-    private pinchInitDist:number = null
-    private pinchInitλp:number   = null
     private nopinch:boolean      = null
-    private pinchcenter:C        = null
-    private pinchPreservingNode  = null
-    private pinchAnchors:PinchAnchor[] = null   // modes nodes / points: one anchor per finger
-    private pinchLastDist:number = null
-    private pinchγ:number = 1                   // mode ratio: the exponent of the finger distance (PINCH_GAMMA)
+    private pinch:Pinch          = null         // two fingers: the variant of interaction.pinch.mode (pinch/)
     // the pointer went beyond the click threshold since it was pressed: no click
     private moved:boolean        = false
 
@@ -267,6 +281,7 @@ export class InteractionLayer2 implements ILayer
 
         if (this.traces.length === 1) {
             this.view.hypertree.stopAnimation()   // the pointer takes over (see stopAnimation)
+            this.wheelTarget = null               // and stops the wheel's glide where it is
             this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true
             this.panStart = m
@@ -278,18 +293,15 @@ export class InteractionLayer2 implements ILayer
             this.cancelHoldTimer()
             const t0 = this.traces[0]
             const t0e = t0.points[t0.points.length-1]
-            this.pinchcenter = CmulR(CaddC(t0e, m), .5)
-            this.view.unitdisk.pinchcenter = this.pinchcenter
-            this.pinchPreservingNode = this.findUnculledNodeByCell(this.pinchcenter)
-            this.pinchInitDist = this.dist(t0e, m)
-            this.pinchInitλp = this.transformation.state.λ
-            this.pinchγ = Math.min(PINCH_GAMMA.max, Math.max(PINCH_GAMMA.min, PINCH_GAMMA.perDisk * this.pinchInitDist))
             this.nopinch = false
-            // modes nodes / points: an anchor under each finger (ratio: the midpoint's node above)
-            const mode = this.interaction.pinch.mode
-            const anchors = mode === 'ratio' ? null : [this.pinchAnchor(t0e, mode), this.pinchAnchor(m, mode)]
-            this.pinchAnchors = anchors && anchors[0] && anchors[1] ? anchors : null
-            this.pinchLastDist = this.pinchInitDist
+            this.pinch = createPinch({
+                hypertree:      this.view.hypertree,
+                transformation: this.transformation,
+                unculledNodes:  this.view.cache.unculledNodes,
+                pointerRadius:  this.pointerRadius,
+                options:        this.interaction.pinch,
+            }, t0e, m)
+            this.view.unitdisk.pinchcenter = this.pinch ? this.pinch.center : undefined
         }
         return false
     }
@@ -318,23 +330,9 @@ export class InteractionLayer2 implements ILayer
             const t0e = t0.points[t0.points.length-1]
             const t1 = this.traces[1]
             const t1e = t1.points[t1.points.length-1]
-            if (this.pinchAnchors) { this.pinchWithAnchors(t0e, t1e); return true }
-            const dist = this.dist(t0e, t1e)
-            const f = dist / this.pinchInitDist
-            // the pan part of the pinch continues at zoom.min / max, only the zoom stops
-            // (λ × f^γ: the exponent by the fingers' start distance, PINCH_GAMMA; × f until 2026-12-02)
-            const newλp = this.view.hypertree.clampλ(this.pinchInitλp * Math.pow(f, this.pinchγ))
-
-            const pinchcenter2 = maxR(CmulR(CaddC(t0e, t1e), .5), this.pointerRadius)
-
-            const t = this.transformation
-            t.onDragλ(newλp)
-            this.view.hypertree.updateLayoutPath_(this.pinchPreservingNode) // only path to center
-            t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(this.pinchPreservingNode))).P
-            t.state.P = compose(t.state, shift(t.state, this.pinchcenter, pinchcenter2)).P
-
-            this.pinchcenter = CmulR(CaddC(this.pinchcenter, pinchcenter2), .5)
-            this.view.unitdisk.pinchcenter = this.pinchcenter
+            if (!this.pinch) return false
+            this.pinch.move(t0e, t1e)
+            this.view.unitdisk.pinchcenter = this.pinch.center
         }
         return true
     }
@@ -346,10 +344,8 @@ export class InteractionLayer2 implements ILayer
         if (!this.findTrace(pid)) return false
         this.traces = this.traces.filter(e=> e.id !== pid)
 
-        this.pinchcenter = undefined
-        this.view.unitdisk.pinchcenter = this.pinchcenter
-        this.pinchPreservingNode = undefined
-        this.pinchAnchors = null
+        this.view.unitdisk.pinchcenter = undefined
+        this.pinch = null
 
         if (this.traces.length === 0)
         {
@@ -515,94 +511,4 @@ export class InteractionLayer2 implements ILayer
         return Math.sqrt(diff.re*diff.re + diff.im*diff.im)
     }
 
-    // --- the pinch with two anchors (interaction.pinch.mode nodes / points; docs/dev/PINCH.md)
-
-    // the k visible nodes nearest to the disk point m (as findUnculledNodeByCell, k of them)
-    private nearestUnculled(m:C, k:number) : N[] {
-        const best:{ n:N, d:number }[] = []
-        for (const n of this.view.cache.unculledNodes) {
-            const z = diskPos(n), dx = z.re - m.re, dy = z.im - m.im, d = dx * dx + dy * dy
-            if (best.length < k || d < best[best.length - 1].d) {
-                best.push({ n, d }); best.sort((a, b)=> a.d - b.d)
-                if (best.length > k) best.pop()
-            }
-        }
-        return best.map(b=> b.n)
-    }
-
-    // the anchor under a finger: its node (nodes), or the touched point as a mix of its three
-    // nearest nodes in layout coordinates (points); degenerate (three nodes on a line, the
-    // point far outside): the point as a rigid offset from its nearest node
-    private pinchAnchor(m:C, mode:'nodes' | 'points') : PinchAnchor | null {
-        const near = this.nearestUnculled(m, mode === 'points' ? 3 : 1)
-        if (!near.length) return null
-        if (mode === 'nodes' || near.length < 3) return { nodes: [near[0]], w: [1], offset: null }
-        const p = e2h(this.transformation.state, m)                  // the touched point, untransformed
-        const X = near.map(n=> toHyperboloid(n.layout.z))
-        // the mix only for a point inside the triangle (all weights positive and bounded):
-        // three nodes near one geodesic give huge weights of both signs, exact at this λ and
-        // far off at the next one
-        const w = hyperboloidWeights(X, toHyperboloid(p))
-        if (w && w.every(x=> x > -1e-3 && x < 1.5)) {
-            const back = hyperboloidMix(X, w)
-            if (back && this.dist(back, p) < 1e-6) return { nodes: near, w, offset: null }
-        }
-        return { nodes: [near[0]], w: null, offset: h2e({ P: Cneg(near[0].layout.z), θ: one, λ: null }, p) }
-    }
-
-    // the anchor's point in layout coordinates, from its nodes' current layout positions
-    private anchorLayout(a:PinchAnchor) : C {
-        if (a.w) { const p = hyperboloidMix(a.nodes.map(n=> toHyperboloid(n.layout.z)), a.w); if (p) return p }
-        const z = a.nodes[0].layout.z
-        return a.offset ? h2e({ P: z, θ: one, λ: null }, a.offset) : z
-    }
-
-    // Two fingers at the disk points m1, m2: λ so that the anchors are as far apart on the
-    // screen as the fingers (a secant search on log λ, the chains of the anchors' nodes
-    // laid out for every candidate), P so that the anchors' midpoint lies under the fingers'
-    // midpoint (anchor 'midpoint') or the first anchor under the first finger ('first').
-    // The rotation stays. The change of λ per move is bounded (× 1.3) and clamped to the
-    // zoom bounds; there the picture slides under the fingers.
-    private pinchWithAnchors(m1raw:C, m2raw:C) {
-        const T = this.transformation, ht = this.view.hypertree, [A1, A2] = this.pinchAnchors
-        const m1 = maxR(m1raw, this.pointerRadius), m2 = maxR(m2raw, this.pointerRadius)
-        const dF = this.dist(m1, m2)
-        const first = this.interaction.pinch.anchor === 'first'
-        const chains = [...new Set([...A1.nodes, ...A2.nodes])]
-        const θ = T.state.θ
-        const evaluate = (λ:number)=> {
-            for (const n of chains) ht.layoutChain(n, λ)
-            const a1 = this.anchorLayout(A1), a2 = this.anchorLayout(A2)
-            const S = { P: T.state.P, θ, λ }
-            const v1 = h2e(S, a1), v2 = h2e(S, a2)
-            const from = first ? v1 : CmulR(CaddC(v1, v2), .5), to = first ? m1 : CmulR(CaddC(m1, m2), .5)
-            const P = compose(S, shift(S, from, to)).P
-            const S2 = { P, θ, λ }
-            return { P, f: this.dist(h2e(S2, a1), h2e(S2, a2)) - dF }
-        }
-        const λ0 = T.state.λ
-        const clampλ = (λ:number)=> ht.clampλ(Math.min(λ0 * 1.3, Math.max(λ0 / 1.3, λ)))
-        let λa = λ0, fa = evaluate(λa).f
-        let λb = clampλ(λ0 * dF / this.pinchLastDist)
-        if (λb === λa) λb = clampλ(λ0 * (fa < 0 ? 1.05 : 1 / 1.05))
-        let fb = evaluate(λb).f
-        let best = Math.abs(fa) < Math.abs(fb) ? { λ: λa, f: fa } : { λ: λb, f: fb }
-        for (let i = 0; i < 3 && Math.abs(best.f) > 1e-4 && Math.abs(fb - fa) > 1e-9 && λb !== λa; i++) {
-            const xa = Math.log(λa), xb = Math.log(λb)
-            const λn = clampλ(Math.exp(xb - fb * (xb - xa) / (fb - fa)))
-            if (λn === λb) break
-            const fn = evaluate(λn).f
-            λa = λb; fa = fb; λb = λn; fb = fn
-            if (Math.abs(fn) < Math.abs(best.f)) best = { λ: λn, f: fn }
-        }
-        const fin = evaluate(best.λ)                     // the chains and P at the chosen λ
-        if (!isFinite(best.λ) || !isFinite(fin.P.re) || !isFinite(fin.P.im)) { evaluate(λ0); return }   // (no solution: the view stays)
-        T.onDragλ(best.λ)
-        T.state.P = fin.P
-        // the next frame's walk starts from the first anchor's node, whose chain has the new λ
-        T.cache.centerNode = A1.nodes[0]
-        this.pinchLastDist = dF
-        this.pinchcenter = CmulR(CaddC(m1, m2), .5)
-        this.view.unitdisk.pinchcenter = this.pinchcenter
-    }
 }

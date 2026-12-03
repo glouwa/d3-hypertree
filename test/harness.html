@@ -71,6 +71,7 @@
             highlight:          { onChange: record('hover') },
             selection:          { onChange: record('select') },
             onCenterNodeChange: record('center'),
+            onZoomChange:       (λ, z) => events.push({ type: 'zoom', λ, atMin: z.atMin, atMax: z.atMax }),
         } })
         // the tests' zoom bounds, below every entry (an entry's zoom.min / max wins): the
         // scenes, screenshots and positions of the tests were made with the upper bound

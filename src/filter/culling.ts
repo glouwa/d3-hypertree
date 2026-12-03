@@ -556,7 +556,8 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
         doImageStuff(ud, cache)
     
     if (cache.centerNode)         
-        ud.view.hypertree.update.centernode(cache.centerNode)   
+        ud.view.hypertree.update.centernode(cache.centerNode)
+    ud.view.hypertree.update.zoom()
 
     // only for meta view
     ud.cacheMeta = {

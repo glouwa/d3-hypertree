@@ -69,6 +69,40 @@ export interface AnimationArgs {
     done?:     ()=> void
 }
 
+/**
+ * A zoom at a constant speed (api.zoomStart / zoomStop, e.g. while a zoom button is held):
+ * on every animation frame step(dt) changes the view; it runs until stopAt (performance.now
+ * ms, Infinity: until stopped) or until step returns false (a zoom bound). A new zoomStart
+ * while it runs changes its rate and lifts a pending stop: presses are not queued. Low
+ * detail like the other animations; a pointer cancels it (stopAnimation).
+ */
+export class ContinuousZoom extends Transition
+{
+    rate:   number
+    stopAt = Infinity
+    private last : number
+
+    constructor(host:AnimationHost, rate:number, step:(rate:number, dt:number)=> boolean, done:()=> void)
+    {
+        super(host)
+        this.rate = rate
+        if (host.transition) host.transition.cancel()     // (its next frame ends it: it is no longer host.transition)
+        host.transition = this
+        this.begin()
+        const frame = ()=> {
+            if (this.cancelled) { this.end(); return }
+            const now = performance.now()
+            // (a long pause between frames, e.g. a hidden tab, counts as one slow frame)
+            const dt = this.last === undefined ? 0 : Math.min(now - this.last, 100)
+            this.last = now
+            const going = step(this.rate, dt)
+            if (!going || now >= this.stopAt) { this.end(); done(); return }
+            host.frames.beforeFrame(frame)
+        }
+        host.frames.beforeFrame(frame)
+    }
+}
+
 export class Animation extends Transition
 {
     resolve

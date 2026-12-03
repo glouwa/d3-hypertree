@@ -31,7 +31,7 @@ import { diskPos }             from '../geometry/cayley'
 import { IUnitDisk, UnitDisk } from '../view/unitdisk'
 import { measureLabels }       from '../layers/label-measure'
 import { sizeCaptions, watchCaptionSize } from '../layers/caption-px'
-import { Animation, Transition } from '../interaction/animation'
+import { Animation, Transition, ContinuousZoom } from '../interaction/animation'
 import * as selection          from '../state/selection'
 import { Highlight }           from '../state/highlight'
 import { HypertreeState, createState, MAGIC_START } from '../state/model-state'
@@ -138,6 +138,29 @@ export function animateToλ(ht:Hypertree, ok, err, newλ) : void {
             ht.frames.request('transform')
         }
     })
+}
+
+/** api.zoomStart (documented there): λ × rate per second, around the center, until zoomStop or a bound. */
+export function zoomStart(ht:Hypertree, rate:number) : void {
+    const running = ht.transition
+    if (running instanceof ContinuousZoom && !running.cancelled) { running.rate = rate; running.stopAt = Infinity; return }
+    new ContinuousZoom(ht, rate, (r, dt)=> {
+        const s = ht.state.transformation.state
+        const λ = ht.clampλ(s.λ * Math.pow(r, dt / 1000))
+        if (λ !== s.λ) {
+            s.λ = λ
+            ht.updateLayoutPath_(ht.state.transformation.cache.centerNode)
+            ht.frames.request('transform')
+        }
+        const [min, max] = ht.zoomBounds
+        return !(r > 1 ? λ >= max : λ <= min)
+    }, ()=> ht.detailFrameAfterAnimation())
+}
+
+/** api.zoomStop (documented there): the zoom of zoomStart ends now or afterMs later. */
+export function zoomStop(ht:Hypertree, afterMs = 0) : void {
+    const running = ht.transition
+    if (running instanceof ContinuousZoom) running.stopAt = performance.now() + Math.max(0, afterMs)
 }
 
 /** Hypertree.animateTo (documented there). */

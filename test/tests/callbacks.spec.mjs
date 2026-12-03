@@ -109,6 +109,26 @@ test.describe('callbacks: mouse', () => {
         expect(centers.length).toBeGreaterThan(0)
         expect(centers[centers.length - 1]).toBe(a.id)
     })
+
+    test('onZoomChange: reports λ and the bounds, atMax / atMin at the zoom bounds', async ({ page }) => {
+        // (the first frame's report came before clear: a new one only after a change)
+        expect(await events(page, 'zoom')).toEqual([])
+        const [min, max] = await page.evaluate(() => harness.ht.zoomBounds)
+        await page.evaluate(() => harness.ht.api.gotoλ(0))           // clamped to the lower bound
+        await waitForStable(page)
+        const down = await events(page, 'zoom'), bottom = down[down.length - 1]
+        expect(bottom.λ).toBeCloseTo(min, 9)
+        expect(bottom.atMin).toBe(true)
+        expect(bottom.atMax).toBe(false)
+        expect(down.slice(0, -1).every(e => !e.atMin)).toBe(true)    // the animation's steps above it
+        await clear(page)
+        await page.evaluate(() => harness.ht.api.gotoλ(10))          // clamped to the upper bound
+        await waitForStable(page)
+        const up = await events(page, 'zoom'), top = up[up.length - 1]
+        expect(top.λ).toBeCloseTo(max, 9)
+        expect(top.atMax).toBe(true)
+        expect(top.atMin).toBe(false)
+    })
 })
 
 test.describe('callbacks: touch', () => {

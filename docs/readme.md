@@ -276,6 +276,18 @@ are `interaction.animation`.
 
 `ht.api.overview()` and `ht.startView()` only compute their `{ P, λ }`.
 
+`ht.api.zoomStart(rate)` zooms at a constant speed around the center, λ × `rate` per
+second (above 1 in, below 1 out), until `ht.api.zoomStop(afterMs)` or a zoom bound: for
+a zoom button that zooms while it is held. A second `zoomStart` while it runs only
+changes the rate and lifts a pending stop (presses are not queued); `zoomStop(afterMs)`
+lets a short click still be a full step:
+
+```js
+let pressed
+button.onpointerdown = ()=> { pressed = performance.now(); ht.api.zoomStart(1.6) }
+button.onpointerup   = ()=> ht.api.zoomStop(pressed + 750 - performance.now())
+```
+
 ```js
 await ht.initPromise
 await ht.api.gotoNode(ht.data.children[0])
@@ -305,6 +317,7 @@ Events are callbacks in the configuration:
 | `interaction.highlight.onChange(n)` | The highlighted node changed; `undefined` when there is none. |
 | `interaction.selection.onChange(n, selected)` | A node was selected or deselected. |
 | `interaction.onCenterNodeChange(n)` | Another node is nearest to the center. |
+| `interaction.onZoomChange(λ, { min, max, atMin, atMax })` | λ or the zoom bounds changed (wheel, pinch, an animation, `configure`), after the frame; once after the first frame. For zoom buttons disabled at a bound. |
 
 A click can do something without code through `interaction.click.action`: `'select'`,
 `'goto'`, `{ type: 'link', field: 'href' }` (follows `n.data[field]`), or `'none'`

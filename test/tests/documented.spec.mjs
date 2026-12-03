@@ -35,6 +35,34 @@ test('readme: interaction.wheelFactor changes the zoom step', async ({ page }) =
     expect(strong).toBeGreaterThan(normal * 1.3)
 })
 
+test('readme: interaction.wheelGlide: a notch glides to its target, quick notches add up; 0 jumps', async ({ page }) => {
+    const notches = async (query, n) => {
+        await openTree(page, query)
+        await page.evaluate(() => harness.ht.api.gotoλ(0.2))
+        await waitForStable(page)
+        const box = await diskBox(page)
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        // n notches in a row, then λ sampled every animation frame for 400 ms
+        return page.evaluate(async n => {
+            const ht = harness.ht, λ = () => ht.unitdisk.args.transformation.state.λ
+            const el = document.querySelector('#tree .mouse-circle-cursor') || document.querySelector('#tree svg')
+            const r = el.getBoundingClientRect()
+            for (let i = 0; i < n; i++)
+                el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }))
+            const t0 = performance.now(), samples = []
+            while (performance.now() - t0 < 400) { await new Promise(requestAnimationFrame); samples.push({ t: performance.now() - t0, λ: λ() }) }
+            return { factor: ht.args.interaction.wheelFactor, samples }
+        }, n)
+    }
+    const glide = await notches('gen=nTree&depth=6&childs=2', 2)
+    const target = 0.2 * glide.factor ** 2                         // two notches: one target
+    const mid = glide.samples.filter(s => s.t > 30 && s.t < 100)
+    expect(mid.some(s => s.λ > 0.2 * 1.01 && s.λ < target * 0.99)).toBe(true)   // on its way
+    expect(glide.samples[glide.samples.length - 1].λ).toBeCloseTo(target, 9)     // there
+    const jump = await notches(`gen=nTree&depth=6&childs=2&${S.interaction({ wheelGlide: 0 })}`, 1)
+    expect(jump.samples[1].λ).toBeCloseTo(0.2 * jump.factor, 9)                  // at once
+})
+
 // readme cheat sheet: layout.linklen is left out for now (the zoom λ is the link
 // length in this layout); removed from the docs.
 

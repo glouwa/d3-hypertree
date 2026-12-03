@@ -87,8 +87,14 @@ export interface HypertreeArgs
         click:              ClickOptions
         pinch:              PinchOptions
         wheelFactor:        number                   // zoom step per wheel notch (the zoom's bounds: navigation.zoom)
+        // ms: a notch's zoom glides at a constant speed and is reached this long after the
+        // latest notch (quick notches add up); 0: each notch jumps (until 2026-12-03)
+        wheelGlide:         number
         animation:          AnimationOptions
         onCenterNodeChange: (n:N, s:string)=> void
+        // λ or the zoom bounds changed (wheel, pinch, an animation, configure; once after the
+        // first frame too), reported after the frame: e.g. to disable zoom buttons at a bound
+        onZoomChange:       (λ:number, zoom:{ min:number, max:number, atMin:boolean, atMax:boolean })=> void
     }
 }
 
@@ -605,6 +611,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             anchor:         'midpoint',
         },
         wheelFactor:        1.175,
+        wheelGlide:         150,
         animation: {
             duration:       750,
             easing:         sigmoid01,
@@ -614,6 +621,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             onClick:        (n:N, m:C)=> {},
         },
         onCenterNodeChange: (n:N)=> {},
+        onZoomChange:       ()=> {},
     },
 })
 

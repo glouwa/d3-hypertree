@@ -102,6 +102,42 @@ for (const [name, query] of configs) {
             expectNoErrors(errors)
         })
 
+        test('zoomStart / zoomStop: a constant zoom while held, presses not queued, stops at a bound', async ({ page }) => {
+            const errors = collectErrors(page)
+            await openTree(page, query)
+            await page.evaluate(() => harness.ht.api.gotoλ(0.1))
+            await waitForStable(page)
+            const λ0 = (await state(page)).λ
+            // zooming in at 2× per second for about 300 ms, then stopped at once
+            const run = await page.evaluate(async () => {
+                const ht = harness.ht, wait = ms => new Promise(r => setTimeout(r, ms))
+                const t0 = performance.now()
+                ht.api.zoomStart(2)
+                await wait(150)
+                ht.api.zoomStart(2)                         // a second press: no restart, no queue
+                await wait(150)
+                ht.api.zoomStop()
+                const t1 = performance.now()
+                await wait(200)
+                return { ms: t1 - t0, λ: ht.state.transformation.state.λ, running: !!ht.transition }
+            })
+            const expected = λ0 * Math.pow(2, run.ms / 1000)
+            expect(run.λ).toBeGreaterThan(λ0 * 1.1)
+            expect(Math.abs(run.λ - expected) / expected).toBeLessThan(0.15)
+            expect(run.running).toBe(false)
+            // zoomStop(afterMs): it goes on that long; out until the lower bound, then it ends by itself
+            const out = await page.evaluate(async () => {
+                const ht = harness.ht, wait = ms => new Promise(r => setTimeout(r, ms))
+                ht.api.zoomStart(1 / 50)
+                ht.api.zoomStop(5000)
+                await wait(1500)
+                return { λ: ht.state.transformation.state.λ, min: ht.zoomBounds[0], running: !!ht.transition }
+            })
+            expect(out.λ).toBeCloseTo(out.min, 9)
+            expect(out.running).toBe(false)
+            expectNoErrors(errors)
+        })
+
         test('animateUp, then drawDetailFrame', async ({ page }, testInfo) => {
             const errors = collectErrors(page)
             await openTree(page, query)

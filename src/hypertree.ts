@@ -259,6 +259,15 @@ export class Hypertree
         goto:     (p, l)=> new Promise((ok, err)=> this.animateTo(ok, err, p, l)),
         gotoλ:    (l)=>    new Promise((ok, err)=> this.animateToλ(ok, err, l)),
         /**
+         * Zooms at a constant speed around the center, λ × rate per second (rate > 1 in,
+         * < 1 out), until zoomStop or a zoom bound, e.g. while a zoom button is held. Called
+         * again while it runs: the new rate, a pending stop lifted (not queued). Another
+         * running animation is stopped; a pointer stops this one.
+         */
+        zoomStart: (rate:number)=> animation.zoomStart(this, rate),
+        /** Ends the zoom of zoomStart now, or afterMs later (e.g. so a short click is a full step). */
+        zoomStop:  (afterMs?:number)=> animation.zoomStop(this, afterMs),
+        /**
          * A view with a good overview of the tree structure: { P, λ } with the root
          * at the bottom, the main branchings in the middle, the branches filling the
          * disk (layout/overview.ts). Only computes; the view stays.
@@ -410,8 +419,20 @@ export class Hypertree
 
             if (this.args.interaction.onCenterNodeChange)
                 this.args.interaction.onCenterNodeChange(centerNode, pathStr)
-        }
+        },
+        // after every frame (filter/culling.ts): interaction.onZoomChange when λ or the zoom
+        // bounds differ from the last report
+        zoom:           ()=> {
+            const λ = this.state.transformation.state.λ, [min, max] = this.zoomBounds
+            const last = this.lastZoom
+            if (last && last[0] === λ && last[1] === min && last[2] === max) return
+            this.lastZoom = [λ, min, max]
+            const ε = 1e-9 * max
+            if (this.args.interaction.onZoomChange)
+                this.args.interaction.onZoomChange(λ, { min, max, atMin: λ <= min + ε, atMax: λ >= max - ε })
+        },
     }
+    private lastZoom : [number, number, number] = null
 
     //########################################################################################################
     //##
