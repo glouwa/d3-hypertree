@@ -2,7 +2,7 @@
 // Edge, load, idle, drag, the settling after it, wheel (desktop), pinch (slow mode),
 // hover, the render time per layer, the cost of single options (features) and of the
 // library's presets. Every number is measured over several iterations and reported as
-// mean ± standard deviation. The result goes to docs/dev/performance/ as JSON (for
+// mean ± standard deviation. The result goes to compare.mjs DIR as JSON (for
 // compare.mjs) and markdown (for reading):
 //
 //   npm run perf                    -> last-run.md/.json     (2 iterations)
@@ -280,7 +280,7 @@ writeFileSync(`${DIR}${file}.json`, JSON.stringify(result, null, 1))
 const md = markdown(result, previous, kind === 'commit' || kind === 'push' ? load('longterm') : null)
 writeFileSync(`${DIR}${file}.md`, md)
 console.log('\n' + md)
-console.log(`written: docs/dev/performance/${file}.md and .json`)
+console.log(`written: ${DIR}${file}.md and .json`)
 
 // --- compare with the references
 for (const ref of kind === 'run' ? ['last-commit', 'last-push', 'longterm'] : kind === 'commit' ? ['last-push', 'longterm'] : kind === 'push' ? ['longterm'] : []) {
