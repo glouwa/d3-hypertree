@@ -86,8 +86,6 @@ typings/
 test/test-results/
 test/playwright-report/
 
-# the performance suite's results when the private archive is not beside this checkout,
-# and the logs of its hooks (test/perf/compare.mjs DIR, .githooks)
-.perf/
-# (the development notes live in the private hypertree-of-life since 2026-12-04)
-docs/dev/
+# the development notes and the performance results: not versioned here (since
+# 2026-12-04; in our checkout docs/dev is a link to where they are kept)
+docs/dev

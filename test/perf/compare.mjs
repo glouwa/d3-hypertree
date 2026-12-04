@@ -6,16 +6,12 @@
 // Also used by run.mjs after a run. Names without a slash are looked up in DIR.
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { resolve, join } from 'node:path'
+import { resolve } from 'node:path'
 import { GROUPS } from './schema.mjs'
 
-// Where the results are kept: D3_HYPERTREE_PERF_DIR; else the private archive of the
-// development notes beside this checkout (../hypertree-of-life/docs/d3-hypertree/dev/performance;
-// since 2026-12-04 the notes are no longer in this repository); else .perf/ (not versioned).
-const archive = fileURLToPath(new URL('../../../hypertree-of-life/docs/d3-hypertree/', import.meta.url))
-export const DIR = process.env.D3_HYPERTREE_PERF_DIR ? join(resolve(process.env.D3_HYPERTREE_PERF_DIR), '/')
-    : existsSync(archive) ? join(archive, 'dev', 'performance', '/')
-    : fileURLToPath(new URL('../../.perf/', import.meta.url))
+// The results: docs/dev/performance (docs/dev is not versioned here; in our checkout a link
+// to the development notes kept elsewhere)
+export const DIR = fileURLToPath(new URL('../../docs/dev/performance/', import.meta.url))
 export const resolveResult = name => /[\\/]/.test(name) ? name : `${DIR}${name.replace(/\.json$/, '')}.json`
 export const load = name => { const f = resolveResult(name); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
 
