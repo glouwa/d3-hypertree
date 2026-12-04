@@ -1,4 +1,4 @@
-import { C, h2e, e2h, one, Cneg } from '../../geometry/hyperbolic-math'
+import { C, h2e, e2h, one, Cneg, maxR } from '../../geometry/hyperbolic-math'
 import { toHyperboloid, hyperboloidWeights, hyperboloidMix } from '../../geometry/hyperbolic-math'
 import { PinchContext, PinchFactory, dist, nearestUnculled } from './pinch'
 import { AnchorPinch, PinchAnchor } from './anchor-pinch'
@@ -26,7 +26,10 @@ function pointAnchor(ctx:PinchContext, m:C) : PinchAnchor | null {
     return { nodes: [near[0]], w: null, offset: h2e({ P: Cneg(near[0].layout.z), θ: one, λ: null }, p) }
 }
 
-export const pointsPinch:PinchFactory = (ctx, m1, m2)=> {
+// (the fingers clamped to the pointer circle as in the move, anchor-pinch.ts: a pinch may
+// begin beyond the disk since 2026-12-04, where e2h has no point of the tree)
+export const pointsPinch:PinchFactory = (ctx, m1raw, m2raw)=> {
+    const m1 = maxR(m1raw, ctx.pointerRadius), m2 = maxR(m2raw, ctx.pointerRadius)
     const a1 = pointAnchor(ctx, m1), a2 = pointAnchor(ctx, m2)
     return a1 && a2 ? new AnchorPinch(ctx, [a1, a2], m1, m2) : null
 }

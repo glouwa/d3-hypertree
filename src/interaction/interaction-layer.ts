@@ -74,10 +74,13 @@ export class InteractionLayer2 implements ILayer
             .on('touchend',     e=> this.fireTouchEvent(e, 'onPointerEnd'))
             .on('touchcancel',  e=> this.fireTouchEvent(e, 'onPointerEnd'))
 
+        // the capture circle: the whole component, in view coordinates (the disk's radius is
+        // 1). r = 5 until 2026-12-04, too small for a component more than 5 times as wide as
+        // high; since that day a press anywhere on it starts a gesture (onPointerStart)
         this.view.parent
             .append('circle')
                 .attr('class',      'mouse-circle')
-                .attr('r',          5)
+                .attr('r',          1000)
                 .call(              mousehandlers)
 
         this.view.parent
@@ -286,10 +289,18 @@ export class InteractionLayer2 implements ILayer
     // the pointer went beyond the click threshold since it was pressed: no click
     private moved:boolean        = false
 
+    // A pointer counts wherever it is pressed on the component, also beyond the disk (since
+    // 2026-12-04, the user: something always happens; until then a finger or the mouse
+    // pressed beyond the disk was ignored, also as the second finger of a pinch, while the
+    // wheel worked there). Beyond the disk there is no point of the tree to grab: a drag
+    // grabs the point on the pointer circle in its direction (maxR, as every move clamps),
+    // and moving in it comes in exactly there; a pinch chooses and puts its anchor between
+    // the clamped pinch points (pinch/ratio.ts pinchMidpoint). It is never a click or a hold.
+    private startedBeyond = false
+
     private onPointerStart(pid, m:C)
     {
-        if (CktoCp(m).r >= 1)
-            return false
+        const beyond = CktoCp(m).r >= 1
 
         this.traces.push({
             id: pid,
@@ -302,11 +313,14 @@ export class InteractionLayer2 implements ILayer
             this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true
             this.panStart = m
-            this.panLast = m                      // (not clamped: the point that was grabbed)
+            // (inside the disk not clamped: the point that was grabbed; beyond it the point
+            // on the pointer circle in its direction)
+            this.panLast = beyond ? maxR(m, this.pointerRadius) : m
             this.panGrab = null
             this.moved = false
             this.nopinch = true
-            this.startHoldTimer(m)
+            this.startedBeyond = beyond
+            if (!beyond) this.startHoldTimer(m)
         }
         else if (this.traces.length === 2) {
             this.cancelHoldTimer()
@@ -379,8 +393,9 @@ export class InteractionLayer2 implements ILayer
 
     private onPointerEnd(pid, m)
     {
-        // a pointer that didn't start on the component (pressed outside the disk): nothing
-        // to end (until 2026-12-01 its release read panStart, null before the first gesture)
+        // a pointer that didn't start on the component (pressed on something above it):
+        // nothing to end (until 2026-12-01 its release read panStart, null before the first
+        // gesture)
         if (!this.findTrace(pid)) return false
         this.traces = this.traces.filter(e=> e.id !== pid)
 
@@ -402,7 +417,7 @@ export class InteractionLayer2 implements ILayer
                 return false
             }
 
-            if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch) {
+            if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch && !this.startedBeyond) {
                 if (CktoCp(m).r < 1) {
                     this.click(m)
                     return false

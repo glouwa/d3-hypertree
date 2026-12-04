@@ -1,4 +1,4 @@
-import { C }                  from '../../geometry/hyperbolic-math'
+import { C, maxR }            from '../../geometry/hyperbolic-math'
 import { PinchContext, PinchFactory, nearestUnculled } from './pinch'
 import { AnchorPinch, PinchAnchor } from './anchor-pinch'
 
@@ -11,7 +11,10 @@ export function nodeAnchor(ctx:PinchContext, m:C) : PinchAnchor | null {
     return n ? { nodes: [n], w: [1], offset: null } : null
 }
 
-export const nodesPinch:PinchFactory = (ctx, m1, m2)=> {
+// (the fingers clamped to the pointer circle as in the move, anchor-pinch.ts: a pinch may
+// begin beyond the disk since 2026-12-04)
+export const nodesPinch:PinchFactory = (ctx, m1raw, m2raw)=> {
+    const m1 = maxR(m1raw, ctx.pointerRadius), m2 = maxR(m2raw, ctx.pointerRadius)
     const a1 = nodeAnchor(ctx, m1), a2 = nodeAnchor(ctx, m2)
     return a1 && a2 ? new AnchorPinch(ctx, [a1, a2], m1, m2) : null
 }

@@ -326,6 +326,148 @@ for (const [name, query] of configs) {
                 expect(end.inDisk).toBeGreaterThan(5)
                 expectNoErrors(errors)
             })
+
+            // Gestures begun beyond the disk (since 2026-12-04, the user: something always
+            // happens; before, a finger pressed there was ignored, also as a pinch's second)
+            const beyond = async page => {
+                await page.evaluate(() => harness.ht.api.gotoλ(0.1))       // (room to zoom)
+                await waitForStable(page)
+                const disk = await page.evaluate(() => {
+                    const m = harness.ht.unitdisk.layerStack.mainSvgGroup.node().getScreenCTM()
+                    return { cx: m.e, cy: m.f, r: Math.hypot(m.a, m.b), R: harness.ht.args.navigation.bounds.pointerRadius }
+                })
+                const cdp = await page.context().newCDPSession(page)
+                const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) })
+                const frame = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+                const view = () => page.evaluate(() => {
+                    const ht = harness.ht, s = ht.state.transformation.state, n = ht.highlighted, m = ht.unitdisk.layerStack.mainSvgGroup.node().getScreenCTM()
+                    return { λ: s.λ, P: { re: s.P.re, im: s.P.im }, absP: Math.hypot(s.P.re, s.P.im), traces: ht.state.traces.length,
+                             anchor: n && { id: n.mergeId, x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f } }
+                })
+                return { disk, send, frame, view }
+            }
+
+            test('a finger pressed beyond the disk drags; moving in, it comes in at its clamp point without a jump', async ({ page }) => {
+                const errors = collectErrors(page)
+                await openTree(page, query)
+                const { disk, send, frame, view } = await beyond(page)
+                const v0 = await view()
+                // from the upper right corner (1.13 radii out) along the diagonal toward the center
+                const at = k => [disk.cx + disk.r * k * Math.SQRT1_2, disk.cy - disk.r * k * Math.SQRT1_2]
+                await send('touchStart', [[0, ...at(1.13)]])
+                await frame()
+                expect((await view()).traces).toBe(1)
+                // beyond the pointer circle the clamped point stays where it is: the view stays
+                for (let k = 1.1; k > disk.R + .02; k -= .03) { await send('touchMove', [[0, ...at(k)]]); await frame() }
+                const atRim = await view()
+                expect(Math.hypot(atRim.P.re - v0.P.re, atRim.P.im - v0.P.im)).toBeLessThan(1e-6)   // (rounding of e2h and translationTo: 4e-8 measured)
+                // inside it drags the grabbed point along. No jump: the steps of P (equal steps
+                // of the finger) only shrink as the point comes in (near the rim a step moves
+                // the tree most: .13, .10, .08 … measured), until the tree's bound holds it
+                let last = atRim
+                const steps = []
+                for (let k = disk.R - .01; k > .4; k -= .03) {
+                    await send('touchMove', [[0, ...at(k)]]); await frame()
+                    const v = await view()
+                    steps.push(Math.hypot(v.P.re - last.P.re, v.P.im - last.P.im)); last = v
+                }
+                expect(Math.hypot(last.P.re - v0.P.re, last.P.im - v0.P.im)).toBeGreaterThan(.1)
+                for (let i = 2; i < steps.length; i++) expect(steps[i]).toBeLessThanOrEqual(steps[i - 1] * 1.1 + 1e-4)
+                expect(last.absP).toBeLessThan(1)
+                await send('touchEnd', [])
+                expectNoErrors(errors)
+            })
+
+            test('a pinch whose second finger lands beyond the disk zooms, the anchor between the clamped pinch points', async ({ page }) => {
+                const errors = collectErrors(page)
+                await openTree(page, query)
+                const { disk, send, frame, view } = await beyond(page)
+                const v0 = await view()
+                const lineClamp = (p, q) => {
+                    const lim = disk.R * disk.r, px = p[0] - disk.cx, py = p[1] - disk.cy
+                    if (Math.hypot(px, py) <= lim) return p
+                    const dx = q[0] - p[0], dy = q[1] - p[1], a = dx * dx + dy * dy, b = 2 * (px * dx + py * dy), c = px * px + py * py - lim * lim
+                    const s = (-b - Math.sqrt(b * b - 4 * a * c)) / (2 * a)
+                    return [p[0] + s * dx, p[1] + s * dy]
+                }
+                const a = [disk.cx - disk.r * .3, disk.cy + disk.r * .1]
+                let b = [disk.cx + disk.r * .85, disk.cy - disk.r * .85]          // 1.2 radii out
+                await send('touchStart', [[0, ...a]])
+                await send('touchStart', [[0, ...a], [1, ...b]])
+                await frame()
+                expect((await view()).traces).toBe(2)
+                for (let i = 1; i <= 20; i++) {
+                    b = [b[0] + disk.r * .01, b[1] - disk.r * .01]                // further out: apart
+                    await send('touchMove', [[0, ...a], [1, ...b]]); await frame()
+                }
+                const v = await view(), ca = lineClamp(a, b), cb = lineClamp(b, a)
+                expect(v.λ).toBeGreaterThan(v0.λ * 1.05)                          // it zoomed in
+                expect(v.absP).toBeLessThan(1)
+                expect(Math.hypot(v.anchor.x - (ca[0] + cb[0]) / 2, v.anchor.y - (ca[1] + cb[1]) / 2)).toBeLessThan(1)   // px
+                await send('touchEnd', [])
+                expectNoErrors(errors)
+            })
+
+            // Both fingers beyond the disk on one side: their line misses the pointer circle,
+            // both pinch points are the circle's point nearest to it. As the fingers come down
+            // and their line comes to cross the circle, the pinch points go over into where
+            // it enters, without a jump (until 2026-12-04 each finger fell back to its own
+            // nearest point of the circle: 40 px and more at the crossing)
+            test('a pinch begun beyond the disk on one side: the anchor glides when the fingers\' line comes to cross the circle', async ({ page }) => {
+                const errors = collectErrors(page)
+                await openTree(page, query)
+                const { disk, send, frame, view } = await beyond(page)
+                const d = disk.r * .6
+                let y = disk.cy - disk.r * .97                                    // (the page ends about 1 radius above the center)
+                const fingers = () => [[0, disk.cx - d, y], [1, disk.cx + d, y]]
+                await send('touchStart', [fingers()[0]])
+                await send('touchStart', fingers())
+                // the start offset fades on moves (a finger that stays sends none: a pixel to
+                // and fro); the anchor goes toward the circle's top as far as the tree's bound lets it
+                for (let i = 0; i < 16; i++) {
+                    const j = i % 2 ? 1 : -1
+                    await send('touchMove', [[0, disk.cx - d + j, y], [1, disk.cx + d + j, y]]); await frame()
+                }
+                const v0 = await view()
+                expect(v0.traces).toBe(2)
+                let last = v0, biggest = 0
+                while (y < disk.cy - disk.r * .6) {
+                    y += disk.r * .01
+                    await send('touchMove', fingers()); await frame()
+                    const v = await view()
+                    expect(v.anchor.id).toBe(v0.anchor.id)
+                    biggest = Math.max(biggest, Math.hypot(v.anchor.x - last.anchor.x, v.anchor.y - last.anchor.y)); last = v
+                }
+                expect(biggest).toBeLessThan(disk.r * .03)                        // px: about the fingers' step, no jump
+                expect(last.absP).toBeLessThan(1)
+                await send('touchEnd', [])
+                expectNoErrors(errors)
+            })
+        })
+
+        // the mouse beyond the disk: a drag moves the tree, a press without moving is no click
+        test('mouse beyond the disk: a drag moves the tree, a press there is no click', async ({ page }) => {
+            const errors = collectErrors(page)
+            await openTree(page, query)
+            const disk = await page.evaluate(() => {
+                const m = harness.ht.unitdisk.layerStack.mainSvgGroup.node().getScreenCTM()
+                return { cx: m.e, cy: m.f, r: Math.hypot(m.a, m.b) }
+            })
+            await page.evaluate(() => harness.clearEvents())
+            const corner = { x: disk.cx - disk.r * .8, y: disk.cy + disk.r * .8 }  // 1.13 radii out
+            await page.mouse.click(corner.x, corner.y)
+            await page.waitForTimeout(200)
+            expect(await page.evaluate(() => harness.events.filter(e => e.type === 'click' || e.type === 'hold'))).toEqual([])
+            const s0 = await state(page)
+            await page.mouse.move(corner.x, corner.y)
+            await page.mouse.down()
+            await page.mouse.move(disk.cx - disk.r * .2, disk.cy + disk.r * .2, { steps: 20 })
+            await page.mouse.up()
+            await waitForStable(page)
+            const s1 = await state(page)
+            expect(Math.hypot(s1.P.re - s0.P.re, s1.P.im - s0.P.im)).toBeGreaterThan(.1)
+            expect(Math.hypot(s1.P.re, s1.P.im)).toBeLessThan(1)
+            expectNoErrors(errors)
         })
     })
 }
