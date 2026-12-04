@@ -543,6 +543,20 @@ old overlay set and the new one does not returns to its default) and keeps the d
 the view (the node in the center stays where it was) and the selection. Both return the strongest effect (`'data'`, `'layout'`,
 `'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'`, `'none'`).
 
+## License
+
+d3-hypertree 2.x (this branch, `modernize`) is licensed under the
+[PolyForm Small Business License 1.0.0](LICENSE). In short (the license text decides):
+
+- free for individuals, noncommercial use, and companies with fewer than 100 people
+  (employees and contractors) and less than 1,000,000 USD (2019) revenue in the prior
+  tax year
+- every other company needs a commercial license: michael.glatzhofer@outlook.com
+
+d3-hypertree 1.x (branch `master`, npm 1.1.3 and earlier) remains under the MIT License.
+The bundles in `dist/` contain d3 and its dependencies under their own licenses
+(ISC, BSD-3-Clause, Unlicense, MIT): [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+
 ---
 
-Created 2017-11-01 · Last edit 2026-12-02
+Created 2017-11-01 · Last edit 2026-12-04

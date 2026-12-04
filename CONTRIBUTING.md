@@ -44,27 +44,35 @@ This is an experiment and feedback is welcome! This document may also be subject
 requests or changes by contributors where you believe you have something valuable to add
 or change.
 
-## Developer's Certificate of Origin 1.1
+## License of contributions
+
+d3-hypertree 2.x is licensed under the PolyForm Small Business License 1.0.0 (LICENSE) and
+is also offered under commercial licenses (readme.md, License). It is source-available,
+not open source. Since 2026-12-04 (until then MIT, with the Developer's Certificate of
+Origin 1.1 for open source licenses).
 
 By making a contribution to this project, I certify that:
 
 - (a) The contribution was created in whole or in part by me and I have the right to
-  submit it under the open source license indicated in the file; or
+  submit it under the terms below; or
 
 - (b) The contribution is based upon previous work that, to the best of my knowledge, is
-  covered under an appropriate open source license and I have the right under that license
-  to submit that work with modifications, whether created in whole or in part by me, under
-  the same open source license (unless I am permitted to submit under a different
-  license), as indicated in the file; or
+  covered under a license that allows me to submit it with modifications under the terms
+  below; or
 
 - (c) The contribution was provided directly to me by some other person who certified
   (a), (b) or (c) and I have not modified it.
 
-- (d) I understand and agree that this project and the contribution are public and that a
+- (d) I grant Michael Glatzhofer, the maintainer, a perpetual, worldwide, non-exclusive,
+  royalty-free, irrevocable license to use, copy, modify, sublicense and distribute the
+  contribution under any license terms, including the PolyForm Small Business License and
+  commercial licenses.
+
+- (e) I understand and agree that this project and the contribution are public and that a
   record of the contribution (including all personal information I submit with it,
   including my sign-off) is maintained indefinitely and may be redistributed consistent
-  with this project or the open source license(s) involved.
+  with this project and its licenses.
 
 ---
 
-Created 2018-11-16 · Last edit 2018-11-16
+Created 2018-11-16 · Last edit 2026-12-04

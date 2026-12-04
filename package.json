@@ -19,11 +19,13 @@
     "dist",
     "readme.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_LICENSES"
   ],
   "scripts": {
     "build": "vite build && vite build --config vite.meta.config.mjs && vite build --config vite.math.config.mjs && node build/css.mjs && npm run build:types",
     "build:types": "node build/types.mjs",
+    "licenses": "node build/third-party-licenses.mjs",
     "typecheck": "tsc -p . --noEmit --emitDeclarationOnly false",
     "watch": "node build/watch.mjs",
     "dev": "node build/watch.mjs --playground",
