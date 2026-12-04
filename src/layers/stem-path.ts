@@ -27,7 +27,7 @@ const CONVERGED = 1e-4      // view units: the samples pile up at the rim
 // stemRange × the rim's largest offset on that axis (the rectangle's half width, the
 // disk's radius); beyond, the stem ends at the rim point at that bound and stays
 // there. It is still a geodesic (from the root to that rim point), so it bends
-// smoothly. Until 811395b (2026-11-28) the stem ended at the middle of the bottom edge
+// smoothly. Until b10ba13 (2026-11-28) the stem ended at the middle of the bottom edge
 // whatever the view (stemRange 0, but not a geodesic into the gap).
 
 const IDEAL = 1 - 1e-7      // a disk radius that stands for the rim
