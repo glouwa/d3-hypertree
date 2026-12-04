@@ -373,6 +373,10 @@ export interface CaptionOptions {
     // ht.state.captionHeight (disk units)
     ratio:          number
     shrinkAtRim:    ShrinkAtRim                      // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
+    // the width of the labels' halo, the stroke behind their letters (paint-order: stroke;
+    // its color is the theme's .caption stroke), in disk units, or a function per node;
+    // scaled with the label (shrinkAtRim). null: the theme's CSS decides (.005)
+    halo:           number | ((n:N)=> number) | null
 }
 
 /** The members of every start type. */
@@ -579,6 +583,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             size:           '12px',
             ratio:          1.25,
             shrinkAtRim:    'damped',
+            halo:           null,
         },
         stem: {
             range:          null,

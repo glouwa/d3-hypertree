@@ -32,6 +32,17 @@ export interface LabelLayerArgs extends LabelChoiceLayerArgs
     asImage?:    boolean,      // draw each distinct text once as a bitmap and reuse it
 }
 
+/**
+ * The halo width of a text label (draw.caption.halo: a number, a function of the node, or
+ * null for the theme's CSS), as the inline stroke-width every label layer writes; undefined:
+ * none written (the CSS decides).
+ */
+export function captionHalo(view:LayerContext, d:N) : string | undefined {
+    const h = view.model.draw.caption.halo
+    const v = typeof h === 'function' ? h(d) : h
+    return v === null || v === undefined ? undefined : String(v)
+}
+
 // Labels at their node (option kind 'text') or emojis (kind 'emoji'), without placement
 // against each other; the layers labels-force and labels-placed place labels apart.
 export class LabelLayer implements ILayer
@@ -217,11 +228,13 @@ export class LabelLayer implements ILayer
                                     .attr("dominant-baseline", this.args.kind === 'emoji' ? 'central' : null)
                                     .style("stroke",         d=> d.pathes && d.pathes.labelcolor)
                                     .style("fill",           d=> this.args.color(d) )
+                                    .style("stroke-width",   d=> this.args.kind === 'text' ? captionHalo(this.view, d) : undefined)
                                     .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) {
                                         setStyle(this, 'stroke', d.pathes && d.pathes.labelcolor)
                                         setStyle(this, 'fill', $this.args.color(d))
+                                        if ($this.args.kind === 'text') setStyle(this, 'stroke-width', captionHalo($this.view, d))
                                     })
                                     .call(markHoveredLabel, this),
             updateTransform:   s=> attrs(s, "transform", offset)

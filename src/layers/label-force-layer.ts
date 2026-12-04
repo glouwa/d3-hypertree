@@ -3,7 +3,7 @@ import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/
 import { LabelChoiceLayerArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, styles } from '../view/dom-write'
-import { setLabelText, markHoveredLabel } from './label-layer'
+import { setLabelText, markHoveredLabel, captionHalo } from './label-layer'
 import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt } from './label-geometry'
 import { captionFactor } from './caption-px'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, captionHeight } from './label-geometry'
@@ -280,9 +280,13 @@ export class LabelForceLayer implements ILayer
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
                                     .style("fill",         d=> (d.pathes && d.pathes.labelcolor) || this.args.color(d))
+                                    .style("stroke-width", d=> captionHalo(this.view, d))
                                     .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
-            updateColor:       s=> s.each(function(d) { setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.color(d)) })
+            updateColor:       s=> s.each(function(d) {
+                                        setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.color(d))
+                                        setStyle(this, 'stroke-width', captionHalo(T.view, d))
+                                    })
                                     .call(markHoveredLabel, T, marked),
             updateTransform:   s=> attrs(s, "transform", calctransform)
                                     .call(s=> setLabelText(s, this.args.text))
