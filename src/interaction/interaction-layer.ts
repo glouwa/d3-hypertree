@@ -74,13 +74,15 @@ export class InteractionLayer2 implements ILayer
             .on('touchend',     e=> this.fireTouchEvent(e, 'onPointerEnd'))
             .on('touchcancel',  e=> this.fireTouchEvent(e, 'onPointerEnd'))
 
-        // the capture circle: the whole component, in view coordinates (the disk's radius is
-        // 1). r = 5 until 2026-12-04, too small for a component more than 5 times as wide as
-        // high; since that day a press anywhere on it starts a gesture (onPointerStart)
+        // the capture circle: the component, in view coordinates (the disk's radius is 1); a
+        // press anywhere on it starts a gesture (onPointerStart, since 2026-12-04). It is
+        // part of the tree group's bounding box: r = 1000 for an hour on 2026-12-04 made
+        // that box 200 times larger (an app test placed the mouse by it); 5 covers
+        // components up to 5 times as wide as high
         this.view.parent
             .append('circle')
                 .attr('class',      'mouse-circle')
-                .attr('r',          1000)
+                .attr('r',          5)
                 .call(              mousehandlers)
 
         this.view.parent
