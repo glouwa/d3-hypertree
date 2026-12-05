@@ -126,7 +126,7 @@ you change.
 
 - objects merge, member by member;
 - arrays and functions replace;
-- `null` switches an option off where it allows that (e.g. `filter.culling.weightFilter: null`);
+- `null` switches an option off where it allows that (e.g. `filter.culling.count: null`);
 - `undefined` is ignored.
 
 ### A stack of overlays
@@ -177,6 +177,10 @@ ahead in `initBFS`.
 `ht.api.setLanguage(loader)` sets another label loader (e.g. `hyt.fromLangFile(url)`):
 the labels change, the tree and the view stay; its promise resolves when they are drawn.
 
+`ht.api.refreshNodeFlags(n?)`: after your code changed `n.precalc.label`, `labelOnHover`,
+`icon`, `imageHref` or `clickable` of a node while the tree runs (all nodes without an
+argument); the tree draws a frame. Not needed for what `data.initBFS` and `lang.initBFS` set.
+
 `ht.api.startAfter(promise)` keeps the tree invisible (its disk stays) until the promise is done, then it
 shows the first frame of its start animation (`navigation.start` overview or view) and
 plays it; e.g. until a loading screen is gone. The start view (for `overview` the tree
@@ -224,7 +228,7 @@ ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curv
   `Viridis`, `Blues`, `RdBu`, …) or colors as `range`; `ordinal` (`domain` the values, `range`
   or a `scheme`: `Category10`, …); and `curve`, a CSS easing curve (`linear`, `ease`,
   `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(…)`) from `domain` onto `range`.
-- `input`: `depth`, `height`, `children`, `leaves`, `layoutWeight`, `visWeight`,
+- `input`: `depth`, `height`, `children`, `leaves`, `layoutWeight`,
   `cullingWeight`, `weightScale`, `distScale` (changes with every movement), or `data.<field>`
   (`SCALE_INPUTS`). Default `depth`.
 - `unknown`: the value for an input the scale cannot take (a log of 0, an unknown category).
@@ -411,7 +415,7 @@ scale)` build such functions for single options.
 
 | To add | Use |
 |---|---|
-| a layout | `hyt.registerLayout(MyLayout)`: a class with `static type` (its name in `layout.type`) and `static defaults` (its own options). Or a bare function `(n, λ, single)=> void` as `layout.type`. |
+| a layout | `hyt.registerLayout(MyLayout)`: a class with `static type` (its name in `layout.type`) and `static defaults` (its own options). Or a bare function `(n, λ, single)=> void` as `layout.type`. Optional in a class: `prepare(root)` (once per tree: what `place` reads from the nodes) and `linkRadius(n, λ)` (how far `place` would put `n` from its parent, as tanh of half the hyperbolic length, without placing it: the filter then places only the nodes it keeps). |
 | a projection | an object implementing `Projection` as `view.projection.type`; the built-in ones are classes (`PoincareProjection`, …). |
 | a way to navigate | `hyt.registerTransformation(name, class)`, then `navigation.transformation: { type: name }`. |
 | a layer | an entry in `layers.stack` whose `type` is registered in `hyt.layerTypes`. |
@@ -486,4 +490,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-02
+Created 2017-11-01 · Last edit 2026-12-05

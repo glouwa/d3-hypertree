@@ -5,10 +5,16 @@ import { Path } from '../state/path';
 export interface NodePrecalulations {
     layoutWeight:       number
     angleWeight?:       number      // the part of the parent's wedge (layout.multirow (Bergé), fan-weight.ts)
+    angleShare?:        number      // its angle weight over the sum of its siblings' (Bergé, layout-types.ts prepare: once per tree)
+    labelBase?:         number      // the labels' subtree term of cullingWeight (filter.labels.terms.subtree; data/weights.ts)
     fanRun?:            number      // leaves per run of the staircase of the leaf children (multirowHighDegreeNodes; 1: one row)
     linkFactor?:        number      // the length of the link to the parent in λ (layout.rootLinkRamp (Bergé))
-    cullingWeight:      number
-    visWeight:          number
+    cullingWeight:      number      // filter.weights.subtree summed over the subtree (data/weights.ts)
+    importanceMax?:     number      // the largest filter.weights.importance in the subtree (the culling's importance term); undefined without an importance
+    // the static part of the culling's weight: the subtree term of cullingWeight times the
+    // importance term of importanceMax (filter.culling.terms; data/weights.ts, once per tree
+    // and configuration: the filter multiplies only the relatedness term per frame)
+    cullBase:           number
     
     weight:             number
     weightScale:        number    
@@ -31,8 +37,8 @@ export interface NodeLayout {
         L?:             number,
     },
     z?:                 Ck,
-    zp?:                Cp,
-    dist?:              number,      // the link's hyperbolic length (to the parent; culling.ts layoutNode)
+    t?:                 number,      // the link's length to the parent as tanh(length / 2): the radius of the node seen from its parent (culling.ts layoutNode)
+    dir?:               number,      // the direction in which the link leaves the parent, in layout coordinates (culling.ts layoutNode)
 }
 
 export interface NodeTransformation {
@@ -49,7 +55,6 @@ export interface NodeTransformation {
 
     seen?:                number,    // the filter pass that processed the node last (cache.frameNo)
     pathSeen?:            number,    // the pass that added the node for a selected path (culling.ts addPathToUnculled)
-    dh?:                  number,    // the hyperbolic distance from the center of the view (2·atanh r; culling.ts)
     minWeight?:           number,    // the weight below which the filter hides the node this frame
     isOutλ?:              boolean,   // outside the focus circle
     isOut99?:             boolean,   // outside the culling radius
@@ -60,11 +65,38 @@ export interface NodeTransformation {
     // the center node itself too: for an application's link width or color along the way
     // to the middle (culling.ts markCenterPath, 2026-12-04)
     onCenterPath?:        boolean,
-    shownAt?:             number,    // the frame the angle culling last kept the node (culling.ts cullByAngle, angleKeep)
+    shownAt?:             number,    // the filter pass (cache.frameNo) that last kept the node: n.shownAt === cache.frameNo is "drawn in this frame" (culling.ts accept; angleKeep asks the pass before)
+    eff?:                 number,    // the culling's weight of the node in this frame: the product of its terms (filter.culling.terms; culling.ts)
+    flags?:               number,    // what the node is, as bits (F_CLICKABLE, F_LABEL, …; nodeFlags below)
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
 
     forcepoints?:         { x:number, y:number }                     // labels-force: center of the label
     placedLabel?:         { x:number, y:number, w:number, h:number } // labels-placed: box of the label
+}
+
+/**
+ * A node's precalc: one object literal with every key the library sets, so all of them
+ * share one shape with in-object fields. Created as {} and filled key by key (the label
+ * widths by a computed key), every precalc object ended up in V8's dictionary mode, each
+ * access a hash lookup (measured 2026-12-05: 12 203 of 12 203 on the Tree of Life). It has
+ * to stay a literal returned directly. An application adds its own fields by name in its
+ * initBFS, the same ones in the same order for every node.
+ */
+export function newPrecalc() : NodePrecalulations {
+    return <any>{
+        layoutWeight: 0, angleWeight: undefined, angleShare: undefined, fanRun: undefined, linkFactor: undefined,
+        cullingWeight: 0, importanceMax: undefined, cullBase: 1, labelBase: 1,
+        weight: undefined, weightScale: 0,
+        label: undefined, labelOnHover: undefined, labellen: undefined,
+        icon: undefined, imageHref: undefined, clickable: false, cell: false,
+        'labels-forcelen': undefined, labelslen: undefined, 'labels-placedlen': undefined, emojislen: undefined,
+    }
+}
+
+/** A node's path state (state/selection.ts): one literal, one shape, as newPrecalc. */
+export function newPathes() : NodePath {
+    return <any>{ headof: undefined, partof: undefined, finalcolor: undefined, labelcolor: undefined,
+                  isPartOfAnyHighlightPath: false, isPartOfAnySelectionPath: false, isPartOfAnyQuery: false }
 }
 
 /**
@@ -73,19 +105,23 @@ export interface NodeTransformation {
  * and the layers' property accesses stay monomorphic. Before (until 2026-12-02) the fields
  * appeared on a node when the filter first touched it, in whatever order its path took,
  * which gave the nodes many shapes and the hot loops polymorphic accesses.
+ *
+ * The rule: every field the filter, the interaction or a layer writes on a node is created
+ * here. A field that first appears while the tree runs brings the shapes back: eff,
+ * shownAt and onCenterPath, added on 2026-12-04/05 without a line here, gave the nodes 7
+ * shapes in the filter's walk and cost 15 % of a phone's frame (test shapes.spec.mjs).
  */
 export function initNodeFields(n:any) {
     n.cache = { re: 0, im: 0 }
     n.cacheDisk = undefined
     n.outOfView = undefined
-    n.cachep = { θ: 0, r: 0 }
+    n.cachep = { θ: NaN, r: 0 }
     n.distScale = 1
     n.dampedDistScale = 1
     n.diskDistScale = 1
     n.dampedDiskDistScale = 1
     n.seen = 0
     n.pathSeen = 0
-    n.dh = undefined
     n.minWeight = 0
     n.isOutλ = false
     n.isOut99 = false
@@ -100,6 +136,28 @@ export function initNodeFields(n:any) {
     n.selected = false
     n.forcepoints = undefined
     n.placedLabel = undefined
+    n.onCenterPath = false
+    n.shownAt = -1
+    n.eff = 0
+    // the marks of the relatedness (culling.ts referenceUps, majorityNode), each valid for its stamp
+    n.relPathUp = 0
+    n.relPathStamp = 0
+    n.majCount = 0
+    n.majStamp = 0
+    n.flags = 0
+}
+
+// What a node is, as bits (n.flags): from its precalc and the tree, set for every node when
+// the tree and its labels are initialized (tree/lifecycle.ts updateLang_) and for a node
+// whose label the highlight lends (state/highlight.ts). The filter sorts a node it keeps
+// into the frame's groups by them (culling.ts accept); until 2026-12-05 every group was a
+// filter over all visible nodes per frame, each asking a precalc field.
+export const F_CLICKABLE = 1, F_LABEL = 2, F_LABEL_ON_HOVER = 4, F_ICON = 8, F_IMAGE = 16, F_LEAF = 32, F_EXIT = 64
+export function nodeFlags(n:N) : number {
+    const p = n.precalc, leaf = !n.children || !n.children.length
+    return (p.clickable ? F_CLICKABLE : 0) | (p.label ? F_LABEL : 0) | (p.labelOnHover ? F_LABEL_ON_HOVER : 0)
+         | (p.icon ? F_ICON : 0) | (p.imageHref ? F_IMAGE : 0) | (leaf ? F_LEAF : 0)
+         | (leaf && n.data && n.data.numLeafs ? F_EXIT : 0)
 }
 
 export interface NodePath {
@@ -110,6 +168,7 @@ export interface NodePath {
 
     isPartOfAnySelectionPath?: boolean,
     isPartOfAnyHighlightPath?:     boolean,
+    isPartOfAnyQuery?:         boolean,
 }
 
 export interface N extends NodeTransformation {    

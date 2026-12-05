@@ -10,6 +10,11 @@ export type VoronoiPolygon<T> = [number, number][] & { data:T }
 export interface VoronoiDiagram<T> {
     polygons() : VoronoiPolygon<T>[]
     find(x:number, y:number) : { data:T } | undefined
+    // cell by cell (a layer that draws only some: layers/cell-layer.ts drawGL): the nodes
+    // of the diagram and the cell of the i-th (null: it has none; built when first asked,
+    // then kept). Not every diagram offers it (the one of points on a line does not).
+    nodes?:   T[]
+    polygon?: (i:number)=> VoronoiPolygon<T> | null
 }
 
 export type VoronoiLayout<T> = (data:T[])=> VoronoiDiagram<T>
@@ -27,18 +32,31 @@ export function voronoiLayout<T>(x:(d:T)=> number, y:(d:T)=> number, extent:[[nu
 
 function delaunayDiagram<T>(data:T[], c:Float64Array, bounds:Bounds) : VoronoiDiagram<T> {
     const delaunay = new Delaunay(c)
+    // the cells: the voronoi diagram when the first cell is asked for (the pointer's find
+    // needs the triangulation only), each cell when it is (undefined: not asked yet)
     let polygons:VoronoiPolygon<T>[] = null
+    let voronoi:ReturnType<typeof delaunay.voronoi> = null
+    let cells:(VoronoiPolygon<T> | null | undefined)[] = null
+    const polygon = (i:number) : VoronoiPolygon<T> | null => {
+        if (!cells) { voronoi = delaunay.voronoi(bounds); cells = new Array(data.length).fill(undefined) }
+        let p = cells[i]
+        if (p !== undefined) return p
+        const ring = voronoi.cellPolygon(i)            // closed: the last point repeats the first
+        if (!ring) return cells[i] = null              // a coincident point has no cell
+        ring.pop()                                     // (the ring is ours: no copy without its last point)
+        p = <VoronoiPolygon<T>><any>ring
+        p.data = data[i]
+        return cells[i] = p
+    }
     return {
+        nodes: data,
+        polygon,
         polygons: ()=> {
             if (polygons) return polygons
-            const voronoi = delaunay.voronoi(bounds)
             polygons = []
             for (let i = 0; i < data.length; i++) {
-                const ring = voronoi.cellPolygon(i)   // closed: the last point repeats the first
-                if (!ring) continue                    // a coincident point has no cell
-                const p = <VoronoiPolygon<T>>ring.slice(0, -1)
-                p.data = data[i]
-                polygons.push(p)
+                const p = polygon(i)
+                if (p) polygons.push(p)
             }
             return polygons
         },

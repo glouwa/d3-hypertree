@@ -249,8 +249,10 @@ export function arcCenter(a:C, b:C, p = 1)
 
 export function lengthDilledation(p:C) : number
 {
-    var r = Math.sqrt(p.re * p.re + p.im * p.im)
-    return Math.sin(Math.acos(r>1?1:r))
+    // √(1 − r²) (until 2026-12-05 as sin(acos(r)): two transcendental calls per
+    // transformed node and frame for the same value)
+    const r2 = p.re * p.re + p.im * p.im
+    return r2 >= 1 ? 0 : Math.sqrt(1 - r2)
 }
 
 //----------------------------------------------------------------------------------------

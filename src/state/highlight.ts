@@ -12,7 +12,7 @@
 // 'live' sets it at once; 'settled' when the view stands still (no drag, pinch, wheel or
 // animation) and the offers have rested for highlight.delay ms.
 
-import { N }              from '../data/n'
+import { N, nodeFlags }   from '../data/n'
 import { HypertreeArgs }  from '../config/schema'
 import { HypertreeState } from './model-state'
 import * as selection     from './selection'
@@ -139,6 +139,7 @@ export class Highlight
     private lendLabel(n:N | undefined) {
         if (this.lent) {
             Object.assign(this.lent.n.precalc, this.lent.saved)
+            this.lent.n.flags = nodeFlags(this.lent.n)        // (its label is its own again)
             this.lent = null
         }
         if (!n || !n.precalc || n.precalc.label || this.ht.args.interaction.highlight.labelFallback !== 'ancestor') return
@@ -151,6 +152,7 @@ export class Highlight
         n.precalc.label = a.precalc.label
         n.precalc.labelOnHover = true
         for (const k of widths) n.precalc[k] = a.precalc[k]
+        n.flags = nodeFlags(n)                              // (it has a label now, labelOnHover)
         this.lent = { n, saved }
     }
 }

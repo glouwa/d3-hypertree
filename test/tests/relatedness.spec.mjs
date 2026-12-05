@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// filter.relatedness (experimental, docs/dev/WEIGHTS-CONCEPT.md): the culling weight and the
+// filter.weights.relatedness (experimental, docs/dev/WEIGHTS-CONCEPT.md): the culling weight and the
 // label score times a factor by the relation in the tree to the center node: its
 // descendants boosted (children, grandchildren), branches that leave the path to it further
 // up weakened (siblings, cousins, then sharply). filter.labels.rings: the highlight path's labels
@@ -9,7 +9,8 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 
 // (below boosts every level of this tree's center subtree: with the default [1, 3, 1.5]
 // its first levels are visible anyway, the leaves level shows or hides as a whole)
-const RELATEDNESS = { up: [1, .6, .3], beyond: .1, below: [1, 3, 3, 3, 3, 3], culling: true, labels: true }
+const RELATEDNESS = { up: [1, .6, .3], beyond: .1, below: [1, 3, 3, 3, 3, 3] }
+const ON = { scale: 'pow', exponent: 1 }
 
 // the relation of every visible node to the center node: descendants, far relatives (the
 // branch leaves the path 3 or more levels above the center), labels in the center's subtree
@@ -25,13 +26,13 @@ const stats = page => page.evaluate(() => {
              labelsBelow: labels.filter(below).length }
 })
 
-test('filter.relatedness: more of the center node\'s subtree drawn and labeled, fewer far relatives; the count stays', async ({ page }) => {
+test('weights.relatedness with the relatedness terms: more of the center node\'s subtree drawn and labeled, fewer far relatives; the count stays', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
     await page.evaluate(() => harness.ht.api.gotoNode(harness.ht.data.children[0].children[1].children[2]))
     await waitForStable(page)
     const off = await stats(page)
-    await page.evaluate(r => harness.ht.configure({ filter: { relatedness: r } }), RELATEDNESS)
+    await page.evaluate(([r, on]) => harness.ht.configure({ filter: { weights: { relatedness: r }, culling: { terms: { relatedness: on } }, labels: { terms: { relatedness: on } } } }), [RELATEDNESS, ON])
     await waitForStable(page)
     const on = await stats(page)
     expect(on.center).toBe(off.center)                     // the same center node
@@ -41,7 +42,7 @@ test('filter.relatedness: more of the center node\'s subtree drawn and labeled, 
     expect(on.labelsBelow).toBeGreaterThanOrEqual(off.labelsBelow)
     expect(on.n).toBeLessThanOrEqual(180 * 1.5)            // visibleNodes still steers the count
     // off again: as before
-    await page.evaluate(() => harness.ht.configure({ filter: { relatedness: null } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { weights: { relatedness: null } } }))
     await waitForStable(page)
     expect((await stats(page)).below).toBe(off.below)
     expectNoErrors(errors)
@@ -50,16 +51,16 @@ test('filter.relatedness: more of the center node\'s subtree drawn and labeled, 
 // reference 'majority' (2026-12-02): the deepest node below which more than half of the
 // visible nodes within middleRadius lie, checked against counting by ancestors; below or
 // at the common ancestor ('middle'); the label score gets it as its second argument
-test('filter.relatedness.reference majority: the deepest node over most of the middle; the score gets the reference', async ({ page }) => {
+test('weights.relatedness.reference majority: the deepest node over most of the middle; the score gets the reference', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
     await page.evaluate(() => harness.ht.api.gotoNode(harness.ht.data.children[0].children[1].children[2]))
     await waitForStable(page)
     const refOf = reference => page.evaluate(async reference => {
         const ht = harness.ht
         let seen
-        ht.configure({ filter: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1], culling: false, labels: true, reference, middleRadius: .5 },
-                                 labels: { score: (n, ref) => { seen = ref; return 1 } } } })
+        ht.configure({ filter: { weights: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1], reference, middleRadius: .5 }, importance: (n, ref) => { seen = ref; return 1 } },
+                                 labels: { terms: { importance: { scale: 'pow', exponent: 1 }, relatedness: { scale: 'pow', exponent: 1 } } } } })
         // two frames: the reference uses the last frame's visible nodes
         for (let i = 0; i < 2; i++) { ht.frames.request('transform'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }
         const cache = ht.unitdisk.cache
@@ -75,7 +76,7 @@ test('filter.relatedness.reference majority: the deepest node over most of the m
     const majority = await refOf('majority'), middle = await refOf('middle')
     expect(majority.m).toBeGreaterThan(3)
     expect(majority.ref).toBe(majority.expected)
-    expect(majority.seen).toBe(majority.ref)                   // filter.labels.score(n, reference)
+    expect(majority.seen).toBe(majority.ref)                   // filter.weights.importance(n, reference)
     expect(majority.refAncestors).toContain(middle.ref)        // at or below the common ancestor
     expectNoErrors(errors)
 })
@@ -84,12 +85,12 @@ test('filter.relatedness.reference majority: the deepest node over most of the m
 // score alone would not give it one; it counts in maxLabels
 test('filter.labels.pinned: the pinned node always labeled, within maxLabels', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht, ud = ht.unitdisk
         const args = { maxLabels: 5, highlightLabel: true }
         // the lowest scored visible labeled node (score: its depth backwards: deep nodes last)
-        ht.configure({ filter: { labels: { score: n => 1 / (1 + n.depth), pinned: null } } })
+        ht.configure({ filter: { weights: { importance: n => 1 / (1 + n.depth) }, labels: { terms: { subtree: null, importance: { scale: 'pow', exponent: 1 } }, pinned: null } } })
         const before = hyt.labelsWithHover(ud, args)
         const cands = ud.cache.unculledNodes.filter(n => n.precalc.label && !n.outOfView)
         const low = cands.reduce((a, b) => (b.depth > a.depth ? b : a))
@@ -114,16 +115,15 @@ test('highlightPathMax: the highlight path at most that many labels, the highlig
         const ht = harness.ht, ud = ht.unitdisk
         let n = ht.data
         while (n.children) n = n.children[0]
-        n.highlighted = true
-        for (let a = n; a; a = a.parent) a.pathes = { isPartOfAnyHighlightPath: true }
+        // (highlighted as the mouse or the center node does it: the state's highlight path)
+        ht.highlighting.set(n, false)
         // (the path's nodes scored lowest: none of them gets a label by score, only by the quota)
-        ht.configure({ filter: { labels: { score: m => (m.pathes && m.pathes.isPartOfAnyHighlightPath ? 1e-9 : 1) } } })
+        ht.configure({ filter: { weights: { importance: m => (m.pathes && m.pathes.isPartOfAnyHighlightPath ? 1e-9 : 1) }, labels: { terms: { subtree: null, importance: { scale: 'pow', exponent: 1 } } } } })
         // (not the root: the labels by score always include it, selectLabels)
         const onPath = args => hyt.labelsWithHover(ud, args).filter(m => m.parent && m.pathes && m.pathes.isPartOfAnyHighlightPath).length
         const res = { four: onPath({ maxLabels: 30, highlightLabel: true, highlightPathLabels: true, highlightPathMax: 4 }),
                       half: onPath({ maxLabels: 10, highlightLabel: true, highlightPathLabels: true, highlightPathMax: null }) }
-        n.highlighted = false
-        for (let a = n; a; a = a.parent) a.pathes = undefined
+        ht.highlighting.set(undefined, false)
         return res
     })
     expect(r.four).toBe(4)

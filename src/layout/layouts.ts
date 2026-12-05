@@ -18,7 +18,8 @@ export function setZ(container, z) {
     z = maxR(z, .99999999)
     container.layout = container.layout || {}    
     container.layout.z = z
-    container.layout.zp = CktoCp(z)
+    // (until 2026-12-05 also layout.zp, the polar form: an atan2, a root and an object per
+    // placed node, read in one place, layout/fit.ts, which needs the radius only)
 }
 
 export function layoutUnitVectors(root) {
@@ -207,6 +208,43 @@ function r2g(r) {
 export interface BergeOptions { rootLinkLength:number, linkDecay:number, fanStep:number }
 export const BERGE_DEFAULTS : BergeOptions = { rootLinkLength: .5, linkDecay: 1, fanStep: .15 }
 
+/**
+ * The children's parts of their parent's wedge: precalc.angleShare, the child's angle
+ * weight (precalc.angleWeight, layout.multirow; else its layoutWeight) over the sum of
+ * its siblings' (all equal when the sum is 0). They depend on the tree and the weights
+ * only: computed once (layout-types.ts BergeLayout.prepare), not per placed parent (until
+ * 2026-12-05 the sum and the quotient per parent and placement: with every λ change two
+ * calls per child, 7 ms of a phone's pinch frame on the Tree of Life).
+ */
+export function angleShares(n:N) : void {
+    const cl = n.children
+    if (!cl || !cl.length) return
+    let sum = 0
+    for (let i = 0; i < cl.length; i++) {
+        const p = cl[i].precalc
+        sum += p.angleWeight !== undefined ? p.angleWeight : p.layoutWeight
+    }
+    for (let i = 0; i < cl.length; i++) {
+        const p = cl[i].precalc
+        p.angleShare = sum ? (p.angleWeight !== undefined ? p.angleWeight : p.layoutWeight) / sum : 1 / cl.length
+    }
+}
+
+/**
+ * The radius at which Bergé puts n seen from its parent (the parent at the origin): the
+ * link's length as tanh(length / 2), from λ and what the node keeps (precalc.linkFactor,
+ * its depth, the row of its staircase L in its wedge), without placing it.
+ */
+export function bergéLinkRadius(n:N, L:number, λ:number, o:BergeOptions) : number {
+    // the link length in λ: precalc.linkFactor (layout.rootLinkRamp (Bergé)), else the
+    // root's children rootLinkLength, all others 1; × linkDecay per level below
+    // the root's children (kept inside the disk)
+    let deflen = n.precalc.linkFactor !== undefined ? n.precalc.linkFactor : 1
+    if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootLinkLength
+    const decay = o.linkDecay === 1 ? 1 : Math.pow(o.linkDecay, n.depth - 1)
+    return Math.min(.999, λ*decay*(deflen+L||1))
+}
+
 export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions = BERGE_DEFAULTS)
 {
     const FAN_STEP = o.fanStep
@@ -220,14 +258,7 @@ export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions =
             const angleWidth = πify(wedge.Ω - wedge.α)
             const bisectionAngle = wedge.α + (angleWidth / 2.0)
             
-            // the link length in λ: precalc.linkFactor (layout.rootLinkRamp (Bergé)), else the
-            // root's children rootLinkLength, all others 1; × linkDecay per level below
-            // the root's children (kept inside the disk)
-            let deflen = n.precalc.linkFactor !== undefined ? n.precalc.linkFactor : 1
-            if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootLinkLength
-            const decay = o.linkDecay === 1 ? 1 : Math.pow(o.linkDecay, n.depth - 1)
-
-            const r = Math.min(.999, λ*decay*(deflen+L||1))
+            const r = bergéLinkRadius(n, L, λ, o)
             S1.re = r * Math.cos(bisectionAngle); S1.im = r * Math.sin(bisectionAngle)
             setZ(n, h2eInto(shiftBy(n.parent.layout.z), S1, { re: 0, im: 0 }))
 
@@ -246,60 +277,55 @@ export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions =
         let angleWidth = πify(wedge.Ω - wedge.α)
 
         let currentAngle = wedge.α
-        const cl = n.children || []        
+        const cl = n.children
         const cllen = cl.length
         let linecount = 0
         let liner = 0
-        let resetCount = 0
-        let anglesum = 0
 
-        // the part of the wedge: precalc.angleWeight (layout.multirow (Bergé), fan-weight.ts)
-        const weight = (c:N)=> c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight
-        const parentWeight = (n.children || []).reduce((a, ccn)=> a+weight(ccn), 0)
+        // the part of the wedge: precalc.angleShare, the child's angle weight over the sum
+        // of its siblings' (once per tree: BergeLayout.prepare; here only for a tree placed
+        // without it, the function called on its own)
+        if (cl[0].precalc.angleShare === undefined) angleShares(n)
         const rowcount = cllen / Math.log(cllen) / 2   // the same for every child
         // fanRun (fan-weight.ts): the staircase runs over the leaf children only
         // (fanRun leaves per run, 1: one row), the inner children keep their place;
         // undefined (fewer than 3 leaf children): as until v1
         const fanRun = n.precalc.fanRun
         let leafIndex = 0
-        cl.forEach((cn,i)=>
+        for (let i = 0; i < cllen; i++)
         {
-            // the angleWeights of the children sum up to 1: angleWidth is the whole wedge
-            const angleWeight = parentWeight ? weight(cn) / parentWeight : 1 / cllen
+            const cn = cl[i]
+            // the shares of the children sum up to 1: angleWidth is the whole wedge
+            const angleOffset = angleWidth * cn.precalc.angleShare
 
-            anglesum += angleWeight
-            const angleOffset = angleWidth * angleWeight
-            
             // current angle iterated through wegde borders (as hyperbolic angle)
-            const α  = currentAngle             
+            const α  = currentAngle
             currentAngle += angleOffset
             const Ω  = πify(currentAngle)
-            
+
+            // the row of the child's staircase (in link lengths further out)
+            let L:number
             if (fanRun !== undefined) {
                 const isLeaf = !cn.children || !cn.children.length
-                const w = { α, Ω, L: isLeaf ? FAN_STEP * (leafIndex++ % fanRun) : 0 }
-                cn.layout = cn.layout || { wedge:w }
-                cn.layout.wedge = w
-                return
+                L = isLeaf ? FAN_STEP * (leafIndex++ % fanRun) : 0
             }
-
-            const cL = liner
-            const w = { α, Ω, L:cL }
-            cn.layout = cn.layout || { wedge:w }
-            cn.layout.wedge = w
-
-            linecount++
-            if (cn.height === 0)
-                liner += .1
-
-        
-            if (linecount >= rowcount)
-            {
-                linecount = 0
-                liner = 0    
-                resetCount++                            
+            else {
+                L = liner
+                linecount++
+                if (cn.height === 0)
+                    liner += .1
+                if (linecount >= rowcount)
+                {
+                    linecount = 0
+                    liner = 0
+                }
             }
-        })
+            // (the child's wedge object kept: no object per child and placement)
+            const cw = cn.layout && cn.layout.wedge
+            if (cw) { cw.α = α; cw.Ω = Ω; cw.L = L }
+            else if (cn.layout) cn.layout.wedge = { α, Ω, L }
+            else cn.layout = { wedge: { α, Ω, L } }
+        }
 
         if (!noRecursion)
             for (let cn of n.children || [])        

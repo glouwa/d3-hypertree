@@ -6,7 +6,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // 'leaves' meant innerleaves and its test was the core option draw.node.filter.)
 
 // a tree too large for visibleNodes: the filter hides children, so some inner nodes end the drawn tree
-const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } })
+const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 60, max: 120 } } } })
 
 const drawn = page => page.evaluate(() => {
     const visible = harness.ht.unitdisk.cache.unculledNodes

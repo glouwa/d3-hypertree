@@ -66,7 +66,7 @@ test('resolveNamed: a constant and a named value become functions; a scale stays
     const r = await page.evaluate(() => {
         const o = hytMeta.resolveNamed({
             layout: { type: 'spiral', childOrder: 'balanced' },
-            filter: { culling: { weightFilter: { weight: '@uniform' } } },
+            filter: { weights: { subtree: '@uniform' } },
             layers: {
                 options: {
                     'nodes': { fill: '@by depth', show: 'all', highlight: 'none' },
@@ -88,7 +88,7 @@ test('resolveNamed: a constant and a named value become functions; a scale stays
         const root = harness.ht.data, leaf = root.leaves()[0]
         return {
             type: o.layout.type === 'spiral', childOrder: o.layout.childOrder,          // a typed option: the name stays
-            weight: o.filter.culling.weightFilter.weight(leaf), radius: o.draw.node.r(null, leaf),
+            weight: o.filter.weights.subtree(leaf), radius: o.draw.node.r(null, leaf),
             widthSpec: hyt.isScaleSpec(o.draw.link.strokeWidth), widthRoot: hyt.scaleFunction(o.draw.link.strokeWidth)(root), widthLeaf: hyt.scaleFunction(o.draw.link.strokeWidth)(leaf),
             fill: typeof o.layers.options.nodes.fill(leaf), show: o.layers.options.nodes.show, highlight: o.layers.options.nodes.highlight,
             cellFill: hyt.scaleFunction(o.layers.options.cells.fill)({ data: leaf }), cellHover: o.layers.options.cells.highlight,

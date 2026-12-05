@@ -66,14 +66,14 @@ test('readme: interaction.wheelGlide: a notch glides to its target, quick notche
 // readme cheat sheet: layout.linklen is left out for now (the zoom λ is the link
 // length in this layout); removed from the docs.
 
-// readme cheat sheet: filter.culling.weightFilter: null | number | {...}
+// readme cheat sheet: filter.culling.count: null | number | {...}
 // Today null doesn't even arrive: merging with the defaults drops it, and the
-// filter code dereferences weightFilter unconditionally.
-test('readme: filter.culling.weightFilter null disables weight culling', async ({ page }) => {
+// filter code dereferences count unconditionally.
+test('readme: filter.culling.count null disables weight culling', async ({ page }) => {
     const errors = collectErrors(page)
-    await page.goto(`harness.html?gen=nTree&depth=5&childs=4&${m({ filter: { culling: { weightFilter: null } } })}`)
+    await page.goto(`harness.html?gen=nTree&depth=5&childs=4&${m({ filter: { culling: { count: null } } })}`)
     await page.waitForTimeout(1500)
-    expect(await page.evaluate(() => harness.ht.args.filter.culling.weightFilter)).toBeNull()
+    expect(await page.evaluate(() => harness.ht.args.filter.culling.count)).toBeNull()
     expectNoErrors(errors)
     expect(await page.evaluate(() => document.querySelectorAll('#nodes circle').length)).toBeGreaterThan(0)
 })
@@ -125,13 +125,13 @@ test('docs: langmap translates node labels', async ({ page }) => {
     expect(await page.evaluate(() => harness.scene().labels)).toContain('Ast A')
 })
 
-// "Filter Options": weightFilter.visibleNodes { min, max } = range of visible nodes
+// "Filter Options": count.visibleNodes { min, max } = range of visible nodes
 // The range is a target: nodes inside the focus area are never culled by weight, so a
 // tree may not reach every range.
-test('docs: filter.culling.weightFilter.visibleNodes limits the number of visible nodes', async ({ page }) => {
+test('docs: filter.culling.count.visibleNodes limits the number of visible nodes', async ({ page }) => {
     const visible = async range => {
-        await openTree(page, `gen=nTree&depth=5&childs=4&${m({ filter: { culling: { weightFilter: { visibleNodes: range } } } })}`)
-        expect(await page.evaluate(() => harness.ht.args.filter.culling.weightFilter.visibleNodes)).toEqual(range)
+        await openTree(page, `gen=nTree&depth=5&childs=4&${m({ filter: { culling: { count: { visibleNodes: range } } } })}`)
+        expect(await page.evaluate(() => harness.ht.args.filter.culling.count.visibleNodes)).toEqual(range)
         return page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.length)
     }
     const few = await visible({ min: 10, max: 20 })
@@ -161,7 +161,7 @@ test('docs: navigation.start fit with position sets the initial translation', as
     expect(P.im).toBeCloseTo(0.1, 9)
 })
 
-test('filter.culling.weightFilter null: no node is culled by weight', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=4&childs=3&${m({ filter: { culling: { weightFilter: null, radius: 1 } } })}`)
+test('filter.culling.count null: no node is culled by weight', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=4&childs=3&${m({ filter: { culling: { count: null, radius: 1 } } })}`)
     expect(await page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.every(n => !n.isOutWeight))).toBe(true)
 })

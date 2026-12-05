@@ -3,6 +3,7 @@ import { IUnitDisk }                from "../view/unitdisk"
 import { TransformationCache }      from './frame-cache'
 import { LabelRings, RelatednessOptions } from '../config/schema'
 import { relatednessFactor }        from './culling'
+import { termFunction }             from './terms'
 
 // The parts of the frame after the culling: the voronoi cells, the label selection
 // and the images.
@@ -12,10 +13,10 @@ export const DEFAULT_MAX_LABELS = 25
 
 export function doVoronoiStuff(ud:IUnitDisk, cache:TransformationCache) {
     // the voronoi diagram holds at least the clickable nodes: the click finds its node in it
-    cache.voronoiDiagram = ud.voronoiLayout(
-        cache.unculledNodes.filter((n:N)=> n.precalc.clickable)
-    )
-    cache.cells = cache.voronoiDiagram.polygons()
+    // (cache.clickable: the kept nodes with the flag, in the walk's order; culling.ts acceptInto)
+    // (the cells' polygons: built when a layer asks, cache.cells, or cell by cell,
+    // layers/cell-layer.ts drawGL; until 2026-12-05 all of them here on every frame)
+    cache.voronoiDiagram = cache.cellsOf = ud.voronoiLayout(cache.clickable || [])
 }
 
 /**
@@ -28,11 +29,6 @@ export function doLabelStuff(ud:IUnitDisk, cache:TransformationCache) {
     cache.labelRanking = undefined
     cache.labels = undefined
     cache.labelsByMax = {}
-}
-
-export function doImageStuff(ud:IUnitDisk, cache:TransformationCache) {
-    cache.images = cache.unculledNodes
-        .filter((e:N)=> e.precalc.imageHref)
 }
 
 /**
@@ -49,7 +45,11 @@ export function labelRanking(ud:IUnitDisk) : LabelRanking {
     // the label layers draw precalc.label: nodes with only an icon are drawn by the emoji layer
     // (half-plane view: not the nodes far above the view; precalc.labelOnHover: only
     // shown for the highlighted node and its path)
-    const candidates = cache.unculledNodes.filter((n:N)=> n.precalc.label && !n.outOfView && !n.precalc.labelOnHover)
+    // (cache.labelCandidates: the kept nodes with a label that is not labelOnHover, by their
+    // flags, in the walk's order; culling.ts acceptInto. Only another projection than the
+    // disk has nodes out of view.)
+    const kept = cache.labelCandidates || []
+    const candidates = ud.args.projection.kind === 'poincare' ? kept : kept.filter((n:N)=> !n.outOfView)
     const root = candidates.find(n=> !n.parent)
     const others = root ? candidates.filter(n=> n !== root) : candidates
     return cache.labelRanking = { root, others, ranked: null }
@@ -61,9 +61,13 @@ export function labelRanking(ud:IUnitDisk) : LabelRanking {
 // of a phone's frame of the Tree of Life; the order is the same, the sort is stable)
 function ranked(ud:IUnitDisk, r:LabelRanking) : N[] {
     if (r.ranked) return r.ranked
-    const rel = ud.args.model.filter.relatedness
-    const ρmax = rel && rel.labels ? relatednessMax(rel) : 1
-    const pairs = r.others.map(n=> ({ n, p: labelPriority(ud, n, ρmax) }))
+    const rel = ud.args.model.filter.weights.relatedness
+    const ρmax = rel && termFunction(ud.args.model.filter.labels.terms.relatedness) ? relatednessMax(rel) : 1
+    // (the term functions and the importance once for all candidates: priorityWith)
+    const f = ud.args.model.filter, terms = f.labels.terms
+    const ti = termFunction(terms.importance), tr = termFunction(terms.relatedness), tc = termFunction(terms.centerDistance)
+    const importance = f.weights.importance, ref = ud.cache.relReference
+    const pairs = r.others.map(n=> ({ n, p: priorityWith(n, ti, importance, ref, tr, rel, ρmax, tc) }))
     pairs.sort((a, b)=> b.p - a.p)
     return r.ranked = pairs.map(x=> x.n)
 }
@@ -106,15 +110,23 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
  */
 export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highlightLabel?:boolean, highlightPathLabels?:boolean, highlightPathMax?:number | null, rootLabel?:boolean, rootLabelHighlight?:boolean }) : N[] {
     const shown = (n:N)=> n.precalc.label && !n.outOfView
-    const unculled = ud.cache.unculledNodes
+    // drawn in this frame: stamped by the filter's pass (culling.ts acceptInto). The root, the
+    // highlighted node and its path are asked directly (until 2026-12-05 each by a search
+    // through all visible nodes, per label layer and frame)
+    const frameNo = ud.cache.frameNo
+    const drawn = (n:N)=> n.shownAt === frameNo
     // the root: while visible; with rootLabelHighlight always (the layer keeps its label
     // in the view)
-    const r = !args.rootLabel ? undefined : args.rootLabelHighlight ? ud.view.hypertree.data : unculled.find((n:N)=> !n.parent)
+    const data = ud.view.hypertree.data
+    const r = !args.rootLabel ? undefined : args.rootLabelHighlight ? data : data && drawn(data) ? data : undefined
     const root = r && (args.rootLabelHighlight ? !!r.precalc.label : shown(r)) ? [r] : []
     const pinnedOf = ud.args.model.filter.labels.pinned
     if (!args.highlightLabel && !args.highlightPathLabels && !root.length && !pinnedOf) return labelsFor(ud, args.maxLabels)
     const max = args.maxLabels === undefined || args.maxLabels === null ? DEFAULT_MAX_LABELS : args.maxLabels
-    const highlight = args.highlightLabel ? unculled.filter((n:N)=> n.highlighted && shown(n) && !root.includes(n)) : []
+    // the highlight path (state/selection.ts): its head is the highlighted node (n.highlighted)
+    const hp = ud.view.hypertree.state.pathes.find(p=> p.type === 'HighlightPath')
+    const head:N | undefined = hp && hp.head
+    const highlight = args.highlightLabel && head && head.highlighted && drawn(head) && shown(head) && !root.includes(head) ? [head] : []
     // filter.labels.pinned: the nodes the application always labels, from the candidates
     // (visible, with a label, not labelOnHover; the ranking's root first, then the others
     // by priority, since 2026-12-02; before in the walk's order), after the root and the
@@ -127,8 +139,8 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
             .slice(0, Math.max(0, max - root.length - highlight.length))
     }
     const fixed = [...root, ...highlight, ...pinned]
-    const onPath = !args.highlightPathLabels ? [] : unculled
-        .filter((n:N)=> !fixed.includes(n) && n.pathes && n.pathes.isPartOfAnyHighlightPath && shown(n))
+    const onPath = !args.highlightPathLabels || !hp ? [] : (<N[]>hp.ancestors)
+        .filter((n:N)=> drawn(n) && !fixed.includes(n) && shown(n))
     const rings = ud.args.model.filter.labels.rings
     // the path (with the highlighted node, its head) gets at most highlightPathMax, by default half
     // of the limit; the rest stays for the labels by weight (until 2026-11-30 the path took
@@ -166,16 +178,23 @@ function withinRings(ud:IUnitDisk, nodes:N[], rings:LabelRings) : N[] {
 }
 
 /**
- * The weight of a node when choosing labels (label layers, labels-placed priority):
- * filter.labels.score (e.g. a felt importance), else (or when it gives undefined, null
- * or NaN) the subtree weight precalc.cullingWeight. The score gets the node the
- * relatedness is measured from (filter.relatedness; the region the user explores, e.g. to
- * weigh a node relative to it), undefined without relatedness.
+ * The weight of a node when choosing labels (label layers, labels-placed priority): the
+ * product of the label terms that read the tree (filter.labels.terms: subtree of
+ * precalc.cullingWeight, importance of filter.weights.importance(n, reference)); the
+ * importance gets the node the relatedness is measured from (the region the user explores,
+ * e.g. to weigh a node relative to it), undefined without relatedness. An importance that
+ * is undefined, null or NaN for a node leaves its term out (1).
  */
 export function labelWeight(ud:IUnitDisk, n:N) : number {
-    const labelScore = ud.args.model.filter.labels.score
-    const s = labelScore ? labelScore(n, ud.cache ? ud.cache.relReference : undefined) : undefined
-    return s === undefined || s === null || isNaN(s) ? (n.precalc.cullingWeight || 1) : s
+    const f = ud.args.model.filter, terms = f.labels.terms
+    const ti = termFunction(terms.importance), importance = f.weights.importance
+    // (the subtree term: precalc.labelBase, once per tree, data/weights.ts)
+    let w = n.precalc.labelBase
+    if (ti && importance) {
+        const s = importance(n, ud.cache ? ud.cache.relReference : undefined)
+        if (s !== undefined && s !== null && !isNaN(s)) w *= ti(s)
+    }
+    return w
 }
 
 /** The largest ρ filter.relatedness gives: the boost in the middle, else the largest of below (at least 1). */
@@ -184,23 +203,39 @@ export function relatednessMax(rel:RelatednessOptions) : number {
 }
 
 /**
- * The score of a node when choosing labels and when placed labels compete for room:
- * its weight (labelWeight) times its display scale (1 at the center, 0 at the rim) to
- * the power filter.labels.centerDistance. By default squared: heavy nodes near the center
- * first; 0: the weight alone. ρmax: relatednessMax of the frame's relatedness options,
- * when the caller has it (the ranking computes it once per frame).
+ * The priority of a node when choosing labels and when placed labels compete for room: the
+ * product of all label terms (filter.labels.terms): its weight (labelWeight: subtree,
+ * importance), the relatedness term of ρ over its largest possible value (0 … 1) and the
+ * centerDistance term of its display scale (1 at the center, 0 at the rim; by default
+ * squared: heavy nodes near the center first). ρmax: relatednessMax of the frame's
+ * relatedness options, when the caller has it (the ranking computes it once per frame).
  */
 export function labelPriority(ud:IUnitDisk, n:N, ρmax?:number) : number {
-    const p = ud.args.model.filter.labels.centerDistance
-    // filter.relatedness (experimental): × the relation to the center node, set by the culling
-    const rel = ud.args.model.filter.relatedness
-    // (with rel.ancestors the ancestors of the center node weakened by their level as a
-    // sibling branch there, labels only: the culling needs the path to the center)
+    const f = ud.args.model.filter, terms = f.labels.terms, rel = f.weights.relatedness
+    return priorityWith(n, termFunction(terms.importance), f.weights.importance, ud.cache ? ud.cache.relReference : undefined,
+        termFunction(terms.relatedness), rel, ρmax === undefined && rel ? relatednessMax(rel) : ρmax, termFunction(terms.centerDistance))
+}
+
+type Term = ((x:number)=> number) | null
+// labelPriority (labelWeight included) with what is the same for every node of a frame
+// handed in: the terms' functions, the importance and its reference, the relatedness
+// options and their largest ρ. The ranking asks them once per frame (until 2026-12-05 four
+// lookups of a term function per candidate).
+function priorityWith(n:N, ti:Term, importance:((n:N, ref?:N)=> number) | null | undefined, ref:N | undefined,
+                      tr:Term, rel:RelatednessOptions | null | undefined, ρmax:number, tc:Term) : number {
+    // (the subtree term: precalc.labelBase, once per tree, data/weights.ts)
+    let w = n.precalc.labelBase
+    if (ti && importance) {
+        const s = importance(n, ref)
+        if (s !== undefined && s !== null && !isNaN(s)) w *= ti(s)
+    }
+    // filter.weights.relatedness (experimental): the relation to the center node, set by the
+    // culling (with rel.ancestors the ancestors of the center node weakened by their level as
+    // a sibling branch there, labels only: the culling needs the path to the center)
     const m = <any>n
-    // (ρ over its largest possible value, boost or the largest of below: 0 … 1, the label
-    // priority a product of factors 0 … 1 when the score is one too; no change of ranking)
-    const ρ = !rel || !rel.labels || m.relatedness === undefined ? 1
-            : (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / (ρmax === undefined ? relatednessMax(rel) : ρmax)
-    const w = labelWeight(ud, n) * ρ
-    return p === 2 ? w * n.distScale * n.distScale : p === 0 ? w : w * Math.pow(n.distScale, p)
+    if (tr && rel && m.relatedness !== undefined) {
+        const ρ = (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / ρmax
+        w *= tr(ρ)
+    }
+    return tc ? w * tc(n.distScale) : w
 }

@@ -11,7 +11,7 @@ import { completeLayerOptions } from '../config/layer-options'
 import { LayerContext }        from '../view/layer'
 import { Projection }          from '../projection/projection'
 import { createProjection }    from '../projection'
-import { N, initNodeFields }   from '../data/n'
+import { N, initNodeFields, newPrecalc, newPathes, nodeFlags } from '../data/n'
 import { Path }                from '../state/path'
 import { computeWeights }      from '../data/weights'
 import { orderChildren }       from '../data/children-order'
@@ -127,11 +127,14 @@ export function initData(ht:Hypertree, d3h, t0, t1, dl) {
     ht.data = <N & d3.HierarchyNode<N>>d3
         .hierarchy(d3h)
         .each((n:any)=> {
+            // (the leaves too: d3.hierarchy sets children on inner nodes only, which gave
+            // leaves and inner nodes two object shapes; before every other field: one order)
+            if (!n.children) n.children = undefined
             n.globelhtid = globelhtid
             n.mergeId = ncount++
             n.data = n.data || {}
-            n.precalc = {}
-            n.pathes = {}
+            n.precalc = newPrecalc()
+            n.pathes = newPathes()
             n.layout = null
             n.layoutReference = null
             initNodeFields(n)                 // one object shape for every node (data/n.ts)
@@ -156,7 +159,7 @@ export function initData(ht:Hypertree, d3h, t0, t1, dl) {
 export function initTree(ht:Hypertree, t0 = 0, t1 = 0, t2 = performance.now(), nodecount = ht.data.descendants().length, dl = 0) {
     // (again: what the last initialization set goes, e.g. the icons of an initBFS
     // that is no longer there)
-    ht.data.each((n:any)=> { n.precalc = {}; n.layout = null })
+    ht.data.each((n:any)=> { n.precalc = newPrecalc(); n.layout = null })
 
     // the root wedge (layout.rootWedge) and the root in the center
     const startAngle    = ht.args.layout.rootWedge.orientation
@@ -205,6 +208,9 @@ export function updateLang_(ht:Hypertree, dl=0) : void {
     if (ht.data) {
         ht.data.each(n=> ht.args.lang.initBFS(ht, n))
         measureLabels(ht)
+        // what each node is, as bits (data/n.ts nodeFlags): after the data's and the labels'
+        // initBFS and the icons, which set the precalc fields the flags are made of
+        ht.data.each((n:N)=> { n.flags = nodeFlags(n) })
     }
 
     if (dl || !ht.langMeta) ht.langMeta = {

@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { sizeAt }          from './label-geometry'
-import { textImage, fontKey } from './label-layer'
+import { textImage, fontKey, TextImages, LINUX } from './label-layer'
 import { attrs, setAttr } from '../view/dom-write'
 import { GLContext, widthOf } from '../webgl/draw'
 
@@ -59,22 +59,24 @@ export class EmojiBackgroundLayer implements ILayer
 
     // the radius before the scale: half the larger side of the emoji's bitmap (the
     // emoji layer's, measured once per emoji), times padding
-    private radius(group:Element, d:N) : number {
-        const e = this.emojiArgs()
-        const linux = navigator.platform.includes('inux')
+    private radius(group:Element, d:N, e = this.emojiArgs(), images?:TextImages) : number {
         const text = e.text ? e.text(d) : d.precalc.icon
-        const image = text ? textImage(group, (e.className || 'caption') + (linux ? ' caption-icon' : ''), text, true) : undefined
+        const className = (e.className || 'caption') + (LINUX ? ' caption-icon' : '')
+        const image = !text ? undefined : images ? images.get(group, className, text, true) : textImage(group, className, text, true)
         const half = image ? Math.max(image.w, image.h) / 2 : .025
         return half * this.args.padding
     }
+    private images = new TextImages()           // (drawGL: the emojis' bitmaps without the DOM per emoji)
 
     // WebGL (view.renderer 'webgl'): the disks, as in svg
     public drawGL(gl:GLContext) : boolean {
-        const b = gl.batch, g = this.d3updatePattern.group, scale = this.emojiArgs().scale
+        const b = gl.batch, g = this.d3updatePattern.group, e = this.emojiArgs(), scale = e.scale
+        const images = this.images
+        images.begin(g)
         for (const d of layerData(this.view, this.args.data, this)) {
             const paint = gl.styles.paint(g, 'circle', this.args.className, this.args.fill(d), this.args.stroke(d))
             const k = sizeAt(this.view, scale, d) * 2, sw = widthOf(paint.width, 1)
-            b.disk(d.cache.re, d.cache.im, this.radius(g, d) * k, paint.fill, paint.stroke, paint.px ? sw : sw * k, paint.px)
+            b.disk(d.cache.re, d.cache.im, this.radius(g, d, e, images) * k, paint.fill, paint.stroke, paint.px ? sw : sw * k, paint.px)
         }
         return false
     }

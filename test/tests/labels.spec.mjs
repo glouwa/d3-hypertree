@@ -116,7 +116,8 @@ test('precalc.labelOnHover: only shown for the highlighted node and its path', a
     // inner nodes of depth 1..3: labels only on hover
     await page.evaluate(() => {
         harness.ht.data.each(n => { if (n.depth >= 1 && n.depth <= 3) n.precalc.labelOnHover = true })
-        harness.ht.update.transformation()
+        // (precalc changed while the tree runs: the nodes' flags again, and a frame)
+        harness.ht.api.refreshNodeFlags()
     })
     const depths = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(t => t.__data__.depth))
     expect((await depths()).filter(d => d >= 1 && d <= 3)).toEqual([])
@@ -139,7 +140,7 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
     const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 2, highlightLabel: true, highlightPathLabels: true } }
     await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
     await waitForStable(page)
-    await page.evaluate(() => { harness.ht.data.precalc.labelOnHover = true; harness.ht.update.transformation() })
+    await page.evaluate(() => { harness.ht.data.precalc.labelOnHover = true; harness.ht.api.refreshNodeFlags(harness.ht.data) })
     // the mouse on a leaf: its path (depth 5 … 1) is longer than the limit
     const t = await page.evaluate(() => {
         const n = harness.ht.unitdisk.cache.unculledNodes.find(n => n.depth === 5)
@@ -335,55 +336,57 @@ for (const layer of ['labels', 'labels-force', 'labels-placed']) {
     })
 }
 
-// filter.labels.score: the weight when choosing the labels (default: subtree weight);
-// undefined for a node falls back to the subtree weight
-test('filter.labels.score decides which nodes get a label', async ({ page }) => {
+// filter.weights.importance with the labels' term importance: the weight when choosing the
+// labels (with the subtree term off, the importance alone); undefined for a node leaves its
+// term out
+test('weights.importance with labels.terms.importance decides which nodes get a label', async ({ page }) => {
     const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 8 } }
     await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
     const shown = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.mergeId).sort())
     const before = await shown()
-    // a visible node without a label so far, light: chosen with a large score
+    // a visible node without a label so far, light: chosen with a large importance
     const target = await page.evaluate(ids => {
         const n = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.precalc.label && !ids.includes(n.mergeId) && n.cachep.r < .9)
             .sort((a, b) => a.precalc.cullingWeight - b.precalc.cullingWeight)[0]
-        harness.ht.args.filter.labels.score = x => x === n ? 1e9 : 1
+        harness.ht.configure({ filter: { weights: { importance: x => x === n ? 1e9 : 1 }, labels: { terms: { importance: { scale: 'pow', exponent: 1 } } } } })
         harness.ht.update.transformation()
         return n.mergeId
     }, before)
     await expect.poll(shown).toContain(target)
-    // undefined everywhere: as without labels.score
-    await page.evaluate(() => { harness.ht.args.filter.labels.score = () => undefined; harness.ht.update.transformation() })
+    // undefined everywhere: as without an importance
+    await page.evaluate(() => { harness.ht.args.filter.weights.importance = () => undefined; harness.ht.update.transformation() })
     await expect.poll(shown).toEqual(before)
 })
 
-// filter.labels.centerDistance: the score is labels.score × distScale^labels.centerDistance; 2 (default)
-// prefers the middle, 0 takes the weight alone: the labels move outward
-test('filter.labels.centerDistance 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
+// labels.terms.centerDistance: the priority is the weight × a term of distScale; pow 2 (default)
+// prefers the middle, null takes the weight alone: the labels move outward
+test('labels.terms.centerDistance null: the weight alone decides, more labels toward the rim', async ({ page }) => {
     const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 8 } }
     await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
-    // a score that grows toward the rim (deeper nodes heavier), so centerDistance matters
+    // a weight that grows toward the rim (deeper nodes heavier), so centerDistance matters:
+    // the importance alone (the subtree term off)
     const shown = () => page.evaluate(() => {
         const ns = [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__)
         return { ids: ns.map(n => n.mergeId).sort(), meanScale: ns.reduce((s, n) => s + n.distScale, 0) / ns.length }
     })
-    await page.evaluate(() => { harness.ht.args.filter.labels.score = n => 1 + n.depth; harness.ht.update.transformation() })
+    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { importance: n => 1 + n.depth }, labels: { terms: { subtree: null, importance: { scale: 'pow', exponent: 1 } } } } }); harness.ht.update.transformation() })
     await waitForStable(page)
     const near = await shown()
-    expect(await page.evaluate(() => harness.ht.args.filter.labels.centerDistance)).toBe(2)
-    // the scores as the library computes them (exported labelPriority)
+    expect(await page.evaluate(() => harness.ht.args.filter.labels.terms.centerDistance)).toEqual({ scale: 'pow', exponent: 2 })
+    // the priorities as the library computes them (exported labelPriority)
     const pr = await page.evaluate(() => {
         const ud = harness.ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
         const w = 1 + n.depth
-        harness.ht.configure({ filter: { labels: { centerDistance: 0 } } })
+        harness.ht.configure({ filter: { labels: { terms: { centerDistance: null } } } })
         const p0 = hyt.labelPriority(ud, n)
-        harness.ht.configure({ filter: { labels: { centerDistance: 2 } } })
+        harness.ht.configure({ filter: { labels: { terms: { centerDistance: { scale: 'pow', exponent: 2 } } } } })
         return { w, p0, p2: hyt.labelPriority(ud, n), d: n.distScale }
     })
     expect(pr.p0).toBeCloseTo(pr.w, 9)
     expect(pr.p2).toBeCloseTo(pr.w * pr.d * pr.d, 9)
-    await page.evaluate(() => harness.ht.configure({ filter: { labels: { centerDistance: 0 } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { labels: { terms: { centerDistance: null } } } }))
     await waitForStable(page)
     const far = await shown()
     expect(far.ids).not.toEqual(near.ids)

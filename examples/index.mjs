@@ -67,11 +67,11 @@ const namedValues = {
         'uniform':     n => 1,
         'leaves':      n => (isLeaf(n) ? 1 : 0),
     },
-    'filter.culling.weightFilter.weight': {
+    'filter.weights.subtree': {
         'uniform':     n => 1,
         'height²':     n => (isLeaf(n) ? 1 : n.height * n.height),
     },
-    'filter.labels.score': {
+    'filter.weights.importance': {
         'shallow first': n => 1 / (n.depth + 1),
         'data.value':    n => (n.data && typeof n.data.value === 'number' ? n.data.value : undefined),
     },
@@ -99,7 +99,7 @@ export default {
         playground: {
             doc:   'The playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center.',
             build: ()=> ({
-                filter:      { culling: { weightFilter: { visibleNodes: { min: 150, max: 750 } } } },
+                filter:      { culling: { count: { visibleNodes: { min: 150, max: 750 } } } },
                 layers:      { options: { emojis: { hidden: true } } },
                 interaction: { click: { action: 'goto' } },
             }),

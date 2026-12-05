@@ -42,8 +42,7 @@ export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'num
     children:      { doc: 'the number of its children', type: 'integer', of: n=> n.children ? n.children.length : 0 },
     leaves:        { doc: 'the number of leaves in its subtree (a leaf 1)', type: 'integer', of: leavesOf },
     layoutWeight:  { doc: 'its subtree\'s layout weight (layout.weight summed)', type: 'number', of: n=> n.precalc && n.precalc.layoutWeight },
-    visWeight:     { doc: 'its subtree\'s visual weight', type: 'number', of: n=> n.precalc && n.precalc.visWeight },
-    cullingWeight: { doc: 'its subtree\'s culling weight (filter.culling.weightFilter.weight summed)', type: 'number', of: n=> n.precalc && n.precalc.cullingWeight },
+    cullingWeight: { doc: 'its subtree\'s weight for the filters (filter.weights.subtree summed)', type: 'number', of: n=> n.precalc && n.precalc.cullingWeight },
     weightScale:   { doc: 'log of its subtree weight relative to the root\'s, 1 at the root, 0..1', type: 'number', of: n=> n.precalc && n.precalc.weightScale },
     distScale:     { doc: 'how far from the rim it is now: 1 in the middle, 0 at the rim (changes with every movement)', type: 'number', dynamic: true, of: n=> n.distScale },
     value:         { doc: 'the number in its data\'s field value (data.value)', type: 'number', of: n=> n.data && typeof (<any>n.data).value === 'number' ? (<any>n.data).value : NaN },
@@ -198,7 +197,8 @@ export function compileScales(model:any) : void {
     const walk = (o:any, depth:number)=> {
         if (depth > 12) return
         for (const k of Object.keys(o)) {
-            if (k === 'inactive') continue
+            // (the filters' terms are scales of a value, not of a node: filter/terms.ts builds them)
+            if (k === 'inactive' || k === 'terms') continue
             const v = o[k]
             if (isScaleSpec(v)) o[k] = scaleFunction(v)
             else if (v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype) walk(v, depth + 1)

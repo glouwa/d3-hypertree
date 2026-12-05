@@ -1,4 +1,4 @@
-import { N }               from '../data/n'
+import { N, F_EXIT }       from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
@@ -130,12 +130,20 @@ export class NodeLayer implements ILayer
     // a node's position and scale for the WebGL path: the numbers of the default transform,
     // or an own transform function's string parsed
     private place(d:N) : { tx:number, ty:number, s:number } {
-        if (DEFAULT_TRANSFORMS.has(this.args.transform)) return { tx: d.cache.re, ty: d.cache.im, s: this.view.model.draw.node.scale(d) }
         return translateScale(this.args.transform(d))
+    }
+    // whether option transform is the default one (asked once per function, not per node
+    // and frame: a WeakSet lookup each until 2026-12-05)
+    private transformAsked:Function | undefined
+    private transformIsDefault = false
+    private defaultTransform() : boolean {
+        const f = this.args.transform
+        if (f !== this.transformAsked) { this.transformAsked = f; this.transformIsDefault = DEFAULT_TRANSFORMS.has(f) }
+        return this.transformIsDefault
     }
     // the scale alone (the GPU tree: the nodes have no view position, the shader places them)
     private scaleOf(d:N) : number {
-        if (DEFAULT_TRANSFORMS.has(this.args.transform)) return this.view.model.draw.node.scale(d)
+        if (this.defaultTransform()) return this.view.model.draw.node.scale(d)
         return translateScale(this.args.transform(d)).s
     }
 
@@ -144,7 +152,7 @@ export class NodeLayer implements ILayer
     private classStrings:string[] = []
     private classesOf(d:N, lazy:boolean) : string {
         const bits = (d.parent ? 0 : 1)
-                   + ((!d.children || !d.children.length) && d.data && d.data.numLeafs ? 2 : 0)
+                   + (d.flags & F_EXIT ? 2 : 0)                    // (a leaf of the data with numLeafs: data/n.ts nodeFlags)
                    + (lazy && d.hasOutChildren ? 4 : 0)
                    + (showsState(this.args.highlight, d, 'highlight') ? 8 : 0)
                    + (showsState(this.args.selection, d, 'selection') ? 16 : 0)
@@ -167,8 +175,16 @@ export class NodeLayer implements ILayer
             const classes = this.classesOf(d, true)
             const lc = d.pathes && d.pathes.labelcolor
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
-            const t = this.place(d), sw = widthOf(paint.width, 1)
-            b.disk(t.tx, t.ty, this.radius(d) * t.s, paint.fill, paint.stroke, paint.px ? sw : sw * t.s, paint.px)
+            const sw = widthOf(paint.width, 1)
+            // (the default transform: the numbers directly, no object per node and frame)
+            if (this.defaultTransform()) {
+                const s = this.view.model.draw.node.scale(d)
+                b.disk(d.cache.re, d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px)
+            }
+            else {
+                const t = this.place(d)
+                b.disk(t.tx, t.ty, this.radius(d) * t.s, paint.fill, paint.stroke, paint.px ? sw : sw * t.s, paint.px)
+            }
         }
     }
 

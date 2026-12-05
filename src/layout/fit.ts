@@ -26,7 +26,13 @@ function reachAt(ht:FitHost, λ:number) : number {
     ht.updateLayoutPath_(ht.data)
     cacheUpdate(ht.unitdisk, ht.unitdisk.cache)
     const visible = ht.state.transformation.cache.unculledNodes || []
-    return visible.reduce((m, n)=> Math.max(m, n.layout && n.layout.zp ? n.layout.zp.r : 0), 0)
+    // (the radius from the position: layout.zp, its polar form, is gone since 2026-12-05)
+    let reach2 = 0
+    for (const n of visible) {
+        const z = n.layout && n.layout.z
+        if (z) reach2 = Math.max(reach2, z.re * z.re + z.im * z.im)
+    }
+    return Math.sqrt(reach2)
 }
 
 /**
@@ -124,6 +130,6 @@ export function findInitλ(ht:FitHost) : void {
         cacheUpdate(ht.unitdisk, ht.unitdisk.cache)
     }
     // the filter's magic settles now, so the first frame shows the final visible set
-    if (ht.args.filter.culling.weightFilter)
+    if (ht.args.filter.culling.count)
         settleMagic(ht.unitdisk, ht.unitdisk.cache)
 }

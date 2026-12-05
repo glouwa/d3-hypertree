@@ -76,7 +76,8 @@ export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined)=> {
     var w = d.precalc[cacheId]
     var h = .045
     console.assert(w)
-    const θ = θn ? θn.θ : d.cachep.θ
+    // (the angle of the node in the view from its position: n.cachep has no θ in the disk since 2026-12-05)
+    const θ = θn ? θn.θ : Math.atan2(d.cache.im, d.cache.re)
     const result = {
         re:(paddingLeftRight/2 + w/2) * Math.cos(θ) - w/2,
         im:(paddingTopBottom/2 + h/2) * Math.sin(θ) + h/3
@@ -88,7 +89,7 @@ export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined)=> {
 /** The offset of a label from its node: outward by the node radius, then its box beside the node. */
 export function labelOffset(ctx:LayerContext, d:N, cacheId = 'labelslen') : C {
     const r = ctx.model.draw.node.r(ctx.unitdisk, d) * d.distScale * 1.5
-    return CaddC(CptoCk({ θ: d.cachep.θ, r }), bboxOval(d, cacheId))
+    return CaddC(CptoCk({ θ: Math.atan2(d.cache.im, d.cache.re), r }), bboxOval(d, cacheId))
 }
 
 /** The direction away from the center (unit vector, view coordinates). */

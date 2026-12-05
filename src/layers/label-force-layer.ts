@@ -82,6 +82,7 @@ export class LabelForceLayer implements ILayer
     d3updatePattern: D3UpdatePattern
     d3updatePattern2: D3UpdatePattern
     name:            string
+    private lenKey:  string           // the precalc key of this layer's label widths (name + 'len', built once)
     needs = <const>['data', 'transform', 'style']
     private drawn:N[] = []            // the labels drawn: the data and the shrinking ones
     private transitions = new LabelTransitions(
@@ -130,6 +131,7 @@ export class LabelForceLayer implements ILayer
         this.view = view
         this.args = args
         this.name = name
+        this.lenKey = name + 'len'
     }
 
     private growth(n:N) { return this.transitions.growth(n) }
@@ -154,7 +156,7 @@ export class LabelForceLayer implements ILayer
     // the box's width (with the padding) and height at the label's size
     private dimsOf(n:N) : { w:number, h:number } {
         const k = this.size(n), ch = labelHeight(this.view)
-        const { w, h } = labelSize(n, this.name + 'len', ch, k)
+        const { w, h } = labelSize(n, this.lenKey, ch, k)
         return { w: w + paddingsFor(ch).lr * k / 2, h }
     }
     // the pinned root's label inside the view: moved toward the middle while a corner of
@@ -178,7 +180,10 @@ export class LabelForceLayer implements ILayer
 
     // the relaxation: labels in n.forcepoints = { x, y } (box center, view coordinates)
     private relax(iterations:number) {
-        const visible = new Set<N>(this.view.cache.unculledNodes || [])
+        // drawn in this frame: stamped by the filter (culling.ts acceptInto; until 2026-12-05
+        // a Set of all visible nodes built per frame to ask for some 30 labels)
+        const frameNo = this.view.cache.frameNo
+        const visible = { has: (n:N)=> n.shownAt === frameNo }
         const proj = this.view.projection
         // the layer's labels, once per relaxation (until 2026-12-02 asked twice: the whole
         // selection with filter.labels.pinned ran twice per frame)
@@ -196,7 +201,7 @@ export class LabelForceLayer implements ILayer
             const k = this.sizeOf(n)
             this.sizes.set(n, k)
             this.dims.set(n, this.dimsOf(n))
-            const { w, h } = labelSize(n, this.name + 'len', ch, k)
+            const { w, h } = labelSize(n, this.lenKey, ch, k)
             const r = restCenter(n, w, h, this.gap(n), proj)
             rest.push({ x: r.re, y: r.im })
             const t = this.transitions.target(n)
@@ -247,7 +252,7 @@ export class LabelForceLayer implements ILayer
 
     private labellen(d)
     {
-        return d.precalc[this.name+'len']||0
+        return d.precalc[this.lenKey]||0
     }
 
     // leaderLines 'auto': when the label is farther from its node than at its rest place

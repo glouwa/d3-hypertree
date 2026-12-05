@@ -10,7 +10,7 @@ test('the visible node set is final from the first frame', async ({ page }) => {
     for (let i = 0; i < 20; i++) await page.evaluate(() => harness.ht.update.transformation())
     expect(await visible()).toBe(first)
     // within visibleNodes (magic has only a wide internal safety bound)
-    const f = await page.evaluate(() => harness.ht.args.filter.culling.weightFilter)
+    const f = await page.evaluate(() => harness.ht.args.filter.culling.count)
     expect(first <= f.visibleNodes.max).toBe(true)
     expect(first >= f.visibleNodes.min).toBe(true)
 })
@@ -27,12 +27,12 @@ const withFilter = opt => opt.layers
     ? `${base}&${S.layers(opt.layers)}`
     : `${base}&${S.filter(opt)}`
 
-// The filter adapts weightFilter.magic by the factor alpha on every update, so it
+// The filter adapts count's magic by the factor alpha on every update, so it
 // needs several frames to converge; right after loading (no updates yet) it is
 // not settled. Run updates until magic and the visible node count stop changing,
 // with a fixed upper bound so the result stays deterministic.
 const settle = page => page.evaluate(() => {
-    const f = harness.ht.args.filter.culling.weightFilter
+    const f = harness.ht.args.filter.culling.count
     let last = '', same = 0
     for (let i = 0; i < 200 && same < 5; i++) {
         harness.ht.update.transformation()
@@ -73,10 +73,10 @@ const cases = [
     // culling.radius only culls nodes whose parent lies outside the focus area
     ['cullingRadius-0.9', { culling: { radius: 0.9 } }, (s, d) => expect(s.unculled).toBeLessThan(d.unculled)],
     ['cullingRadius-0.95', { culling: { radius: 0.95 } }, (s, d) => expect(s.unculled).toBeLessThanOrEqual(d.unculled)],
-    ['visibleNodes-small', { culling: { weightFilter: { visibleNodes: { min: 20, max: 40 } } } }, (s, d) => expect(s.unculled).toBeLessThan(d.unculled)],
+    ['visibleNodes-small', { culling: { count: { visibleNodes: { min: 20, max: 40 } } } }, (s, d) => expect(s.unculled).toBeLessThan(d.unculled)],
     // at this zoom the default already shows every node the focus and culling.radius
     // rules allow, so more can't appear
-    ['visibleNodes-large', { culling: { weightFilter: { visibleNodes: { min: 600, max: 900 } } } }, (s, d) => expect(s.unculled).toBeGreaterThanOrEqual(d.unculled)],
+    ['visibleNodes-large', { culling: { count: { visibleNodes: { min: 600, max: 900 } } } }, (s, d) => expect(s.unculled).toBeGreaterThanOrEqual(d.unculled)],
     ['focusExtension-1', { focus: { extension: 1 } }, () => {}],
     ['focusExtension-2.5', { focus: { extension: 2.5 } }, () => {}],
     ['maxFocusRadius-0.5', { focus: { maxRadius: 0.5 } }, () => {}],
@@ -112,7 +112,7 @@ test('weight: uniform node weights', async ({ page }, testInfo) => {
 // moved away from the center every node was then too light, nothing was drawn
 // (Coleoptera 16.1 in hypertree-of-life: 0 visible nodes).
 test('a flat tree: magic stops sinking when it hides nothing, the tree never gets empty', async ({ page }) => {
-    const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 100, max: 300 } } } })
+    const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 100, max: 300 } } } })
     await page.goto(`harness.html?gen=star&n=3000&${filterOpt}`)
     await page.waitForFunction(() => window.harness && harness.ht && harness.ht.unitdisk && harness.ht.unitdisk.cache && harness.ht.unitdisk.cache.unculledNodes)
     // many frames at the center
@@ -138,7 +138,7 @@ test('a flat tree: magic stops sinking when it hides nothing, the tree never get
 // Now it goes on by itself until the count is in the range, and then stops updating.
 test('zoomed in, dragged, zoomed out: the count comes back into visibleNodes by itself', async ({ page }) => {
     const errors = collectErrors(page)
-    const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 300, max: 400 } } } })
+    const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 300, max: 400 } } } })
     await openTree(page, `gen=nTree&depth=12&childs=2&${filterOpt}`)
     const box = await diskBox(page)
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2
@@ -168,7 +168,7 @@ test('zoomed in, dragged, zoomed out: the count comes back into visibleNodes by 
 
 test('far too many visible nodes: one frame jumps back into visibleNodes, even during a gesture', async ({ page }) => {
     const errors = collectErrors(page)
-    const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 150, max: 200 } } } })
+    const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 150, max: 200 } } } })
     await openTree(page, `gen=nTree&depth=6&childs=5&${filterOpt}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht, ud = ht.unitdisk
@@ -195,7 +195,7 @@ test('far too many visible nodes: one frame jumps back into visibleNodes, even d
 
 test('magic does not oscillate when one step jumps over the whole visibleNodes', async ({ page }) => {
     const errors = collectErrors(page)
-    const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 300, max: 500 } } } })
+    const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 300, max: 500 } } } })
     await openTree(page, `gen=nTree&depth=4&childs=6&${filterOpt}`)   // flipped 1555 / 259
     const counts = await page.evaluate(() => {
         const ht = harness.ht, out = []
@@ -205,5 +205,23 @@ test('magic does not oscillate when one step jumps over the whole visibleNodes',
     // after the first updates it stays put (no A, B, A, B ...)
     const tail = counts.slice(-6)
     expect(new Set(tail).size, counts.join(' ')).toBe(1)
+    expectNoErrors(errors)
+})
+
+// filter.focus: null (documented in the readme; until 2026-12-05 the filter read
+// focus.extension of null and threw): no focus circle, the count filter decides everywhere
+test('filter.focus null: no focus circle, no node drawn whatever its weight', async ({ page }) => {
+    const errors = collectErrors(page)
+    const count = { visibleNodes: { min: 80, max: 160 } }
+    await openTree(page, `gen=nTree&depth=6&childs=3&${S.filter({ culling: { count }, focus: null })}`)
+    const r = await page.evaluate(() => {
+        const c = harness.ht.unitdisk.cache
+        return { focus: harness.ht.args.filter.focus, focusR: c.focusR, focusCount: c.focusCount, visible: c.unculledNodes.length }
+    })
+    expect(r.focus).toBe(null)
+    expect(r.focusR).toBe(0)
+    expect(r.focusCount).toBe(0)
+    expect(r.visible).toBeGreaterThan(10)
+    expect(r.visible).toBeLessThanOrEqual(160)
     expectNoErrors(errors)
 })

@@ -64,8 +64,11 @@ export class StyleResolver
         if (!byClasses) byTag.set(tag, byClasses = new Map())
         let byInline = byClasses.get(classes)
         if (!byInline) byClasses.set(classes, byInline = new Map())
-        const k = !attrs && none(fill) && none(stroke) && none(strokeWidth) ? ''
-                : `${fill}|${stroke}|${strokeWidth}` + (attrs ? '|' + JSON.stringify(attrs) : '')
+        // (a fill alone, the frequent case of a layer's fill function: the string is the key,
+        // no template string per element and frame; a color contains no '|')
+        const k = attrs ? `${fill}|${stroke}|${strokeWidth}|` + JSON.stringify(attrs)
+                : none(strokeWidth) && none(stroke) ? (none(fill) ? '' : typeof fill === 'string' ? fill : String(fill))
+                : `${fill}|${stroke}|${strokeWidth}`
         let p = byInline.get(k)
         if (p) return p
         p = this.probe(group, tag, classes, fill, stroke, strokeWidth, attrs)

@@ -8,7 +8,7 @@ import { completeLayerOptions } from './config/layer-options'
 import { LayerContext }        from './view/layer'
 import { Projection }          from './projection/projection'
 import { createProjection }    from './projection'
-import { N }                   from './data/n'
+import { N, nodeFlags }        from './data/n'
 import { Path }                from './state/path'
 import { computeWeights }      from './data/weights'
 import { orderChildren }       from './data/children-order'
@@ -231,6 +231,18 @@ export class Hypertree
             }
         },
         selectQuery: (query:string, prop?:string)=> selection.selectQuery(this, query),
+        /**
+         * After a change of what a node is in its precalc while the tree runs (label,
+         * labelOnHover, icon, imageHref, clickable): its flags again (data/n.ts nodeFlags; all
+         * nodes without an argument) and a frame. The tree sets them itself when it is
+         * initialized and when the labels are (data.initBFS, lang.initBFS, setLanguage).
+         */
+        refreshNodeFlags: (n?:N)=> {
+            if (!this.data) return
+            if (n) n.flags = nodeFlags(n)
+            else this.data.each((m:N)=> { m.flags = nodeFlags(m) })
+            this.update.data()
+        },
         gotoHome: ()=>     new Promise((ok, err)=> this.animateTo(ok, err, { re:0, im:0 }, null)),
         /**
          * The tree waits for this promise before it shows anything and plays its start

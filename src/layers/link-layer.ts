@@ -6,7 +6,7 @@ import { setClass, setStyle, attrs } from '../view/dom-write'
 import { StateDisplay, showsState } from './state-display'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
-import { GLContext, strokePath, geodesicCurve, widthOf } from '../webgl/draw'
+import { GLContext, strokePath, widthOf } from '../webgl/draw'
 import type { GPULinkStyle } from '../webgl/gpu-tree'
 
 export type { ArcCurvature }
@@ -107,41 +107,53 @@ export class ArcLayer implements ILayer
     // links and paths clipped to the disk (the paths since 2026-12-04: their round ends and
     // faint edges reached beyond the rim; on the GPU the clip costs nothing, unlike svg's)
     public drawGL(gl:GLContext) : boolean {
-        const links = this.args.role !== 'paths'
-        // the links on a path last: above the others (as the svg's, moved to the end of the group)
-        const onPath = (d:N)=> links && (showsState(this.args.highlight, d, 'highlight') || showsState(this.args.selection, d, 'selection'))
-        const data = this.data(), path = data.filter(onPath)
-        // the whole tree from the GPU (in the tree's order), then the paths' links over it
-        // as in the filtered mode (they are visible nodes: their view positions are there)
-        if (links && gl.gpu) { this.drawGPU(gl); this.drawLinks(gl, path); return true }
-        this.drawLinks(gl, path.length ? data.filter(d=> !onPath(d)).concat(path) : data)
-        return true
-    }
-
-    // the links (or paths) of these nodes into the batch, each as one curve
-    private drawLinks(gl:GLContext, nodes:N[]) {
         const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
-        const poincare = this.view.projection.kind === 'poincare'
+        const poincare = this.view.projection.kind === 'poincare', curvature = this.args.curvature
+        const stroke = this.args.stroke, strokeWidth = this.args.strokeWidth
         // the class strings by state (bit 0 highlighted, bit 1 selected), built once
         const C = this.classStrings || (this.classStrings = links
             ? ['', ' highlighted', ' selected', ' highlighted selected'].map(s=> this.args.className + s)
             : ['', ' highlighted-path', ' selected-path', ' highlighted-path selected-path'].map(s=> this.args.className + s))
-        for (const d of nodes) {
-            let classes:string, stroke
-            if (links) {
-                classes = C[(showsState(this.args.highlight, d, 'highlight') ? 1 : 0) + (showsState(this.args.selection, d, 'selection') ? 2 : 0)]
-                stroke = (d.pathes && d.pathes.finalcolor) || this.args.stroke(d)
-            } else {
-                classes = C[(d.pathes && d.pathes.isPartOfAnyHighlightPath ? 1 : 0) + (d.pathes && d.pathes.isPartOfAnySelectionPath ? 2 : 0)]
-                stroke = d.pathes && d.pathes.finalcolor
-            }
-            const paint = gl.styles.paint(g, 'path', classes, undefined, stroke)
-            if (!paint.stroke) continue
-            const w = widthOf(paint.width, this.args.strokeWidth(d))
-            if (poincare && d.parent) b.curve(geodesicCurve(d.cache, d.parent.cache, this.args.curvature), w, paint.px, paint.stroke)
+        // one link (or path) into the batch as one curve; state: its two bits
+        const draw = (d:N, state:number)=> {
+            const paint = gl.styles.paint(g, 'path', C[state], undefined, links ? d.pathes.finalcolor || stroke(d) : d.pathes.finalcolor)
+            if (!paint.stroke) return
+            const w = widthOf(paint.width, strokeWidth(d))
+            const p = d.parent
+            // (the disk's arc from the two positions, no path string and no object: GLBatch.arc)
+            if (poincare && p) b.arc(d.cache.re, d.cache.im, p.cache.re, p.cache.im, curvature, w, paint.px, paint.stroke)
             else strokePath(b, this.path(d), w, paint.px, paint.stroke)
         }
+        const data = this.data()
+        if (!links) {
+            for (let i = 0; i < data.length; i++) {
+                const d = data[i]
+                draw(d, (d.pathes.isPartOfAnyHighlightPath ? 1 : 0) + (d.pathes.isPartOfAnySelectionPath ? 2 : 0))
+            }
+            return true
+        }
+        // the whole tree from the GPU (in the tree's order), then the paths' links over it
+        // as in the filtered mode (they are visible nodes: their view positions are there)
+        const gpu = !!gl.gpu
+        if (gpu) this.drawGPU(gl)
+        // The links: a link's state asked once (until 2026-12-05 up to three times per link
+        // and frame: for the order, its counterpart and the class). The links on a path last,
+        // above the others (as the svg's, moved to the end of the group).
+        const hm = this.args.highlight, sm = this.args.selection
+        const later = this.later, laterState = this.laterState
+        for (let i = 0; i < data.length; i++) {
+            const d = data[i]
+            const state = (showsState(hm, d, 'highlight') ? 1 : 0) + (showsState(sm, d, 'selection') ? 2 : 0)
+            if (state) { later.push(d); laterState.push(state) }
+            else if (!gpu) draw(d, 0)
+        }
+        for (let i = 0; i < later.length; i++) draw(later[i], laterState[i])
+        later.length = 0; laterState.length = 0
+        return true
     }
+    // drawGL's links on a path and their states (kept between frames, emptied after each)
+    private later:N[] = []
+    private laterState:number[] = []
 
     // view.webgl.nodes 'all': every link of the tree from the GPU tree; its color and its
     // width at distScale 1 (the shader scales it by the distance)

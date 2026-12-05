@@ -7,7 +7,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // filled by hasOutChildren and the node's lazy disk go together (2026-12-05: cells seemed to
 // blink without their dot).
 const TREE = `gen=nTree&depth=6&childs=3&${S.model({
-    filter: { culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } },
+    filter: { culling: { count: { visibleNodes: { min: 60, max: 120 } } } },
     layers: { options: { cells: { hidden: false, hideOnDrag: false } } },
 })}`
 

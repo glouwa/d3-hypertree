@@ -214,9 +214,11 @@ test('webgl nodes all: the highlight path\'s links and the highlighted node are 
         const st = harness.ht.unitdisk.layerStack, b = st.gl.batch
         // what the batch gets per layer in one frame (the GPU tree draws its own buffers)
         const counts = {}
-        const curve = b.curve.bind(b), disk = b.disk.bind(b)
+        // (a link in the disk is an arc from its two positions, GLBatch.arc; other curves through curve)
+        const curve = b.curve.bind(b), arc = b.arc.bind(b), disk = b.disk.bind(b)
         let layer = ''
         b.curve = (...a) => { counts[layer + ' curves'] = (counts[layer + ' curves'] || 0) + 1; return curve(...a) }
+        b.arc = (...a) => { counts[layer + ' curves'] = (counts[layer + ' curves'] || 0) + 1; return arc(...a) }
         b.disk = (...a) => { counts[layer + ' disks'] = (counts[layer + ' disks'] || 0) + 1; return disk(...a) }
         for (const l of st.glLayers) { const f = l.drawGL.bind(l); l.drawGL = ctx => { layer = l.name; return f(ctx) } }
         harness.ht.update.transformation()
@@ -268,7 +270,7 @@ test('webgl nodes all: the radial projections (the ball: equal-area) and stretch
     // a small tree the filter shows completely: the GPU tree draws the same picture (the disk
     // itself: about .88 of the pixels shared, the rectangle .75, by the antialiasing of thin links)
     await openTree(page, `gen=nTree&depth=4&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
-    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { visibleNodes: { min: 900, max: 1000 } } } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { count: { visibleNodes: { min: 900, max: 1000 } } } } }))
     for (const type of TYPES) {
         const r = await compare(type)
         expect({ type, size: Math.abs(r.all / r.filtered - 1) < .15, kept: r.kept > .55 }).toEqual({ type, size: true, kept: true })
@@ -276,7 +278,7 @@ test('webgl nodes all: the radial projections (the ball: equal-area) and stretch
     // a large tree, the filter at 60–100 nodes: the GPU tree draws many more (gans: its box
     // shows only the middle of the disk, where the filtered nodes are already all)
     await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
-    await page.evaluate(() => harness.ht.configure({ filter: { culling: { weightFilter: { visibleNodes: { min: 60, max: 100 } } } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { count: { visibleNodes: { min: 60, max: 100 } } } } }))
     for (const type of TYPES.filter(t => t !== 'gans')) {
         const r = await compare(type)
         expect({ type, more: r.all > r.filtered * 1.3 }).toEqual({ type, more: true })

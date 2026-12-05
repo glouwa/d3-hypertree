@@ -162,11 +162,14 @@ export class LabelLayer implements ILayer
 
     // WebGL (view.renderer 'webgl'): only as bitmaps (asImage: the emojis); text stays svg
     public canDrawGL() : boolean { return !!this.args.asImage }
+    private images = new TextImages()
     public drawGL(gl:GLContext) : boolean {
         const b = gl.batch, g = this.d3updatePattern.group, className = this.args.className
-        const linux = navigator.platform.includes('inux')
+        const emoji = this.args.kind === 'emoji', iconClass = LINUX && emoji ? className + ' caption-icon' : className
+        const images = this.images
+        images.begin(g)
         this.items().forEach((d:N, i:number, v:N[])=> {
-            const image = textImage(g, className + (linux && this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : ''), this.args.text(d), this.args.kind === 'emoji')
+            const image = images.get(g, d.precalc.icon ? iconClass : className, this.args.text(d), emoji)
             if (!image) return
             const p = this.place(d, i, v)
             b.sprite(image.href, p.x + p.k * image.x, p.y + p.k * image.y, p.k * image.w, p.k * image.h)
@@ -340,6 +343,35 @@ function drawText(font:{ family:string, ascent:number, descent:number }, text:st
     const inkLeft = m.actualBoundingBoxLeft || 0, inkWidth = (m.actualBoundingBoxRight || m.width) + inkLeft
     ctx.fillText(text, (canvas.width - inkWidth) / 2 + inkLeft, ascent)
     return canvas
+}
+
+/** Linux: an emoji's caption gets the class caption-icon (asked once, not per emoji and frame). */
+export const LINUX = typeof navigator !== 'undefined' && navigator.platform.includes('inux')
+
+/**
+ * The images of a layer's texts (textImage) kept by class and text for the svg's font
+ * size: a frame asks the DOM for that size once (begin) and finds an image drawn before
+ * without it. Until 2026-12-05 every emoji of every frame read ownerSVGElement and its
+ * style and built two key strings, in the emoji layer and again in its background layer.
+ */
+export class TextImages {
+    private font:string | undefined
+    private byClass = new Map<string, Map<string, { href:string, x:number, y:number, w:number, h:number }>>()
+    /** Once per frame before get: a new svg font size forgets the images (their size belongs to it). */
+    begin(group:Element) : void {
+        const font = fontKey(group)
+        if (font !== this.font) { this.font = font; this.byClass.clear() }
+    }
+    get(group:Element, className:string, text:string, centered:boolean) {
+        let byText = this.byClass.get(className)
+        if (!byText) this.byClass.set(className, byText = new Map())
+        let image = byText.get(text)
+        if (!image) {
+            image = textImage(group, className, text, centered)
+            if (image) byText.set(text, image)                          // (not yet rendered: asked again)
+        }
+        return image
+    }
 }
 
 export function textImage(group:Element, className:string, text:string, centered = false) {

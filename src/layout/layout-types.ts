@@ -13,6 +13,7 @@ import { N }                   from '../data/n'
 import { angleWeights, FAN_DEFAULTS } from '../data/fan-weight'
 import { registerTypedFamily } from '../config/typed'
 import { layoutBergé, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
+         angleShares, bergéLinkRadius,
          BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS } from './layouts'
 
 /** An own layout as a function: positions n (and with single false its subtree) at the zoom λ. */
@@ -43,6 +44,15 @@ export abstract class Layout {
 
     /** Positions n at the zoom λ; single: n alone (its parent placed), else its subtree. */
     abstract place(n:N, λ:number, single?:boolean) : void
+
+    /**
+     * Optional: how far place() would put n from its parent at the zoom λ, without placing
+     * it: the link's length as its radius seen from the parent, tanh(length / 2) (the parent
+     * placed; undefined: not known). The filter bounds a node's place in the view with it
+     * and places only the nodes it does not drop (filter/culling.ts, the walk's pre-test);
+     * without the method it places every node it looks at.
+     */
+    linkRadius?(n:N, λ:number) : number | undefined
 }
 
 /**
@@ -75,6 +85,8 @@ export class BergeLayout extends Layout {
         // the angle per node and the rows of the leaf children (data/fan-weight.ts)
         angleWeights(root, this.options.weight, this.options.multirow !== false,
                      { min: this.options.fanMin, divisor: this.options.fanRunDivisor })
+        // the children's parts of their parent's wedge (precalc.angleShare): place() reads them
+        root.each((n:N)=> angleShares(n))
         // the link lengths with rootLinkRamp: from rootLinkLength at the root's children to
         // 1 at the leaves (without: layoutBergé gives the root's children rootLinkLength)
         if (!this.options.rootLinkRamp) return
@@ -86,6 +98,11 @@ export class BergeLayout extends Layout {
         })
     }
     place(n:N, λ:number, single = false) { layoutBergé(n, λ, single, this.options) }
+    linkRadius(n:N, λ:number) : number | undefined {
+        // (the row of the staircase is in the wedge the parent gave when it was placed)
+        const w = n.parent && n.layout && n.layout.wedge
+        return w ? bergéLinkRadius(n, w.L, λ, this.options) : undefined
+    }
 }
 
 /** The tidy tree (Buchheim, d3.tree) in the root wedge: rings of depth × λ. */

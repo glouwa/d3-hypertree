@@ -10,7 +10,8 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.multirow', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
-        'filter.culling.weightFilter', 'filter.culling.weightFilter.visibleNodes', 'navigation.start', 'navigation.zoom.minFill',
+        'filter.culling.count', 'filter.culling.count.visibleNodes', 'filter.culling.terms.subtree', 'filter.culling.terms.relatedness',
+        'filter.labels.terms.subtree', 'filter.labels.terms.centerDistance', 'navigation.start', 'navigation.zoom.minFill',
         'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.multirow',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
@@ -20,8 +21,13 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'data.initBFS':                           'tree layers start frame',
         'data.loader':                            'data',
         'lang.initBFS':                           'lang',
-        'filter.culling.weightFilter':            'layout bounds start frame',   // the culling weights differ with and without it
-        'filter.culling.weightFilter.visibleNodes': 'frame',
+        'filter.culling.count':                   'frame',                       // the weights are summed with or without it (since 2026-12-05)
+        'filter.culling.count.visibleNodes': 'frame',
+        // the terms of the tree's static values are applied with the weights, once per node (2026-12-05)
+        'filter.culling.terms.subtree':           'layout bounds start frame',
+        'filter.culling.terms.relatedness':       'frame',
+        'filter.labels.terms.subtree':            'layout bounds start frame',
+        'filter.labels.terms.centerDistance':     'frame',
         'navigation.start':                       'start',
         'navigation.zoom.minFill':                'bounds frame',
         'draw.label.fontSize':                      'none',
@@ -48,7 +54,7 @@ for (const [name, base, change] of [
     ['layout type (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { type: 'buchheim' } }],
     ['Bergé rootLinkLength with its ramp (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { rootLinkLength: .2, rootLinkRamp: true } }],
     ['the root wedge (effect tree)', {}, { layout: { rootWedge: { angle: Math.PI } } }],
-    ['the weight filter switched off (the culling weights)', {}, { filter: { culling: { weightFilter: null } } }],
+    ['the count filter switched off', {}, { filter: { culling: { count: null } } }],
     ['minFill off after on (the configured bounds again)', { navigation: { zoom: { minFill: .9 } } }, { navigation: { zoom: { minFill: null } } }],
 ]) {
     test(`configure equals a fresh tree: ${name}`, async ({ page }) => {

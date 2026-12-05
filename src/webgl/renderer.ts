@@ -234,10 +234,19 @@ export class GLBatch
         L.length = k
     }
 
-    /** A convex polygon (x0, y0, x1, y1, …). */
-    polygon(pts:ArrayLike<number>, c:RGBA) {
-        if (!c || pts.length < 6) return
-        this.fan(pts.length / 2, i=> pts[2 * i], i=> pts[2 * i + 1], c)
+    /** A convex polygon (x0, y0, x1, y1, …); points: how many of them (default: all of pts; a buffer filled in part). */
+    polygon(pts:ArrayLike<number>, c:RGBA, points = pts.length / 2) {
+        if (!c || points < 3) return
+        // (the fan written out: no closure per polygon, the cells of a frame)
+        const L = this.polys, r = c[0], g = c[1], b = c[2], a = c[3]
+        let k = L.reserve(18 * (points - 2))
+        const d = L.data, x0 = pts[0], y0 = pts[1]
+        for (let i = 1; i < points - 1; i++) {
+            d[k++] = x0; d[k++] = y0; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+            d[k++] = pts[2 * i]; d[k++] = pts[2 * i + 1]; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+            d[k++] = pts[2 * i + 2]; d[k++] = pts[2 * i + 3]; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
+        }
+        L.length = k
     }
     /** A convex polygon given as [x, y] pairs (a voronoi cell: no copy into a flat array). */
     polygonPairs(pts:ArrayLike<[number, number]>, c:RGBA) {
@@ -245,9 +254,9 @@ export class GLBatch
         this.fan(pts.length, i=> pts[i][0], i=> pts[i][1], c)
     }
     /** A polyline (x0, y0, x1, y1, …) of this width (px: in css pixels, else view units). */
-    polyline(pts:ArrayLike<number>, width:number, px:boolean, c:RGBA, closed = false) {
-        if (!c || !(width > 0) || pts.length < 4) return
-        this.strip(pts.length / 2, i=> pts[2 * i], i=> pts[2 * i + 1], (px ? width * this.unitPerPx : width) / 2, c, closed)
+    polyline(pts:ArrayLike<number>, width:number, px:boolean, c:RGBA, closed = false, points = pts.length / 2) {
+        if (!c || !(width > 0) || points < 2) return
+        this.strip(points, i=> pts[2 * i], i=> pts[2 * i + 1], (px ? width * this.unitPerPx : width) / 2, c, closed)
     }
     /** A polyline given as [x, y] pairs. */
     polylinePairs(pts:ArrayLike<[number, number]>, width:number, px:boolean, c:RGBA, closed = false) {
@@ -266,6 +275,37 @@ export class GLBatch
                 : Math.max(1, Math.min(CURVE_SEGMENTS, Math.round(curveLength(k) / this.unitPerPx / 6)))
         const L = this.curves, d = L.data, i = L.reserve(CURVE_STRIDE)
         d[i] = k[0]; d[i+1] = k[1]; d[i+2] = k[2]; d[i+3] = k[3]; d[i+4] = k[4]; d[i+5] = k[5]; d[i+6] = k[6]
+        d[i+7] = n; d[i+8] = hw; d[i+9] = c[0]; d[i+10] = c[1]; d[i+11] = c[2]; d[i+12] = c[3]
+        L.length = i + CURVE_STRIDE
+    }
+    /**
+     * The disk arc from a to b for a curvature (projection/bend.ts diskArc, path-points.ts
+     * geodesicCurve: the same circle and sweep), written into the batch without an object:
+     * a link per visible node and frame (until 2026-12-05 twelve objects, two atan2 and
+     * three Math.hypot per link).
+     */
+    arc(ax:number, ay:number, bx:number, by:number, curvature:number, width:number, px:boolean, c:RGBA) {
+        if (!c || !(width > 0)) return
+        const hw = (px ? width * this.unitPerPx : width) / 2
+        // a line: the curve's control point the chord's middle, no sweep, one segment
+        let cx = (ax + bx) / 2, cy = (ay + by) / 2, sweep = 0, n = 1
+        if (curvature !== 0) {
+            // the circle through a and b on which the origin has the power 1 / curvature
+            const p = 1 / curvature, A = ax * ax + ay * ay, B = bx * bx + by * by, d2 = 2 * (ax * by - bx * ay)
+            const ox = -(ay * (p + B) - by * (p + A)) / d2, oy = (ax * (p + B) - bx * (p + A)) / d2
+            const ux = ax - ox, uy = ay - oy, r = Math.sqrt(ux * ux + uy * uy)
+            const mx = cx - ox, my = cy - oy
+            if (isFinite(r) && r <= 1000 && mx * mx + my * my >= 1e-24) {       // else (nearly) straight
+                const vx = bx - ox, vy = by - oy
+                sweep = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+                if (sweep !== 0) {
+                    cx = ox; cy = oy
+                    n = Math.max(1, Math.min(CURVE_SEGMENTS, Math.round(r * Math.abs(sweep) / this.unitPerPx / 6)))
+                }
+            }
+        }
+        const L = this.curves, i = L.reserve(CURVE_STRIDE), d = L.data
+        d[i] = ax; d[i+1] = ay; d[i+2] = bx; d[i+3] = by; d[i+4] = cx; d[i+5] = cy; d[i+6] = sweep
         d[i+7] = n; d[i+8] = hw; d[i+9] = c[0]; d[i+10] = c[1]; d[i+11] = c[2]; d[i+12] = c[3]
         L.length = i + CURVE_STRIDE
     }

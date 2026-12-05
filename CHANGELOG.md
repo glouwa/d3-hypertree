@@ -24,6 +24,41 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   branches above the weight filter's threshold; `angleKeep` lets the siblings shown stay
   against newcomers.
 
+### Changed
+
+- The filters' weights are **terms**: `filter.weights` defines the values (`subtree`,
+  `importance`, `relatedness`), `filter.culling.terms` and `filter.labels.terms` say with
+  which scale each one enters (a scale description such as `{ scale: 'pow', exponent: 2 }`
+  or `{ scale: 'symlog' }`, a function, or `null`); the product of the terms is the weight
+  the culling compares and the priority the labels are ranked by. Replaces
+  `filter.culling.weightFilter.weight` (now `weights.subtree`), `filter.labels.score` (now
+  `weights.importance` with the term `labels.terms.importance`), `filter.labels.centerDistance`
+  (now the term `labels.terms.centerDistance`) and `filter.relatedness` (now
+  `weights.relatedness` with the terms `relatedness` of the culling and the labels).
+- `filter.culling.count` (was `weightFilter`) holds only the count controller
+  (`visibleNodes`, `alpha`); `null` switches the culling by weight off while the weights
+  stay (the labels, the angle culling and the link widths keep them).
+- `filter.focus: null` switches the focus circle off.
+- `precalc.visWeight` is gone (it was a second copy of `layoutWeight`; the scale input too).
+- Faster frames, mostly in the filter and when zooming (about half the script time per frame on a large
+  tree). What you may notice:
+  - Code that changes `n.precalc.label`, `labelOnHover`, `icon`, `imageHref` or `clickable`
+    while the tree runs calls `ht.api.refreshNodeFlags(n)` afterwards (new).
+  - Fields of your own in `n.precalc` are set by name, the same ones in the same order for
+    every node.
+  - A change of `filter.culling.terms.subtree` / `importance` or
+    `filter.labels.terms.subtree` at runtime lays the tree out again.
+  - `cache.angleCulled` counts the siblings `filter.culling.minAngle` hid, no longer the
+    nodes of their subtrees.
+  - `n.layout.zp` is gone (use `n.layout.z`), and in the disk view `n.cachep.θ` is not
+    computed any more (`NaN`; the angle is `Math.atan2(n.cache.im, n.cache.re)`).
+  - A node the filter drops without looking at its place keeps the position of an earlier
+    zoom in `n.layout.z`; only nodes of `cache.unculledNodes` are laid out for the frame.
+  - With the WebGL renderer the cells layer asks `fill`, `stroke` and `strokeWidth` with
+    `{ data: node }` before the cell's polygon exists: read `d.data` there, not the points.
+  - A layout class may tell the filter a link's length without placing the node
+    (`linkRadius(n, λ)`, optional); the built-in Bergé layout does.
+
 ### Renamed
 
 The options take the names of CSS properties and SVG attributes where they correspond
@@ -47,6 +82,9 @@ to one, and one word per thing:
 
 - With the WebGL renderer, the hover and selection paths are clipped to the disk like the
   links.
+- `filter.focus: null` no longer throws.
+- `filter.culling.minAngle`: two siblings closer than the angle both stayed when their
+  links pointed to the left of the view; they compete like all others now.
 
 ---
 

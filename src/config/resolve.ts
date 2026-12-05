@@ -4,7 +4,7 @@
 // Merge rules (ModelOverlay):
 //   - plain objects merge, key by key
 //   - arrays, functions and class instances (a Transformation, a Projection) replace
-//   - null replaces: the option is off / unset (e.g. filter.culling.weightFilter: null)
+//   - null replaces: the option is off / unset (e.g. filter.culling.count: null)
 //   - undefined is ignored: the value so far stays
 //   - a typed entry ({ type, ...members }, config/typed.ts): a switch of the type keeps
 //     the members of the type before in inactive[<type>] and brings the new type's back;

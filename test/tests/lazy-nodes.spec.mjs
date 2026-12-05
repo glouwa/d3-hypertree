@@ -29,7 +29,7 @@ const state = page => page.evaluate(() => {
 test('red nodes: exactly the drawn nodes with hidden children, 1.2 times as large', async ({ page }) => {
     const errors = collectErrors(page)
     // a tree too large for visibleNodes: the filter hides children
-    const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } })
+    const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 60, max: 120 } } } })
     await openTree(page, `gen=nTree&depth=7&childs=3&${filterOpt}`)
     await waitForStable(page)
     const s = await state(page)
@@ -54,7 +54,7 @@ test('red nodes: exactly the drawn nodes with hidden children, 1.2 times as larg
 })
 
 test('nodes option lazyScale: 1 draws them as large as the others', async ({ page }) => {
-    const filterOpt = S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } })
+    const filterOpt = S.filter({ culling: { count: { visibleNodes: { min: 60, max: 120 } } } })
     const layers = S.layers({ nodes: { lazyScale: 1 } })
     await openTree(page, `gen=nTree&depth=7&childs=3&${filterOpt}&${layers}`)
     await waitForStable(page)

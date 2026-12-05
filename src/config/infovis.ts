@@ -10,7 +10,7 @@ export type ScaleType = 'linear' | 'sqrt' | 'log'
 
 // values from the structure of the tree (no own data needed)
 export const nodeValues : { [name:string]: NodeValue } = {
-    weight: n=> n.precalc.visWeight || 1,       // summed layout weight: leaves below the node
+    weight: n=> n.precalc.layoutWeight || 1,    // summed layout weight: leaves below the node
     depth:  n=> n.depth,
     height: n=> n.height,
     value:  n=> n.data && typeof n.data.value === 'number' ? n.data.value : NaN,   // own data: n.data.value

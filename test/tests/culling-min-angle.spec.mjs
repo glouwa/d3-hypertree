@@ -7,7 +7,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // parent has hidden children; the nodes on the way to the center node stay.
 // (no focus circle: inside it the angle hides nothing, so the angle's own rules show)
 const FOCUS = { extension: 0, maxRadius: 0 }
-const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { weightFilter: null }, focus: FOCUS })}`
+const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { count: null }, focus: FOCUS })}`
 
 // the smallest angle between two visible siblings the angle may hide (not exempt: not in
 // the focus circle or a child of a node in it, not on the center path), in degrees; the same
@@ -103,7 +103,7 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
 // (the filter admits leaves one after the other): with the preference the set of shown
 // children changes by additions only, no child is swapped for another in one step; without
 // it (angleKeep 1) the sweep's chain shifts and children are swapped
-const STAR = `gen=star&childs=400&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } }, minAngle: 4 }, focus: FOCUS })}`
+const STAR = `gen=star&childs=400&${S.filter({ culling: { count: { visibleNodes: { min: 60, max: 120 } }, minAngle: 4 }, focus: FOCUS })}`
 
 const swapsWhileZooming = async (page, keep) => {
     await page.evaluate(k => { harness.ht.configure({ filter: { culling: { angleKeep: k } } }); harness.ht.drawDetailFrame() }, keep)
@@ -156,7 +156,7 @@ test('culling angleKeep: the shown children of a fan stay while zooming; without
 // (a huge factor) nothing is protected and the inner siblings thin out as without the ratio
 // (measured by the rule, not by counts: the weight filter's count control reacts to what the
 // angle leaves and moves the visible set)
-const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } }, focus: FOCUS })}`
+const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { count: { visibleNodes: { min: 60, max: 120 } } }, focus: FOCUS })}`
 
 test('culling angleRatioAbove: the ratio protects only above the weight filter\'s threshold', async ({ page }) => {
     const errors = collectErrors(page)

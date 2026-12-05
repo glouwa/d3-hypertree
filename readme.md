@@ -174,6 +174,12 @@ in `n.precalc`.
         },
     },
 ```
+Two rules keep the tree fast with many nodes:
+- Fields of your own in `n.precalc` are set by name (`n.precalc.wiki = …`), the same ones
+  in the same order for every node (set `undefined` where a node has none).
+- After changing `label`, `labelOnHover`, `icon`, `imageHref` or `clickable` of a node
+  while the tree runs, call `ht.api.refreshNodeFlags(n)` (without an argument: all nodes).
+  The tree reads these fields when it is initialized and when the labels are.
 
 ### Label Size
 The labels' font size is a CSS size, in screen pixels whatever the projection (it shrinks
@@ -386,40 +392,50 @@ new hyt.Hypertree(
                 pointerRadius:  number                     // where the pointer acts: the capture circle, the clamp of drag and pinch (default .9)
             }
         }
-        filter: {
+        filter: {                                          // which nodes are drawn and which get a label (docs/dev/FILTER-CONCEPT.md)
+            weights: {                                     // the values the terms read
+                subtree:        (n)=> number               // the own weight, summed over the subtree (precalc.cullingWeight; default leaves 1, inner nodes height²)
+                importance:     null | (n, reference?)=> number   // an importance per node, not summed (the culling reads the largest in the subtree); default null
+                relatedness:    null | {                   // experimental: a factor ρ per frame by the relation in the tree to the center node (default null)
+                    up:             number[]               // the branch leaves the path to the center node 0, 1 (siblings), 2 (cousins) … levels above it
+                    beyond:         number                 // beyond the table: its last value × beyond per level more
+                    min:            number                 // the floor (e.g. .01): far relatives less likely, never impossible (else visibleNodes may be out of reach on deep trees)
+                    below:          number[]               // the center node's subtree: the center, its children, grandchildren …; deeper 1
+                    ancestors?:     boolean                // labels: the center's ancestors weakened by their level too (the culling keeps them: the path)
+                    named?:         boolean                // up counts only the levels with a name in the data (data.name), not every level (the Open Tree's unnamed MRCA levels)
+                    reference?:     'center' | 'middle' | 'majority'   // measured from the center node (default), the common ancestor of the visible nodes within middleRadius (default .5) of the view's center (steadier), or the deepest node below which most of them lie
+                    boost?, boostRadius?: number           // the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
+                }
+            }
             culling: {
                 radius:         number                     // nodes beyond it are hidden (default .99)
-                weightFilter:   null | {                   // null: no culling by weight
-                    weight:     (n)=> number
+                count:          null | {                   // the count controller; null: no culling by weight
                     visibleNodes: { min:number, max:number }   // number of visible nodes (target)
                     alpha:      number                       // adaptation step per update
+                }
+                terms: {                                   // the weight the threshold compares: the product of the terms that are on. A term: a scale of the slot's value ({ scale: 'pow', exponent: 2 }, { scale: 'symlog' }, with domain, range, clamp), a function of the value, or null (off)
+                    subtree:        Term                   // of precalc.cullingWeight (default { scale: 'pow', exponent: 1 })
+                    importance:     Term                   // of the largest weights.importance in the subtree (default null)
+                    relatedness:    Term                   // of ρ (default null)
                 }
                 minAngle:       null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter is hidden (default null)
                 angleWeightRatio: null | number            // with minAngle: hidden only when lighter than the other by more than this factor (default null: whatever the weights); never protects leaves
                 angleRatioAbove: null | number             // the ratio only where the heavier weighs this many times the weight filter's threshold (default null: everywhere)
                 angleKeep:      number                     // a sibling shown in the last frame counts this much heavier against a newcomer (default 1.5; 1: none)
             }
-            focus: {                                       // the focus circle: min(λ × extension, maxRadius)
+            focus: null | {                                // the focus circle: inside min(λ × extension, maxRadius) nothing is hidden by weight or angle; null: none
                 extension:      number
                 maxRadius:      number
             }
             labels: {                                      // which nodes get a label
-                score?:         (n:N, reference?:N)=> number   // default: the subtree weight; reference: the relatedness reference of the frame
-                centerDistance: number                     // how much the distance from the view's center lowers the score: score × distScale^centerDistance, distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim); 2 (default), 0: the score alone (more labels at the rim); no effect without a hyperbolic transformation
+                terms: {                                   // the label priority: the product of the terms that are on (a Term as in culling.terms)
+                    subtree:        Term                   // of precalc.cullingWeight (default { scale: 'pow', exponent: 1 })
+                    importance:     Term                   // of weights.importance(n, reference) (default null)
+                    relatedness:    Term                   // of ρ over its largest value (default null)
+                    centerDistance: Term                   // of distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim): how the distance from the view's center lowers the priority (default { scale: 'pow', exponent: 2 }; null: more labels at the rim); no effect without a hyperbolic transformation
+                }
                 rings:          null | { bounds:number[], max:number[] }   // experimental: the highlight path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
                 pinned:         null | ((candidates:N[], reference?:N, center?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; candidates: the visible labeled nodes, the root first, then the best first; center: the node in the center (its ancestors: the stem); default null
-            }
-            relatedness:        null | {                   // experimental: × a factor by the relation in the tree to the center node (default null)
-                up:             number[]                   // the branch leaves the path to the center node 0, 1 (siblings), 2 (cousins) … levels above it
-                beyond:         number                     // beyond the table: its last value × beyond per level more
-                min:            number                     // the floor (e.g. .01): far relatives less likely, never impossible (else visibleNodes may be out of reach on deep trees)
-                below:          number[]                   // the center node's subtree: the center, its children, grandchildren …; deeper 1
-                culling:        boolean                    // the culling weight × the factor
-                labels:         boolean                    // the label score × the factor
-                ancestors?:     boolean                    // labels: the center's ancestors weakened by their level too (the culling keeps them: the path)
-                named?:         boolean                    // up counts only the named levels (precalc.label), not every level (the Open Tree's unnamed MRCA levels)
-                reference?:     'center' | 'middle' | 'majority'   // measured from the center node (default), the common ancestor of the visible nodes within middleRadius (default .5) of the view's center (steadier), or the deepest node below which most of them lie
-                boost?, boostRadius?: number               // the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
             }
         }
         view: {                                            // how the plane is shown

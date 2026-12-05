@@ -10,9 +10,21 @@
 // create, a direct setAttribute) is not known, so the first call writes. An attribute
 // written here must not be written by other means afterwards.
 
+// the expando's name for a class, property or attribute: built once per name (until
+// 2026-12-05 a string concatenation per write call, thousands per frame)
+const keysOf = (prefix:string)=> {
+    const keys = new Map<string, string>()
+    return (name:string) : string => {
+        let k = keys.get(name)
+        if (k === undefined) keys.set(name, k = prefix + name)
+        return k
+    }
+}
+const classKey = keysOf('__class_'), styleKey = keysOf('__style_'), attrKey = keysOf('__attr_')
+
 /** The class on or off, if it changed since the last call for this element. */
 export function setClass(el:Element, name:string, on:any) : void {
-    const key = '__class_' + name, v = Boolean(on)
+    const key = classKey(name), v = Boolean(on)
     if ((el as any)[key] === v) return
     el.classList.toggle(name, v)
     ;(el as any)[key] = v
@@ -20,7 +32,7 @@ export function setClass(el:Element, name:string, on:any) : void {
 
 /** The inline style property (null, undefined or '' removes it), if it changed. */
 export function setStyle(el:Element, prop:string, value:any) : void {
-    const key = '__style_' + prop
+    const key = styleKey(prop)
     const v = value === null || value === undefined || value === '' ? null : String(value)
     if ((el as any)[key] === v) return
     const style = (el as HTMLElement | SVGElement as any).style as CSSStyleDeclaration
@@ -30,7 +42,7 @@ export function setStyle(el:Element, prop:string, value:any) : void {
 
 /** The attribute (null or undefined removes it), if it changed. */
 export function setAttr(el:Element, name:string, value:any) : void {
-    const key = '__attr_' + name
+    const key = attrKey(name)
     const v = value === null || value === undefined ? null : String(value)
     if ((el as any)[key] === v) return
     if (v === null) el.removeAttribute(name); else el.setAttribute(name, v)

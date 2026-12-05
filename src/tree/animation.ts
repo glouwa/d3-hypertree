@@ -20,7 +20,7 @@ import { Layout, createLayout } from '../layout/layout-types'
 import { keepTreeInView }      from '../interaction/view-bounds'
 import { createTransformation } from '../navigation/transformation'
 import { applyλBounds, findInitλ } from '../layout/fit'
-import { settleMagic }         from '../filter/culling'
+import { settleMagic, layoutNode } from '../filter/culling'
 import { overview, OverviewOptions, OverviewView } from '../layout/overview'
 import { πify }                from '../geometry/hyperbolic-math'
 import { C }                   from '../geometry/hyperbolic-math'
@@ -90,7 +90,9 @@ export function playStart(ht:Hypertree) : Promise<void> {
 export function layoutChain(ht:Hypertree, n:N, λ:number) : void {
     const chain:N[] = []
     for (let a = n; a; a = a.parent) chain.push(a)
-    for (let i = chain.length - 1; i >= 0; i--) ht.layout.place(chain[i], λ, true)
+    // (layoutNode: placed only where the stored layout is not valid for λ, and marked as
+    // laid out for it, so the frame's walk does not place the chain again)
+    for (let i = chain.length - 1; i >= 0; i--) layoutNode(ht, chain[i], λ)
 }
 
 export function updateLayoutPath_(ht:Hypertree, preservingnode:N) : void {
@@ -98,7 +100,10 @@ export function updateLayoutPath_(ht:Hypertree, preservingnode:N) : void {
     console.assert(!!preservingnode)
     const t0 = performance.now()
 
-    preservingnode.ancestors().reverse().forEach(n=> ht.layout.place(n, t.state.λ, true))
+    // (layoutNode, not layout.place: the layout's marks are set, the frame's walk finds the
+    // chain laid out for this λ; until 2026-12-05 it placed every node of it a second time)
+    const λ = t.state.λ
+    for (let a = preservingnode.ancestors(), i = a.length - 1; i >= 0; i--) layoutNode(ht, a[i], λ)
     t.state.P = CmulR(preservingnode.layout.z, -1) // set preserving node back to .... zero? no, orig pos?
     // the next frame's path search starts here: the one node whose chain was just
     // laid out for the new λ and that the caller keeps in place (wheel, pinch)

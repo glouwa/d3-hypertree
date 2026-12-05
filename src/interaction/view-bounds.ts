@@ -161,9 +161,24 @@ export function keepTreeInView(ud:ViewBoundsHost, force = false) : boolean {
     const nodes = ud.cache.unculledNodes, frameNo = ud.cache.frameNo
     if (kx.length < 2 * nodes.length + 2) { kx = new Float64Array(4 * nodes.length + 4); ky = new Float64Array(4 * nodes.length + 4) }
     let n = 0
-    const add = (p:C)=> { const f = 2 / (1 + p.re * p.re + p.im * p.im); kx[n] = p.re * f; ky[n] = p.im * f; n++ }
+    // The cone test of nearestHullPoint runs along with the points: as soon as a point lies
+    // behind the cone the others span, the center is inside the hull and the pass ends, in
+    // the middle of a tree after a few nodes. (Until 2026-12-05 every visible node was
+    // converted first and the test, with the same early end, ran afterwards.)
+    let inside = false, Rx = 0, Ry = 0, Lx = 0, Ly = 0
+    const addK = (x:number, y:number)=> {
+        kx[n] = x; ky[n] = y; n++
+        if (x * x + y * y < 1e-12) { inside = true; return }
+        if (n === 1) { Rx = Lx = x; Ry = Ly = y; return }
+        const cr = Rx * y - Ry * x, cl = x * Ly - y * Lx
+        if (cr >= 0 && cl >= 0) return
+        if (cr < 0 && cl < 0) { inside = true; return }
+        if (cr >= 0) { Lx = x; Ly = y } else { Rx = x; Ry = y }
+    }
+    const add = (p:C)=> { const f = 2 / (1 + p.re * p.re + p.im * p.im); addK(p.re * f, p.im * f) }
     add(diskPos(root))
     for (const node of nodes) {
+        if (inside) break
         if (node.isOut || node === root) continue
         const p = diskPos(node)
         if (!p) continue
@@ -190,14 +205,14 @@ export function keepTreeInView(ud:ViewBoundsHost, force = false) : boolean {
                 const here = -tu / tv, link = here * (tv + 1) / (-1 - tu)          // (the node, one link: both as e^(2·…))
                 const E = here * Math.pow(link, node.height || 1)
                 const t = isFinite(E) && link > 1 ? (E * tv + tu) / (1 + E) : tv
-                kx[n] = bx + t * dx; ky[n] = by + t * dy; n++
+                addK(bx + t * dx, by + t * dy)
             }
         }
     }
 
     // the hull's nearest point back in the Poincaré disk (z = k / (1 + √(1 − |k|²))); r: how
     // far the center is outside the hull (0: in it)
-    const q = nearestHullPoint(kx, ky, n)
+    const q = inside ? null : nearestHullPoint(kx, ky, n)
     const r2 = q ? q.x * q.x + q.y * q.y : 0, f = 1 / (1 + Math.sqrt(Math.max(0, 1 - r2)))
     const px = q ? q.x * f : 0, py = q ? q.y * f : 0, r = Math.hypot(px, py)
 
