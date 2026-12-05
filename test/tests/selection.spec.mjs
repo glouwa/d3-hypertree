@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } from './helpers.mjs'
 
-// Hover and selection (phase 2 step 8): the node state (n.hovered, n.selected) is set
+// Hover and selection (phase 2 step 8): the node state (n.highlighted, n.selected) is set
 // by strategies in model.interaction (hover, selection, maxSelections, clickAction);
 // the layers only show it.
 
@@ -59,19 +59,19 @@ test('selection "none": nothing can be selected', async ({ page }) => {
     expect(await selectEvents(page)).toEqual([])
 })
 
-test('highlightNode "mousehover" sets n.hovered on the node under the mouse; "none" hovers nothing', async ({ page }) => {
+test('highlightNode "mousehover" sets n.highlighted on the node under the mouse; "none" hovers nothing', async ({ page }) => {
     const hoverAt = async interaction => {
         await open(page, interaction)
         const box = await diskBox(page)
         await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.4, { steps: 3 })
         await page.waitForTimeout(250)
         return page.evaluate(() => ({
-            hovered: harness.ht.data.descendants().filter(n => n.hovered).length,
-            paths: harness.ht.state.pathes.filter(p => p.type === 'HoverPath').length,
+            highlighted: harness.ht.data.descendants().filter(n => n.highlighted).length,
+            paths: harness.ht.state.pathes.filter(p => p.type === 'HighlightPath').length,
             events: harness.events.filter(e => e.type === 'hover').length > 0 }))
     }
-    expect(await hoverAt({})).toEqual({ hovered: 1, paths: 1, events: true })
-    expect(await hoverAt({ highlight: { node: 'none' } })).toEqual({ hovered: 0, paths: 0, events: false })
+    expect(await hoverAt({})).toEqual({ highlighted: 1, paths: 1, events: true })
+    expect(await hoverAt({ highlight: { node: 'none' } })).toEqual({ highlighted: 0, paths: 0, events: false })
 })
 
 test('highlightNode "mousehover": onHoverNodeChange once per change, not on every mouse move', async ({ page }) => {
@@ -89,28 +89,28 @@ test('highlightNode "mousehover": onHoverNodeChange once per change, not on ever
     await page.waitForTimeout(200)
     const after = await page.evaluate(() => ({
         events: harness.events.filter(e => e.type === 'hover').map(e => e.id),
-        hovered: harness.ht.data.descendants().filter(n => n.hovered).length }))
-    expect(after).toEqual({ events: [undefined], hovered: 0 })
+        highlighted: harness.ht.data.descendants().filter(n => n.highlighted).length }))
+    expect(after).toEqual({ events: [undefined], highlighted: 0 })
 })
 
 test.describe('highlightNode "center"', () => {
     const state = page => page.evaluate(() => {
         const ht = harness.ht, c = ht.lastCenterNode
-        const hovered = ht.data.descendants().filter(n => n.hovered)
+        const highlighted = ht.data.descendants().filter(n => n.highlighted)
         return {
             center: c && c.mergeId,
-            hovered: hovered.map(n => n.mergeId),
-            paths: ht.state.pathes.filter(p => p.type === 'HoverPath').map(p => p.head.mergeId),
+            highlighted: highlighted.map(n => n.mergeId),
+            paths: ht.state.pathes.filter(p => p.type === 'HighlightPath').map(p => p.head.mergeId),
         }
     })
 
-    test('the center node is highlighted: n.hovered, the hover path, onHoverNodeChange', async ({ page }) => {
+    test('the center node is highlighted: n.highlighted, the highlight path, onHoverNodeChange', async ({ page }) => {
         const errors = collectErrors(page)
         await open(page, { highlight: { node: 'center' } })
         await page.waitForTimeout(300)
         const s = await state(page)
         expect(s.center).toBeDefined()
-        expect(s.hovered).toEqual([s.center])
+        expect(s.highlighted).toEqual([s.center])
         expect(s.paths).toEqual([s.center])
         expect(await page.evaluate(() => harness.events.filter(e => e.type === 'hover').map(e => e.id).pop())).toBe(s.center)
         expectNoErrors(errors)
@@ -147,12 +147,12 @@ test.describe('highlightNode "center"', () => {
         expect(await page.evaluate(() => harness.ht.unitdisk.isDraging)).toBe(true)
         const mid = during[during.length - 1]
         expect(mid.center).not.toBe(start.center)
-        expect(mid.hovered).toEqual([mid.center])
+        expect(mid.highlighted).toEqual([mid.center])
         expect(mid.paths).toEqual([mid.center])
         await page.mouse.up()
         await page.waitForTimeout(300)
         const end = await state(page)
-        expect(end.hovered).toEqual([end.center])
+        expect(end.highlighted).toEqual([end.center])
         // one onHoverNodeChange per change, each one a center node (onCenterNodeChange)
         const ev = await page.evaluate(() => harness.events.filter(e => e.type === 'hover' || e.type === 'center').map(e => [e.type, e.id]))
         const changes = ev.filter(([t]) => t === 'hover').map(([, id]) => id)
@@ -164,13 +164,13 @@ test.describe('highlightNode "center"', () => {
 })
 
 test.describe('highlightUpdate "settled"', () => {
-    const hovered = page => page.evaluate(() => harness.ht.data.descendants().filter(n => n.hovered).map(n => n.mergeId))
+    const highlighted = page => page.evaluate(() => harness.ht.data.descendants().filter(n => n.highlighted).map(n => n.mergeId))
 
     test('"center": not while dragging, when the view stands still', async ({ page }) => {
         const errors = collectErrors(page)
         await open(page, { highlight: { node: 'center', update: 'settled' } })
         await page.waitForTimeout(300)
-        const start = await hovered(page)
+        const start = await highlighted(page)
         expect(start).toEqual([await page.evaluate(() => harness.ht.lastCenterNode.mergeId)])
         const box = await diskBox(page)
         const cx = box.x + box.width / 2, cy = box.y + box.height / 2
@@ -179,10 +179,10 @@ test.describe('highlightUpdate "settled"', () => {
         for (let i = 1; i <= 12; i++) { await page.mouse.move(cx + i * box.width * .03, cy - i * box.height * .02); await page.waitForTimeout(30) }
         // the center node changed, the highlight did not
         expect(await page.evaluate(() => harness.ht.lastCenterNode.mergeId)).not.toBe(start[0])
-        expect(await hovered(page)).toEqual(start)
+        expect(await highlighted(page)).toEqual(start)
         await page.mouse.up()
         await page.waitForTimeout(400)
-        expect(await hovered(page)).toEqual([await page.evaluate(() => harness.ht.lastCenterNode.mergeId)])
+        expect(await highlighted(page)).toEqual([await page.evaluate(() => harness.ht.lastCenterNode.mergeId)])
         expectNoErrors(errors)
     })
 
@@ -191,9 +191,9 @@ test.describe('highlightUpdate "settled"', () => {
         const box = await diskBox(page)
         await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.4, { steps: 3 })
         await page.waitForTimeout(100)
-        expect(await hovered(page)).toEqual([])
+        expect(await highlighted(page)).toEqual([])
         await page.waitForTimeout(500)
-        expect((await hovered(page)).length).toBe(1)
+        expect((await highlighted(page)).length).toBe(1)
     })
 })
 
@@ -218,7 +218,7 @@ test('highlightLabelFallback "ancestor": a node without a label shows its ancest
 test.describe('layer highlight-marker', () => {
     const openMarker = (page, interaction = {}) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`
         + `&${S.interaction(interaction)}`
-        + `&${S.layers({ 'highlight-marker': { invisible: false, duration: 400 } })}`)
+        + `&${S.layers({ 'highlight-marker': { hidden: false, transition: 400 } })}`)
     const marker = page => page.evaluate(() => {
         const c = document.querySelector('circle.highlight-marker'), n = harness.ht.highlighted
         return { shown: !!c && c.style.display !== 'none', x: c && +c.getAttribute('cx'), y: c && +c.getAttribute('cy'),
@@ -258,8 +258,8 @@ test.describe('layer highlight-marker', () => {
             await page.waitForTimeout(400)
             return page.evaluate(() => {
                 const c = document.querySelector('circle.highlight-marker')
-                return { cell: document.querySelectorAll('.cell.hovered').length > 0, disk: !!c && c.style.display !== 'none',
-                         r: c ? +c.getAttribute('r') : 0, font: harness.ht.state.captionHeight / harness.ht.args.draw.caption.ratio }
+                return { cell: document.querySelectorAll('.cell.highlighted').length > 0, disk: !!c && c.style.display !== 'none',
+                         r: c ? +c.getAttribute('r') : 0, font: harness.ht.state.labelHeight / harness.ht.args.draw.label.lineHeight }
             })
         }
         const cell = await show('highlight.cell')

@@ -7,9 +7,9 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
 {
     className?: string,
     // radius at the center of the disk (a number or a function of the layer context, e.g.
-    // of ht.state.captionHeight), times the rim factor (draw.caption.shrinkAtRim) where it is
+    // of ht.state.labelHeight), times the rim factor (draw.label.shrinkAtRim) where it is
     r?:         number | ((ctx:LayerContext)=> number),
-    duration?:  number,       // ms of the way from the old to the new highlighted node (0: it jumps)
+    transition?:  number,       // ms of the way from the old to the new highlighted node (0: it jumps)
     // the colors, lambdas of the highlighted node (undefined: the theme's, class
     // highlight-marker)
     fill?:      (n:N)=> any,
@@ -33,11 +33,11 @@ export class HighlightMarkerLayer implements ILayer
 {
     static type : LayerType<HighlightMarkerLayerArgs> = {
         defaults: ()=> ({
-            invisible:  true,
+            hidden:  true,
             hideOnDrag: false,
             className:  'highlight-marker',
             r:          .012,
-            duration:   250,
+            transition:   250,
             fill:       n=> undefined,
             stroke:     n=> undefined,
         }),
@@ -78,14 +78,14 @@ export class HighlightMarkerLayer implements ILayer
     }
 
     private hidden() : boolean {
-        return this.args.invisible || (this.args.hideOnDrag && this.view.hypertree.isAnimationRunning())
+        return this.args.hidden || (this.args.hideOnDrag && this.view.hypertree.isAnimationRunning())
     }
 
     // the share of the way at time t (0..1): starts fast, stops softly
     private ease(t:number) : number { return 1 - Math.pow(1 - t, 3) }
 
     private progress() : number {
-        const d = this.args.duration || 0
+        const d = this.args.transition || 0
         return d <= 0 ? 1 : Math.min(1, (performance.now() - this.start) / d)
     }
 

@@ -129,20 +129,20 @@ export function infovisModel(o:InfovisOptions = {}) : any {
         layers: {
             // labels shrink like the links and disks
             options: {
-                'nodes':     { show: 'all', fill: colorOf('nodes'), hover: 'node' },
+                'nodes':     { show: 'all', fill: colorOf('nodes'), highlight: 'node' },
                 'link-arcs': { stroke: colorOf('links') },
-                'cells':     { invisible: false, fill: cells ? (p)=> cells(p && p.data) : undefined },
+                'cells':     { hidden: false, fill: cells ? (p)=> cells(p && p.data) : undefined },
                 'labels':    { background: colorOf('labels', .25) || false },
             },
         },
         draw: {
             node: {
-                radius: (ud, n:N)=> radius(n),
+                r: (ud, n:N)=> radius(n),
             },
             link: {
-                width: (n:N)=> width(n) * n.distScale,
+                strokeWidth: (n:N)=> width(n) * n.distScale,
             },
-            caption: {
+            label: {
                 shrinkAtRim: 'full',   // labels shrink like the links and disks
             },
         },
@@ -171,18 +171,18 @@ export function infovisEmojiModel(o:InfovisOptions = {}) : any {
             options: {
                 'nodes':     { fill: color },
                 'link-arcs': { stroke: color },
-                'path-arcs': { hover: 'none' },          // no hover path
-                'emojis':    { invisible: false, scale: sizeBy(value, [.7, 1.8], scale) },
-                'images':    { invisible: false },       // nodes with precalc.imageHref
+                'path-arcs': { highlight: 'none' },          // no highlight path
+                'emojis':    { hidden: false, scale: sizeBy(value, [.7, 1.8], scale) },
+                'images':    { hidden: false },       // nodes with precalc.imageHref
                 'labels':    { background: false },
             },
         },
         draw: {
             link: {
-                width: (n:N)=> width(n) * n.distScale,
+                strokeWidth: (n:N)=> width(n) * n.distScale,
                 curvature: 0,     // straight links
             },
-            caption: {
+            label: {
                 // straight links
                 shrinkAtRim: 'none',   // the emoji size shows the value only, not the distance
             },

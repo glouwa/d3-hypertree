@@ -7,7 +7,7 @@ export interface CellLayerArgs extends ILayerArgs
 {
     // whether the layer shows the interaction state (the events and callbacks
     // don't depend on it): the cell under the mouse, the cells of selected nodes
-    hover?:      boolean,
+    highlight?:      boolean,
     selection?:  boolean,
     fill?:       (d)=> any,
     stroke?:     (d)=> any,
@@ -58,19 +58,19 @@ export function insetPolygon(poly:[number, number][], h:number) : [number, numbe
     return out.length > 2 ? out : null
 }
 
-// the class strings of a cell by its state (bit 0 hovered, bit 1 selected), built once
-const CELL_CLASSES = ['cell lazy', 'cell lazy hovered', 'cell lazy selected', 'cell lazy hovered selected']
+// the class strings of a cell by its state (bit 0 highlighted, bit 1 selected), built once
+const CELL_CLASSES = ['cell lazy', 'cell lazy highlighted', 'cell lazy selected', 'cell lazy highlighted selected']
 
-// The voronoi cells of the clickable nodes (the click areas); invisible by default,
-// the themes color the hovered and selected cells.
+// The voronoi cells of the clickable nodes (the click areas); hidden by default,
+// the themes color the highlighted and selected cells.
 export class CellLayer implements ILayer
 {
     static type : LayerType<CellLayerArgs> = {
         defaults: ()=> ({
-            invisible:   true,
+            hidden:   true,
             hideOnDrag:  true,
             data:        'cells',
-            hover:       true,
+            highlight:       true,
             selection:   true,
             fill:        n=> undefined,
             stroke:      n=> undefined,
@@ -122,11 +122,11 @@ export class CellLayer implements ILayer
     // inline styles as in svg; clipped like the svg group
     public drawGL(gl:GLContext) : boolean {
         const b = gl.batch, g = this.d3updatePattern.group
-        const showHover = this.args.hover !== false, showSelection = this.args.selection !== false
+        const showHover = this.args.highlight !== false, showSelection = this.args.selection !== false
         for (const d of layerData(this.view, this.args.data, this)) {
             const n = d.data
             if (!n || d.length < 3) continue
-            const classes = CELL_CLASSES[(showHover && n.hovered ? 1 : 0) + (showSelection && n.selected ? 2 : 0)]
+            const classes = CELL_CLASSES[(showHover && n.highlighted ? 1 : 0) + (showSelection && n.selected ? 2 : 0)]
             // the colors: the layer's options and the theme only; a selected path colors
             // its links and labels, not the cells (the user, 2026-12-02: an application
             // that wants that writes it into its fill lambda)
@@ -155,16 +155,16 @@ export class CellLayer implements ILayer
                                     .style("stroke",       d=> this.args.stroke(d))
                                     .style("stroke-width", d=> this.args.strokeWidth(d)),
             // d is a voronoi polygon; d.data is its node. Only the cell of the node
-            // under the mouse is "hovered", and only cells of selected nodes are
+            // under the mouse is "highlighted", and only cells of selected nodes are
             // "selected" (not every cell on the path to them).
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=>  {
-                                    // the node state set by the interaction (n.hovered, n.selected)
-                                    const showHover = this.args.hover !== false
+                                    // the node state set by the interaction (n.highlighted, n.selected)
+                                    const showHover = this.args.highlight !== false
                                     const showSelection = this.args.selection !== false
                                     const fill = this.args.fill
                                     return s.each(function(d) {
-                                        setClass(this, 'hovered',  showHover && !!d.data.hovered)
+                                        setClass(this, 'highlighted',  showHover && !!d.data.highlighted)
                                         setClass(this, 'selected', showSelection && !!d.data.selected)
                                         setStyle(this, 'fill', fill(d))
                                     })

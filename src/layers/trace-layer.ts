@@ -11,7 +11,7 @@ export class TraceLayer implements ILayer
 {
     static type : LayerType<TraceLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:  true,
+            hidden:  true,
             hideOnDrag: true,
             data:       ()=> ctx.hypertree.state.traces,
         }),

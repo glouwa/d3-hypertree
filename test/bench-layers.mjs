@@ -23,7 +23,7 @@ const out = arg('out', 'bench-layers.json')
 
 const port = 4181
 const base = `http://localhost:${port}/test/harness.html?${tree}`
-const ALWAYS = ['interaction', 'interaction-2'] // needed to receive mouse events
+const ALWAYS = ['interaction', 'interaction'] // needed to receive mouse events
 
 // ---------------------------------------------------------------------------------------------
 // trace analysis: self time per category on the renderer main thread between two marks

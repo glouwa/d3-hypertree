@@ -19,11 +19,11 @@ export class SymbolLayer implements ILayer
 {
     static type : LayerType<SymbolLayerArgs> = {
         defaults: ()=> ({
-            invisible:  false,
+            hidden:  false,
             hideOnDrag: false,
             data:       'spezialNodes',
             transform:  (d:N)=> ` translate(${d.cache.re} ${d.cache.im}) scale(${d.dampedDistScale})`,
-            hover:      'path',
+            highlight:      'path',
             selection:  'path',
         }),
         create: (ctx, name, args)=> new SymbolLayer(ctx, name, args),
@@ -63,7 +63,7 @@ export class SymbolLayer implements ILayer
                                                               && d.data && d.data.numLeafs),
             // (written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) {
-                                        setClass(this, 'hovered',  showsState($this.args.hover, d, 'hover') && d.parent)
+                                        setClass(this, 'highlighted',  showsState($this.args.highlight, d, 'highlight') && d.parent)
                                         setClass(this, 'selected', showsState($this.args.selection, d, 'selection') && d.parent)
                                     }),
             updateTransform:   s=> attrs(attrs(s, "transform", d=> this.args.transform(d)), "d", d_star),

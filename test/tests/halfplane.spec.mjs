@@ -95,10 +95,10 @@ test('hover: the node under the pointer is the nearest one in the view', async (
     const r = await page.evaluate(t => {
         const u = harness.ht.unitdisk.cache.unculledNodes
         const nearest = u.reduce((a, b) => Math.hypot(b.cache.re - t.re, b.cache.im - t.im) < Math.hypot(a.cache.re - t.re, a.cache.im - t.im) ? b : a)
-        const hovered = u.find(n => n.hovered)
-        return { nearest: nearest.mergeId, hovered: hovered && hovered.mergeId }
+        const highlighted = u.find(n => n.highlighted)
+        return { nearest: nearest.mergeId, highlighted: highlighted && highlighted.mergeId }
     }, target)
-    expect(r.hovered).toBe(r.nearest)
+    expect(r.highlighted).toBe(r.nearest)
 })
 
 test('drag: the grabbed node follows the pointer', async ({ page }) => {
@@ -210,7 +210,7 @@ test('click with clickAction select selects the node under the pointer', async (
 })
 
 test('indicator circles: the image of |z| = r goes through the images of its points', async ({ page }) => {
-    const layers = S.layers({ 'focus-r': { invisible: false } })
+    const layers = S.layers({ 'focus-r': { hidden: false } })
     await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&${geometry}&${layers}`)
     await waitForStable(page)
     const worst = await page.evaluate(() => {

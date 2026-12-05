@@ -1,5 +1,5 @@
 // The highlighted node: what the node under the mouse or the center node shows (the
-// node state n.hovered, the hover path, the hover label, the highlight marker,
+// node state n.highlighted, the highlight path, the highlight label, the highlight marker,
 // highlight.onChange). The options of model.interaction.highlight (HighlightOptions):
 //
 //   node            'mousehover' | 'center' | 'none'   where it comes from
@@ -87,7 +87,7 @@ export class Highlight
 
     /**
      * Highlights n: when it changes the label fallback and the callback
-     * highlight.onChange, then the hover path (n.hovered). redraw: a style frame.
+     * highlight.onChange, then the highlight path (n.highlighted). redraw: a style frame.
      */
     set(n:N | undefined, redraw = true) {
         const h = this.ht.args.interaction.highlight
@@ -96,8 +96,8 @@ export class Highlight
             this.lendLabel(n)
             if (h.onChange) h.onChange(n)
         }
-        // unchanged: only if the hover path went away (selectQuery clears the paths)
-        else if (!n || this.ht.state.pathes.some(p=> p.type === 'HoverPath' && p.head === n))
+        // unchanged: only if the highlight path went away (selectQuery clears the paths)
+        else if (!n || this.ht.state.pathes.some(p=> p.type === 'HighlightPath' && p.head === n))
             return
         selection.setPathHead(this.ht, undefined, n)
         if (redraw) this.ht.update.pathes()
@@ -135,7 +135,7 @@ export class Highlight
     // highlight.labelFallback 'ancestor': a highlighted node without a label shows the
     // label of its nearest ancestor with one, with its measured widths (precalc.*len:
     // the same text), and gives it back when the highlight moves on. It counts as a
-    // labelOnHover label: never a permanent one, only as the hover label.
+    // labelOnHover label: never a permanent one, only as the highlight label.
     private lendLabel(n:N | undefined) {
         if (this.lent) {
             Object.assign(this.lent.n.precalc, this.lent.saved)

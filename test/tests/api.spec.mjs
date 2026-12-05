@@ -187,7 +187,7 @@ test('setPathHead: draws a path to the given node', async ({ page }) => {
     const r = await page.evaluate(() => {
         const n = harness.ht.data.children[1].children[0].children[1].children[0]
         harness.ht.api.setPathHead(harness.ht.state.pathes[0], n)
-        const onPath = harness.ht.data.descendants().filter(m => m.pathes && m.pathes.isPartOfAnyHoverPath)
+        const onPath = harness.ht.data.descendants().filter(m => m.pathes && m.pathes.isPartOfAnyHighlightPath)
         return { depth: n.depth, onPath: onPath.length, arcs: document.querySelectorAll('#path-arcs path').length }
     })
     expect(r.onPath).toBe(r.depth + 1)
@@ -209,7 +209,7 @@ test('selectQuery: highlights paths to all matching nodes', async ({ page }, tes
     expectNoErrors(errors)
 })
 
-// selectQuery replaces objects.pathes, including the hover path object the
+// selectQuery replaces objects.pathes, including the highlight path object the
 // interaction layer references; hovering must keep working anyway.
 test('hover still highlights a path after selectQuery', async ({ page }) => {
     await openTree(page, `file=fixtures/small.d3.json&${S.FILTER_OFF}`)
@@ -229,7 +229,7 @@ test('ripple: shows a ripple at the node and removes it when done', async ({ pag
     await openTree(page, 'gen=nTree&depth=6&childs=2')
     const shown = await page.evaluate(() => {
         const n = harness.ht.data.children[0]
-        const layer = harness.layer('interaction-2')
+        const layer = harness.layer('interaction')
         window.__rippleDone = new Promise(ok => layer.ripple(n, n.cache, ok))
         return document.querySelectorAll('.ripple-circle').length
     })

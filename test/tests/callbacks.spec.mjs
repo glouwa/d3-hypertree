@@ -72,7 +72,7 @@ test.describe('callbacks: mouse', () => {
         expect(await events(page, 'hold')).toEqual([])
     })
 
-    test('highlight.onChange: fires once per change of the hovered node', async ({ page }) => {
+    test('highlight.onChange: fires once per change of the highlighted node', async ({ page }) => {
         const errors = collectErrors(page)
         const [a, b] = await bigNodes(page)
         await page.mouse.move(a.x, a.y)

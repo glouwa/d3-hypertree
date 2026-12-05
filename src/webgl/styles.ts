@@ -1,5 +1,5 @@
 // The colors and widths of the WebGL renderer from the theme's CSS: the SVG layers get
-// them from CSS classes (.arc, .node.leaf, .hovered, …) and inline styles (a fill
+// them from CSS classes (.arc, .node.leaf, .highlighted, …) and inline styles (a fill
 // function's value, also var(--…)). Here a hidden probe element with the same tag, class
 // and inline style, in the layer's own group (so the theme's selectors match), is asked
 // once per combination (getComputedStyle); the result is kept until the styles change

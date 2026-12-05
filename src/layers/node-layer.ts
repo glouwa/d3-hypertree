@@ -10,7 +10,7 @@ import type { GPUNodeStyle } from '../webgl/gpu-tree'
 export interface NodeLayerArgs extends StateLayerArgs
 {
     className?:  string,
-    r?:          (d:N)=> number,       // the radius; default draw.node.radius
+    r?:          (d:N)=> number,       // the radius; default draw.node.r
     transform?:  (d:N)=> string,       // default: the node's position, scaled by draw.node.scale
     fill?:       (d)=> any,
     stroke?:     (d)=> any,
@@ -57,16 +57,16 @@ export class NodeLayer implements ILayer
 {
     static type : LayerType<NodeLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:   false,
+            hidden:   false,
             hideOnDrag:  false,
             className:   'node',
             show:        'innerleaves',
-            r:           (d:N)=> ctx.model.draw.node.radius(ctx.unitdisk, d),
+            r:           (d:N)=> ctx.model.draw.node.r(ctx.unitdisk, d),
             transform:   defaultTransform(ctx),
             fill:        n=> undefined,
             stroke:      n=> undefined,
             strokeWidth: n=> undefined,
-            hover:       'path',
+            highlight:       'path',
             selection:   'path',
             lazyScale:   1.2,
         }),
@@ -105,18 +105,18 @@ export class NodeLayer implements ILayer
     // WebGL (view.renderer 'webgl'): disks at the transform's position and scale, the
     // classes and inline styles as in svg (the stroke scales with the disk, as in svg)
     public drawGL(gl:GLContext) : boolean {
-        // the whole tree from the GPU (in the tree's order), then the hovered node over it as
+        // the whole tree from the GPU (in the tree's order), then the highlighted node over it as
         // in the filtered mode (when the GPU tree gives it a disk; a visible node: its view
         // position is there)
         if (gl.gpu && !this.args.data) {
             this.drawGPU(gl)
             const test = this.showTest()
-            for (const d of this.view.cache.unculledNodes) if (d.hovered && test(d)) this.drawDisk(gl, d)
+            for (const d of this.view.cache.unculledNodes) if (d.highlighted && test(d)) this.drawDisk(gl, d)
             return false
         }
-        // the hovered node last: above the others (as the svg's, moved to the end of its group)
-        const data = this.data(), hovered = data.filter(d=> d.hovered)
-        for (const d of hovered.length ? data.filter(d=> !d.hovered).concat(hovered) : data) this.drawDisk(gl, d)
+        // the highlighted node last: above the others (as the svg's, moved to the end of its group)
+        const data = this.data(), highlighted = data.filter(d=> d.highlighted)
+        for (const d of highlighted.length ? data.filter(d=> !d.highlighted).concat(highlighted) : data) this.drawDisk(gl, d)
         return false
     }
 
@@ -139,21 +139,21 @@ export class NodeLayer implements ILayer
         return translateScale(this.args.transform(d)).s
     }
 
-    // the class string of a node by its state bits (root, exit, lazy, hovered, selected),
+    // the class string of a node by its state bits (root, exit, lazy, highlighted, selected),
     // built once per combination (until 2026-12-02 five concatenations per node and frame)
     private classStrings:string[] = []
     private classesOf(d:N, lazy:boolean) : string {
         const bits = (d.parent ? 0 : 1)
                    + ((!d.children || !d.children.length) && d.data && d.data.numLeafs ? 2 : 0)
                    + (lazy && d.hasOutChildren ? 4 : 0)
-                   + (showsState(this.args.hover, d, 'hover') ? 8 : 0)
+                   + (showsState(this.args.highlight, d, 'highlight') ? 8 : 0)
                    + (showsState(this.args.selection, d, 'selection') ? 16 : 0)
         let s = this.classStrings[bits]
         if (s === undefined) {
             s = this.args.className + (bits & 1 ? ' root' : ' leaf')
             if (bits & 2) s += ' exit'
             if (bits & 4) s += ' lazy'
-            if (bits & 8) s += ' hovered'
+            if (bits & 8) s += ' highlighted'
             if (bits & 16) s += ' selected'
             this.classStrings[bits] = s
         }
@@ -215,13 +215,13 @@ export class NodeLayer implements ILayer
 
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) {
-                                    setClass(this, 'hovered',  showsState($this.args.hover, d, 'hover'))
+                                    setClass(this, 'highlighted',  showsState($this.args.highlight, d, 'highlight'))
                                     setClass(this, 'selected', showsState($this.args.selection, d, 'selection'))
                                     setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || $this.args.fill(d))
-                                    // the radius may follow the hover (draw.node.radius with
-                                    // n.hovered), and the hovered node lies above the others
+                                    // the radius may follow the hover (draw.node.r with
+                                    // n.highlighted), and the highlighted node lies above the others
                                     setAttr(this, 'r', $this.radius(d))
-                                    if (d.hovered && this.parentNode && this.parentNode.lastChild !== this) this.parentNode.appendChild(this)
+                                    if (d.highlighted && this.parentNode && this.parentNode.lastChild !== this) this.parentNode.appendChild(this)
                                 }),
 
             // (lazy was set only when a disk was created: a node that got or lost

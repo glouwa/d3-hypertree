@@ -151,7 +151,7 @@ export function initData(ht:Hypertree, d3h, t0, t1, dl) {
  * The loaded tree initialized: the root's wedge, the layout and its weights,
  * data.initBFS, the child order, the icons, the labels, the zoom bounds and the start
  * zoom. After loading (initData), and again without loading for the effect 'tree'
- * (data.initBFS, data.iconmap, layout.rootWedge changed; the caller keeps the view).
+ * (data.initBFS, data.icons, layout.rootWedge changed; the caller keeps the view).
  */
 export function initTree(ht:Hypertree, t0 = 0, t1 = 0, t2 = performance.now(), nodecount = ht.data.descendants().length, dl = 0) {
     // (again: what the last initialization set goes, e.g. the icons of an initBFS
@@ -178,10 +178,10 @@ export function initTree(ht:Hypertree, t0 = 0, t1 = 0, t2 = performance.now(), n
     ht.data.each(n=> ht.args.data.initBFS(ht, n))
     // layout.childOrder: after data.initBFS (which may reorder children)
     orderChildren(ht.data, ht.args.layout.childOrder)
-    // iconmap: an emoji per node name (or id), applied once
-    const iconmap = ht.args.data.iconmap
-    if (iconmap) ht.data.each(n=> {
-        const icon = iconmap[n.data.name] !== undefined ? iconmap[n.data.name] : iconmap[n.data.id]
+    // icons: an emoji per node name (or id), applied once
+    const icons = ht.args.data.icons
+    if (icons) ht.data.each(n=> {
+        const icon = icons[n.data.name] !== undefined ? icons[n.data.name] : icons[n.data.id]
         if (icon !== undefined) n.precalc.icon = icon
     })
     ht.modelMeta = {

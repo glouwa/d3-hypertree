@@ -23,8 +23,8 @@ export interface ArcLayerArgs extends StateLayerArgs
     role?:       ArcRole,
     curvature?:  ArcCurvature,          // 1 the geodesic, −1 a sphere's great circle, 0 straight; default draw.link.curvature
     stroke?:     (d)=> any,
-    strokeWidth?:(d)=> number,          // default draw.link.width
-    hover?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the hover path
+    strokeWidth?:(d)=> number,          // default draw.link.strokeWidth
+    highlight?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the highlight path
     selection?:  StateDisplay,   // same for the selection
 }
 
@@ -35,30 +35,30 @@ export class ArcLayer implements ILayer
 {
     static links : LayerType<ArcLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:   false,
+            hidden:   false,
             hideOnDrag:  false,
             data:        'links',
             className:   'arc',
             role:        'links',
             curvature:   ctx.model.draw.link.curvature,
             stroke:      n=> undefined,
-            strokeWidth: (d:N)=> ctx.model.draw.link.width(d),
-            hover:       'path',
+            strokeWidth: (d:N)=> ctx.model.draw.link.strokeWidth(d),
+            highlight:       'path',
             selection:   'path',
         }),
         create: (ctx, name, args)=> new ArcLayer(ctx, name, args),
     }
     static paths : LayerType<ArcLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:   false,
+            hidden:   false,
             hideOnDrag:  false,
             data:        'paths',
             className:   'arc',
             role:        'paths',
             curvature:   ctx.model.draw.link.curvature,
             stroke:      n=> undefined,
-            strokeWidth: (d:N)=> ctx.model.draw.link.width(d) + (.013 * d.dampedDistScale),
-            hover:       'path',
+            strokeWidth: (d:N)=> ctx.model.draw.link.strokeWidth(d) + (.013 * d.dampedDistScale),
+            highlight:       'path',
             selection:   'path',
         }),
         create: (ctx, name, args)=> new ArcLayer(ctx, name, args),
@@ -85,15 +85,15 @@ export class ArcLayer implements ILayer
         style:          ()=> this.args.role === 'paths' ? this.d3updatePattern.update.data() : this.d3updatePattern.update.style()
     }
 
-    // paths: layer options hover / selection false or 'none' leave out the hover path
+    // paths: layer options hover / selection false or 'none' leave out the highlight path
     // or the selection paths (other paths, e.g. a query, are always drawn)
     private data() : N[] {
         const nodes = layerData(this.view, this.args.data, this)
         if (this.args.role !== 'paths') return nodes
         const off = m=> m === false || m === 'none'
-        if (!off(this.args.hover) && !off(this.args.selection)) return nodes
+        if (!off(this.args.highlight) && !off(this.args.selection)) return nodes
         return nodes.filter(d=> d.pathes.partof.some(p=>
-            p.type === 'HoverPath'     ? !off(this.args.hover) :
+            p.type === 'HighlightPath'     ? !off(this.args.highlight) :
             p.type === 'SelectionPath' ? !off(this.args.selection) : true))
     }
 
@@ -109,7 +109,7 @@ export class ArcLayer implements ILayer
     public drawGL(gl:GLContext) : boolean {
         const links = this.args.role !== 'paths'
         // the links on a path last: above the others (as the svg's, moved to the end of the group)
-        const onPath = (d:N)=> links && (showsState(this.args.hover, d, 'hover') || showsState(this.args.selection, d, 'selection'))
+        const onPath = (d:N)=> links && (showsState(this.args.highlight, d, 'highlight') || showsState(this.args.selection, d, 'selection'))
         const data = this.data(), path = data.filter(onPath)
         // the whole tree from the GPU (in the tree's order), then the paths' links over it
         // as in the filtered mode (they are visible nodes: their view positions are there)
@@ -122,17 +122,17 @@ export class ArcLayer implements ILayer
     private drawLinks(gl:GLContext, nodes:N[]) {
         const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
         const poincare = this.view.projection.kind === 'poincare'
-        // the class strings by state (bit 0 hovered, bit 1 selected), built once
+        // the class strings by state (bit 0 highlighted, bit 1 selected), built once
         const C = this.classStrings || (this.classStrings = links
-            ? ['', ' hovered', ' selected', ' hovered selected'].map(s=> this.args.className + s)
-            : ['', ' hovered-path', ' selected-path', ' hovered-path selected-path'].map(s=> this.args.className + s))
+            ? ['', ' highlighted', ' selected', ' highlighted selected'].map(s=> this.args.className + s)
+            : ['', ' highlighted-path', ' selected-path', ' highlighted-path selected-path'].map(s=> this.args.className + s))
         for (const d of nodes) {
             let classes:string, stroke
             if (links) {
-                classes = C[(showsState(this.args.hover, d, 'hover') ? 1 : 0) + (showsState(this.args.selection, d, 'selection') ? 2 : 0)]
+                classes = C[(showsState(this.args.highlight, d, 'highlight') ? 1 : 0) + (showsState(this.args.selection, d, 'selection') ? 2 : 0)]
                 stroke = (d.pathes && d.pathes.finalcolor) || this.args.stroke(d)
             } else {
-                classes = C[(d.pathes && d.pathes.isPartOfAnyHoverPath ? 1 : 0) + (d.pathes && d.pathes.isPartOfAnySelectionPath ? 2 : 0)]
+                classes = C[(d.pathes && d.pathes.isPartOfAnyHighlightPath ? 1 : 0) + (d.pathes && d.pathes.isPartOfAnySelectionPath ? 2 : 0)]
                 stroke = d.pathes && d.pathes.finalcolor
             }
             const paint = gl.styles.paint(g, 'path', classes, undefined, stroke)
@@ -149,7 +149,7 @@ export class ArcLayer implements ILayer
         const g = this.d3updatePattern.group, f = gl.gpu!
         const style:GPULinkStyle = n=> {
             let classes = this.args.className
-            if (showsState(this.args.hover, n, 'hover')) classes += ' hovered'
+            if (showsState(this.args.highlight, n, 'highlight')) classes += ' highlighted'
             if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
             const paint = gl.styles.paint(g, 'path', classes, undefined, (n.pathes && n.pathes.finalcolor) || this.args.stroke(n))
             if (!paint.stroke) return null
@@ -167,26 +167,26 @@ export class ArcLayer implements ILayer
         const args = this.args
         const style = this.args.role === 'paths'
             ? (s)=> s.each(function(d) {
-                        setClass(this, 'hovered-path',  d.pathes && d.pathes.isPartOfAnyHoverPath)
+                        setClass(this, 'highlighted-path',  d.pathes && d.pathes.isPartOfAnyHighlightPath)
                         setClass(this, 'selected-path', d.pathes && d.pathes.isPartOfAnySelectionPath)
                         setStyle(this, 'stroke', d.pathes && d.pathes.finalcolor)
                     })
             : (s)=> s.each(function(d) {
                         setStyle(this, 'stroke', (d.pathes && d.pathes.finalcolor) || args.stroke(d))
-                        const hovered = showsState(args.hover, d, 'hover'), selected = showsState(args.selection, d, 'selection')
-                        setClass(this, 'hovered',  hovered)
+                        const highlighted = showsState(args.highlight, d, 'highlight'), selected = showsState(args.selection, d, 'selection')
+                        setClass(this, 'highlighted',  highlighted)
                         setClass(this, 'selected', selected)
                         // a link on a path above the others (the end of the group; moved only
                         // when a link off the paths follows it: once per change of the paths)
                         const next = this.nextElementSibling
-                        if ((hovered || selected) && next && !next.classList.contains('hovered') && !next.classList.contains('selected'))
+                        if ((highlighted || selected) && next && !next.classList.contains('highlighted') && !next.classList.contains('selected'))
                             this.parentNode.appendChild(this)
                     })
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
             // the links' group clipped to the disk. The paths' group not in svg: clipped as a whole,
-            // every change of the hover path rastered it again (the longest frame twice as long,
+            // every change of the highlight path rastered it again (the longest frame twice as long,
             // 28-34 ms instead of 15-20, measured 2026-12-04); in WebGL it is (drawGL)
             clip:              this.args.role === 'links' ? '#circle-clip' + this.view.model.view.clipRadius : undefined,
             data:              ()=> this.data(),

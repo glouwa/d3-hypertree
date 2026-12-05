@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// draw.caption.size: the labels' font size as a CSS size or a function of the node, in
+// draw.label.fontSize: the labels' font size as a CSS size or a function of the node, in
 // screen pixels whatever the projection; kept on resize, lang change and configure.
 
 // the size a caption at scale 1 has on the screen: the svg's font size times the
@@ -13,12 +13,12 @@ const probePx = page => page.evaluate(() => {
     return parseFloat(svg.style.fontSize) * .002 * Math.hypot(m.a, m.b)
 })
 
-test('caption.size: a caption has that size on the screen; kept when the element is resized; changed by configure', async ({ page }) => {
+test('label.fontSize: a label has that size on the screen; kept when the element is resized; changed by configure', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ caption: { size: '14px' } })}`)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ label: { fontSize: '14px' } })}`)
     await page.waitForTimeout(200)
     expect(await probePx(page)).toBeCloseTo(14, 1)
-    const h = await page.evaluate(() => harness.ht.state.captionHeight)
+    const h = await page.evaluate(() => harness.ht.state.labelHeight)
     // the element half as wide (and the svg in it, as in a page with a fluid layout): the
     // disk smaller, the captions keep their size
     await page.evaluate(() => {
@@ -28,9 +28,9 @@ test('caption.size: a caption has that size on the screen; kept when the element
     })
     await page.waitForTimeout(400)
     expect(await probePx(page)).toBeCloseTo(14, 1)
-    expect(await page.evaluate(() => harness.ht.state.captionHeight)).toBeGreaterThan(h * 1.5)
+    expect(await page.evaluate(() => harness.ht.state.labelHeight)).toBeGreaterThan(h * 1.5)
     // configure: another size, in another CSS unit (rem: the root's font, 16 px)
-    await page.evaluate(() => harness.ht.configure({ draw: { caption: { size: '1.25rem' } } }))
+    await page.evaluate(() => harness.ht.configure({ draw: { label: { fontSize: '1.25rem' } } }))
     expect(await probePx(page)).toBeCloseTo(20, 1)
     expectNoErrors(errors)
 })
@@ -63,7 +63,7 @@ test('caption.size by default: 12 px on the screen', async ({ page }) => {
     expect(await probePx(page)).toBeCloseTo(12, 1)
 })
 
-test('caption.size as a function: per node a factor in the label\'s transform; css.var reads a CSS variable, again when the lang changes', async ({ page }) => {
+test('label.fontSize as a function: per node a factor in the label\'s transform; css.var reads a CSS variable, again when the lang changes', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=nTree&depth=3&childs=2&labels=1')
     await page.waitForTimeout(200)
@@ -72,7 +72,7 @@ test('caption.size as a function: per node a factor in the label\'s transform; c
         const style = document.createElement('style')
         style.textContent = '#tree:lang(zh) { --script: 1.2 }'
         document.head.appendChild(style)
-        harness.ht.configure({ draw: { caption: { size: (n, css) => `${10 * css.var('--script', 1) * (n.children ? 1 : 1.5)}px` } } })
+        harness.ht.configure({ draw: { label: { fontSize: (n, css) => `${10 * css.var('--script', 1) * (n.children ? 1 : 1.5)}px` } } })
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         const k = n => { const t = [...document.querySelectorAll('text.caption')].find(e => e.__data__ === n); const m = t && /scale\(([\d.e-]+)\)/.exec(t.getAttribute('transform')); return m ? parseFloat(m[1]) / (n.dampedDiskDistScale || n.dampedDistScale) : null }
         const leaf = harness.ht.unitdisk.cache.unculledNodes.find(n => !n.children && [...document.querySelectorAll('text.caption')].some(e => e.__data__ === n))
@@ -92,7 +92,7 @@ test('on Linux and Android a text label keeps its font when its node has an emoj
     const errors = collectErrors(page)
     // Android reports 'Linux …' as its platform
     await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }))
-    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1&icons=1&' + S.layers({ 'labels-force': { invisible: false } }))
+    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1&icons=1&' + S.layers({ 'labels-force': { hidden: false } }))
     const r = await page.evaluate(() => {
         const texts = [...document.querySelectorAll('[id="labels-force"] text')].filter(t => t.__data__ && t.__data__.precalc.icon)
         return { withIcon: texts.length, emojiFont: texts.filter(t => t.classList.contains('caption-icon')).length }

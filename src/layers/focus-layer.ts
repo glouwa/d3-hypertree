@@ -16,7 +16,7 @@ export class FocusLayer implements ILayer
 {
     static type : LayerType<FocusLayerArgs> = {
         defaults: ()=> ({
-            invisible:  true,
+            hidden:  true,
             hideOnDrag: true,
             className:  'focus-circle',
             r:          ()=> 1,

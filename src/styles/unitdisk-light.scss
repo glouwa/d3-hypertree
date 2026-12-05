@@ -59,18 +59,18 @@ $nodeStroke:    #90caf9;
             fill: rgba(#fff, .76);
         }
 
-        // hovered label: no transparency, a border
+        // highlighted label: no transparency, a border
         .caption-hover {
             fill: #fff;
             stroke: rgb(25, 94, 4);
         }
         // the disk under an emoji (layer emoji-backgrounds): transparent like the label
-        // backgrounds, with the border of the hovered label's box
+        // backgrounds, with the border of the highlighted label's box
         .emoji-background {
             fill: rgba(#fff, .76);
             stroke: rgb(25, 94, 4);
         }
-        // (the hovered label's text had an opaque white outline here: on its white box it
+        // (the highlighted label's text had an opaque white outline here: on its white box it
         // only cut the box's border; labels on a box have none, unitdisk.scss, 2026-12-01)
 
         .label-link {
@@ -104,11 +104,11 @@ $nodeStroke:    #90caf9;
         .exit.cell      { stroke: rgba(darken($exitcolor, 95%), .9); fill: rgba(lighten($exitcolor, 0%), .05);    }
         .exit.node      { stroke: rgba(darken($exitcolor, 50%), .5);                                              }
  
-        //.hovered        { stroke: $hovercolor;                       fill: lighten($hovercolor, 25%);             }
-        .hovered.arc    { stroke: $hovercolor;                                                           }
-        .hovered-path.arc { stroke: rgba($hovercolor, .8);                                        }
-        .hovered.cell   { stroke: lighten($hovercolor, 27%);         fill: rgba(lighten($hovercolor, 0%), .15);   }
-        .hovered.node   { stroke: darken($hovercolor, 10%);                                                       }
+        //.highlighted        { stroke: $hovercolor;                       fill: lighten($hovercolor, 25%);             }
+        .highlighted.arc    { stroke: $hovercolor;                                                           }
+        .highlighted-path.arc { stroke: rgba($hovercolor, .8);                                        }
+        .highlighted.cell   { stroke: lighten($hovercolor, 27%);         fill: rgba(lighten($hovercolor, 0%), .15);   }
+        .highlighted.node   { stroke: darken($hovercolor, 10%);                                                       }
         // the disk on the highlighted node (layer highlight-marker, off by default)
         .highlight-marker { fill: rgba($hovercolor, .55); stroke: rgba($hovercolor, .9); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
  

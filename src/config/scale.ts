@@ -2,7 +2,7 @@
 // factor, a color) can be a plain object instead of a function, a d3 scale of a value of the
 // node:
 //
-//     draw.node.radius: { scale: 'sqrt', input: 'leaves', domain: [1, 500], range: [.004, .02], clamp: true }
+//     draw.node.r: { scale: 'sqrt', input: 'leaves', domain: [1, 500], range: [.004, .02], clamp: true }
 //
 // After every resolve and configure (compileScales) such an object becomes the function the
 // layers call, built with d3-scale itself (so it computes what d3 computes); the function
@@ -145,7 +145,7 @@ const withUnknown = (sc:any, s:any)=> {
 
 /**
  * The function of an option from a spec: its node is the first argument that is a node
- * (a cell's options get the cell: its data is the node; draw.node.radius the unit disk
+ * (a cell's options get the cell: its data is the node; draw.node.r the unit disk
  * first, then the node). It keeps its spec (fn.scale), its source is the spec as JSON.
  */
 export function scaleFunction(spec:ScaleSpec) : Function {

@@ -32,7 +32,7 @@
             text-rendering: optimizeSpeed;
             //animation: fade-in 750ms ease-in-out;
         }
-        // (no size per language here: draw.caption.size, a function of the node can read
+        // (no size per language here: draw.label.fontSize, a function of the node can read
         // a factor per script from CSS, e.g. --label-script set by :lang rules; until
         // 2026-11-29 .caption:lang(zh) .0025em)
 
@@ -63,9 +63,9 @@
             pointer-events: none;
             //animation: fade-in 750ms ease-in-out;
         }
-        // a label with a background (the box just before the text, maybe the hovered box
+        // a label with a background (the box just before the text, maybe the highlighted box
         // between them): no outline around the letters. It is there for reading on the
-        // tree; on a box it is not needed and it cut through the hovered box's border
+        // tree; on a box it is not needed and it cut through the highlighted box's border
         // (2026-12-01)
         .caption-background + .caption,
         .caption-background + .caption-hover + .caption,
@@ -73,7 +73,7 @@
             stroke: none;
         }
 
-        // the label of the hovered node (markHoveredLabel): an opaque box with a border
+        // the label of the highlighted node (markHoveredLabel): an opaque box with a border
         // of always one screen pixel (whatever the zoom and the label's scale)
         .caption-hover {
             pointer-events: none;

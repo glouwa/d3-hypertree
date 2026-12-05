@@ -11,7 +11,7 @@ export interface BackgroundLayerArgs extends ILayerArgs
 export class BackgroundLayer implements ILayer
 {
     static type : LayerType<BackgroundLayerArgs> = {
-        defaults: ()=> ({ invisible: false, hideOnDrag: false }),
+        defaults: ()=> ({ hidden: false, hideOnDrag: false }),
         create:   (ctx, name, args)=> new BackgroundLayer(ctx, name, args),
     }
 

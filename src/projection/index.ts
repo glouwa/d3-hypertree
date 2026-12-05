@@ -33,9 +33,9 @@ registerTypedFamily('view.projection', {
  * view.growth turned so that the tree grows in that screen direction (oriented.ts).
  */
 export function createProjection(view:ProjectionName | Projection | undefined,
-                                 rootWedge:{ orientation:number, angle:number }, growth?:Growth | null) : Projection {
+                                 rootWedge:{ orientation:number, angle:number }, growth?:Growth | 'auto' | null) : Projection {
     const inner = baseProjection(view, rootWedge)
-    return growth && rotationBetween(inner.growth || 'up', growth) ? new OrientedProjection(inner, growth) : inner
+    return growth && growth !== 'auto' && rotationBetween(inner.growth || 'up', growth) ? new OrientedProjection(inner, growth) : inner
 }
 
 function baseProjection(view:ProjectionName | Projection | undefined, rootWedge:{ orientation:number, angle:number }) : Projection {

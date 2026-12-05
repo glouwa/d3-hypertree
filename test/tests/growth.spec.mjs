@@ -54,7 +54,7 @@ for (const kind of KINDS) for (const growth of GROWTHS) {
         expect(r.roundtrip).toBeLessThan(1e-6)
         expect(r.links).toBeGreaterThan(10)
         await page.mouse.move(r.screen.x, r.screen.y)
-        await expect.poll(() => page.evaluate(() => { const n = harness.ht.data.descendants().find(n => n.hovered); return n && n.mergeId })).toBe(r.node)
+        await expect.poll(() => page.evaluate(() => { const n = harness.ht.data.descendants().find(n => n.highlighted); return n && n.mergeId })).toBe(r.node)
         await expectPlausibleScene(page)
         expectNoErrors(errors)
     })

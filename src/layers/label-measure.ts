@@ -7,8 +7,8 @@ import { N } from '../data/n'
 export interface MeasureHost {
     data:  N
     view_: { html?: HTMLElement }
-    args:  { draw: { caption: { font: string, ratio: number } } }
-    state: { captionHeight: number }
+    args:  { draw: { label: { fontFamily: string, lineHeight: number } } }
+    state: { labelHeight: number }
     frames: { request: (reason:'data')=> void }
 }
 
@@ -20,7 +20,7 @@ const waiting = new WeakSet<object>()
  * from a caption measured in this tree's SVG: the font the labels are drawn with
  * (family, weight and size from the CSS, e.g. the larger :lang(zh) size), so the
  * widths fit for every language and screen scaling. Until v1 the widths came from
- * draw.caption.font divided by devicePixelRatio: too narrow on scaled screens
+ * draw.label.fontFamily divided by devicePixelRatio: too narrow on scaled screens
  * (125 %, 150 %) and with the CSS weight 300 vs 400, so label backgrounds were too
  * small for their text.
  */
@@ -76,11 +76,11 @@ export function measureLabels(ht:MeasureHost) : void {
     let context = canvases.get(ht)
     if (!context) canvases.set(ht, context = document.createElement("canvas").getContext("2d"))
     const metrics = captionMetrics(ht, context)
-    // no SVG yet: the family draw.caption.font at a canvas size of 100 px, scaled to the
+    // no SVG yet: the family draw.label.fontFamily at a canvas size of 100 px, scaled to the
     // label font in disk units (the line height / ratio; until 2026-11-29 the option
     // held a size too, '6.5px Roboto', with a factor 1/200 calibrated by hand)
-    const font = metrics ? metrics.font : `100px ${ht.args.draw.caption.font}`
-    const factor = metrics ? metrics.factor : ht.state.captionHeight / ht.args.draw.caption.ratio / 100
+    const font = metrics ? metrics.font : `100px ${ht.args.draw.label.fontFamily}`
+    const factor = metrics ? metrics.factor : ht.state.labelHeight / ht.args.draw.label.lineHeight / 100
     context.font = font
     // the web font (e.g. Roboto) not loaded yet: measured with a fallback; loaded now
     // (the canvas does not request it, the SVG text may not have yet) and measured

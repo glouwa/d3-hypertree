@@ -52,11 +52,11 @@ export const defaultLayers = () : LayerSpec[] => [
     { type: 'focus',      name: 'mouse-r',    options: { r: (ctx:LayerContext)=> ctx.model.navigation.bounds.pointerRadius } },
     { type: 'focus',      name: 'focus-r',    options: { r: (ctx:LayerContext)=> ctx.cache.focusR } },
     // the λ circle at the point of the last pinch (the center while not pinching)
-    { type: 'focus',      name: 'λ',          options: { invisible: false, hideOnDrag: false,
+    { type: 'focus',      name: 'λ',          options: { hidden: false, hideOnDrag: false,
                                                          r:      (ctx:LayerContext)=> ctx.hypertree.state.transformation.state.λ,
                                                          center: (ctx:LayerContext)=> ctx.unitdisk.pinchcenter || { re: 0, im: 0 } } },
-    { type: 'focus',      name: '(0,0)',      options: { invisible: false, hideOnDrag: false, className: 'zerozero-circle', r: ()=> .004 } },
-    { type: 'nodes',      name: 'center-node', options: { invisible: true, hideOnDrag: true, className: 'center-node', r: ()=> .1,
+    { type: 'focus',      name: '(0,0)',      options: { hidden: false, hideOnDrag: false, className: 'zerozero-circle', r: ()=> .004 } },
+    { type: 'nodes',      name: 'center-node', options: { hidden: true, hideOnDrag: true, className: 'center-node', r: ()=> .1,
                                                           data: (layer)=> layer.view.cache.centerNode ? [layer.view.cache.centerNode] : [] } },
     { type: 'paths',      name: 'path-arcs' },
     { type: 'arcs',       name: 'link-arcs' },
@@ -73,6 +73,6 @@ export const defaultLayers = () : LayerSpec[] => [
     { type: 'labels-force',  name: 'labels-force' },
     { type: 'labels-placed', name: 'labels-placed' },
     // mouse, touch and wheel; a click calls interaction.click.action and onNodeClick
-    { type: 'interaction', name: 'interaction-2' },
+    { type: 'interaction', name: 'interaction' },
     { type: 'traces',     name: 'traces' },
 ]

@@ -12,7 +12,7 @@ const open = async (page, query) => {
 const own = overlay => 'stack=' + encodeURIComponent(JSON.stringify([{ name: 'mine', own: true, overlay }]))
 
 test('every layer of the stack has all its options in ht.args, equal to what the layer uses', async ({ page }) => {
-    await open(page, 'gen=nTree&depth=4&childs=3&' + own({ layers: { options: { nodes: { show: 'all' }, cells: { invisible: false } } } }))
+    await open(page, 'gen=nTree&depth=4&childs=3&' + own({ layers: { options: { nodes: { show: 'all' }, cells: { hidden: false } } } }))
     const r = await page.evaluate(() => {
         const options = harness.ht.args.layers.options, layers = harness.ht.unitdisk.layerStack.layers
         const plain = v => typeof v === 'function' ? 'ƒ ' + v.toString() : JSON.stringify(v)
@@ -26,15 +26,15 @@ test('every layer of the stack has all its options in ht.args, equal to what the
         return {
             differing, layers: Object.keys(layers).length, described: Object.keys(options).length,
             show: options.nodes.show, showFrom: from('layers.options.nodes.show'),
-            hover: options.nodes.hover, hoverFrom: from('layers.options.nodes.hover'),
-            cellsFrom: from('layers.options.cells.invisible'), arcsFrom: from('layers.options.link-arcs.stroke'),
+            highlight: options.nodes.highlight, hoverFrom: from('layers.options.nodes.highlight'),
+            cellsFrom: from('layers.options.cells.hidden'), arcsFrom: from('layers.options.link-arcs.stroke'),
         }
     })
     expect(r.differing).toEqual([])
     expect(r.layers).toBeGreaterThan(15)
     expect(r.described).toBeGreaterThanOrEqual(r.layers)
     expect([r.show, r.showFrom]).toEqual(['all', 'mine'])                  // what the entry set
-    expect([r.hover, r.hoverFrom]).toEqual(['path', 'defaults'])           // the type's default
+    expect([r.highlight, r.hoverFrom]).toEqual(['path', 'defaults'])           // the type's default
     expect(r.cellsFrom).toBe('mine')
     expect(r.arcsFrom).toBe('defaults')
 })
@@ -85,7 +85,7 @@ test('the defaults\' functions stay valid after the unit disk is built again', a
         const ht = harness.ht
         const r0 = ht.args.layers.options.nodes.r(ht.data.children[0])
         ht.configure({ view: { projection: 'band' } })                 // 'layers': the unit disk built again
-        ht.configure({ draw: { node: { radius: () => .033 } } })
+        ht.configure({ draw: { node: { r: () => .033 } } })
         await new Promise(ok => setTimeout(ok, 300))
         return { r0, r1: ht.args.layers.options.nodes.r(ht.data.children[0]), circles: document.querySelectorAll('#nodes circle').length }
     })

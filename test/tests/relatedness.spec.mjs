@@ -4,7 +4,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // filter.relatedness (experimental, docs/dev/WEIGHTS-CONCEPT.md): the culling weight and the
 // label score times a factor by the relation in the tree to the center node: its
 // descendants boosted (children, grandchildren), branches that leave the path to it further
-// up weakened (siblings, cousins, then sharply). filter.labels.rings: the hover path's labels
+// up weakened (siblings, cousins, then sharply). filter.labels.rings: the highlight path's labels
 // limited per ring of the distance from the center of the view.
 
 // (below boosts every level of this tree's center subtree: with the default [1, 3, 1.5]
@@ -87,7 +87,7 @@ test('filter.labels.pinned: the pinned node always labeled, within maxLabels', a
     await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 120, max: 180 } } } })}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht, ud = ht.unitdisk
-        const args = { maxLabels: 5, hoverLabel: true }
+        const args = { maxLabels: 5, highlightLabel: true }
         // the lowest scored visible labeled node (score: its depth backwards: deep nodes last)
         ht.configure({ filter: { labels: { score: n => 1 / (1 + n.depth), pinned: null } } })
         const before = hyt.labelsWithHover(ud, args)
@@ -105,24 +105,24 @@ test('filter.labels.pinned: the pinned node always labeled, within maxLabels', a
     expectNoErrors(errors)
 })
 
-// hoverPathMax (2026-12-02): the path's labels, the hover label included, at most this many
+// highlightPathMax (2026-12-02): the path's labels, the highlight label included, at most this many
 // whatever maxLabels is; null: half of maxLabels
-test('hoverPathMax: the hover path at most that many labels, the hover label included', async ({ page }) => {
+test('highlightPathMax: the highlight path at most that many labels, the highlight label included', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=9&childs=2&labels=1&${S.FILTER_OFF}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht, ud = ht.unitdisk
         let n = ht.data
         while (n.children) n = n.children[0]
-        n.hovered = true
-        for (let a = n; a; a = a.parent) a.pathes = { isPartOfAnyHoverPath: true }
+        n.highlighted = true
+        for (let a = n; a; a = a.parent) a.pathes = { isPartOfAnyHighlightPath: true }
         // (the path's nodes scored lowest: none of them gets a label by score, only by the quota)
-        ht.configure({ filter: { labels: { score: m => (m.pathes && m.pathes.isPartOfAnyHoverPath ? 1e-9 : 1) } } })
+        ht.configure({ filter: { labels: { score: m => (m.pathes && m.pathes.isPartOfAnyHighlightPath ? 1e-9 : 1) } } })
         // (not the root: the labels by score always include it, selectLabels)
-        const onPath = args => hyt.labelsWithHover(ud, args).filter(m => m.parent && m.pathes && m.pathes.isPartOfAnyHoverPath).length
-        const res = { four: onPath({ maxLabels: 30, hoverLabel: true, hoverPathLabels: true, hoverPathMax: 4 }),
-                      half: onPath({ maxLabels: 10, hoverLabel: true, hoverPathLabels: true, hoverPathMax: null }) }
-        n.hovered = false
+        const onPath = args => hyt.labelsWithHover(ud, args).filter(m => m.parent && m.pathes && m.pathes.isPartOfAnyHighlightPath).length
+        const res = { four: onPath({ maxLabels: 30, highlightLabel: true, highlightPathLabels: true, highlightPathMax: 4 }),
+                      half: onPath({ maxLabels: 10, highlightLabel: true, highlightPathLabels: true, highlightPathMax: null }) }
+        n.highlighted = false
         for (let a = n; a; a = a.parent) a.pathes = undefined
         return res
     })
@@ -131,7 +131,7 @@ test('hoverPathMax: the hover path at most that many labels, the hover label inc
     expectNoErrors(errors)
 })
 
-test('filter.labels.rings: the hover path\'s labels at most the quota of their ring', async ({ page }) => {
+test('filter.labels.rings: the highlight path\'s labels at most the quota of their ring', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=9&childs=2&labels=1&${S.FILTER_OFF}`)
     const ringOf = (r, bounds) => { let i = 0; while (i < bounds.length && r >= bounds[i]) i++; return i }
@@ -141,8 +141,8 @@ test('filter.labels.rings: the hover path\'s labels at most the quota of their r
         let n = ht.data
         while (n.children) n = n.children[n.children.length - 1]          // a leaf at the rim
         ht.api.setPathHead(ht.state.pathes[0], n)
-        const labels = hyt.labelsWithHover(ht.unitdisk, { maxLabels: 25, hoverPathLabels: true })
-        return labels.filter(m => m.pathes && m.pathes.isPartOfAnyHoverPath).map(m => m.cachep.r)
+        const labels = hyt.labelsWithHover(ht.unitdisk, { maxLabels: 25, highlightPathLabels: true })
+        return labels.filter(m => m.pathes && m.pathes.isPartOfAnyHighlightPath).map(m => m.cachep.r)
     }, rings)
     const bounds = [.5, .75, .9], max = [1e9, 1e9, 2, 1]
     const free = await pathLabels(null)

@@ -112,7 +112,7 @@ export class InteractionLayer2 implements ILayer
              && !this.view.hypertree.isInitializing
              && !this.view.hypertree.isAnimationRunning()) {
                 // The capture circle (r = 5) reaches far beyond the disk, and the voronoi
-                // cells are unbounded: outside the disk no node is hovered. Labels do not
+                // cells are unbounded: outside the disk no node is highlighted. Labels do not
                 // take part in hovering, only in clicks (nodeAt)
                 const p = this.mousePosAsC(e), m = this.toDisk(p)
                 this.view.hypertree.highlighting.offer(this.nodeAt(p, (m.re * m.re + m.im * m.im) <= 1, false))
@@ -345,7 +345,7 @@ export class InteractionLayer2 implements ILayer
             this.view.unitdisk.pinchcenter = this.pinch ? this.pinch.center : undefined
             // the node that keeps its place is the highlighted one while pinching, whether
             // the highlight follows the mouse or the center (not with highlight.node 'none';
-            // 2026-12-03, the user): its hover path, its label, its cell
+            // 2026-12-03, the user): its highlight path, its label, its cell
             if (this.pinch && this.interaction.highlight.node !== 'none')
                 this.view.hypertree.highlighting.hold(this.pinch.anchor)
         }
@@ -456,7 +456,7 @@ export class InteractionLayer2 implements ILayer
 
     public ripple(n:N, m:C, ok, useClip=true) {
         const cells = this.view.unitdisk.layerStack.layers['cells']
-        if (useClip && cells && !cells.args.invisible) {
+        if (useClip && cells && !cells.args.hidden) {
             const rippleClip = this.view.parent
                 .append('clipPath')
                 .attr('id', `cell-clip-${n.mergeId}`)
@@ -527,7 +527,7 @@ export class InteractionLayer2 implements ILayer
     //   2. else, for a click or hold only (labelsToo), the node of a label there (a label
     //      sits beside its node, often in another node's cell: clicking it acts on its
     //      own node; labels may lie over other nodes, which is why 1. comes first).
-    //      Moving the mouse over a label does not change the hovered node: the labels
+    //      Moving the mouse over a label does not change the highlighted node: the labels
     //      jumped the highlight between nodes while the mouse moved over the tree
     //   3. else the node of the voronoi cell (only inside the disk for hover)
     private nodeAt = (v:C, cellToo = true, labelsToo = true) : N | undefined=> {

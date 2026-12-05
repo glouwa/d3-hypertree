@@ -42,7 +42,7 @@ test('source text becomes a function only through the caller\'s compile', async 
             error, stackError, value: resolved.layout.weight({}),
             names: stack.map(e => e.name), stackValue: stack[0].overlay.layout.weight({}),
             // constants, named values and scales need no compile
-            plain: typeof hytMeta.resolveNamed({ layout: { weight: '@uniform' }, draw: { node: { radius: .02 } } }).layout.weight,
+            plain: typeof hytMeta.resolveNamed({ layout: { weight: '@uniform' }, draw: { node: { r: .02 } } }).layout.weight,
         }
     })
     expect(r.error).toContain('needs a compile function')

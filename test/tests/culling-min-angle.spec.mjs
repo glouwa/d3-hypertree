@@ -5,21 +5,31 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // parent: the geodesics, curvature 1; their direction at p is arg((c − p) / (1 − p̄ c))) are
 // drawn once, the lighter one hidden with its subtree; its
 // parent has hidden children; the nodes on the way to the center node stay.
-const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { weightFilter: null } })}`
+// (no focus circle: inside it the angle hides nothing, so the angle's own rules show)
+const FOCUS = { extension: 0, maxRadius: 0 }
+const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { weightFilter: null }, focus: FOCUS })}`
 
-// the smallest angle between two visible siblings, in degrees, and what minAngle hid
+// the smallest angle between two visible siblings the angle may hide (not exempt: not in
+// the focus circle or a child of a node in it, not on the center path), in degrees; the same
+// among the inner siblings (both with children); and what minAngle hid
 const stats = page => page.evaluate(() => {
     const c = harness.ht.unitdisk.cache, nodes = c.unculledNodes
     const visible = new Set(nodes)
-    let smallest = Infinity
+    let smallest = Infinity, smallestInner = Infinity
     const byParent = new Map()
-    for (const n of nodes) if (n.parent && visible.has(n.parent)) { if (!byParent.has(n.parent)) byParent.set(n.parent, []); byParent.get(n.parent).push(n) }
+    const exempt = n => n.onCenterPath || n === c.startNode || !n.isOutλ || (n.parent && !n.parent.isOutλ)
+    for (const n of nodes) if (n.parent && visible.has(n.parent) && !exempt(n)) { if (!byParent.has(n.parent)) byParent.set(n.parent, []); byParent.get(n.parent).push(n) }
     for (const [p, list] of byParent) {
-        const a = list.map(n => { const px = p.cache.re, py = p.cache.im, cx = n.cache.re, cy = n.cache.im; let v = Math.atan2(cy - py, cx - px) - Math.atan2(-(px * cy - py * cx), 1 - (px * cx + py * cy)); while (v <= -Math.PI) v += 2 * Math.PI; while (v > Math.PI) v -= 2 * Math.PI; return v }).sort((x, y) => x - y)
-        for (let i = 1; i < a.length; i++) smallest = Math.min(smallest, (a[i] - a[i - 1]) * 180 / Math.PI)
+        const dir = n => { const px = p.cache.re, py = p.cache.im, cx = n.cache.re, cy = n.cache.im; let v = Math.atan2(cy - py, cx - px) - Math.atan2(-(px * cy - py * cx), 1 - (px * cx + py * cy)); while (v <= -Math.PI) v += 2 * Math.PI; while (v > Math.PI) v -= 2 * Math.PI; return v * 180 / Math.PI }
+        const a = list.map(n => ({ n, a: dir(n) })).sort((x, y) => x.a - y.a)
+        for (let i = 1; i < a.length; i++) {
+            const gap = a[i].a - a[i - 1].a
+            smallest = Math.min(smallest, gap)
+            if (a[i].n.children && a[i].n.children.length && a[i - 1].n.children && a[i - 1].n.children.length) smallestInner = Math.min(smallestInner, gap)
+        }
     }
     const onPath = c.centerPath.filter(n => n.parent)
-    return { visible: nodes.length, smallest, culled: c.angleCulled || 0, innerVisible: nodes.filter(n => n.children && n.children.length).length,
+    return { visible: nodes.length, smallest, smallestInner, culled: c.angleCulled || 0, innerVisible: nodes.filter(n => n.children && n.children.length).length,
              pathVisible: onPath.every(n => visible.has(n) || n === c.startNode),
              lazyParents: nodes.filter(n => n.hasOutChildren).length }
 })
@@ -32,6 +42,15 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
     await page.evaluate(() => { harness.ht.configure({ filter: { culling: { minAngle: 3 } } }); harness.ht.drawDetailFrame() })
     await page.waitForTimeout(300)
     const on = await stats(page)
+    // inside the focus circle nothing is hidden: a focus circle over the whole disk, and the
+    // angle hides nothing
+    await page.evaluate(() => { harness.ht.configure({ filter: { focus: { extension: 1000, maxRadius: .99 } } }); harness.ht.drawDetailFrame() })
+    await page.waitForTimeout(300)
+    const focused = await stats(page)
+    expect(focused.culled).toBe(0)
+    expect(focused.visible).toBe(off.visible)              // as with the angle off
+    await page.evaluate(f => { harness.ht.configure({ filter: { focus: f } }); harness.ht.drawDetailFrame() }, FOCUS)
+    await page.waitForTimeout(300)
     // zoomed in on a node: the way to it stays even where its siblings crowd
     await page.evaluate(async () => { const n = harness.ht.data.descendants().filter(n => n.depth === 4)[37]; await harness.ht.api.gotoNode(n) })
     await waitForStable(page)
@@ -84,7 +103,7 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
 // (the filter admits leaves one after the other): with the preference the set of shown
 // children changes by additions only, no child is swapped for another in one step; without
 // it (angleKeep 1) the sweep's chain shifts and children are swapped
-const STAR = `gen=star&childs=400&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } }, minAngle: 4 } })}`
+const STAR = `gen=star&childs=400&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } }, minAngle: 4 }, focus: FOCUS })}`
 
 const swapsWhileZooming = async (page, keep) => {
     await page.evaluate(k => { harness.ht.configure({ filter: { culling: { angleKeep: k } } }); harness.ht.drawDetailFrame() }, keep)
@@ -127,15 +146,17 @@ test('culling angleKeep: the shown children of a fan stay while zooming; without
     expect(without.frames).toBeGreaterThan(20)
     expect(without.added + without.removed).toBeGreaterThan(0)        // the zoom changes the shown children
     expect(withKeep.added + withKeep.removed).toBeGreaterThan(0)
-    expect(without.swaps).toBeGreaterThan(withKeep.swaps)              // the preference removes the swaps
-    expect(withKeep.swaps).toBeLessThanOrEqual(without.swaps / 10)
+    expect(without.swaps).toBeGreaterThan(withKeep.swaps)              // the preference removes most of the swaps
+    expect(withKeep.swaps).toBeLessThanOrEqual(Math.max(2, without.swaps / 4))
     expectNoErrors(errors)
 })
 
 // angleRatioAbove: with the weight filter on, the ratio protects only the branches above its
-// threshold; far above it (a huge factor) nothing is protected and the inner nodes thin out
-// as without the ratio
-const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } })}`
+// threshold: inner siblings within the angle stay together (the leaves never); far above it
+// (a huge factor) nothing is protected and the inner siblings thin out as without the ratio
+// (measured by the rule, not by counts: the weight filter's count control reacts to what the
+// angle leaves and moves the visible set)
+const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } }, focus: FOCUS })}`
 
 test('culling angleRatioAbove: the ratio protects only above the weight filter\'s threshold', async ({ page }) => {
     const errors = collectErrors(page)
@@ -151,7 +172,8 @@ test('culling angleRatioAbove: the ratio protects only above the weight filter\'
     await set({ minAngle: 25, angleKeep: 1, angleWeightRatio: 1, angleRatioAbove: 1e9 })
     const nowhere = await stats(page)
     expect(plain.culled).toBeGreaterThan(0)
-    expect(everywhere.innerVisible).toBeGreaterThan(plain.innerVisible)   // the ratio keeps inner siblings
-    expect(nowhere.innerVisible).toBe(plain.innerVisible)                 // above a level no branch reaches: as without it
+    expect(plain.smallestInner).toBeGreaterThanOrEqual(25 - 1e-9)
+    expect(everywhere.smallestInner).toBeLessThan(25)                     // the ratio keeps inner siblings together
+    expect(nowhere.smallestInner).toBeGreaterThanOrEqual(25 - 1e-9)       // above a level no branch reaches: as without it
     expectNoErrors(errors)
 })

@@ -6,7 +6,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel, captionHalo } from './label-layer'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt } from './label-geometry'
-import { paddingLeftRight, paddingTopBottom, paddingsFor, captionHeight as captionHeightOf } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
 
@@ -14,7 +14,7 @@ export interface LabelPlacementLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
     text?:       (n:N)=> string,
-    // (the size: draw.caption.size, a CSS size or a function of the node; until 2026-11-29
+    // (the size: draw.label.fontSize, a CSS size or a function of the node; until 2026-11-29
     // also an option scale here)
     // a line from a label to its node: 'auto' for labels placed away from their node,
     // 'always', 'never'
@@ -29,7 +29,7 @@ const MARGIN = .004
 // Labels placed like on a map (no simulation): every label has a list of candidate
 // positions around its node, ordered by the distance to its rest position
 // (label-geometry.ts: above the node in the center, outward toward the rim). The
-// labels are placed in the order of their importance (the hovered node, its path to
+// labels are placed in the order of their importance (the highlighted node, its path to
 // the root, then the label selection's score: weight × distScale²); each takes the
 // first candidate that overlaps no label placed before. A label without a free
 // candidate is not drawn: the drawn labels never overlap. The candidate of the last
@@ -43,16 +43,16 @@ export class LabelPlacementLayer implements ILayer
 {
     static type : LayerType<LabelPlacementLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:   true,
+            hidden:   true,
             hideOnDrag:  false,
             className:   'caption caption-label',
             data:        (layer:LabelPlacementLayer)=> labelsWithHover(ctx.unitdisk, layer.args),
             text:        (d:N)=> d.precalc.label,
             background:  false,
             maxLabels:   DEFAULT_MAX_LABELS,
-            hoverLabel:  false,
-            hoverPathLabels: false,
-            hoverPathMax: null,
+            highlightLabel:  false,
+            highlightPathLabels: false,
+            highlightPathMax: null,
             rootLabel:   false,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
@@ -73,18 +73,18 @@ export class LabelPlacementLayer implements ILayer
     private transitions = new LabelTransitions(
         ()=> this.args.transition,
         ()=> this.update.data(),
-        ()=> !!this.d3updatePattern && !this.args.invisible,
+        ()=> !!this.d3updatePattern && !this.args.hidden,
         ()=> this.view.hypertree.isAnimationRunning())
 
-    // invisible: nothing is drawn (d3-join.ts), so nothing is placed either (the
+    // hidden: nothing is drawn (d3-join.ts), so nothing is placed either (the
     // placement ran on every frame for the hidden layer: 2-3 ms per frame on a phone);
     // the layer comes back with a data frame (configure: effect 'layers')
     update = {
         parent:         ()=> this.attach(),
-        data:           ()=> { if (!this.args.invisible) this.place(); this.redraw(true) },
-        transformation: ()=> { if (this.args.invisible) return; if (this.place()) this.redraw(true); else this.redraw(false) },
+        data:           ()=> { if (!this.args.hidden) this.place(); this.redraw(true) },
+        transformation: ()=> { if (this.args.hidden) return; if (this.place()) this.redraw(true); else this.redraw(false) },
         style:          ()=> {
-            if (this.args.hoverLabel || this.args.hoverPathLabels) { this.update.data(); return }
+            if (this.args.highlightLabel || this.args.highlightPathLabels) { this.update.data(); return }
             this.d3updatePattern.update.style(); this.d3updatePattern2.update.style()
         }
     }
@@ -105,8 +105,8 @@ export class LabelPlacementLayer implements ILayer
     }
 
     private priority(n:N) : number {
-        if (n.hovered) return 3e15
-        if (n.pathes && n.pathes.isPartOfAnyHoverPath) return 2e15 + (1e3 - n.depth)
+        if (n.highlighted) return 3e15
+        if (n.pathes && n.pathes.isPartOfAnyHighlightPath) return 2e15 + (1e3 - n.depth)
         if (!n.parent) return 1e15
         return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labels.centerDistance)
     }
@@ -134,15 +134,15 @@ export class LabelPlacementLayer implements ILayer
     /** Places the labels; returns true if the set of drawn labels changed. */
     private place() : boolean {
         const labels = this.data().slice().sort((a, b)=> this.priority(b) - this.priority(a))
-        const captionHeight = captionHeightOf(this.view)
+        const labelHeight = captionHeightOf(this.view)
         const boxes:Box[] = []
         const placed:N[] = []
         const last = new Map<N, string>()
         for (const n of labels) {
             const k = this.size(n)
-            const { w, h } = labelSize(n, this.name + 'len', captionHeight, k)
+            const { w, h } = labelSize(n, this.name + 'len', labelHeight, k)
             if (!w) continue
-            const W = w + paddingsFor(captionHeight).lr * k / 2
+            const W = w + paddingsFor(labelHeight).lr * k / 2
             const cands = this.candidates(n, W, h)
             const prev = this.last.get(n)
             if (prev) { const i = cands.findIndex(c=> c.id === prev); if (i > 0) cands.unshift(cands.splice(i, 1)[0]) }

@@ -22,7 +22,7 @@ export class EmojiBackgroundLayer implements ILayer
 {
     static type : LayerType<EmojiBackgroundLayerArgs> = {
         defaults: ()=> ({
-            invisible:   true,
+            hidden:   true,
             hideOnDrag:  false,
             className:   'emoji-background',
             data:        'emojis',
@@ -79,7 +79,7 @@ export class EmojiBackgroundLayer implements ILayer
         return false
     }
 
-    // at the node, scaled like the emoji (its scale, draw.caption.shrinkAtRim, twice the label size)
+    // at the node, scaled like the emoji (its scale, draw.label.shrinkAtRim, twice the label size)
     private transform(d:N) : string {
         const k = sizeAt(this.view, this.emojiArgs().scale, d) * 2
         return `translate(${d.cache.re} ${d.cache.im}) scale(${k})`

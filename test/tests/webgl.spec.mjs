@@ -38,7 +38,7 @@ const svgCounts = page => page.evaluate(() => ({
 
 test('webgl: the geometric layers on one canvas, nothing of them in the svg; the labels stay svg', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels-force': { invisible: false } })}`)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels-force': { hidden: false } })}`)
     const n = await svgCounts(page)
     expect(n).toEqual({ links: 0, nodes: 0, cells: 0, emojis: 0, background: 0, labels: n.labels, canvases: 1 })
     expect(n.labels).toBeGreaterThan(0)
@@ -204,12 +204,12 @@ test('webgl: a layer group\'s CSS opacity composites the group once, as svg (#pa
     expectNoErrors(errors)
 })
 
-test('webgl nodes all: the hover path\'s links and the hovered node are drawn over the GPU tree', async ({ page }) => {
+test('webgl nodes all: the highlight path\'s links and the highlighted node are drawn over the GPU tree', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'all' } })}`)
     const box = await diskBox(page)
     await page.mouse.move(box.x + box.width * .62, box.y + box.height * .4, { steps: 4 })
-    await expect.poll(() => page.evaluate(() => !!harness.ht.unitdisk.cache.unculledNodes.find(n => n.hovered))).toBe(true)
+    await expect.poll(() => page.evaluate(() => !!harness.ht.unitdisk.cache.unculledNodes.find(n => n.highlighted))).toBe(true)
     const r = await page.evaluate(async () => {
         const st = harness.ht.unitdisk.layerStack, b = st.gl.batch
         // what the batch gets per layer in one frame (the GPU tree draws its own buffers)
@@ -222,12 +222,12 @@ test('webgl nodes all: the hover path\'s links and the hovered node are drawn ov
         harness.ht.update.transformation()
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
         const ns = harness.ht.unitdisk.cache.unculledNodes
-        return { counts, onPath: ns.filter(n => n.pathes && n.pathes.isPartOfAnyHoverPath && n.parent).length, gpu: !!st.gpuTree }
+        return { counts, onPath: ns.filter(n => n.pathes && n.pathes.isPartOfAnyHighlightPath && n.parent).length, gpu: !!st.gpuTree }
     })
     expect(r.gpu).toBe(true)
     expect(r.onPath).toBeGreaterThan(0)
     expect(r.counts['link-arcs curves']).toBe(r.onPath)          // only the path's links, over the GPU's
-    expect(r.counts['nodes disks'] || 0).toBeLessThanOrEqual(1)    // the hovered node (when it has a disk)
+    expect(r.counts['nodes disks'] || 0).toBeLessThanOrEqual(1)    // the highlighted node (when it has a disk)
     expectNoErrors(errors)
 })
 
@@ -252,7 +252,7 @@ const markMask = (page, key) => page.evaluate(key => {
 test('webgl nodes all: the radial projections (the ball: equal-area) and stretch on the GPU too, where the filtered nodes are', async ({ page }) => {
     const errors = collectErrors(page)
     // only links and nodes (no background, cells, labels, emojis)
-    const layers = S.layers({ 'labels-force': { invisible: true }, 'emojis': { invisible: true }, 'cells': { invisible: true }, 'background': { invisible: true } })
+    const layers = S.layers({ 'labels-force': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
     const TYPES = ['equal-area', 'klein', 'equidistant', 'gans', 'stretch']
     const compare = async (type) => {
         await page.evaluate(type => harness.ht.configure({ view: { projection: { type }, webgl: { nodes: 'filtered' } } }), type)

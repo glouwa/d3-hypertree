@@ -36,21 +36,21 @@ export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
     'renderer.webgl.all':      ()=> ({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } }),
 }
 
-/** The highlighted node shown by its voronoi cell (the theme's .hovered.cell), no marker. */
+/** The highlighted node shown by its voronoi cell (the theme's .highlighted.cell), no marker. */
 export function highlightCell() : ModelOverlay {
     return {
     layers: {
         options: {
-        'cells':            { invisible: false, hover: true },
-        'highlight-marker': { invisible: true },
+        'cells':            { hidden: false, highlight: true },
+        'highlight-marker': { hidden: true },
     },
     },
     }
 }
 
 export interface HighlightMarkerOptions {
-    size?:     number      // the marker's height in label lines (ht.state.captionHeight / draw.caption.ratio: the font) in the center; default 3
-    duration?: number      // ms of its way to the next node; default 250
+    size?:     number      // the marker's height in label lines (ht.state.labelHeight / draw.label.lineHeight: the font) in the center; default 3
+    transition?: number      // ms of its way to the next node; default 250
 }
 
 /**
@@ -63,9 +63,9 @@ export function highlightMarker(o:HighlightMarkerOptions = {}) : ModelOverlay {
     return {
     layers: {
         options: {
-        'cells':            { hover: false },
-        'highlight-marker': { invisible: false, duration: o.duration === undefined ? 250 : o.duration,
-                              r: (ctx)=> size / 2 * ctx.hypertree.state.captionHeight / ctx.model.draw.caption.ratio },
+        'cells':            { highlight: false },
+        'highlight-marker': { hidden: false, transition: o.transition === undefined ? 250 : o.transition,
+                              r: (ctx)=> size / 2 * ctx.hypertree.state.labelHeight / ctx.model.draw.label.lineHeight },
     },
     },
     }

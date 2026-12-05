@@ -105,10 +105,10 @@ test('hover: the node under the pointer is the nearest one in the view', async (
     const r = await page.evaluate(t => {
         const u = harness.ht.unitdisk.cache.unculledNodes
         const nearest = u.reduce((a, b) => Math.hypot(b.cache.re - t.re, b.cache.im - t.im) < Math.hypot(a.cache.re - t.re, a.cache.im - t.im) ? b : a)
-        const hovered = u.find(n => n.hovered)
-        return { nearest: nearest.mergeId, hovered: hovered && hovered.mergeId }
+        const highlighted = u.find(n => n.highlighted)
+        return { nearest: nearest.mergeId, highlighted: highlighted && highlighted.mergeId }
     }, target)
-    expect(r.hovered).toBe(r.nearest)
+    expect(r.highlighted).toBe(r.nearest)
 })
 
 test('drag: the grabbed node follows the pointer', async ({ page }) => {

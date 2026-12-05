@@ -6,7 +6,7 @@ import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel, captionHalo } from './label-layer'
 import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt } from './label-geometry'
 import { captionFactor } from './caption-px'
-import { paddingLeftRight, paddingTopBottom, paddingsFor, captionHeight } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, DEFAULT_MAX_LABELS } from '../filter/labels'
 
@@ -14,8 +14,8 @@ export interface LabelForceLayerArgs extends LabelChoiceLayerArgs
 {
     className?:  string,
     text?:       (d:N)=> string,
-    color?:      (d:N)=> string | undefined,   // the text color (undefined: the theme's), as the labels layer
-    // (the size: draw.caption.size, a CSS size or a function of the node; until 2026-11-29
+    fill?:      (d:N)=> string | undefined,   // the text color (undefined: the theme's), as the labels layer
+    // (the size: draw.label.fontSize, a CSS size or a function of the node; until 2026-11-29
     // also an option scale here)
     // with rootLabel: the root's label drawn like the highlighted label (box, border), at
     // full size also at the rim, kept inside the view (also when the root is filtered out
@@ -29,7 +29,7 @@ export interface LabelForceLayerArgs extends LabelChoiceLayerArgs
     transition?:  number,
     // false: the label of the node under the mouse without that animation (it is there
     // at once and goes at once); the other labels keep it
-    hoverTransition?: boolean,
+    highlightTransition?: boolean,
 }
 
 // Labels placed by a relaxation (force) layout:
@@ -57,22 +57,22 @@ export class LabelForceLayer implements ILayer
 {
     static type : LayerType<LabelForceLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:   true,
+            hidden:   true,
             hideOnDrag:  true,
             className:   'caption caption-label',
             data:        (layer:LabelForceLayer)=> labelsWithHover(ctx.unitdisk, layer.args),
             text:        (d:N)=> d.precalc.label,
-            color:       (d:N)=> undefined,
+            fill:       (d:N)=> undefined,
             background:  (n:N)=> !n.parent,
             maxLabels:   DEFAULT_MAX_LABELS,
-            hoverLabel:  false,
-            hoverPathLabels: false,
-            hoverPathMax: null,
+            highlightLabel:  false,
+            highlightPathLabels: false,
+            highlightPathMax: null,
             rootLabel:   false,
             rootLabelHighlight: false,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
-            hoverTransition: true,
+            highlightTransition: true,
         }),
         create: (ctx, name, args)=> new LabelForceLayer(ctx, name, args),
     }
@@ -87,14 +87,14 @@ export class LabelForceLayer implements ILayer
     private transitions = new LabelTransitions(
         ()=> this.args.transition,
         ()=> this.update.data(),
-        ()=> !!this.d3updatePattern && !this.args.invisible,
+        ()=> !!this.d3updatePattern && !this.args.hidden,
         ()=> this.view.hypertree.isAnimationRunning(),
-        (n:N)=> this.args.hoverTransition === false && !!n.hovered)
+        (n:N)=> this.args.highlightTransition === false && !!n.highlighted)
 
     update = {
         parent:         ()=> this.attach(),
         force:          ()=> {
-            if (this.args.invisible)
+            if (this.args.hidden)
                 return
             if (this.view.hypertree.isAnimationRunning() && this.args.hideOnDrag)
                 return
@@ -117,10 +117,10 @@ export class LabelForceLayer implements ILayer
             this.d3updatePattern.update.transformation()
             this.d3updatePattern2.update.transformation()
         },
-        // the hover state: the labels change when the layer shows the hovered node or
+        // the hover state: the labels change when the layer shows the highlighted node or
         // its path, else only the highlighted label (markHoveredLabel)
         style:          ()=> {
-            if (this.args.hoverLabel || this.args.hoverPathLabels) { this.update.data(); return }
+            if (this.args.highlightLabel || this.args.highlightPathLabels) { this.update.data(); return }
             this.d3updatePattern.update.style()
             this.d3updatePattern2.update.style()
         }
@@ -140,7 +140,7 @@ export class LabelForceLayer implements ILayer
     // computed on every call, 2 000 times a frame in the relaxation's iterations alone)
     private sizes = new Map<N, number>()
     private dims = new Map<N, { w:number, h:number }>()
-    // the size of a label as drawn: its draw.caption.size times draw.caption.shrinkAtRim,
+    // the size of a label as drawn: its draw.label.fontSize times draw.label.shrinkAtRim,
     // times its growth; the pinned root's at full size (no shrinking toward the rim)
     private size(n:N) : number {
         const s = this.sizes.get(n)
@@ -153,7 +153,7 @@ export class LabelForceLayer implements ILayer
     }
     // the box's width (with the padding) and height at the label's size
     private dimsOf(n:N) : { w:number, h:number } {
-        const k = this.size(n), ch = captionHeight(this.view)
+        const k = this.size(n), ch = labelHeight(this.view)
         const { w, h } = labelSize(n, this.name + 'len', ch, k)
         return { w: w + paddingsFor(ch).lr * k / 2, h }
     }
@@ -191,7 +191,7 @@ export class LabelForceLayer implements ILayer
         const labels = this.drawn = this.transitions.advance(data, n=> (visible.has(n) && !n.outOfView) || this.pinned(n))
         // the sizes, boxes and outward directions of this frame, once per label
         this.sizes.clear(); this.dims.clear()
-        const rest:{ x:number, y:number }[] = [], ch = captionHeight(this.view)
+        const rest:{ x:number, y:number }[] = [], ch = labelHeight(this.view)
         for (const n of labels) {
             const k = this.sizeOf(n)
             this.sizes.set(n, k)
@@ -260,12 +260,12 @@ export class LabelForceLayer implements ILayer
 
     private attach() {
         const T = this
-        // drawn like the highlighted label: the hovered node's, and the pinned root's
-        const marked = (d:N)=> !!(d && d.hovered) || this.pinned(d)
+        // drawn like the highlighted label: the highlighted node's, and the pinned root's
+        const marked = (d:N)=> !!(d && d.highlighted) || this.pinned(d)
         function calctransform(d, i, v) {
             if (!d.forcepoints)
                 return ` translate(${d.cache.re} ${d.cache.im})`
-            // size of the label (draw.caption.size times draw.caption.shrinkAtRim, times its
+            // size of the label (draw.label.fontSize times draw.label.shrinkAtRim, times its
             // growth), centered on its force point
             const k = T.size(d)
             return ` translate(${(d.forcepoints.x||0)-T.labellen(d)/2*k} ${d.forcepoints.y||0}) scale(${k})`
@@ -279,12 +279,12 @@ export class LabelForceLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
-                                    .style("fill",         d=> (d.pathes && d.pathes.labelcolor) || this.args.color(d))
+                                    .style("fill",         d=> (d.pathes && d.pathes.labelcolor) || this.args.fill(d))
                                     .style("stroke-width", d=> captionHalo(this.view, d))
                                     .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) {
-                                        setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.color(d))
+                                        setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.fill(d))
                                         setStyle(this, 'stroke-width', captionHalo(T.view, d))
                                     })
                                     .call(markHoveredLabel, T, marked),

@@ -7,7 +7,7 @@ export interface ImageLayerArgs extends ILayerArgs
 {
     width?:     number,
     height?:    number,
-    imagehref?: (d:N)=> string,
+    href?: (d:N)=> string,
 }
 
 // Images of nodes with precalc.imageHref, centered on the node, scaled with the distance.
@@ -15,12 +15,12 @@ export class ImageLayer implements ILayer
 {
     static type : LayerType<ImageLayerArgs> = {
         defaults: ()=> ({
-            invisible:  false,
+            hidden:  false,
             hideOnDrag: false,
             data:       'images',
             width:      .05,
             height:     .05,
-            imagehref:  (d:N)=> d.precalc.imageHref,
+            href:  (d:N)=> d.precalc.imageHref,
         }),
         create: (ctx, name, args)=> new ImageLayer(ctx, name, args),
     }
@@ -51,7 +51,7 @@ export class ImageLayer implements ILayer
             name:              this.name,
             className:         'node',
             elementType:       'image',
-            create:            s=> s.attr('xlink:href', d=> this.args.imagehref(d))
+            create:            s=> s.attr('xlink:href', d=> this.args.href(d))
                                     .attr('width', this.args.width)
                                     .attr('height', this.args.height),
             updateColor:       s=> {},

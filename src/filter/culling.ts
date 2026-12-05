@@ -257,7 +257,7 @@ function referenceUps(rel:RelatednessOptions, ref:N) : Map<N, number> {
     let k = 0
     for (let a = ref; a; a = a.parent) {
         ups.set(a, k)
-        if (!rel.named || a.precalc.label) k++
+        if (!rel.named || (a.data && a.data.name)) k++
     }
     return ups
 }
@@ -464,7 +464,10 @@ function cullByAngle(ud:IUnitDisk, cache:TransformationCache) {
         list.push(n)
     }
     const culled = new Set<N>()
-    const keeps = (n:N)=> n.onCenterPath || n === start
+    // always stays: the start node, the center path, and (as with the weight filter: inside
+    // the focus circle nothing is hidden) a node in the focus circle or a child of one
+    // (2026-12-05, the user; until then the angle hid inside the focus circle too)
+    const keeps = (n:N)=> n.onCenterPath || n === start || !n.isOutλ || (n.parent && !n.parent.isOutλ)
     // filter.culling.angleKeep: a sibling the angle culling kept in the last frame (n.shownAt)
     // counts this much heavier against a newcomer, so the ones shown stay and a newcomer only
     // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
@@ -595,7 +598,7 @@ function markCenterPath(cache:TransformationCache) {
 
 function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
 {
-    if (p.type !== 'HoverPath') {
+    if (p.type !== 'HighlightPath') {
         // a node is in unculledNodes when this pass processed it and kept it (or it is the
         // start node, or a node of a path added before: n.pathSeen); until 2026-12-02 a search
         // in unculledNodes for every node of the path
@@ -718,7 +721,7 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
 // transformation, data, filter and selection paths are those of the last full update
 // keeps its visible set, its voronoi cells and its positions: only the labels are
 // selected again (the label fallback may have lent one) and the links on paths
-// collected (cache.paths). The hover path's nodes are visible already: a visible node
+// collected (cache.paths). The highlight path's nodes are visible already: a visible node
 // and its ancestors up to the culling radius. Until v2.0 every hover change ran the
 // full update, the DFS over the tree with all its transformations and the voronoi
 // diagram: 5 of 8 ms per change on a desktop, 13-15 long tasks per mouse sweep on a
@@ -730,7 +733,7 @@ function updateSignature(ud:IUnitDisk) : string | null {
     const wf = ud.args.model.filter.culling.weightFilter
     const st = ud.view.hypertree.state
     const paths = st.pathes
-        .filter(p=> p.type !== 'HoverPath')
+        .filter(p=> p.type !== 'HighlightPath')
         .map(p=> p.type + ':' + (p.head ? p.head.mergeId : ''))
         .join(',')
     return `${s.P.re}|${s.P.im}|${s.θ}|${s.λ}|${wf ? st.magic : ''}|${paths}`

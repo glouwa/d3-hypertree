@@ -8,7 +8,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // blink without their dot).
 const TREE = `gen=nTree&depth=6&childs=3&${S.model({
     filter: { culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } } } },
-    layers: { options: { cells: { invisible: false, hideOnDrag: false } } },
+    layers: { options: { cells: { hidden: false, hideOnDrag: false } } },
 })}`
 
 test('cells filled by hasOutChildren go with the lazy node disks in every frame', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { compositing } from './planes'
 import { N } from '../data/n'
 import { ILayer } from './layer'
-import { paddingsFor, captionHeight } from '../layers/label-geometry'
+import { paddingsFor, labelHeight } from '../layers/label-geometry'
 import { captionBox } from '../layers/label-measure'
 import { setAttr, setStyle } from './dom-write'
 
@@ -67,9 +67,9 @@ export class D3UpdatePattern
     private updateData() {
         this.data = []
         var isAnimating = this.args.layer.view.hypertree.isAnimationRunning()
-        // invisible hides the layer always, hideOnDrag additionally while dragging or animating
+        // hidden hides the layer always, hideOnDrag additionally while dragging or animating
         const layerArgs = this.args.layer.args
-        if (!layerArgs.invisible && !(isAnimating && layerArgs.hideOnDrag))
+        if (!layerArgs.hidden && !(isAnimating && layerArgs.hideOnDrag))
         {
             this.data = this.mayEval(this.args.data)
         }
@@ -103,7 +103,7 @@ export class D3UpdatePattern
         const hypertree = layerView.hypertree
         // every label gets a background (an older version limited it to the center node
         // and nodes with r < 0.6); nodes without a measured label get none
-        const ch = captionHeight(layerView)
+        const ch = labelHeight(layerView)
         // the room around the text grows with the caption height (paddingsFor); the box is
         // centered on the text (captionBox: measured), not on a point a fixed .01 above
         // the baseline: a font larger than the one that was calibrated for sat high
@@ -132,7 +132,7 @@ export class D3UpdatePattern
                 setAttr(rect, 'height', H)
                 setAttr(rect, 'transform', it.text.getAttribute('transform'))
                 setStyle(rect, 'fill', typeof it.b === 'string' ? it.b : null)
-                // before the text, and before the box of the hovered label (rect.caption-hover,
+                // before the text, and before the box of the highlighted label (rect.caption-hover,
                 // markHoveredLabel), which covers the background
                 const prev = it.text.previousElementSibling
                 const before = prev && prev.classList.contains('caption-hover') ? prev : it.text

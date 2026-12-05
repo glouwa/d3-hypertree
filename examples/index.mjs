@@ -61,7 +61,7 @@ function infovisFiles(o = {}) {
 const palette = ['#e53935', '#43a047', '#1e88e5', '#fb8c00', '#8e24aa', '#00acc1']
 const byDepth = n => palette[((n && n.depth) || 0) % palette.length]
 const isLeaf = n => !n.children || !n.children.length
-const libNodeRadius = () => hyt.coreDefaults().draw.node.radius
+const libNodeRadius = () => hyt.coreDefaults().draw.node.r
 const namedValues = {
     'layout.weight': {
         'uniform':     n => 1,
@@ -75,13 +75,13 @@ const namedValues = {
         'shallow first': n => 1 / (n.depth + 1),
         'data.value':    n => (n.data && typeof n.data.value === 'number' ? n.data.value : undefined),
     },
-    'draw.node.radius': {
+    'draw.node.r': {
         // leaves a constant, inner nodes the library default
         'leaves 0.015':      (ud, n) => (isLeaf(n) ? .015 : libNodeRadius()(ud, n)),
         // inner nodes like the leaves (1.5 × the link width)
         'inner like leaves': (ud, n) => libNodeRadius()(ud, Object.assign({}, n, { children: null })),
     },
-    'draw.link.width': {
+    'draw.link.strokeWidth': {
         'thin':  d => .01 * d.distScale * d.precalc.weightScale,
         'by distance only': d => .025 * d.distScale,
     },
@@ -100,7 +100,7 @@ export default {
             doc:   'The playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center.',
             build: ()=> ({
                 filter:      { culling: { weightFilter: { visibleNodes: { min: 150, max: 750 } } } },
-                layers:      { options: { emojis: { invisible: true } } },
+                layers:      { options: { emojis: { hidden: true } } },
                 interaction: { click: { action: 'goto' } },
             }),
         },

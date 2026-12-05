@@ -3,7 +3,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 
 // Layer cells, option gap (2026-12-04): each cell shrunk by half the gap on every side, so
 // the background shows between the cells; a CSS pixel size stays the same on the screen.
-const TREE = `gen=nTree&depth=5&childs=3&${S.layers({ cells: { invisible: false, hideOnDrag: false } })}`
+const TREE = `gen=nTree&depth=5&childs=3&${S.layers({ cells: { hidden: false, hideOnDrag: false } })}`
 
 const cellStats = page => page.evaluate(() => {
     const area = pts => { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1] } return Math.abs(a) / 2 }

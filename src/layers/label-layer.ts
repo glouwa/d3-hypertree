@@ -22,23 +22,23 @@ export interface LabelLayerArgs extends LabelChoiceLayerArgs
     className?:  string,
     kind?:       LabelKind,
     text?:       (d:N)=> string,
-    delta?:      (d:N, i?, v?)=> C,    // the offset from the node (measured at the damped scale)
-    color?:      (d:N)=> any,
+    offset?:      (d:N, i?, v?)=> C,    // the offset from the node (measured at the damped scale)
+    fill?:      (d:N)=> any,
     // kind 'emoji' only: the emoji's size (twice the label font) times this, a constant or
-    // a function of the node (bound to the data; default 1), times draw.caption.shrinkAtRim.
-    // A text label's size is draw.caption.size (a CSS size or a function of the node;
+    // a function of the node (bound to the data; default 1), times draw.label.shrinkAtRim.
+    // A text label's size is draw.label.fontSize (a CSS size or a function of the node;
     // until 2026-11-29 also this option, the two factors multiplied)
     scale?:      number | ((n:N)=> number),
     asImage?:    boolean,      // draw each distinct text once as a bitmap and reuse it
 }
 
 /**
- * The halo width of a text label (draw.caption.halo: a number, a function of the node, or
+ * The halo width of a text label (draw.label.strokeWidth: a number, a function of the node, or
  * null for the theme's CSS), as the inline stroke-width every label layer writes; undefined:
  * none written (the CSS decides).
  */
 export function captionHalo(view:LayerContext, d:N) : string | undefined {
-    const h = view.model.draw.caption.halo
+    const h = view.model.draw.label.strokeWidth
     const v = typeof h === 'function' ? h(d) : h
     return v === null || v === undefined ? undefined : String(v)
 }
@@ -49,19 +49,19 @@ export class LabelLayer implements ILayer
 {
     static text : LayerType<LabelLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:  false,
+            hidden:  false,
             hideOnDrag: false,
             className:  'caption',
             kind:       'text',
             data:       (layer:LabelLayer)=> labelsWithHover(ctx.unitdisk, layer.args),
             text:       (d:N)=> d.precalc.label,
-            delta:      (d:N)=> labelOffset(ctx, d, 'labelslen'),
-            color:      ()=> undefined,
+            offset:      (d:N)=> labelOffset(ctx, d, 'labelslen'),
+            fill:      ()=> undefined,
             background: false,
             maxLabels:  DEFAULT_MAX_LABELS,
-            hoverLabel: false,
-            hoverPathLabels: false,
-            hoverPathMax: null,
+            highlightLabel: false,
+            highlightPathLabels: false,
+            highlightPathMax: null,
             rootLabel:  false,
             asImage:    false,
         }),
@@ -71,7 +71,7 @@ export class LabelLayer implements ILayer
     // re-rasterized on every update (the most expensive layer by far)
     static emoji : LayerType<LabelLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:  false,
+            hidden:  false,
             hideOnDrag: false,
             className:  'caption',
             kind:       'emoji',
@@ -79,8 +79,8 @@ export class LabelLayer implements ILayer
             text:       (d:N)=> d.precalc.icon,
             // the middle of the emoji on the node (the bitmap and the text are centered;
             // until v2 the box offset bboxCenter, which missed the emoji's double size)
-            delta:      ()=> ({ re: 0, im: 0 }),
-            color:      ()=> undefined,
+            offset:      ()=> ({ re: 0, im: 0 }),
+            fill:      ()=> undefined,
             background: false,
             scale:      1,
             asImage:    true,
@@ -106,7 +106,7 @@ export class LabelLayer implements ILayer
                     this.args.background)
         },
         transformation: ()=> this.d3updatePattern.update.transformation(),
-        // the labels change with the hover state (hoverLabel, hoverPathLabels): their data
+        // the labels change with the hover state (highlightLabel, highlightPathLabels): their data
         style:          ()=> this.update.data()
     }
 
@@ -145,10 +145,10 @@ export class LabelLayer implements ILayer
         return [...hrefs]
     }
 
-    // the size: draw.caption.shrinkAtRim times a text label's draw.caption.size
+    // the size: draw.label.shrinkAtRim times a text label's draw.label.fontSize
     // (labelSizeAt; the offset follows it), or an emoji's scale, twice as large (sizeAt)
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
-        const emoji = this.args.kind === 'emoji', delta = this.args.delta(d, i, v)
+        const emoji = this.args.kind === 'emoji', delta = this.args.offset(d, i, v)
         const f = offsetFactor(this.view, d) * (emoji ? 1 : captionFactor(<any>this.view.hypertree, d))
         const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2 : labelSizeAt(this.view, d)
         return { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
@@ -227,13 +227,13 @@ export class LabelLayer implements ILayer
                                     .attr("text-anchor",       this.args.kind === 'emoji' ? 'middle' : null)
                                     .attr("dominant-baseline", this.args.kind === 'emoji' ? 'central' : null)
                                     .style("stroke",         d=> d.pathes && d.pathes.labelcolor)
-                                    .style("fill",           d=> this.args.color(d) )
+                                    .style("fill",           d=> this.args.fill(d) )
                                     .style("stroke-width",   d=> this.args.kind === 'text' ? captionHalo(this.view, d) : undefined)
                                     .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) {
                                         setStyle(this, 'stroke', d.pathes && d.pathes.labelcolor)
-                                        setStyle(this, 'fill', $this.args.color(d))
+                                        setStyle(this, 'fill', $this.args.fill(d))
                                         if ($this.args.kind === 'text') setStyle(this, 'stroke-width', captionHalo($this.view, d))
                                     })
                                     .call(markHoveredLabel, this),
@@ -266,7 +266,7 @@ const pending = new Set<string>()
 const bitmapKey = (family:string, text:string, centered:boolean)=> family + '\u0000' + text + (centered ? '\u0000c' : '')
 
 // The font of a caption class, measured once per class and svg font size
-// (draw.caption.size sets the svg's font size, caption-px.ts): the family, and the
+// (draw.label.fontSize sets the svg's font size, caption-px.ts): the family, and the
 // size of one canvas pixel in the units of the SVG (unit: the probe's box height by
 // the font's box height on the canvas at px). Until v2.0 every new emoji was measured
 // as SVG text with getBBox, a forced layout per emoji (9 ms each on a phone, with
@@ -302,7 +302,7 @@ function classFont(group:Element, className:string) {
  * (the emojis: their middle exactly on the node). Otherwise it covers the text's box
  * at the text's own position (labels).
  */
-// the svg's font size (draw.caption.size sets it, caption-px.ts): a bitmap's size in SVG
+// the svg's font size (draw.label.fontSize sets it, caption-px.ts): a bitmap's size in SVG
 // units belongs to it; elements remember it and take a new one when it changed (a window
 // resize: until 2026-11-29 the emojis kept their first size in disk units and grew and
 // shrank with the window, the labels did not)
@@ -416,20 +416,20 @@ export function setLabelText(s, text:(d)=> string) {
 }
 
 /**
- * The label of the hovered node stands out (all label layers): class caption-hovered
+ * The label of the highlighted node stands out (all label layers): class caption-highlighted
  * on its text (an opaque halo, CSS) and an opaque box with a border behind it
  * (rect.caption-hover, in the label's group just before the text, with the text's
  * transform). Called with the layer's text elements on every style and transform
- * update; a label can be hovered by pointing at the label itself
+ * update; a label can be highlighted by pointing at the label itself
  * (interaction-layer-2.ts: labelNodeAt).
  *
  * layer: the label layer (its name: the measured width precalc.<name>len), for the box
  * without measuring in the DOM (hoveredBox).
- * marked: which labels are drawn so (default the hovered node's; a layer can add more,
+ * marked: which labels are drawn so (default the highlighted node's; a layer can add more,
  * e.g. the root's with rootLabelHighlight); each gets its own box.
  */
-export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, marked:(d:N)=> boolean = d=> !!(d && d.hovered)) {
-    s.each(function(d) { setClass(this, 'caption-hovered', !!d && marked(d)) })   // only when changed
+export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, marked:(d:N)=> boolean = d=> !!(d && d.highlighted)) {
+    s.each(function(d) { setClass(this, 'caption-highlighted', !!d && marked(d)) })   // only when changed
     const first = s.node()
     const group = first && first.parentNode
     if (!group) return
@@ -481,7 +481,7 @@ function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, 
 }
 
 // The box of a label's text in its own coordinates (the text starts at x 0 on the
-// baseline; its transform places and scales it, so draw.caption.shrinkAtRim and the
+// baseline; its transform places and scales it, so draw.label.shrinkAtRim and the
 // size bound to the data are in the transform, the box is the same for 'none', 'damped' and
 // 'full'). Computed from what the initialization measured (label-measure.ts): the
 // width precalc.<layer>len and the line box (captionBox: its middle and height, the

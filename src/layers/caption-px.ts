@@ -1,33 +1,33 @@
-// draw.caption.size: the labels' font size as a CSS size ('13px', '0.9rem', '1.2em'), or
+// draw.label.fontSize: the labels' font size as a CSS size ('13px', '0.9rem', '1.2em'), or
 // a function giving one per node. In the units of the disk a label would be as large as
 // the disk (4 px on a phone, much larger on a big screen); here the font of the labels
 // (CSS, in em: the font size of the svg scales them) is set so a caption has the size on
-// the screen, and ht.state.captionHeight (the label boxes, the placement) caption.ratio
-// times that font (until 2026-11-29 the option draw.caption.height). The projection does not change the size (the rim shrink does,
-// draw.caption.shrinkAtRim: label-geometry.ts rimScale). With a function, the font is
+// the screen, and ht.state.labelHeight (the label boxes, the placement) caption.ratio
+// times that font (until 2026-11-29 the option draw.label.height). The projection does not change the size (the rim shrink does,
+// draw.label.shrinkAtRim: label-geometry.ts rimScale). With a function, the font is
 // the root's size and every other label a factor of it (captionFactor: in its
 // transform and its box alike). Kept when the tree's element changes its size
 // (ResizeObserver), its lang, class or style (a language with another script), and
-// when caption.size changes (configure). Until 2026-11-29 draw.caption.px, a number.
+// when caption.size changes (configure). Until 2026-11-29 draw.label.px, a number.
 
 import { N } from '../data/n'
 
 /**
- * The second argument of draw.caption.size as a function: var(name, fallback) is a CSS
+ * The second argument of draw.label.fontSize as a function: var(name, fallback) is a CSS
  * custom property of the tree's element as a number (e.g. a factor per script set by
  * :lang rules: '--label-script'), the fallback when it is not set.
  */
 export interface CaptionCss {
     var: (name:string, fallback?:number)=> number
 }
-export type CaptionSize = string | ((n:N, css:CaptionCss)=> string)
+export type LabelFontSize = string | ((n:N, css:CaptionCss)=> string)
 
 /** What the sizing needs of the hypertree. */
 export interface CaptionHost {
     data?:     N
     view_:     { parent:HTMLElement, html?:HTMLElement }
-    args:      { draw: { caption: { size:CaptionSize, ratio:number } } }
-    state:     { captionHeight:number }
+    args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } } }
+    state:     { labelHeight:number }
     remeasureLabels: ()=> void                 // the labels measured again and a frame
 }
 
@@ -85,7 +85,7 @@ export function cssPx(ht:CaptionHost, size:string) : number {
 
 /** The base font's screen pixels: the size, or a function's size for the root. */
 function basePx(ht:CaptionHost) : number {
-    const size = ht.args.draw.caption.size
+    const size = ht.args.draw.label.fontSize
     const s = typeof size === 'function' ? (ht.data ? size(ht.data, captionCss(ht)) : undefined) : size
     return s ? cssPx(ht, s) : 0
 }
@@ -95,7 +95,7 @@ function basePx(ht:CaptionHost) : number {
  * function gives a node's label, in its transform and its box.
  */
 export function captionFactor(ht:CaptionHost | undefined, n:N) : number {
-    const size = ht && ht.args.draw.caption.size
+    const size = ht && ht.args.draw.label.fontSize
     if (typeof size !== 'function') return 1
     const base = bases.get(ht)
     const s = size(n, captionCss(ht))
@@ -104,7 +104,7 @@ export function captionFactor(ht:CaptionHost | undefined, n:N) : number {
 }
 
 /**
- * Sizes the labels to draw.caption.size (nothing without an SVG yet). changed: the size
+ * Sizes the labels to draw.label.fontSize (nothing without an SVG yet). changed: the size
  * option itself changed (configure, reconfigure): the labels measured and drawn again even
  * when the base font stayed (a function with the same root size gives the other labels
  * new factors; until 2026-11-29 nothing was drawn then).
@@ -135,11 +135,11 @@ export function sizeCaptions(ht:CaptionHost, changed = false) : void {
     if (!(em > 0) || !(scale > 0)) { svg.style.fontSize = before; return }
     const font = want / scale                                 // the caption's font in the units of the disk
     svg.style.fontSize = `${font / em}px`
-    const captionHeight = font * ht.args.draw.caption.ratio
+    const labelHeight = font * ht.args.draw.label.lineHeight
     // unchanged (a resize that kept the scale): no measuring, no frame
-    if (!changed && svg.style.fontSize === before && Math.abs(captionHeight - ht.state.captionHeight) < 1e-9) return
+    if (!changed && svg.style.fontSize === before && Math.abs(labelHeight - ht.state.labelHeight) < 1e-9) return
     // the label boxes follow (the labels are measured again, a frame)
-    ht.state.captionHeight = captionHeight
+    ht.state.labelHeight = labelHeight
     ht.remeasureLabels()
 }
 

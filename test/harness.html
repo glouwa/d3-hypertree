@@ -106,11 +106,11 @@
                 const layers = layerStack().layers
                 for (const [n, l] of Object.entries(layers)) {
                     if (l.args.__origInvisible === undefined) {
-                        l.args.__origInvisible = !!l.args.invisible
+                        l.args.__origInvisible = !!l.args.hidden
                         l.args.__origHideOnDrag = !!l.args.hideOnDrag
                     }
                     const visible = names !== 'all' && names.includes(n)
-                    l.args.invisible  = names === 'all' ? l.args.__origInvisible  : !visible
+                    l.args.hidden  = names === 'all' ? l.args.__origInvisible  : !visible
                     l.args.hideOnDrag = names === 'all' ? l.args.__origHideOnDrag : !visible
                 }
                 ht.update.data()

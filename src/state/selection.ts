@@ -1,5 +1,5 @@
 // The selection and the paths (objects.selections, objects.pathes): the node state
-// n.selected / n.hovered and the path flags the layers show (n.pathes.*).
+// n.selected / n.highlighted and the path flags the layers show (n.pathes.*).
 //
 // Selection goes through the strategy interaction.selection.mode ('none', 'single',
 // 'multi' with interaction.selection.max); it keeps objects.selections and the node
@@ -70,21 +70,21 @@ export function clearSelection(ht:SelectionHost) {
 
 /**
  * The head of a path type (one per type: an existing one is removed first; the
- * hover path has the hovered node as its head, n.hovered follows).
+ * highlight path has the highlighted node as its head, n.highlighted follows).
  */
 export function setPathHead(ht:SelectionHost, path:Path, n:N) {
-    const pt = path ? path.type : 'HoverPath'
+    const pt = path ? path.type : 'HighlightPath'
 
     const oldPathId = pathId(pt, n)
     const oldPath = ht.state.pathes.find(e=> e.id === oldPathId)
 
     if (oldPath) {
         removePath(ht, pt, oldPath.head)
-        if (pt === 'HoverPath') oldPath.head.hovered = false
+        if (pt === 'HighlightPath') oldPath.head.highlighted = false
     }
     if (n) {
         addPath(ht, pt, n)
-        if (pt === 'HoverPath') n.hovered = true
+        if (pt === 'HighlightPath') n.highlighted = true
     }
 }
 
@@ -114,14 +114,14 @@ export function selectQuery(ht:SelectionHost, query:string) {
 export function addPath(ht:SelectionHost, pathType:string, n:N) : Path {
     const plidx = stringhash(n.precalc.label)
     const color = ({
-        'HoverPath': 'none',
+        'HighlightPath': 'none',
         'Query': googlePalette(15)
     })[pathType] || googlePalette(plidx) || googlePalette(1)
 
     const newpath:Path = {
         type:      pathType,
         id:        pathId(pathType, n),
-        icon:      ({ 'HoverPath':'mouse' })[pathType] || 'place',
+        icon:      ({ 'HighlightPath':'mouse' })[pathType] || 'place',
         head:      n,
         headName:  n.precalc.label,
         ancestors: n.ancestors(),
@@ -130,13 +130,13 @@ export function addPath(ht:SelectionHost, pathType:string, n:N) : Path {
 
     ht.state.pathes.push(newpath)
     n.pathes.headof = newpath
-    if (pathType !== 'HoverPath')
+    if (pathType !== 'HighlightPath')
         n.pathes.finalcolor = n.pathes.labelcolor = newpath.color
 
     // the node context of every node on the path
     n.ancestors().forEach((pn:N)=> {
-        pn.pathes.partof = addIfNotIn(pn.pathes.partof, newpath, pathType === 'HoverPath' ? 'push' : 'unshift')
-        if (pathType !== 'HoverPath')
+        pn.pathes.partof = addIfNotIn(pn.pathes.partof, newpath, pathType === 'HighlightPath' ? 'push' : 'unshift')
+        if (pathType !== 'HighlightPath')
             pn.pathes.finalcolor = newpath.color
         pn.pathes[`isPartOfAny${pathType}`] = true
     })
@@ -148,7 +148,7 @@ export function removePath(ht:SelectionHost, pathType:string, n:N) {
 
     ht.state.pathes = ht.state.pathes.filter(e=> e.id !== id)
     n.pathes.headof = undefined
-    if (pathType !== 'HoverPath')
+    if (pathType !== 'HighlightPath')
         n.pathes.labelcolor = undefined
     n.ancestors().forEach((pn:N)=> {
         pn.pathes.partof = pn.pathes.partof.filter(e=> e.id !== id)

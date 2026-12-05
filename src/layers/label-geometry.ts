@@ -16,10 +16,10 @@ import { captionFactor }   from './caption-px'
 export interface Box { x:number, y:number, w:number, h:number }   // center, size
 
 /**
- * The height of a label line in disk units (ht.state.captionHeight: draw.caption.size
- * times draw.caption.ratio, measured; layers/caption-px.ts).
+ * The height of a label line in disk units (ht.state.labelHeight: draw.label.fontSize
+ * times draw.label.lineHeight, measured; layers/caption-px.ts).
  */
-export const captionHeight = (ctx:LayerContext) : number => ctx.hypertree.state.captionHeight
+export const labelHeight = (ctx:LayerContext) : number => ctx.hypertree.state.labelHeight
 
 // the room around a label's text in its background box, at a caption height of
 // .05; paddingsFor: for any caption height (the box keeps its shape when an application
@@ -27,13 +27,13 @@ export const captionHeight = (ctx:LayerContext) : number => ctx.hypertree.state.
 // larger labels got relatively thin boxes, smaller ones thick ones)
 export const paddingLeftRight = .08
 export const paddingTopBottom = .02
-export function paddingsFor(captionHeight:number) : { lr:number, tb:number } {
-    return { lr: captionHeight * paddingLeftRight / .05, tb: captionHeight * paddingTopBottom / .05 }
+export function paddingsFor(labelHeight:number) : { lr:number, tb:number } {
+    return { lr: labelHeight * paddingLeftRight / .05, tb: labelHeight * paddingTopBottom / .05 }
 }
 
-// Size of labels and emojis: a size bound to the data (a text label: draw.caption.size,
+// Size of labels and emojis: a size bound to the data (a text label: draw.label.fontSize,
 // labelSizeAt; an emoji: its layer's option scale, a number or a function of the node,
-// default 1, sizeAt) times the rim factor of draw.caption.shrinkAtRim:
+// default 1, sizeAt) times the rim factor of draw.label.shrinkAtRim:
 // 'none' constant, 'damped' (default) from 1 in the center to 0.5 at the rim,
 // 'full' like the links (to 0 at the rim). Times the growth of the tree while it zooms
 // up from a point (Hypertree.animateUp: from 0 to 1; else 1). The rim factor is the
@@ -43,7 +43,7 @@ export function paddingsFor(captionHeight:number) : { lr:number, tb:number } {
 const diskScale = (d:N)=> d.diskDistScale !== undefined ? d.diskDistScale : d.distScale
 const dampedDiskScale = (d:N)=> d.dampedDiskDistScale !== undefined ? d.dampedDiskDistScale : d.dampedDistScale
 export function rimScale(ctx:LayerContext, d:N) : number {
-    const mode = ctx.model.draw.caption.shrinkAtRim
+    const mode = ctx.model.draw.label.shrinkAtRim
     const growth = ctx.hypertree ? ctx.hypertree.growth : 1
     return (mode === 'none' ? 1 : mode === 'full' ? diskScale(d) : dampedDiskScale(d)) * growth
 }
@@ -53,7 +53,7 @@ export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undef
 }
 /**
  * A text label's size: the rim factor times its size relative to the base font
- * (draw.caption.size as a function of the node: some labels larger; caption-px.ts
+ * (draw.label.fontSize as a function of the node: some labels larger; caption-px.ts
  * captionFactor). The label layers use it for the text and its box alike. (Until
  * 2026-11-29 also times the layer option scale.)
  */
@@ -87,7 +87,7 @@ export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined)=> {
 
 /** The offset of a label from its node: outward by the node radius, then its box beside the node. */
 export function labelOffset(ctx:LayerContext, d:N, cacheId = 'labelslen') : C {
-    const r = ctx.model.draw.node.radius(ctx.unitdisk, d) * d.distScale * 1.5
+    const r = ctx.model.draw.node.r(ctx.unitdisk, d) * d.distScale * 1.5
     return CaddC(CptoCk({ θ: d.cachep.θ, r }), bboxOval(d, cacheId))
 }
 
@@ -107,9 +107,9 @@ export function rimness(n:N, projection:Projection) : number {
 }
 
 /** The box of a label: width from the measured text, height from the caption height. */
-export function labelSize(n:N, lenprop:string, captionHeight:number, k:number) : { w:number, h:number } {
+export function labelSize(n:N, lenprop:string, labelHeight:number, k:number) : { w:number, h:number } {
     const lines = String(n.precalc.label || '').split('\n').length
-    return { w: (n.precalc[lenprop] || 0) * k, h: captionHeight * lines * k }
+    return { w: (n.precalc[lenprop] || 0) * k, h: labelHeight * lines * k }
 }
 
 /** The center of a box at distance `gap` from the node in direction u (box edge to node). */

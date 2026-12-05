@@ -98,7 +98,7 @@ additions. Function-valued options get it as their argument.
 | `n.precalc` | what is computed once per tree: `label`, `icon` (an emoji), `imageHref`, `clickable`, `cell`, and the weights (`layoutWeight`, `cullingWeight`, `weightScale`) |
 | `n.layout.z` | the position in the hyperbolic plane (the layout's result) |
 | `n.cache` | the position in the disk for the current view; `n.distScale` shrinks toward the rim |
-| `n.hovered`, `n.selected` | the interaction state |
+| `n.highlighted`, `n.selected` | the interaction state |
 
 ### Per-node setup
 
@@ -110,7 +110,7 @@ data: { initBFS: (ht, n)=> { n.precalc.imageHref = n.data.image } },        // a
 lang: { initBFS: (ht, n)=> { n.precalc.label = n.data.name } },             // after loading and on a language change
 ```
 
-`data.iconmap` (`{ name: emoji }`) and `lang.map` (`{ name: label }`) do the common
+`data.icons` (`{ name: emoji }`) and `lang.map` (`{ name: label }`) do the common
 cases without code.
 
 ## <a name="configuration"></a> Configuration
@@ -159,8 +159,8 @@ and always a function for everything else:
 ```js
 layers: { options: { nodes: { show: 'leaves' } } }                       // by name
 layers: { options: { nodes: { show: n=> n.data.important } } }           // per node
-draw:   { caption: { size: '13px' } }                                    // a constant
-draw:   { caption: { size: (n, css)=> n.depth < 2 ? '16px' : '12px' } }  // per node
+draw:   { label: { fontSize: '13px' } }                                  // a constant
+draw:   { label: { fontSize: (n, css)=> n.depth < 2 ? '16px' : '12px' } }  // per node
 ```
 
 Functions are called for every visible node in every frame: keep them cheap, compute
@@ -207,7 +207,7 @@ ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoad
 ### <a name="scales"></a> Scales
 
 An option that maps a node to a value (a radius, a width, a factor, a color: e.g.
-`draw.node.radius`, `draw.link.width`, the nodes layer's `fill`) takes, besides a function,
+`draw.node.r`, `draw.link.strokeWidth`, the nodes layer's `fill`) takes, besides a function,
 a **scale**: a plain object naming a value of the node (`input`) and a d3 scale with its
 parameters. The library builds the function with d3-scale itself; the object is JSON, so it
 fits presets and URLs.
@@ -258,7 +258,7 @@ that sets a part (only `range`) changes that part.
 | `transformation` | The view. `transformation.state` is `{ P, θ, λ }`: the point in the center, the rotation, the zoom. |
 | `selections` | The selected nodes. |
 | `pathes` | The hover and selection paths. |
-| `zoomBounds`, `captionHeight` | Measured for the loaded tree: the zoom bounds, a label line's height in disk units. |
+| `zoomBounds`, `labelHeight` | Measured for the loaded tree: the zoom bounds, a label line's height in disk units. |
 
 ## <a name="navigation"></a> Navigation and animation
 
@@ -333,7 +333,7 @@ interaction: { click: { onClick: (n, m, layer)=> {
 ## <a name="layers"></a> Layers
 
 The tree is drawn as a stack of SVG layers. `layers.options[name]` sets a layer's
-options. Every layer has `invisible` and `hideOnDrag` (hidden while dragging or
+options. Every layer has `hidden` and `hideOnDrag` (hidden while dragging or
 animating, for the frame rate).
 
 | Layer | Shown by default | Draws |
@@ -354,15 +354,15 @@ animating, for the frame rate).
 | `culling-r`, `mouse-r`, `focus-r`, `center-node` | | indicators of the filter and the view, for development |
 | `traces` | | the touches as polylines |
 
-A layer that is off by default is switched on with `invisible: false`. Use one label
+A layer that is off by default is switched on with `hidden: false`. Use one label
 layer at a time:
 
 ```js
 layers: { options: {
-    cells:          { invisible: false, fill: n=> n.data.color },
+    cells:          { hidden: false, fill: n=> n.data.color },
     'link-arcs':    { stroke: n=> n.selected ? 'orange' : undefined },
-    labels:         { invisible: true },
-    'labels-force': { invisible: false, hideOnDrag: true },
+    labels:         { hidden: true },
+    'labels-force': { hidden: false, hideOnDrag: true },
 } }
 ```
 
@@ -398,7 +398,7 @@ ht.configure({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } })
 | `infovis.files` | A file system: size and color by file size. |
 | `infovis.emoji` | As `infovis`, with emojis. |
 | `highlight.cell` | The highlighted node shown as its cell. |
-| `highlight.marker` | The highlighted node shown by a marker that moves along the tree. Options: `size`, `duration`. |
+| `highlight.marker` | The highlighted node shown by a marker that moves along the tree. Options: `size`, `transition`. |
 | `renderer.svg` | The svg renderer (the default): `view: { renderer: 'svg' }`. |
 | `renderer.webgl.filtered` | The WebGL renderer with the filtered nodes: `view: { renderer: 'webgl', webgl: { nodes: 'filtered' } }`. |
 | `renderer.webgl.all` | The WebGL renderer with the whole tree on the GPU: `webgl: { nodes: 'all' }`. |

@@ -14,7 +14,7 @@ const state = page => page.evaluate(() => {
         const n = c.__data__
         const isLazy = c.classList.contains('lazy')
         if (isLazy !== !!n.hasOutChildren) out.wrongClass++
-        const r = harness.ht.args.draw.node.radius(ud, n), drawn = +c.getAttribute('r')
+        const r = harness.ht.args.draw.node.r(ud, n), drawn = +c.getAttribute('r')
         if (isLazy) {
             out.lazy++
             // some child is not visible
@@ -60,7 +60,7 @@ test('nodes option lazyScale: 1 draws them as large as the others', async ({ pag
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const ud = harness.ht.unitdisk
-        return [...document.querySelectorAll('[id="nodes"] circle.lazy')].map(c => +c.getAttribute('r') / harness.ht.args.draw.node.radius(ud, c.__data__))
+        return [...document.querySelectorAll('[id="nodes"] circle.lazy')].map(c => +c.getAttribute('r') / harness.ht.args.draw.node.r(ud, c.__data__))
     })
     expect(r.length).toBeGreaterThan(0)
     for (const x of r) expect(x).toBeCloseTo(1, 9)

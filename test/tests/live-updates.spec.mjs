@@ -11,7 +11,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.multirow', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
         'filter.culling.weightFilter', 'filter.culling.weightFilter.visibleNodes', 'navigation.start', 'navigation.zoom.minFill',
-        'draw.caption.size', 'view.projection', 'layout.inactive.berge.multirow',
+        'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.multirow',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
         'layout.multirow':                        'layout bounds start frame',   // a new layout reaches elsewhere: the zoom bounds
@@ -24,7 +24,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'filter.culling.weightFilter.visibleNodes': 'frame',
         'navigation.start':                       'start',
         'navigation.zoom.minFill':                'bounds frame',
-        'draw.caption.size':                      'none',
+        'draw.label.fontSize':                      'none',
         'view.projection':                        'layers frame',
         'layout.inactive.berge.multirow':         'none',
     })

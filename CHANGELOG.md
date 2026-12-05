@@ -24,6 +24,25 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   branches above the weight filter's threshold; `angleKeep` lets the siblings shown stay
   against newcomers.
 
+### Renamed
+
+The options take the names of CSS properties and SVG attributes where they correspond
+to one, and one word per thing:
+
+- `draw.caption` → `draw.label`: `font` → `fontFamily`, `size` → `fontSize`, `ratio` →
+  `lineHeight`, `halo` → `strokeWidth`; `ht.state.captionHeight` → `labelHeight`
+- `draw.link.width` → `draw.link.strokeWidth`, the stem layer's `width` → `strokeWidth`;
+  `draw.node.radius` → `draw.node.r` (as the layers' `r`)
+- the label layers' `color` → `fill`, `delta` → `offset`; `images.imagehref` → `href`;
+  `data.iconmap` → `icons`; `highlight-marker.duration` → `transition`
+- every layer's `invisible` → `hidden`
+- *hover* → *highlight*: the node state `n.highlighted` (was `hovered`), the CSS classes
+  `.highlighted` and `.highlighted-path`, the layer options `highlight` (was `hover`),
+  `highlightLabel`, `highlightPathLabels`, `highlightPathMax`, `highlightTransition`; the
+  highlighted node may come from the center, not only from the mouse
+- the default layer `interaction-2` → `interaction`
+- `view.growth`: `'auto'` instead of `null` for the projection's own direction
+
 ### Fixed
 
 - With the WebGL renderer, the hover and selection paths are clipped to the disk like the

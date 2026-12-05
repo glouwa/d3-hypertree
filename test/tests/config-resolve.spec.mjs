@@ -153,11 +153,11 @@ test('configure(): changes options at runtime and updates what they affect', asy
         const ht = harness.ht
         const heightBefore = document.querySelector('[id="labels"] rect.caption-background').getAttribute('height')
         const effects = [
-            // the label line height (ht.state.captionHeight) measured again from size × ratio,
+            // the label line height (ht.state.labelHeight) measured again from size × ratio,
             // the labels measured again and redrawn (by caption-px.ts, not by the effect)
-            ht.configure({ draw: { caption: { ratio: 3 } } }),
+            ht.configure({ draw: { label: { lineHeight: 3 } } }),
             ht.configure({ interaction: { wheelFactor: 2 } }),                       // none: read at the next wheel
-            ht.configure({ layers: { options: { cells: { invisible: false } } } }),   // layers: the stack is built again
+            ht.configure({ layers: { options: { cells: { hidden: false } } } }),   // layers: the stack is built again
         ]
         const heightAfter = document.querySelector('[id="labels"] rect.caption-background').getAttribute('height')
         return {
@@ -201,7 +201,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         // a loader that counts its calls: the tree must not be loaded again
         let loads = 0
         const loader = ok => { loads++; hyt.generators.nTree(5, 3)(ok) }
-        const base = { layers: { options: { 'labels-force': { invisible: false } } }, data: { loader: loader } }
+        const base = { layers: { options: { 'labels-force': { hidden: false } } }, data: { loader: loader } }
         const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'emojis': { scale: 1.5 } } }, navigation: { zoom: { max: .75 } } }
         await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
         await new Promise(ok => setTimeout(ok, 300))
@@ -229,7 +229,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
                      max: ht.zoomBounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
                      // the center node where it was in the disk (λ clamped, the layout changed)
                      anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
-                     layersFrom: hyt.whence(ht.provenance, 'layers.options.labels-force.invisible') },
+                     layersFrom: hyt.whence(ht.provenance, 'layers.options.labels-force.hidden') },
             drawn: document.querySelectorAll('#tree #link-arcs path').length,
         }
     })
@@ -263,7 +263,7 @@ test('layers.stack as data: an own stack with a spec per layer, options and remo
             { type: 'arcs', name: 'my-links', options: { curvature: 0 } },
             { type: 'nodes', name: 'nodes', options: { show: 'all' } },
             { type: 'labels', name: 'labels', removed: true },
-            { type: 'interaction', name: 'interaction-2' },
+            { type: 'interaction', name: 'interaction' },
         ],
         },
         })
@@ -271,7 +271,7 @@ test('layers.stack as data: an own stack with a spec per layer, options and remo
                  circles: document.querySelectorAll('[id="nodes"] circle').length, visible: ht.unitdisk.cache.unculledNodes.length,
                  firstD: document.querySelector('[id="my-links"] path').getAttribute('d') }
     })
-    expect(r.names).toEqual(['background', 'my-links', 'nodes', 'interaction-2'])
+    expect(r.names).toEqual(['background', 'my-links', 'nodes', 'interaction'])
     expect(r.straight).toBeGreaterThan(10)
     expect(r.firstD).toMatch(/^M [^A]* L /)         // straight links (curvature 0)
     expect(r.circles).toBe(r.visible)               // show: 'all'

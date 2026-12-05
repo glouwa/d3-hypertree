@@ -40,13 +40,13 @@ export class LabelTransitions
     /**
      * duration: ms of growing and shrinking (0: none)
      * redraw:   draws the layer (called on animation frames while anything moves)
-     * active:   false while the layer is invisible: no frames
+     * active:   false while the layer is hidden: no frames
      * busy:     true while the view moves (dragging, pinching, the wheel, an animation):
      *           the hypertree draws every frame anyway, no frames of our own (they ran
      *           the relaxation and the join a second time per frame, and after the
      *           interaction's end the hypertree draws a frame that continues here)
-     * instant:  labels without animation (e.g. the hovered node's, layer option
-     *           hoverTransition false): full size and in place at once, gone at once
+     * instant:  labels without animation (e.g. the highlighted node's, layer option
+     *           highlightTransition false): full size and in place at once, gone at once
      */
     constructor(private duration:()=> number, private redraw:()=> void, private active:()=> boolean,
                 private busy:()=> boolean = ()=> false, private instant:(n:N)=> boolean = ()=> false) {}

@@ -178,7 +178,7 @@ export class LayerStack
         // layers 47 of them). Not with the GPU tree, which draws directly.
         const warm:GLContext = { ...ctx, group: (_g, draw)=> draw() }
         for (const layer of this.glLayers) {
-            if (layer.args.invisible || (animating && layer.args.hideOnDrag)) continue
+            if (layer.args.hidden || (animating && layer.args.hideOnDrag)) continue
             if (treeHidden && planeOf(layer) !== 'disk') {
                 if (!ctx.gpu) {
                     layer.drawGL(warm)

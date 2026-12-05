@@ -25,7 +25,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "filter.relatedness.reference": "RelatednessReference",
         "view": "ViewOptions",
         "view.projection.type": "ProjectionName | Projection",
-        "view.growth": "Growth | null",
+        "view.growth": "Growth | 'auto'",
         "view.renderer": "Renderer",
         "view.webgl": "WebGLOptions",
         "view.webgl.nodes": "WebGLNodes",
@@ -33,9 +33,9 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "draw.node": "NodeOptions",
         "draw.link": "LinkOptions",
         "draw.link.curvature": "ArcCurvature",
-        "draw.caption": "CaptionOptions",
-        "draw.caption.size": "CaptionSize",
-        "draw.caption.shrinkAtRim": "ShrinkAtRim",
+        "draw.label": "LabelOptions",
+        "draw.label.fontSize": "LabelFontSize",
+        "draw.label.shrinkAtRim": "ShrinkAtRim",
         "draw.stem": "StemOptions",
         "layers": "LayersOptions",
         "layers.stack": "(LayerSpec | string)[]",
@@ -85,14 +85,14 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "nodes": {
             "plane": "Plane",
             "data": "LayerData",
-            "hover": "StateDisplay",
+            "highlight": "StateDisplay",
             "selection": "StateDisplay",
             "show": "NodeShow"
         },
         "arcs": {
             "plane": "Plane",
             "data": "LayerData",
-            "hover": "StateDisplay",
+            "highlight": "StateDisplay",
             "selection": "StateDisplay",
             "role": "ArcRole",
             "curvature": "ArcCurvature"
@@ -100,7 +100,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "paths": {
             "plane": "Plane",
             "data": "LayerData",
-            "hover": "StateDisplay",
+            "highlight": "StateDisplay",
             "selection": "StateDisplay",
             "role": "ArcRole",
             "curvature": "ArcCurvature"
@@ -113,7 +113,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "symbols": {
             "plane": "Plane",
             "data": "LayerData",
-            "hover": "StateDisplay",
+            "highlight": "StateDisplay",
             "selection": "StateDisplay"
         },
         "images": {

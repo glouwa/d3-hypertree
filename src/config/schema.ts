@@ -19,7 +19,7 @@ import { IUnitDisk }           from '../view/unitdisk'
 import { ILayer }              from '../view/layer'
 import { Projection }          from '../projection/projection'
 import type { ProjectionName }  from '../projection/index'
-import type { CaptionSize }     from '../layers/caption-px'
+import type { LabelFontSize }     from '../layers/caption-px'
 import type { Growth }          from '../projection/projection'
 
 export type { ArcCurvature } from '../projection/projection'
@@ -32,7 +32,7 @@ export type ChildOrder       = 'data' | 'balanced' | 'alternating'      // layou
 export type Renderer         = 'svg' | 'webgl'                          // view.renderer
 export type WebGLNodes       = 'filtered' | 'all'                       // view.webgl.nodes
 export type RelatednessReference = 'center' | 'middle' | 'majority'     // filter.relatedness.reference
-export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.caption.shrinkAtRim
+export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.label.shrinkAtRim
 export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
 export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
 export type LabelFallback    = 'none' | 'ancestor'                      // interaction.highlight.labelFallback
@@ -44,14 +44,14 @@ export interface LayerSpec {
     name?:      string                   // the layer's name (default: the type's)
     data?:      string                   // a channel of the frame cache (e.g. 'links'); default from the type
     options?:   { [option:string]: any } // the layer's options, over the type's defaults
-    removed?:   boolean                  // taken out of the stack (layerOptions[name].invisible hides one instead)
+    removed?:   boolean                  // taken out of the stack (layerOptions[name].hidden hides one instead)
 }
 
 /** The hierarchy: where it comes from and what each node gets once it is loaded. */
 export interface DataOptions {
     loader?:        LoaderFunction
     initBFS:        (ht, n:N)=> void                  // per node after loading: emoji, imageHref, clickable, cell
-    iconmap?:       {} | null                         // node name (or id) -> emoji, applied once at initialization
+    icons?:       {} | null                         // node name (or id) -> emoji, applied once at initialization
 }
 
 /** The labels' language: the language map and what each node gets from it. */
@@ -80,7 +80,7 @@ export interface HypertreeArgs
     draw:                   DrawOptions
     layers:                 LayersOptions
     interaction: {
-        // strategies that set the node state (n.hovered, n.selected); layers only show it
+        // strategies that set the node state (n.highlighted, n.selected); layers only show it
         highlight:          HighlightOptions
         selection:          SelectionOptions
         hold:               HoldOptions
@@ -167,7 +167,7 @@ export interface ViewOptions {
     // the screen direction the tree grows in from the root (the stem opposite): the
     // view of the projection turned (projection/oriented.ts). null: as the projection
     // draws it (up; the band and the half band to the right)
-    growth:         Growth | null
+    growth:         Growth | 'auto'
     diskSize:       number                           // the diameter of the disk in the square view (.96); > 1: beyond the view
     clipRadius:     number                           // the radius of the clip circle of the disk
     // how the layers are drawn: 'svg' every layer an svg group (default); 'webgl' one
@@ -202,7 +202,7 @@ export interface LayersOptions {
 export interface DrawOptions {
     node:           NodeOptions
     link:           LinkOptions
-    caption:        CaptionOptions
+    label:          LabelOptions
     stem:           StemOptions
 }
 
@@ -277,8 +277,9 @@ export interface CullingOptions {
     // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
     // differ by less than this angle (degrees) look like one line: the lighter one is hidden
     // with its subtree (its parent then has hidden children). null: off. The nodes on the way
-    // to the center node always stay. A function of the parent decides per parent (e.g. by its
-    // distance from the center, p.cachep.r); 0 or null: none there.
+    // to the center node always stay, and the nodes in the focus circle (filter.focus) and
+    // their children, as with the weight filter. A function of the parent decides per parent
+    // (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
     minAngle:       number | ((parent:N)=> number | null) | null
     // with minAngle: the lighter sibling is hidden only when its culling weight is less than
     // the other's divided by this factor (3: less than a third); two heavy branches at a small
@@ -321,12 +322,12 @@ export interface LabelChoiceOptions {
     // score alone, as many labels at the rim as there are heavy nodes there. No effect
     // with the Euclidean transformation (distScale 1). (Until 2026-11-28 nearness.)
     centerDistance: number
-    // experimental: the hover path's labels at most max[i] in ring i of the distance from
+    // experimental: the highlight path's labels at most max[i] in ring i of the distance from
     // the center of the view (r in the disk: ring 0 r < bounds[0], …, the last r >=
     // bounds[last]), the path nodes with the highest score first; the path keeps its
     // place before the other labels. null: no limit (docs/dev/WEIGHTS-CONCEPT.md)
     rings:          LabelRings | null
-    // the nodes that always get a label (like the root and the hovered node; they count in
+    // the nodes that always get a label (like the root and the highlighted node; they count in
     // maxLabels): chosen by the application from the candidates of the frame (the visible
     // nodes with a label, the root first, then by label priority, the best first; since
     // 2026-12-02, before in the walk's order), e.g. the strongest fork in view. reference:
@@ -366,14 +367,14 @@ export interface RelatednessOptions {
 
 /** The node disks (layer nodes). */
 export interface NodeOptions {
-    radius:         (ud:IUnitDisk, n:N)=> number
+    r:              (ud:IUnitDisk, n:N)=> number
     scale:          (n:N)=> number
     // (which nodes get a disk: the nodes layer's option show; until 2026-11-29 also filter here)
 }
 
 /** The links (the arc layers, the stem). */
 export interface LinkOptions {
-    width:          (n:N)=> number
+    strokeWidth:    (n:N)=> number
     // the curvature of the links, the constant in the formula of the disk's arcs
     // (projection/bend.ts): 1 the hyperbolic geodesic, −1 a great circle of a sphere
     // (the links arch outward like flight routes over a planet), 0 straight, any real
@@ -382,23 +383,23 @@ export interface LinkOptions {
 }
 
 /** The labels' size (layers/label-measure.ts, layers/caption-px.ts). */
-export interface CaptionOptions {
+export interface LabelOptions {
     // the font family the labels are measured in while there is no SVG to measure in
     // (label-measure.ts; the size comes from size); with an SVG the CSS's font counts
-    font:           string
+    fontFamily:     string
     // the labels' font size as a CSS size ('13px', '0.9rem', '1.2em': resolved in the
     // tree's element), or a function giving one per node (some labels larger); the
     // projection does not change it, the rim shrink (shrinkAtRim) does; kept on resize
     // (layers/caption-px.ts)
-    size:           CaptionSize
+    fontSize:       LabelFontSize
     // the height of a label line (its box) this many times the font: measured into
-    // ht.state.captionHeight (disk units)
-    ratio:          number
+    // ht.state.labelHeight (disk units)
+    lineHeight:     number
     shrinkAtRim:    ShrinkAtRim                      // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
     // the width of the labels' halo, the stroke behind their letters (paint-order: stroke;
     // its color is the theme's .caption stroke), in disk units, or a function per node;
     // scaled with the label (shrinkAtRim). null: the theme's CSS decides (.005)
-    halo:           number | ((n:N)=> number) | null
+    strokeWidth:    number | ((n:N)=> number) | null
 }
 
 /** The members of every start type. */
@@ -431,7 +432,7 @@ export type StartOptions = StartBase & (
     // in a shared link); no such node (or find null): as 'overview'
     | { type: 'node',     find: ((n:N)=> boolean) | null, λ: number })
 
-/** The highlighted node (n.hovered, the hover path and label; state/highlight.ts). */
+/** The highlighted node (n.highlighted, the highlight path and label; state/highlight.ts). */
 export interface HighlightOptions {
     // where it comes from: 'mousehover' the node under the mouse, 'center' the node
     // nearest to the center (also while dragging; touch screens), 'none'
@@ -441,7 +442,7 @@ export interface HighlightOptions {
     update:         HighlightUpdate
     delay:          number
     // a highlighted node without a label: 'ancestor' shows its nearest ancestor's label
-    // (only as the hover label), 'none' no label
+    // (only as the highlight label), 'none' no label
     labelFallback:  LabelFallback
     // the highlighted node changed (mouse or center; undefined when leaving the tree)
     onChange:       (n:N)=> void
@@ -583,7 +584,7 @@ export const coreDefaults = () : HypertreeArgs => ({
     },
     view: {
         projection:         { type: 'poincare' },
-        growth:             null,
+        growth:             'auto',
         diskSize:           .96,
         renderer:           'svg',
         webgl:              { nodes: 'filtered' },
@@ -596,8 +597,8 @@ export const coreDefaults = () : HypertreeArgs => ({
             // the link width, so the disk never sticks out of the link; leaves 1.5 times
             // (a disk three times as wide as the link), else they would be invisible at
             // the end of their thin links
-            radius:         (ud:IUnitDisk, d:N)=> {
-                                const linkWidth = ud.args.model.draw.link.width(d) / (d.distScale > 1e-9 ? d.distScale : 1)
+            r:              (ud:IUnitDisk, d:N)=> {
+                                const linkWidth = ud.args.model.draw.link.strokeWidth(d) / (d.distScale > 1e-9 ? d.distScale : 1)
                                 return linkWidth * (isLeaf(d) ? 1.5 : .5)
                             },
             // (nodes with hidden children larger: the nodes layer's lazyScale; until
@@ -605,15 +606,15 @@ export const coreDefaults = () : HypertreeArgs => ({
             scale:          (d:N)=> d.distScale,
         },
         link: {
-            width:          (d:N)=> .025 * d.distScale * d.precalc.weightScale,
+            strokeWidth:    (d:N)=> .025 * d.distScale * d.precalc.weightScale,
             curvature:      1,
         },
-        caption: {
-            font:           'Roboto',
-            size:           '12px',
-            ratio:          1.25,
+        label: {
+            fontFamily:     'Roboto',
+            fontSize:       '12px',
+            lineHeight:     1.25,
             shrinkAtRim:    'damped',
-            halo:           null,
+            strokeWidth:    null,
         },
         stem: {
             range:          null,
@@ -704,7 +705,7 @@ export const effectOrder : Effect[] = ['data', 'tree', 'lang', 'layout', 'layers
 export const affects : { [pathPrefix:string]: Effect } = {
     'data':                       'data',       // a new loader: the data loaded again
     'data.initBFS':               'tree',       // the loaded nodes initialized again
-    'data.iconmap':               'tree',
+    'data.icons':               'tree',
     'lang':                       'lang',
     'layout':                     'layout',
     'layout.rootWedge':           'tree',       // the root's wedge is set when the tree is initialized
@@ -726,9 +727,9 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'layers':                     'layers',
     'draw':                       'frame',
-    'draw.caption.font':          'labels',
-    'draw.caption.size':          'none',       // configure measures ht.state.captionHeight and measures the labels again (layers/caption-px.ts)
-    'draw.caption.ratio':         'none',
+    'draw.label.fontFamily':          'labels',
+    'draw.label.fontSize':          'none',       // configure measures ht.state.labelHeight and measures the labels again (layers/caption-px.ts)
+    'draw.label.lineHeight':         'none',
     'draw.link.curvature':        'layers',     // the arc layers take it as their default when they are created
     'navigation':                 'none',
     'navigation.start':           'start',      // the start view is computed once per tree
@@ -740,7 +741,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'navigation.zoom':                'bounds',
 }
 
-/** The effect of a changed option path (e.g. 'draw.caption.font'), without what it implies. */
+/** The effect of a changed option path (e.g. 'draw.label.fontFamily'), without what it implies. */
 export function effectOf(path:string) : Effect {
     // the kept members of another type of a typed option (config/typed.ts): no effect
     if (/(^|\.)inactive(\.|$)/.test(path)) return 'none'

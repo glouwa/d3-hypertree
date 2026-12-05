@@ -472,7 +472,7 @@ for (const [name, query] of configs) {
     })
 }
 
-test('hover: highlights the path from the root to the hovered node', async ({ page }, testInfo) => {
+test('hover: highlights the path from the root to the highlighted node', async ({ page }, testInfo) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=nTree&depth=10&childs=2')
     const target = await page.evaluate(() => {
@@ -486,7 +486,7 @@ test('hover: highlights the path from the root to the hovered node', async ({ pa
     await page.waitForTimeout(300)
     const r = await page.evaluate(id => {
         const n = harness.ht.data.descendants().find(n => n.mergeId === id)
-        const onPath = harness.ht.data.descendants().filter(n => n.pathes && n.pathes.isPartOfAnyHoverPath)
+        const onPath = harness.ht.data.descendants().filter(n => n.pathes && n.pathes.isPartOfAnyHighlightPath)
         return {
             pathArcs: document.querySelectorAll('#path-arcs path').length,
             onPath: onPath.map(n => n.mergeId).sort((a, b) => a - b),
@@ -555,7 +555,7 @@ test('layers with hideOnDrag are hidden while dragging and come back afterwards'
         const r = {}
         for (const name of harness.layerNames()) {
             const l = harness.layer(name), g = document.getElementById(name)
-            r[name] = { hideOnDrag: !!l.args.hideOnDrag, invisible: !!l.args.invisible, n: g ? g.querySelectorAll('*').length : 0 }
+            r[name] = { hideOnDrag: !!l.args.hideOnDrag, hidden: !!l.args.hidden, n: g ? g.querySelectorAll('*').length : 0 }
         }
         return r
     })
@@ -577,16 +577,16 @@ test('layers with hideOnDrag are hidden while dragging and come back afterwards'
             expect(c.n, `${name} while dragging`).toBe(0)
     }
     for (const [name, c] of Object.entries(before)) {
-        if (c.n > 0 && !c.invisible) expect(after[name].n, `${name} after dragging`).toBeGreaterThan(0)
+        if (c.n > 0 && !c.hidden) expect(after[name].n, `${name} after dragging`).toBeGreaterThan(0)
     }
     expectNoErrors(errors)
 })
 
-// Regression: while dragging, only hideOnDrag was checked, so an invisible layer
+// Regression: while dragging, only hideOnDrag was checked, so a hidden layer
 // with hideOnDrag false (the playground's emoji layer) appeared during a drag.
-test('invisible layers stay hidden while dragging', async ({ page }) => {
+test('hidden layers stay hidden while dragging', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=5&childs=4&labels=1&icons=1&${S.layers({ emojis: { invisible: true, hideOnDrag: false }, 'link-arcs': { invisible: true } })}`)
+    await openTree(page, `gen=nTree&depth=5&childs=4&labels=1&icons=1&${S.layers({ emojis: { hidden: true, hideOnDrag: false }, 'link-arcs': { hidden: true } })}`)
     const n = name => page.evaluate(name => document.getElementById(name).querySelectorAll('*').length, name)
     expect(await n('emojis')).toBe(0)
     const box = await diskBox(page)

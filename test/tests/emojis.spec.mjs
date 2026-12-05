@@ -32,7 +32,7 @@ for (const asImage of [true, false]) {
 
 test('emoji-backgrounds: a disk under each emoji, centered, a little larger than the emoji', async ({ page }) => {
     const errors = collectErrors(page)
-    const layers = S.layers({ 'emoji-backgrounds': { invisible: false } })
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false } })
     await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
     const emojis = await measure(page, '[id="emojis"] > image')
     const disks = await measure(page, '[id="emoji-backgrounds"] > circle')

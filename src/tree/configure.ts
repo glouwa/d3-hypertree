@@ -113,7 +113,7 @@ export function configure(ht:Hypertree, overlay:ModelOverlay) : Effect {
     const effect = ht.applyEffects(paths.map(effectOf))
     ht.settleFilter(paths, effect)
     // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
-    if (ht.data && paths.some(p=> p === 'draw.caption.size' || p === 'draw.caption.ratio')) sizeCaptions(ht, true)
+    if (ht.data && paths.some(p=> p === 'draw.label.fontSize' || p === 'draw.label.lineHeight')) sizeCaptions(ht, true)
     if (effect !== 'data') ht.validateView(paths)
     return effect
 }
@@ -142,9 +142,9 @@ export function reconfigure(ht:Hypertree, model:ModelOverlay | NamedOverlay[]) :
     const effect = ht.applyEffects(paths.map(effectOf))
     ht.settleFilter(paths, effect)
     if (anchor && anchorAt && effect !== 'data') ht.keepAt(anchor, anchorAt)
-    // the labels in screen pixels: the line height (ht.state.captionHeight) follows
+    // the labels in screen pixels: the line height (ht.state.labelHeight) follows
     // caption.size and caption.ratio of the new model (layers/caption-px.ts)
-    if (ht.data) sizeCaptions(ht, paths.some(p=> p === 'draw.caption.size' || p === 'draw.caption.ratio'))
+    if (ht.data) sizeCaptions(ht, paths.some(p=> p === 'draw.label.fontSize' || p === 'draw.label.lineHeight'))
     if (effect !== 'data') ht.validateView(paths)
     return effect
 }
@@ -239,7 +239,7 @@ export function applyEffect(ht:Hypertree, effect:Effect) {
         }
         case 'tree': {
             // the loaded tree initialized again, without loading (data.initBFS,
-            // data.iconmap, layout.rootWedge); the view stays, λ within the new bounds
+            // data.icons, layout.rootWedge); the view stays, λ within the new bounds
             const keep = { P: { ...state.P }, θ: { ...state.θ }, λ: state.λ }
             ht.initTree()
             const s = ht.state.transformation.state

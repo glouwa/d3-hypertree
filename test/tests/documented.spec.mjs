@@ -95,15 +95,15 @@ test('docs: draw.link.curvature 0 gives straight links, −1 mirrored arcs', asy
     expect(arcs.every(([a, b]) => a !== b)).toBe(true)          // the sweep flips
 })
 
-// "Geometry and Layer Options": a layer on or off by layerOptions[name].invisible
-test('docs: layerOptions invisible true hides a default layer', async ({ page }) => {
-    await openTree(page, `${tree}&${m({ layers: { options: { 'stem-arc': { invisible: true } } } })}`)
-    expect(await page.evaluate(() => harness.layer('stem-arc').args.invisible)).toBe(true)
+// "Geometry and Layer Options": a layer on or off by layerOptions[name].hidden
+test('docs: layerOptions hidden true hides a default layer', async ({ page }) => {
+    await openTree(page, `${tree}&${m({ layers: { options: { 'stem-arc': { hidden: true } } } })}`)
+    expect(await page.evaluate(() => harness.layer('stem-arc').args.hidden)).toBe(true)
 })
 
-test('docs: layerOptions invisible false enables an optional layer', async ({ page }) => {
-    await openTree(page, `${tree}&${m({ layers: { options: { traces: { invisible: false } } } })}`)
-    expect(await page.evaluate(() => harness.layer('traces').args.invisible)).toBe(false)
+test('docs: layerOptions hidden false enables an optional layer', async ({ page }) => {
+    await openTree(page, `${tree}&${m({ layers: { options: { traces: { hidden: false } } } })}`)
+    expect(await page.evaluate(() => harness.layer('traces').args.hidden)).toBe(false)
 })
 
 // "navigation.start: fit as loaded (its size: the outermost visible node within this part of the
@@ -114,9 +114,9 @@ test('docs: navigation.start fit with size fits the initial tree into that radiu
     expect(maxR).toBeLessThanOrEqual(0.55)
 })
 
-// "Data Model": iconmap (unicode emojis by node id) and lang.map (translations)
-test('docs: iconmap assigns emojis to nodes', async ({ page }) => {
-    await openTree(page, `${tree}&${m({ data: { iconmap: { a: '🐱', b: '🐶' } } })}`)
+// "Data Model": icons (unicode emojis by node id) and lang.map (translations)
+test('docs: icons assigns emojis to nodes', async ({ page }) => {
+    await openTree(page, `${tree}&${m({ data: { icons: { a: '🐱', b: '🐶' } } })}`)
     expect(await page.evaluate(() => document.querySelectorAll('#emojis > text, #emojis > image').length)).toBeGreaterThan(0)
 })
 

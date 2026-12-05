@@ -141,7 +141,7 @@ export class Hypertree
         // (setModel also starts the start animation, startPromise; first, then the label
         // size: its frame would show the full tree before it shrinks to a point)
         this.initPromise = this.api.setModel(args)
-        // draw.caption.size: the labels in screen pixels (layers/caption-px.ts)
+        // draw.label.fontSize: the labels in screen pixels (layers/caption-px.ts)
         this.initPromise.then(()=> sizeCaptions(this), ()=> {})
         watchCaptionSize(this)
     }
@@ -353,7 +353,7 @@ export class Hypertree
 
     /**
      * The labels measured again and drawn (the effect 'labels'): after the label line
-     * height (ht.state.captionHeight) changed (layers/caption-px.ts sizeCaptions).
+     * height (ht.state.labelHeight) changed (layers/caption-px.ts sizeCaptions).
      */
     public remeasureLabels() : void {
         this.applyEffects(['labels'])

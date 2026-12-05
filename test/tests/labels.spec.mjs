@@ -8,7 +8,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } fr
 // labels give way to each other (labels-placed: never overlapping); leader lines
 // ('auto') only for labels pushed away from their node.
 
-const layerOpts = (layer, extra = {}) => ({ labels: { invisible: true }, [layer]: { invisible: false, hideOnDrag: false, maxLabels: 40, ...extra } })
+const layerOpts = (layer, extra = {}) => ({ labels: { hidden: true }, [layer]: { hidden: false, hideOnDrag: false, maxLabels: 40, ...extra } })
 const open = (page, layer, extra, tree = 'file=fixtures/primates.treeml.xml&labels=name') =>
     openTree(page, `${tree}&${S.layers(layerOpts(layer, extra))}`)
 
@@ -108,9 +108,9 @@ for (const layer of ['labels-force', 'labels-placed']) {
 }
 
 // precalc.labelOnHover: such labels are not in the normal selection, only on the
-// path to the node under the mouse (hoverLabel / hoverPathLabels)
-test('precalc.labelOnHover: only shown for the hovered node and its path', async ({ page }) => {
-    const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 50, hoverLabel: true, hoverPathLabels: true } }
+// path to the node under the mouse (highlightLabel / highlightPathLabels)
+test('precalc.labelOnHover: only shown for the highlighted node and its path', async ({ page }) => {
+    const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 50, highlightLabel: true, highlightPathLabels: true } }
     await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
     await waitForStable(page)
     // inner nodes of depth 1..3: labels only on hover
@@ -133,10 +133,10 @@ test('precalc.labelOnHover: only shown for the hovered node and its path', async
     }).toBe(true)
 })
 
-// rootLabel: the root's label always, also with labelOnHover and when the hover path
+// rootLabel: the root's label always, also with labelOnHover and when the highlight path
 // would take the whole limit
 test('rootLabel: the root always has its label, first in maxLabels', async ({ page }) => {
-    const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 2, hoverLabel: true, hoverPathLabels: true } }
+    const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 2, highlightLabel: true, highlightPathLabels: true } }
     await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
     await waitForStable(page)
     await page.evaluate(() => { harness.ht.data.precalc.labelOnHover = true; harness.ht.update.transformation() })
@@ -150,18 +150,18 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
     await page.mouse.move(t.x, t.y, { steps: 3 })
     const labelled = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.depth))
     await expect.poll(async () => (await labelled()).length).toBe(2)
-    expect(await labelled()).not.toContain(0)                       // without rootLabel: the hover label and one by score
+    expect(await labelled()).not.toContain(0)                       // without rootLabel: the highlight label and one by score
     await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { rootLabel: true } } } }))
     await page.mouse.move(t.x + 8, t.y + 8)
     await page.mouse.move(t.x, t.y, { steps: 3 })
     await expect.poll(async () => (await labelled()).includes(0)).toBe(true)
-    expect((await labelled()).length).toBe(2)                       // still the limit: the root and the hovered node
+    expect((await labelled()).length).toBe(2)                       // still the limit: the root and the highlighted node
 })
 
 // rootLabelHighlight (labels-force): the root's label like the highlighted label, full
 // size at the rim, inside the view
 test('rootLabelHighlight: the root\'s label as the highlighted label, full size and inside the view also with the root at the rim', async ({ page }) => {
-    const opts = { 'labels-force': { invisible: false, hideOnDrag: false, maxLabels: 5, rootLabel: true, rootLabelHighlight: true } }
+    const opts = { 'labels-force': { hidden: false, hideOnDrag: false, maxLabels: 5, rootLabel: true, rootLabelHighlight: true } }
     await openTree(page, `gen=nTree&depth=6&childs=2&labels=1&${S.layers(opts)}`)
     await waitForStable(page)
     const root = () => page.evaluate(() => {
@@ -171,7 +171,7 @@ test('rootLabelHighlight: the root\'s label as the highlighted label, full size 
         const k = +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1]
         const cx = disk.x + disk.width / 2, cy = disk.y + disk.height / 2, R = disk.width / 2 * .96
         const corners = [[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]]
-        return { highlighted: t.classList.contains('caption-hovered'), boxBehind: t.previousElementSibling && t.previousElementSibling.classList.contains('caption-hover'),
+        return { highlighted: t.classList.contains('caption-highlighted'), boxBehind: t.previousElementSibling && t.previousElementSibling.classList.contains('caption-hover'),
                  k, inside: corners.every(([x, y]) => Math.hypot(x - cx, y - cy) < R) }
     })
     const atCenter = await root()
@@ -205,7 +205,7 @@ const centerOffsets = layer => `(() => {
 for (const layer of ['labels-force', 'labels-placed']) {
     test(`${layer}: labels grow when they appear and shrink when they disappear`, async ({ page }) => {
         const errors = collectErrors(page)
-        await open(page, layer, { hoverLabel: true, maxLabels: 10 })
+        await open(page, layer, { highlightLabel: true, maxLabels: 10 })
         await waitForStable(page)
         // a node without a label so far, not too near the rim
         const t = await page.evaluate(layer => {
@@ -238,8 +238,8 @@ for (const layer of ['labels-force', 'labels-placed']) {
 
         await page.mouse.move(t.x + 6, t.y + 6)
         const [appear] = await Promise.all([record(t.id, 600), page.mouse.move(t.x, t.y, { steps: 2 })])
-        const hovered = await page.evaluate(id => harness.ht.unitdisk.cache.unculledNodes.find(n => n.mergeId === id).hovered, t.id)
-        expect(hovered).toBe(true)
+        const highlighted = await page.evaluate(id => harness.ht.unitdisk.cache.unculledNodes.find(n => n.mergeId === id).highlighted, t.id)
+        expect(highlighted).toBe(true)
         const scales = appear.map(f => f.scale).filter(s => s !== null)
         expect(scales.length).toBeGreaterThan(5)
         expect(scales[0]).toBeLessThan(scales[scales.length - 1] * .5)          // starts small
@@ -257,8 +257,8 @@ for (const layer of ['labels-force', 'labels-placed']) {
 
     // hovering one node after the other: the labels that give way or change their place
     // move in small steps (per 16 ms frame; without animation: labels-force ~.07, labels-placed ~.6)
-    test(`${layer}: the other labels move smoothly while hover labels come and go`, async ({ page }) => {
-        await open(page, layer, { hoverLabel: true, maxLabels: 30 })
+    test(`${layer}: the other labels move smoothly while highlight labels come and go`, async ({ page }) => {
+        await open(page, layer, { highlightLabel: true, maxLabels: 30 })
         await waitForStable(page)
         const targets = await page.evaluate(layer => {
             const shown = new Set([...document.querySelectorAll(`[id="${layer}"] text`)].map(e => e.__data__))
@@ -275,7 +275,7 @@ for (const layer of ['labels-force', 'labels-placed']) {
                 for (const [n, o] of now) {
                     const p = prev.get(n)
                     // per 16 ms frame
-                    if (p && !n.hovered) window.__max = Math.max(window.__max, Math.hypot(o.x - p.x, o.y - p.y) * per16)
+                    if (p && !n.highlighted) window.__max = Math.max(window.__max, Math.hypot(o.x - p.x, o.y - p.y) * per16)
                 }
                 prev = now
                 requestAnimationFrame(tick)
@@ -288,7 +288,7 @@ for (const layer of ['labels-force', 'labels-placed']) {
     })
 
     test(`${layer}: transition 0 shows and removes labels at once`, async ({ page }) => {
-        await open(page, layer, { hoverLabel: true, maxLabels: 25, transition: 0 })
+        await open(page, layer, { highlightLabel: true, maxLabels: 25, transition: 0 })
         await waitForStable(page)
         const scales = await page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] text`)].map(e => +/scale\(([^)]+)\)/.exec(e.getAttribute('transform'))[1]), layer)
         expect(scales.length).toBeGreaterThan(10)
@@ -297,7 +297,7 @@ for (const layer of ['labels-force', 'labels-placed']) {
 }
 
 // Clicking a label acts on its node, like clicking the node's voronoi cell. Moving the
-// mouse over a label does not: the hovered node stays the one of the cell under the
+// mouse over a label does not: the highlighted node stays the one of the cell under the
 // mouse (labels jumped the highlight between nodes while the mouse moved). Tested with a
 // label whose center lies in the voronoi cell of another node.
 for (const layer of ['labels', 'labels-force', 'labels-placed']) {
@@ -325,8 +325,8 @@ for (const layer of ['labels', 'labels-force', 'labels-placed']) {
         expect(t, 'a label over another node\'s cell').toBeTruthy()
         await page.mouse.move(t.x + 40, t.y + 40)
         await page.mouse.move(t.x, t.y, { steps: 3 })
-        // hovered: the node of the cell under the mouse, not the label's node
-        await expect.poll(() => page.evaluate(() => { const h = harness.ht.data.descendants().find(n => n.hovered); return h && h.mergeId })).toBe(t.cell)
+        // highlighted: the node of the cell under the mouse, not the label's node
+        await expect.poll(() => page.evaluate(() => { const h = harness.ht.data.descendants().find(n => n.highlighted); return h && h.mergeId })).toBe(t.cell)
         await page.evaluate(() => harness.clearEvents())
         await page.mouse.click(t.x, t.y)
         // clicked: the label's node
@@ -338,7 +338,7 @@ for (const layer of ['labels', 'labels-force', 'labels-placed']) {
 // filter.labels.score: the weight when choosing the labels (default: subtree weight);
 // undefined for a node falls back to the subtree weight
 test('filter.labels.score decides which nodes get a label', async ({ page }) => {
-    const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 8 } }
+    const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 8 } }
     await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
     const shown = () => page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__.mergeId).sort())
@@ -360,7 +360,7 @@ test('filter.labels.score decides which nodes get a label', async ({ page }) => 
 // filter.labels.centerDistance: the score is labels.score × distScale^labels.centerDistance; 2 (default)
 // prefers the middle, 0 takes the weight alone: the labels move outward
 test('filter.labels.centerDistance 0: the weight alone decides, more labels toward the rim', async ({ page }) => {
-    const opts = { labels: { invisible: false, hideOnDrag: false, maxLabels: 8 } }
+    const opts = { labels: { hidden: false, hideOnDrag: false, maxLabels: 8 } }
     await openTree(page, `file=fixtures/primates.treeml.xml&labels=name&${S.layers(opts)}`)
     await waitForStable(page)
     // a score that grows toward the rim (deeper nodes heavier), so centerDistance matters

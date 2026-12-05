@@ -10,7 +10,7 @@ export interface StemLayerArgs extends ILayerArgs
 {
     className?:  string,
     curvature?:  ArcCurvature,       // 1 the geodesic into the gap, 0 straight, else the arc for that curvature (stem-path.ts)
-    width?:      (d:N)=> number,     // default draw.link.width
+    strokeWidth?:      (d:N)=> number,     // default draw.link.strokeWidth
 }
 
 // The root's stem: from the root into the gap of the root wedge (the rim of the disk,
@@ -20,11 +20,11 @@ export class StemLayer implements ILayer
 {
     static type : LayerType<StemLayerArgs> = {
         defaults: (ctx)=> ({
-            invisible:  false,
+            hidden:  false,
             hideOnDrag: false,
             className:  'arc',
             curvature:  ctx.model.draw.link.curvature,
-            width:      (d:N)=> ctx.model.draw.link.width(d),
+            strokeWidth:      (d:N)=> ctx.model.draw.link.strokeWidth(d),
         }),
         create: (ctx, name, args)=> new StemLayer(ctx, name, args),
     }
@@ -63,20 +63,20 @@ export class StemLayer implements ILayer
         const root = this.view.hypertree.data
         if (!root) return true
         const b = gl.batch, d = stemPath(this.view, root, this.args.curvature)
-        const hovered = root.pathes && root.pathes.isPartOfAnyHoverPath, selected = root.pathes && root.pathes.isPartOfAnySelectionPath
-        const stroke = root.pathes && root.pathes.finalcolor, w = this.args.width(root)
-        const link = gl.styles.paint(this.d3updatePattern.group, 'path', this.args.className + (hovered ? ' hovered' : '') + (selected ? ' selected' : ''), undefined, stroke)
+        const highlighted = root.pathes && root.pathes.isPartOfAnyHighlightPath, selected = root.pathes && root.pathes.isPartOfAnySelectionPath
+        const stroke = root.pathes && root.pathes.finalcolor, w = this.args.strokeWidth(root)
+        const link = gl.styles.paint(this.d3updatePattern.group, 'path', this.args.className + (highlighted ? ' highlighted' : '') + (selected ? ' selected' : ''), undefined, stroke)
         strokePath(b, d, widthOf(link.width, w), link.px, link.stroke)
-        const path = gl.styles.paint(this.d3updatePattern2.group, 'path', this.args.className + (hovered ? ' hovered-path' : '') + (selected ? ' selected-path' : ''), undefined, stroke)
+        const path = gl.styles.paint(this.d3updatePattern2.group, 'path', this.args.className + (highlighted ? ' highlighted-path' : '') + (selected ? ' selected-path' : ''), undefined, stroke)
         // (in its own group, as svg: #stem-path's opacity over the link once)
-        gl.group(this.d3updatePattern2.group, ()=> strokePath(b, d, widthOf(path.width, w + (hovered || selected ? .015 : 0)), path.px, path.stroke))
+        gl.group(this.d3updatePattern2.group, ()=> strokePath(b, d, widthOf(path.width, w + (highlighted || selected ? .015 : 0)), path.px, path.stroke))
         return true
     }
 
     private attach() {
         const root = ()=> this.view.hypertree.data ? [this.view.hypertree.data] : []
         const path = (d:N)=> stemPath(this.view, d, this.args.curvature)
-        const w = this.args.width
+        const w = this.args.strokeWidth
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
@@ -89,7 +89,7 @@ export class StemLayer implements ILayer
             // (written only when changed, dom-write.ts; the width here, not in
             // updateTransform: both run in the join, the later one won)
             updateColor:       s=> s.each(function(d) {
-                                        setClass(this, 'hovered',  d.pathes && d.pathes.isPartOfAnyHoverPath)
+                                        setClass(this, 'highlighted',  d.pathes && d.pathes.isPartOfAnyHighlightPath)
                                         setClass(this, 'selected', d.pathes && d.pathes.isPartOfAnySelectionPath)
                                         setStyle(this, 'stroke',   d.pathes && d.pathes.finalcolor)
                                         setAttr(this,  'stroke-width', w(d))
@@ -106,8 +106,8 @@ export class StemLayer implements ILayer
             elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
             updateColor:       s=> s.each(function(d) {
-                                        const onPath = d.pathes && (d.pathes.isPartOfAnySelectionPath || d.pathes.isPartOfAnyHoverPath)
-                                        setClass(this, 'hovered-path',  d.pathes && d.pathes.isPartOfAnyHoverPath)
+                                        const onPath = d.pathes && (d.pathes.isPartOfAnySelectionPath || d.pathes.isPartOfAnyHighlightPath)
+                                        setClass(this, 'highlighted-path',  d.pathes && d.pathes.isPartOfAnyHighlightPath)
                                         setClass(this, 'selected-path', d.pathes && d.pathes.isPartOfAnySelectionPath)
                                         setStyle(this, 'stroke',        d.pathes && d.pathes.finalcolor)
                                         setAttr(this,  'stroke-width',  w(d) + (onPath ? .015 : 0))

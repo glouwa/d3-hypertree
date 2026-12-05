@@ -177,7 +177,7 @@ in `n.precalc`.
 
 ### Label Size
 The labels' font size is a CSS size, in screen pixels whatever the projection (it shrinks
-toward the rim by `draw.caption.shrinkAtRim`). A function of the node sizes single labels,
+toward the rim by `draw.label.shrinkAtRim`). A function of the node sizes single labels,
 e.g. by the data; its second argument reads CSS variables of the tree's element, so a
 factor per script can live in the CSS and follow the element's `lang`:
 
@@ -188,9 +188,9 @@ factor per script can live in the CSS and follow the element's `lang`:
 
 ```js
 draw: {
-    caption: {
+    label: {
         // '12px' (default), '0.9rem', '1.2em', ... or per node:
-        size: (n, css)=> `${13 * css.var('--label-script', 1) * (n.data.important ? 1.4 : 1)}px`,
+        fontSize: (n, css)=> `${13 * css.var('--label-script', 1) * (n.data.important ? 1.4 : 1)}px`,
     },
 },
 ```
@@ -203,8 +203,8 @@ This example shows how to add labels and images to nodes by
 enabling the according layers, 
 and providing necessary node properties `n.precalc.label` and `n.precalc.imageHref`.
 
-All Layers have the prperties `invisible` and `hideOnDrag`. 
-Use invisible to deactivate a layer, use hideOnDrag to increase framerate 
+All layers have the properties `hidden` and `hideOnDrag`.
+Use hidden to deactivate a layer, use hideOnDrag to increase the frame rate
 if necessary. hideOnDrag will hide the layer only when animations or interactions are active.
 Layers might contain additional configuration properties, 
 see [Cheat Sheet](#options-cheat-sheet) for a complete list of options.
@@ -226,7 +226,7 @@ const mytree = new hyt.Hypertree(
         },
         layers: {
             options:            {
-                'cells':       { invisible: true, hideOnDrag: true },                
+                'cells':       { hidden: true, hideOnDrag: true },                
                 'images':      { width: .1, height: .1 },
                 'link-arcs':   { 
                     stroke: n=> {
@@ -281,7 +281,7 @@ Typical functions used in them:
 - uer action like open view
 - toggle path 
 - ripple
-- update path like root-hover path, or root-centernode path
+- update path like root-highlight path, or root-centernode path
 - got animaion
 ```typescript
 mytree = new hyt.Hypertree(
@@ -342,7 +342,7 @@ new hyt.Hypertree(
         data: {
             loader?:            (ok:(root:N, t0:number, dl:number)=>void, err:(err)=>void)=> void
             initBFS:            (ht:Hypertree, n:N)=> void
-            iconmap:            { [name:string]: string }  // emojis by node name (or id), applied once
+            icons:            { [name:string]: string }  // emojis by node name (or id), applied once
         }
         lang: {
             loader?:            (ok:(langMap)=> void)=> void
@@ -406,7 +406,7 @@ new hyt.Hypertree(
             labels: {                                      // which nodes get a label
                 score?:         (n:N, reference?:N)=> number   // default: the subtree weight; reference: the relatedness reference of the frame
                 centerDistance: number                     // how much the distance from the view's center lowers the score: score × distScale^centerDistance, distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim); 2 (default), 0: the score alone (more labels at the rim); no effect without a hyperbolic transformation
-                rings:          null | { bounds:number[], max:number[] }   // experimental: the hover path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
+                rings:          null | { bounds:number[], max:number[] }   // experimental: the highlight path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
                 pinned:         null | ((candidates:N[], reference?:N, center?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; candidates: the visible labeled nodes, the root first, then the best first; center: the node in the center (its ancestors: the stem); default null
             }
             relatedness:        null | {                   // experimental: × a factor by the relation in the tree to the center node (default null)
@@ -424,7 +424,7 @@ new hyt.Hypertree(
         }
         view: {                                            // how the plane is shown
             projection:         { type: 'poincare' | 'cayley' | 'schwarz-christoffel' | 'glatzhofer' | 'band' | 'half-band' | 'klein' | 'equal-area' | 'equidistant' | 'gans' | 'stretch' | 'squircle' | 'sector' | Projection }   // how the plane is drawn (default 'poincare')
-            growth:             'up' | 'down' | 'left' | 'right' | null   // the screen direction the tree grows in: the view turned (default null: as the projection draws it, up; band and half-band to the right)
+            growth:             'auto' | 'up' | 'down' | 'left' | 'right'   // the screen direction the tree grows in: the view turned (default auto: as the projection draws it, up; band and half-band to the right)
             diskSize:           number                     // the disk's diameter in the square view (default .96)
             clipRadius:         number                     // the clip circle of the disk (default 1)
             renderer:           'svg' | 'webgl'            // 'webgl': the geometric layers (background, cells, links, nodes, emoji disks, images) on one WebGL2 canvas below the svg, the labels stay svg (default 'svg'; without WebGL2: svg)
@@ -434,19 +434,19 @@ new hyt.Hypertree(
         }
         draw: {                                            // what the layers draw with
             node: {
-                radius:         (ud:IUnitDisk, n:N)=> number
+                r:              (ud:IUnitDisk, n:N)=> number
                 scale:          (n:N)=> number
             }                                              // which nodes get a disk: layer nodes, show: 'innerleaves' | 'leaves' | 'all' | (n)=> boolean
             link: {
-                width:          (n:N)=> number
+                strokeWidth:    (n:N)=> number
                 curvature:      number                     // the arcs' curvature: 1 default (hyperbolic geodesic), −1 a sphere's great circle (arching outward), 0 straight
             }
-            caption: {                                     // the labels' size
-                font:           string                     // the font family for measuring without an SVG (default 'Roboto')
-                size:           string | (n, css)=> string // the font size as a CSS size ('12px' default, '0.9rem', '1.2em'), the same in every projection; a function per node (some labels larger; css.var(name, fallback): a CSS variable of the tree's element as a number)
-                ratio:          number                     // a label line's height = ratio × the font (the measured height: ht.state.captionHeight)
+            label: {                                       // the labels' size
+                fontFamily:     string                     // the font family for measuring without an SVG (default 'Roboto')
+                fontSize:       string | (n, css)=> string // the font size as a CSS size ('12px' default, '0.9rem', '1.2em'), the same in every projection; a function per node (some labels larger; css.var(name, fallback): a CSS variable of the tree's element as a number)
+                lineHeight:     number                     // a label line's height = lineHeight × the font (the measured height: ht.state.labelHeight)
                 shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
-                halo:           number | (n)=> number | null // the labels' halo width in disk units (default null: the theme's CSS, .005)
+                strokeWidth:    number | (n)=> number | null // the labels' halo width (the stroke behind the letters) in disk units (default null: the theme's CSS, .005)
             }
             stem: {
                 range:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)
@@ -456,11 +456,11 @@ new hyt.Hypertree(
             stack:              LayerSpec[]                // { type, name, data, options }, see hyt.defaultLayers()
             options: {
                 layerbase: {
-                    invisible:  false
+                    hidden:  false
                     hideOnDrag: false                    
                 },
                 cells: {
-                    invisible:         false
+                    hidden:         false
                     hideOnDrag:        false
                     fill:              (n:N)=> color
                     stroke:            (n:N)=> color
@@ -480,9 +480,8 @@ new hyt.Hypertree(
                 labels: {                                        
                     rootLabel:         boolean                   // the root's label always (also labels-force, labels-placed; default false)
                     rootLabelHighlight: boolean                  // labels-force, with rootLabel: like the highlighted label, full size, kept in the view (default false)
-                    font:              string                    
-                    delta:             (n:N)=> C
-                    color:             (n:N)=> color
+                    offset:            (n:N)=> C
+                    fill:              (n:N)=> color
                     background:        (n:N)=> (undefined | color)
                     backgroundHeight:  number                    
                 },
@@ -496,15 +495,15 @@ new hyt.Hypertree(
             }
         }
         interaction: {            
-            // strategies: they set the node state n.hovered / n.selected; layers only show it
+            // strategies: they set the node state n.highlighted / n.selected; layers only show it
             // (layer options hover / selection: 'path' default, 'node' or 'none'; cells: true / false)
-            highlight: {                                     // the highlighted node (n.hovered, hover path and label)
+            highlight: {                                     // the highlighted node (n.highlighted, highlight path and label)
                 // default 'mousehover': the node under the mouse; 'center': the node nearest
                 // to the center, also while dragging (touch screens); 'none'
                 node:           'mousehover' | 'center' | 'none'
                 update:         'live' | 'settled'           // default 'live'; 'settled': when the view stands still
                 delay:          number                       // 'settled': ms of rest before it is set (default 0)
-                labelFallback:  'none' | 'ancestor'          // a node without a label: its nearest ancestor's (hover label only)
+                labelFallback:  'none' | 'ancestor'          // a node without a label: its nearest ancestor's (highlight label only)
                 onChange:       (n:N)=> void                 // highlighted node changed (mouse or center); undefined when leaving
             }
             selection: {

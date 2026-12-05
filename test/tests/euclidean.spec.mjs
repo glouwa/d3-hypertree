@@ -79,13 +79,13 @@ for (const [kind, K] of Object.entries(KINDS)) {
             await page.mouse.move(s.x - 15, s.y - 15)
             await page.mouse.move(s.x, s.y, { steps: 3 })
             await page.waitForTimeout(200)
-            const hovered = await page.evaluate(t => {
+            const highlighted = await page.evaluate(t => {
                 const u = harness.ht.unitdisk.cache.unculledNodes
                 const nearest = u.reduce((a, b) => Math.hypot(b.cache.re - t.re, b.cache.im - t.im) < Math.hypot(a.cache.re - t.re, a.cache.im - t.im) ? b : a)
-                const h = u.find(n => n.hovered)
-                return { nearest: nearest.mergeId, hovered: h && h.mergeId }
+                const h = u.find(n => n.highlighted)
+                return { nearest: nearest.mergeId, highlighted: h && h.mergeId }
             }, n)
-            expect(hovered.hovered).toBe(hovered.nearest)
+            expect(highlighted.highlighted).toBe(highlighted.nearest)
             const to = await toScreen(page, { re: n.re * .5, im: n.im * .5 })
             await page.mouse.down()
             await page.mouse.move(to.x, to.y, { steps: 10 })

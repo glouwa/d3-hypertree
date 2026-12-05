@@ -13,7 +13,7 @@ export interface NodePrecalulations {
     weight:             number
     weightScale:        number    
     label:              string
-    labelOnHover?:      boolean     // the label only shows for the hovered node / its path (hoverLabel, hoverPathLabels)
+    labelOnHover?:      boolean     // the label only shows for the highlighted node / its path (highlightLabel, highlightPathLabels)
     labellen:           number
     
     icon:               string  
@@ -96,7 +96,7 @@ export function initNodeFields(n:any) {
     n.relDown = undefined
     n.relatedness = undefined
     n.relFrame = 0
-    n.hovered = false
+    n.highlighted = false
     n.selected = false
     n.forcepoints = undefined
     n.placedLabel = undefined
@@ -109,7 +109,7 @@ export interface NodePath {
     labelcolor:                string,
 
     isPartOfAnySelectionPath?: boolean,
-    isPartOfAnyHoverPath?:     boolean,
+    isPartOfAnyHighlightPath?:     boolean,
 }
 
 export interface N extends NodeTransformation {    
@@ -135,7 +135,7 @@ export interface N extends NodeTransformation {
 
     // interaction state, set by the interaction (hover strategy, selection strategy);
     // the layers only decide how they show it
-    hovered?:           boolean
+    highlighted?:           boolean
     selected?:          boolean
 
     minWeight:          number

@@ -5,7 +5,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, expect
 // own against the defaults and checked by state and scene snapshot.
 
 const base = 'gen=nTree&depth=4&childs=3&labels=1&icons=1'
-const ALWAYS = ['interaction-2']
+const ALWAYS = ['interaction']
 
 test.describe('each layer on its own', () => {
     // layer names as configured by the default layer set
@@ -23,7 +23,7 @@ test.describe('each layer on its own', () => {
         test(`only "${layer}"`, async ({ page }, testInfo) => {
             const errors = collectErrors(page)
             await openTree(page, base)
-            await page.evaluate(l => harness.showOnly([l, 'interaction', 'interaction-2']), layer)
+            await page.evaluate(l => harness.showOnly([l, 'interaction', 'interaction']), layer)
             await waitForStable(page)
             const counts = await page.evaluate(() => harness.scene().layers)
             for (const [name, n] of Object.entries(counts)) {
@@ -42,7 +42,7 @@ test.describe('each layer on its own', () => {
         const context = await browser.newContext({ viewport: { width: 900, height: 900 }, hasTouch: true, baseURL: test.info().project.use.baseURL })
         const p = await context.newPage()
         const errors = collectErrors(p)
-        await openTree(p, `${base}&${S.layers({ traces: { invisible: false, hideOnDrag: false } })}`)
+        await openTree(p, `${base}&${S.layers({ traces: { hidden: false, hideOnDrag: false } })}`)
         const box = await diskBox(p)
         const cdp = await context.newCDPSession(p)
         const x = box.x + box.width * 0.6, y = box.y + box.height * 0.45
@@ -291,9 +291,9 @@ test.describe('node layer option show', () => {
     })
 })
 
-// draw.caption.shrinkAtRim (labels, labels-force, emojis): 'none' constant, 'damped' (default)
+// draw.label.shrinkAtRim (labels, labels-force, emojis): 'none' constant, 'damped' (default)
 // 1 to 0.5, 'full' like the links; times the size bound to the data: a text label's
-// draw.caption.size as a function, an emoji's layer option scale
+// draw.label.fontSize as a function, an emoji's layer option scale
 test.describe('shrinkAtRim and the size bound to the data', () => {
     const scales = (page, layer) => page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] > text, [id="${layer}"] > image`)]
         .filter(t => t.__data__.forcepoints !== undefined || layer !== 'labels-force').map(t => {
@@ -304,11 +304,11 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
         + (draw ? `&${S.draw(draw)}` : '')
         + `&${S.layers(layers)}`)
     for (const [layer, query, factor] of [['labels', 'labels=1', 1], ['emojis', 'icons=1', 2], ['labels-force', 'labels=1', 1]]) {
-        const base = layer === 'labels-force' ? { 'labels-force': { invisible: false } } : {}
+        const base = layer === 'labels-force' ? { 'labels-force': { hidden: false } } : {}
         for (const [mode, expected] of [[undefined, t => t.damped], ['none', () => 1], ['damped', t => t.damped], ['full', t => t.k]]) {
             test(`${layer}: shrinkAtRim ${mode || 'default (damped)'}`, async ({ page }) => {
                 const errors = collectErrors(page)
-                await open(page, query, mode && { caption: { shrinkAtRim: mode } }, base)
+                await open(page, query, mode && { label: { shrinkAtRim: mode } }, base)
                 const list = await scales(page, layer)
                 expect(list.length).toBeGreaterThan(5)
                 for (const t of list) expect(t.s).toBeCloseTo(expected(t) * factor, 6)
@@ -316,16 +316,16 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
             })
         }
         if (layer === 'emojis') test(`${layer}: layer option scale multiplies the size`, async ({ page }) => {
-            await open(page, query, { caption: { shrinkAtRim: 'full' } }, { [layer]: { ...(base[layer] || {}), scale: 1.5 } })
+            await open(page, query, { label: { shrinkAtRim: 'full' } }, { [layer]: { ...(base[layer] || {}), scale: 1.5 } })
             const list = await scales(page, layer)
             expect(list.length).toBeGreaterThan(5)
             for (const t of list) expect(t.s).toBeCloseTo(t.k * 1.5 * factor, 6)
         })
-        // a text label: draw.caption.size as a function of the node, relative to the root's
+        // a text label: draw.label.fontSize as a function of the node, relative to the root's
         // size (the base font); the text layers have no scale of their own since 2026-11-29
-        else test(`${layer}: draw.caption.size as a function multiplies the size`, async ({ page }) => {
-            await open(page, query, { caption: { shrinkAtRim: 'full' } }, base)
-            await page.evaluate(() => harness.ht.configure({ draw: { caption: { size: n => n.parent ? '18px' : '12px' } } }))
+        else test(`${layer}: draw.label.fontSize as a function multiplies the size`, async ({ page }) => {
+            await open(page, query, { label: { shrinkAtRim: 'full' } }, base)
+            await page.evaluate(() => harness.ht.configure({ draw: { label: { fontSize: n => n.parent ? '18px' : '12px' } } }))
             await waitForStable(page)
             const list = (await scales(page, layer)).filter(t => !t.root)
             expect(list.length).toBeGreaterThan(5)
@@ -336,7 +336,7 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
 
 // layer option maxLabels: a limit per label layer (default filter.maxlabels)
 test('label layers: maxLabels per layer', async ({ page }) => {
-    const layers = { labels: { maxLabels: 3 }, 'labels-force': { invisible: false, hideOnDrag: false, maxLabels: 8 } }
+    const layers = { labels: { maxLabels: 3 }, 'labels-force': { hidden: false, hideOnDrag: false, maxLabels: 8 } }
     await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(layers)}`)
     await waitForStable(page)
     const count = id => page.evaluate(id => document.querySelectorAll(`[id="${id}"] text`).length, id)
@@ -369,16 +369,16 @@ test('nodes: default disks, inner nodes as wide as their link, leaves three time
     for (const { ratio } of inner) { expect(ratio).toBeLessThanOrEqual(0.5001); expect(ratio).toBeGreaterThan(0.39) }
 })
 
-// layer options hoverLabel / hoverPathLabels: the node under the mouse always gets a
+// layer options highlightLabel / highlightPathLabels: the node under the mouse always gets a
 // label, then the path from it to the root, nearest first, together at most half of
 // maxLabels; all of them count in maxLabels, the other labels get what is left
-test.describe('label layers: labels for the hovered node and its path', () => {
+test.describe('label layers: labels for the highlighted node and its path', () => {
     for (const layer of ['labels', 'labels-force']) {
-        for (const option of ['hoverLabel', 'hoverPathLabels']) {
+        for (const option of ['highlightLabel', 'highlightPathLabels']) {
             test(`${layer}: ${option}`, async ({ page }) => {
                 const errors = collectErrors(page)
-                const opts = { [layer]: { invisible: false, hideOnDrag: false, maxLabels: 4, [option]: true } }
-                if (layer === 'labels-force') opts.labels = { invisible: true }
+                const opts = { [layer]: { hidden: false, hideOnDrag: false, maxLabels: 4, [option]: true } }
+                if (layer === 'labels-force') opts.labels = { hidden: true }
                 await openTree(page, `gen=nTree&depth=5&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(opts)}`)
                 await waitForStable(page)
                 const shown = () => page.evaluate(layer => [...document.querySelectorAll(`[id="${layer}"] text`)].map(t => t.__data__.mergeId), layer)
@@ -392,19 +392,19 @@ test.describe('label layers: labels for the hovered node and its path', () => {
                 })
                 await page.mouse.move(target.x + 8, target.y + 8)
                 await page.mouse.move(target.x, target.y, { steps: 3 })
-                await page.waitForFunction(id => harness.ht.data.descendants().find(n => n.mergeId === id).hovered, target.id)
+                await page.waitForFunction(id => harness.ht.data.descendants().find(n => n.mergeId === id).highlighted, target.id)
                 await expect.poll(async () => (await shown()).includes(target.id)).toBe(true)
                 // still the limit
                 await expect.poll(async () => (await shown()).length).toBe(4)
                 const ids = await shown()
-                if (option === 'hoverPathLabels') {
-                    // the path at most half the limit: the hovered node and its nearest
+                if (option === 'highlightPathLabels') {
+                    // the path at most half the limit: the highlighted node and its nearest
                     // ancestor (depth 2); the other two by score, as before the hover
                     expect(ids).toEqual(expect.arrayContaining(target.path.slice(0, 2)))
                     expect(ids.filter(id => !target.path.slice(0, 2).includes(id)).every(id => before.includes(id))).toBe(true)
                 }
                 else {
-                    // the hovered node and three others; the path is not asked for
+                    // the highlighted node and three others; the path is not asked for
                     expect(ids.filter(id => target.path.slice(1, 3).includes(id) && !before.includes(id))).toEqual([])
                 }
                 // the mouse leaves: back to the others

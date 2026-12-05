@@ -4,18 +4,18 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // Scales (config/scale.ts, docs/dev/SCALES.md): an option that maps a node to a value as a
 // d3 scale of a value of the node, built with d3-scale itself; the function keeps its spec.
 
-test('a scale for draw.node.radius: the function d3 computes, with its spec; a partial overlay changes a part', async ({ page }) => {
+test('a scale for draw.node.r: the function d3 computes, with its spec; a partial overlay changes a part', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=nTree&depth=5&childs=2')
     const r = await page.evaluate(() => {
         const ht = harness.ht
-        ht.configure({ draw: { node: { radius: { scale: 'linear', input: 'depth', domain: [0, 5], range: [.01, .02] } } } })
-        const f = ht.args.draw.node.radius, ud = ht.unitdisk
+        ht.configure({ draw: { node: { r: { scale: 'linear', input: 'depth', domain: [0, 5], range: [.01, .02] } } } })
+        const f = ht.args.draw.node.r, ud = ht.unitdisk
         const byDepth = d => f(ud, ht.data.descendants().find(n => n.depth === d))
         const first = { spec: f.scale, d0: byDepth(0), d5: byDepth(5), d2: byDepth(2) }
         // only a new range: the rest of the spec stays
-        ht.configure({ draw: { node: { radius: { range: [.02, .04] } } } })
-        const g = ht.args.draw.node.radius
+        ht.configure({ draw: { node: { r: { range: [.02, .04] } } } })
+        const g = ht.args.draw.node.r
         return { first, second: { spec: g.scale, d0: g(ud, ht.data), d5: g(ud, ht.data.descendants().find(n => n.depth === 5)) },
                  d3: hyt.scaleOf({ scale: 'linear', domain: [0, 5], range: [.01, .02] })(2) }
     })
@@ -32,7 +32,7 @@ test('a scale for draw.node.radius: the function d3 computes, with its spec; a p
 test('color scales of layer options: sequential by depth for the nodes, a cell\'s option gets the cell', async ({ page }) => {
     const errors = collectErrors(page)
     const layers = S.layers({ nodes: { fill: { scale: 'sequential', input: 'depth', domain: [0, 5], interpolator: 'Viridis' }, show: 'all' },
-                              cells: { invisible: false, fill: { scale: 'ordinal', input: 'depth', scheme: 'Category10' } } })
+                              cells: { hidden: false, fill: { scale: 'ordinal', input: 'depth', scheme: 'Category10' } } })
     await openTree(page, `gen=nTree&depth=5&childs=2&${layers}`)
     const r = await page.evaluate(() => {
         const st = harness.ht.unitdisk.layerStack

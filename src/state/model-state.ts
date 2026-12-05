@@ -25,11 +25,11 @@ export interface HypertreeState
     // applied for the loaded tree (layout/fit.ts applyλBounds); null before a tree is
     // loaded. The configuration (ht.args) keeps the configured values.
     zoomBounds:      [number, number] | null
-    // the height of a label line in disk units: draw.caption.size in the units of the
-    // disk times draw.caption.ratio, measured in the SVG (layers/caption-px.ts
+    // the height of a label line in disk units: draw.label.fontSize in the units of the
+    // disk times draw.label.lineHeight, measured in the SVG (layers/caption-px.ts
     // sizeCaptions) after loading and whenever the drawn size changes; CAPTION_HEIGHT_START
-    // before. (Until 2026-11-29 the option draw.caption.height, overwritten by the measure.)
-    captionHeight:   number
+    // before. (Until 2026-11-29 the option draw.label.height, overwritten by the measure.)
+    labelHeight:   number
 }
 
 /** The label line height before the first measure (a tree without an SVG yet). */
@@ -50,6 +50,6 @@ export function createState() : HypertreeState {
         traces:         [],
         magic:          MAGIC_START,
         zoomBounds:     null,
-        captionHeight:  CAPTION_HEIGHT_START,
+        labelHeight:  CAPTION_HEIGHT_START,
     }
 }

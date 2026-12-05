@@ -30,7 +30,7 @@ export type Plane = 'disk' | 'content' | 'overlay'
 
 export interface ILayerArgs
 {
-    invisible?:  boolean,
+    hidden?:  boolean,
     hideOnDrag?: boolean,
     plane?:      Plane,                           // compositor plane (default by layer name, see planes.ts)
     data?:       LayerData,
