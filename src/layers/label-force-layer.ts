@@ -21,6 +21,11 @@ export interface LabelForceLayerArgs extends LabelChoiceLayerArgs
     // full size also at the rim, kept inside the view (also when the root is filtered out
     // or out of view): it says where one is
     rootLabelHighlight?: boolean,
+    // the labels of the selected nodes (n.selected) first in maxLabels (the filter keeps the
+    // selected nodes visible), drawn like the highlighted label (its box) with the text and
+    // the box's border in the selection's color (n.pathes.labelcolor), at full size also at
+    // the rim and kept inside the view (2026-12-05)
+    selectionLabels?: boolean,
     // a line from a label to its node: 'auto' when the label was pushed away from its
     // node, 'always', 'never'
     leaderLines?: LeaderLines,
@@ -70,6 +75,7 @@ export class LabelForceLayer implements ILayer
             highlightPathMax: null,
             rootLabel:   false,
             rootLabelHighlight: false,
+            selectionLabels: false,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
             highlightTransition: true,
@@ -121,7 +127,8 @@ export class LabelForceLayer implements ILayer
         // the hover state: the labels change when the layer shows the highlighted node or
         // its path, else only the highlighted label (markHoveredLabel)
         style:          ()=> {
-            if (this.args.highlightLabel || this.args.highlightPathLabels) { this.update.data(); return }
+            // (a selection changed: a style frame too, d3-hypertree update.pathes)
+            if (this.args.highlightLabel || this.args.highlightPathLabels || this.args.selectionLabels) { this.update.data(); return }
             this.d3updatePattern.update.style()
             this.d3updatePattern2.update.style()
         }
@@ -137,19 +144,23 @@ export class LabelForceLayer implements ILayer
     private growth(n:N) { return this.transitions.growth(n) }
     // the root's label as the highlighted label (rootLabelHighlight)
     private pinned(n:N) { return !!(this.args.rootLabel && this.args.rootLabelHighlight && n && !n.parent) }
+    // at full size and kept inside the view: the pinned root's label, and with selectionLabels
+    // the selected nodes' (always to be seen, however far one zooms out: the user, 2026-12-05;
+    // the filter keeps the selected nodes anyway, culling.ts addPathToUnculled)
+    private fullSize(n:N) { return this.pinned(n) || !!(this.args.selectionLabels && n && n.selected) }
     // the sizes and box dimensions of the labels of the last relaxation (per frame: the
     // relaxation sets them, the update and the leader lines read them; until 2026-12-02
     // computed on every call, 2 000 times a frame in the relaxation's iterations alone)
     private sizes = new Map<N, number>()
     private dims = new Map<N, { w:number, h:number }>()
     // the size of a label as drawn: its draw.label.fontSize times draw.label.shrinkAtRim,
-    // times its growth; the pinned root's at full size (no shrinking toward the rim)
+    // times its growth; the pinned root's and the selected nodes' at full size (no shrinking toward the rim: fullSize)
     private size(n:N) : number {
         const s = this.sizes.get(n)
         return s !== undefined ? s : this.sizeOf(n)
     }
     private sizeOf(n:N) : number {
-        if (this.pinned(n))
+        if (this.fullSize(n))
             return captionFactor(<any>this.view.hypertree, n) * (this.view.hypertree ? this.view.hypertree.growth : 1) * this.growth(n)
         return labelSizeAt(this.view, n) * this.growth(n)
     }
@@ -159,7 +170,7 @@ export class LabelForceLayer implements ILayer
         const { w, h } = labelSize(n, this.lenKey, ch, k)
         return { w: w + paddingsFor(ch).lr * k / 2, h }
     }
-    // the pinned root's label inside the view: moved toward the middle while a corner of
+    // the pinned root's label and the selected nodes' (fullSize) inside the view: moved toward the middle while a corner of
     // its box is beyond the rim (projection.rim)
     private keepInView(n:N) {
         const proj = this.view.projection, fp = n.forcepoints
@@ -245,7 +256,7 @@ export class LabelForceLayer implements ILayer
         for (const n of labels) {
             const o = this.transitions.follow(n, n.forcepoints.x - n.cache.re, n.forcepoints.y - n.cache.im)
             n.forcepoints = { x: n.cache.re + o.dx, y: n.cache.im + o.dy }
-            if (this.pinned(n)) this.keepInView(n)
+            if (this.fullSize(n)) this.keepInView(n)
         }
         this.transitions.finish()
     }
@@ -265,8 +276,11 @@ export class LabelForceLayer implements ILayer
 
     private attach() {
         const T = this
-        // drawn like the highlighted label: the highlighted node's, and the pinned root's
-        const marked = (d:N)=> !!(d && d.highlighted) || this.pinned(d)
+        // drawn like the highlighted label: the highlighted node's, the pinned root's, and with
+        // selectionLabels the selected nodes' (their box's border in the selection's color)
+        const selection = (d:N)=> !!(this.args.selectionLabels && d && d.selected)
+        const marked = (d:N)=> !!(d && d.highlighted) || this.pinned(d) || selection(d)
+        const boxStroke = (d:N)=> selection(d) && d.pathes ? d.pathes.labelcolor : undefined
         function calctransform(d, i, v) {
             if (!d.forcepoints)
                 return ` translate(${d.cache.re} ${d.cache.im})`
@@ -292,10 +306,10 @@ export class LabelForceLayer implements ILayer
                                         setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || T.args.fill(d))
                                         setStyle(this, 'stroke-width', captionHalo(T.view, d))
                                     })
-                                    .call(markHoveredLabel, T, marked),
+                                    .call(markHoveredLabel, T, marked, boxStroke),
             updateTransform:   s=> attrs(s, "transform", calctransform)
                                     .call(s=> setLabelText(s, this.args.text))
-                                    .call(markHoveredLabel, T, marked)
+                                    .call(markHoveredLabel, T, marked, boxStroke)
         })
 
         // leader lines from the label (nearest point of its box) to its node; they fade

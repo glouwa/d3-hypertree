@@ -98,6 +98,8 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
  *   highlightPathLabels: the nodes on the path from it to the root, nearest first, together
  *                    with the highlight label at most highlightPathMax, by default half of
  *                    maxLabels (the ones near the root are left out first)
+ *   selectionLabels: the selected nodes (n.selected, when visible): always, before all others
+ *                    (the oldest selection first)
  *   rootLabel:       the root (when visible): always, first, also with labelOnHover;
  *                    it counts like the highlight label
  *   rootLabelHighlight: with rootLabel, the root also when it is filtered out or out of
@@ -108,7 +110,7 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
  * only visible nodes with a label. Nodes with precalc.labelOnHover show their label only
  * on the highlight path.
  */
-export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highlightLabel?:boolean, highlightPathLabels?:boolean, highlightPathMax?:number | null, rootLabel?:boolean, rootLabelHighlight?:boolean }) : N[] {
+export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highlightLabel?:boolean, highlightPathLabels?:boolean, highlightPathMax?:number | null, rootLabel?:boolean, rootLabelHighlight?:boolean, selectionLabels?:boolean }) : N[] {
     const shown = (n:N)=> n.precalc.label && !n.outOfView
     // drawn in this frame: stamped by the filter's pass (culling.ts acceptInto). The root, the
     // highlighted node and its path are asked directly (until 2026-12-05 each by a search
@@ -119,14 +121,19 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
     // in the view)
     const data = ud.view.hypertree.data
     const r = !args.rootLabel ? undefined : args.rootLabelHighlight ? data : data && drawn(data) ? data : undefined
-    const root = r && (args.rootLabelHighlight ? !!r.precalc.label : shown(r)) ? [r] : []
-    const pinnedOf = ud.args.model.filter.labels.pinned
-    if (!args.highlightLabel && !args.highlightPathLabels && !root.length && !pinnedOf) return labelsFor(ud, args.maxLabels)
     const max = args.maxLabels === undefined || args.maxLabels === null ? DEFAULT_MAX_LABELS : args.maxLabels
+    // the selected nodes (selectionLabels): first in the limit, while drawn (the selection's
+    // paths keep their nodes in the frame: culling.ts addPathToUnculled)
+    const selected = !args.selectionLabels ? [] : ud.view.hypertree.state.selections.filter((n:N)=> drawn(n) && shown(n)).slice(0, max)
+    const r0 = r && (args.rootLabelHighlight ? !!r.precalc.label : shown(r)) && !selected.includes(r) ? [r] : []
+    const root = r0.slice(0, Math.max(0, max - selected.length))
+    const pinnedOf = ud.args.model.filter.labels.pinned
+    if (!args.highlightLabel && !args.highlightPathLabels && !root.length && !pinnedOf && !selected.length) return labelsFor(ud, args.maxLabels)
     // the highlight path (state/selection.ts): its head is the highlighted node (n.highlighted)
     const hp = ud.view.hypertree.state.pathes.find(p=> p.type === 'HighlightPath')
     const head:N | undefined = hp && hp.head
-    const highlight = args.highlightLabel && head && head.highlighted && drawn(head) && shown(head) && !root.includes(head) ? [head] : []
+    const highlight = args.highlightLabel && head && head.highlighted && drawn(head) && shown(head) && !root.includes(head) && !selected.includes(head)
+        && selected.length + root.length < max ? [head] : []
     // filter.labels.pinned: the nodes the application always labels, from the candidates
     // (visible, with a label, not labelOnHover; the ranking's root first, then the others
     // by priority, since 2026-12-02; before in the walk's order), after the root and the
@@ -134,11 +141,11 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
     let pinned:N[] = []
     if (pinnedOf) {
         const rk = labelRanking(ud)
-        const candidates = (rk.root ? [rk.root, ...ranked(ud, rk)] : ranked(ud, rk)).filter(n=> !root.includes(n) && !highlight.includes(n))
+        const candidates = (rk.root ? [rk.root, ...ranked(ud, rk)] : ranked(ud, rk)).filter(n=> !root.includes(n) && !highlight.includes(n) && !selected.includes(n))
         pinned = pinnedOf(candidates, ud.cache.relReference, ud.cache.centerNode)
-            .slice(0, Math.max(0, max - root.length - highlight.length))
+            .slice(0, Math.max(0, max - selected.length - root.length - highlight.length))
     }
-    const fixed = [...root, ...highlight, ...pinned]
+    const fixed = [...selected, ...root, ...highlight, ...pinned]
     const onPath = !args.highlightPathLabels || !hp ? [] : (<N[]>hp.ancestors)
         .filter((n:N)=> drawn(n) && !fixed.includes(n) && shown(n))
     const rings = ud.args.model.filter.labels.rings
@@ -156,7 +163,7 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
     let base = rest ? labelsFor(ud, rest) : []
     const twice = base.filter(n=> taken.has(n)).length
     if (twice) base = labelsFor(ud, rest + twice)
-    return base.filter(n=> !taken.has(n)).slice(0, rest).concat(root, highlight, pinned, path)
+    return base.filter(n=> !taken.has(n)).slice(0, rest).concat(selected, root, highlight, pinned, path)
 }
 
 /**

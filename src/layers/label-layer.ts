@@ -460,7 +460,8 @@ export function setLabelText(s, text:(d)=> string) {
  * marked: which labels are drawn so (default the highlighted node's; a layer can add more,
  * e.g. the root's with rootLabelHighlight); each gets its own box.
  */
-export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, marked:(d:N)=> boolean = d=> !!(d && d.highlighted)) {
+// stroke: the box's border color of a marked label (undefined: the theme's .caption-hover)
+export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, marked:(d:N)=> boolean = d=> !!(d && d.highlighted), stroke?:(d:N)=> string | undefined) {
     s.each(function(d) { setClass(this, 'caption-highlighted', !!d && marked(d)) })   // only when changed
     const first = s.node()
     const group = first && first.parentNode
@@ -480,6 +481,7 @@ export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, m
         }
         if (rect.nextSibling !== text) group.insertBefore(rect, text)
         boxFor(rect, text, layer)
+        setStyle(rect, 'stroke', stroke ? stroke(text.__data__) : undefined)
     }
 }
 // the box behind a marked label

@@ -18,6 +18,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   shared link (`find`, `λ`).
 - Layer `cells` option `gap`: a gap between the cells (disk units or `'2px'`, or per cell),
   where the disk's background shows.
+- Layer `labels-force` option `selectionLabels`: the selected nodes' labels first in
+  `maxLabels`, drawn like the highlighted label, in the selection's color.
 - `interaction.inertia` (experimental) and the preset `inertia`: a fast drag or pinch goes on
   after the release and brakes softly, as on a map; a press stops it. The wheel is unchanged.
 - `filter.culling.minAngle`: siblings at a smaller angle from their parent than this

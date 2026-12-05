@@ -159,6 +159,59 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
     expect((await labelled()).length).toBe(2)                       // still the limit: the root and the highlighted node
 })
 
+// selectionLabels (labels-force, 2026-12-05): the selected nodes' labels first in maxLabels,
+// drawn like the highlighted label, the text and the box's border in the selection's color
+test('selectionLabels: the selected nodes\' labels first, with the highlighted label\'s box in the selection\'s color', async ({ page }) => {
+    const errors = collectErrors(page)
+    const opts = { 'labels-force': { hidden: false, hideOnDrag: false, maxLabels: 3, selectionLabels: true } }
+    await openTree(page, `gen=nTree&depth=6&childs=2&labels=1&${S.layers(opts)}`)
+    await waitForStable(page)
+    // two visible nodes that have no label now (the limit of 3 goes to heavier ones)
+    const ids = await page.evaluate(() => {
+        const shown = new Set([...document.querySelectorAll('[id="labels-force"] text')].map(t => t.__data__))
+        const cands = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.parent && n.precalc.label && !shown.has(n) && Math.hypot(n.cache.re, n.cache.im) < .9)
+        const picked = [cands[0], cands[cands.length - 1]]
+        for (const n of picked) harness.ht.api.select(n)
+        return picked.map(n => n.mergeId)
+    })
+    await waitForStable(page)
+    const r = await page.evaluate(ids => {
+        const texts = [...document.querySelectorAll('[id="labels-force"] text')].filter(t => t.__data__)
+        return ids.map(id => {
+            const t = texts.find(t => t.__data__.mergeId === id)
+            if (!t) return null
+            const box = t.previousElementSibling
+            const probe = document.createElement('div'); probe.style.color = t.__data__.pathes.labelcolor; document.body.appendChild(probe)
+            const color = getComputedStyle(probe).color; probe.remove()
+            return { highlighted: t.classList.contains('caption-highlighted'), box: !!box && box.classList.contains('caption-hover'),
+                     fill: getComputedStyle(t).fill, stroke: box ? getComputedStyle(box).stroke : null, color }
+        }).concat([texts.length])
+    }, ids)
+    const count = r.pop()
+    expect(count).toBe(3)                                        // the limit: the two selected and one other
+    for (const s of r) {
+        expect(s).toMatchObject({ highlighted: true, box: true })
+        expect(s.fill).toBe(s.color)
+        expect(s.stroke).toBe(s.color)
+    }
+    // zoomed out far: the selected labels still there, at full size, inside the disk
+    const k = () => page.evaluate(ids => [...document.querySelectorAll('[id="labels-force"] text')].filter(t => t.__data__ && ids.includes(t.__data__.mergeId))
+        .map(t => { const b = t.getBoundingClientRect(), d = document.querySelector('.unitDisc').getBoundingClientRect()
+                    const inside = [[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].every(([x, y]) => Math.hypot(x - d.x - d.width / 2, y - d.y - d.height / 2) < d.width / 2)
+                    return { k: +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1], inside } }), ids)
+    const before = await k()
+    await page.evaluate(() => harness.ht.api.gotoλ(.02))
+    await waitForStable(page)
+    const after = await k()
+    expect(after.length).toBe(2)
+    after.forEach((a, i) => { expect(a.k).toBeCloseTo(before[i].k, 3); expect(a.inside).toBe(true) })
+    // deselected: an ordinary label again (or none), no box in its color
+    await page.evaluate(ids => { for (const n of harness.ht.data.descendants()) if (ids.includes(n.mergeId)) harness.ht.api.deselect(n) }, ids)
+    await waitForStable(page)
+    expect(await page.evaluate(() => document.querySelectorAll('[id="labels-force"] rect.caption-hover').length)).toBe(0)
+    expectNoErrors(errors)
+})
+
 // rootLabelHighlight (labels-force): the root's label like the highlighted label, full
 // size at the rim, inside the view
 test('rootLabelHighlight: the root\'s label as the highlighted label, full size and inside the view also with the root at the rim', async ({ page }) => {
