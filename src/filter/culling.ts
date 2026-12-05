@@ -7,6 +7,7 @@ import { CassignC }                 from '../geometry/hyperbolic-math'
 import { RelatednessOptions }       from '../config/schema'
 import { diskPos }                  from '../geometry/cayley'
 import { hyperbolicDistance }       from '../geometry/hyperbolic-math'
+import { diskArc }                  from '../projection/bend'
 
 import { doVoronoiStuff }           from './labels'
 import { doLabelStuff }             from './labels'
@@ -437,7 +438,104 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
      && lastCenter.cachep.r < cache.centerNode.cachep.r + centerMargin)
         cache.centerNode = lastCenter
     markCenterPath(cache)
+    cullByAngle(ud, cache)
     return t1
+}
+
+// filter.culling.minAngle: siblings whose links leave their parent in directions that differ by
+// less than the angle look like one line; the lighter one
+// (precalc.cullingWeight) is hidden with its visible subtree, its parent has hidden children.
+// The nodes on the way to the center node and the start node always stay. (An experiment,
+// 2026-12-05: where two lines lay on each other, one longer chain instead.) A function decides
+// the angle per parent (0 or null: none there).
+function cullByAngle(ud:IUnitDisk, cache:TransformationCache) {
+    const opt = ud.args.model.filter.culling.minAngle
+    cache.angleCulled = 0
+    if (!opt || (typeof opt === 'number' && opt <= 0)) return
+    const angleOf = typeof opt === 'function' ? opt : ()=> opt
+    const nodes = cache.unculledNodes, start = cache.startNode
+    // the visible children of each parent, in the pass's order
+    const kids = new Map<N, N[]>()
+    for (const n of nodes) {
+        const p = n.parent
+        if (!p || n === start || !p.cache || !n.cache) continue
+        let list = kids.get(p)
+        if (!list) kids.set(p, list = [])
+        list.push(n)
+    }
+    const culled = new Set<N>()
+    const keeps = (n:N)=> n.onCenterPath || n === start
+    // filter.culling.angleWeightRatio: two siblings whose weights are within the ratio both
+    // stay (the coarse structure of the tree: two heavy branches at a small angle), also
+    // against the center path
+    // Never for leaves (two leaves on one line are the case itself), and with angleRatioAbove
+    // only above the fine level: the heavier of the two weighs at least that many times the
+    // weight filter's threshold of this frame (the weight below which it hides nodes: the start
+    // node's weight / magic, abortfilter), so the finest visible twigs thin out by the angle
+    // alone, however alike they weigh (leaves all weigh the same)
+    const culling = ud.args.model.filter.culling
+    const ratio = culling.angleWeightRatio
+    const wf = culling.weightFilter
+    const fine = wf !== null && culling.angleRatioAbove && start ? start.precalc.cullingWeight / ud.view.hypertree.state.magic * culling.angleRatioAbove : 0
+    const alike = (a:N, b:N)=> {
+        if (!ratio || ratio <= 0) return false
+        if (!(a.children && a.children.length) || !(b.children && b.children.length)) return false
+        const wa = a.precalc.cullingWeight, wb = b.precalc.cullingWeight
+        const max = Math.max(wa, wb)
+        return max >= fine && Math.min(wa, wb) * ratio >= max
+    }
+    // the direction in which the drawn link leaves p toward n: the tangent of its arc at p
+    // (draw.link.curvature: 1 the geodesic; the straight line only for 0). (Until that evening
+    // the straight line to the child: at the rim the arcs leave far from it, siblings 20° apart
+    // on the straight lines left their parent 1.7° apart, the user saw them.)
+    const curvature = ud.args.model.draw.link.curvature
+    const direction = (p:N, n:N)=> {
+        const px = p.cache.re, py = p.cache.im
+        const arc = diskArc(p.cache, n.cache, curvature)
+        if (!arc) return Math.atan2(n.cache.im - py, n.cache.re - px)
+        // perpendicular to the radius at p, toward the arc's midpoint
+        let tx = -(py - arc.c.im), ty = px - arc.c.re
+        if (tx * (arc.mid.re - px) + ty * (arc.mid.im - py) < 0) { tx = -tx; ty = -ty }
+        return Math.atan2(ty, tx)
+    }
+    for (const [p, list] of kids) {
+        if (list.length < 2) continue
+        const deg = angleOf(p)
+        if (!deg || deg <= 0) continue
+        const min = deg * Math.PI / 180
+        const byAngle = list.map(n=> ({ n, a: direction(p, n) })).sort((x, y)=> x.a - y.a)
+        // along the angles: a sibling within min of the one kept last competes with it, the
+        // heavier stays (a node that always stays wins)
+        let kept = byAngle[0]
+        for (let i = 1; i < byAngle.length; i++) {
+            const c = byAngle[i]
+            if (c.a - kept.a >= min || alike(c.n, kept.n)) { kept = c; continue }
+            // the lighter one goes, unless it always stays: then both stay (the heavier is never
+            // hidden for a light sibling on the center path; until that evening it was, and the
+            // ducks vanished with the center on the screamers, the user)
+            const lighter = c.n.precalc.cullingWeight > kept.n.precalc.cullingWeight ? kept : c
+            if (!keeps(lighter.n)) culled.add(lighter.n)
+            if (lighter === kept || keeps(lighter.n)) kept = c
+        }
+        // around the full circle: the last and the first sibling
+        if (byAngle.length > 2) {
+            const first = byAngle[0], last = kept
+            if (first.n !== last.n && !culled.has(first.n) && first.a + 2 * Math.PI - last.a < min && !alike(first.n, last.n)) {
+                const lighter = last.n.precalc.cullingWeight > first.n.precalc.cullingWeight ? first.n : last.n
+                if (!keeps(lighter)) culled.add(lighter)
+            }
+        }
+    }
+    if (!culled.size) return
+    // the subtrees of the hidden nodes (the pass's order: a parent before its children)
+    for (const n of nodes) if (n.parent && culled.has(n.parent)) culled.add(n)
+    for (const n of culled) {
+        n.isOut = true
+        if (n.parent && !culled.has(n.parent)) n.parent.hasOutChildren = true
+    }
+    cache.unculledNodes = nodes.filter(n=> !culled.has(n))
+    cache.emojis = cache.emojis.filter(n=> !culled.has(n))
+    cache.angleCulled = culled.size
 }
 
 // n.onCenterPath: the nodes from the root to the frame's center node; marked again only when

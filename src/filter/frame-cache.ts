@@ -25,6 +25,8 @@ export class TransformationCache
     // ones its pre-test dropped without transforming them (culling.ts abortfilter)
     visited?:       number
     skipped?:       number
+    // the nodes filter.culling.minAngle hid in this frame (with their subtrees; 0 or unset: none)
+    angleCulled?:   number
     // the weight filter's last selection (magic-filter.ts adjustMagic): the magic at
     // which the next visible node is hidden, the next hidden one shows (null: none)
     nextHideAt?:    number | null

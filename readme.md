@@ -394,6 +394,9 @@ new hyt.Hypertree(
                     visibleNodes: { min:number, max:number }   // number of visible nodes (target)
                     alpha:      number                       // adaptation step per update
                 }
+                minAngle:       null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter is hidden (default null)
+                angleWeightRatio: null | number            // with minAngle: hidden only when lighter than the other by more than this factor (default null: whatever the weights); never protects leaves
+                angleRatioAbove: null | number             // the ratio only where the heavier weighs this many times the weight filter's threshold (default null: everywhere)
             }
             focus: {                                       // the focus circle: min(λ × extension, maxRadius)
                 extension:      number

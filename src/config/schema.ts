@@ -274,6 +274,22 @@ export interface CullingOptions {
         visibleNodes: { min:number, max:number }
         alpha:      number                           // how fast the threshold adapts per update
     } | null
+    // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
+    // differ by less than this angle (degrees) look like one line: the lighter one is hidden
+    // with its subtree (its parent then has hidden children). null: off. The nodes on the way
+    // to the center node always stay. A function of the parent decides per parent (e.g. by its
+    // distance from the center, p.cachep.r); 0 or null: none there.
+    minAngle:       number | ((parent:N)=> number | null) | null
+    // with minAngle: the lighter sibling is hidden only when its culling weight is less than
+    // the other's divided by this factor (3: less than a third); two heavy branches at a small
+    // angle both stay, whatever the angle. null: whatever the weights.
+    angleWeightRatio: number | null
+    // with angleWeightRatio: the ratio protects two siblings only above the fine level, when
+    // the heavier weighs at least this many times the weight filter's threshold of the frame
+    // (the weight below which it hides nodes); the finest visible twigs thin out by the angle
+    // alone. Leaves are never protected. null: the ratio holds at every weight (also without
+    // the weight filter).
+    angleRatioAbove: number | null
 }
 
 /** The focus circle: inside it the weight filter hides nothing (min(λ × extension, maxRadius)). */
@@ -542,6 +558,9 @@ export const coreDefaults = () : HypertreeArgs => ({
                 weight:     (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
                 visibleNodes: { min:150, max:500 },
             },
+            minAngle:       null,
+            angleWeightRatio: null,
+            angleRatioAbove: null,
         },
         focus: {
             extension:      1.6,
@@ -686,6 +705,9 @@ export const affects : { [pathPrefix:string]: Effect } = {
     // with or without the weight filter the culling weights differ (data/weights.ts)
     'filter.culling.weightFilter':            'layout',
     'filter.culling.weightFilter.visibleNodes': 'frame',
+    'filter.culling.minAngle':                'frame',
+    'filter.culling.angleWeightRatio':        'frame',
+    'filter.culling.angleRatioAbove':         'frame',
     'filter.culling.weightFilter.alpha':      'frame',
     'filter.culling.weightFilter.weight':     'layout',   // the culling weights are summed with the layout weights
     'filter.labels.score':          'frame',
