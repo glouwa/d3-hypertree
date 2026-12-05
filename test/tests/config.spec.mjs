@@ -201,7 +201,7 @@ test.describe('presets', () => {
 
     test('the presets until v1 are gone; the model overlay of an application replaces them', async ({ page }) => {
         await openTree(page, 'gen=nTree&depth=3&childs=2')
-        expect(await page.evaluate(() => Object.keys(hyt.presets).sort())).toEqual(['defaults', 'highlight.cell', 'highlight.marker', 'infovis', 'infovis.emoji', 'renderer.svg', 'renderer.webgl.all', 'renderer.webgl.filtered'])
+        expect(await page.evaluate(() => Object.keys(hyt.presets).sort())).toEqual(['defaults', 'highlight.cell', 'highlight.marker', 'inertia', 'infovis', 'infovis.emoji', 'renderer.svg', 'renderer.webgl.all', 'renderer.webgl.filtered'])
     })
 
     // infovis.files on the generated file system (../examples/data/gen-filesystem.mjs): the size

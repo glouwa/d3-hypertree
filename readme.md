@@ -537,6 +537,9 @@ new hyt.Hypertree(
             }
             wheelFactor:        number                       // zoom step per wheel notch (default 1.175; the zoom's bounds: navigation.zoom)
             wheelGlide:         number                       // ms a notch's zoom glides at a constant speed (default 150; 0: it jumps)
+            inertia:            { deceleration, pinchDeceleration, maxSpeed, minSpeed, window } | null
+                                                             // experimental: a fast drag or pinch goes on after the release and brakes softly
+                                                             // (px/s², px/s, ms; default null: it stops; the preset 'inertia' switches it on)
             animation: {
                 duration:       number                       // ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview (default 750)
                 easing:         (t:number)=> number          // the share of the way at a share of the time

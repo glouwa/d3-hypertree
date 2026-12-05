@@ -94,6 +94,10 @@ export interface HypertreeArgs
         // ms: a notch's zoom glides at a constant speed and is reached this long after the
         // latest notch (quick notches add up); 0: each notch jumps (until 2026-12-03)
         wheelGlide:         number
+        // a fast drag or pinch goes on after the release and brakes like an object under
+        // friction (InertiaOptions; null: it stops at once, the default). The wheel is not
+        // affected (its glide: wheelGlide)
+        inertia:            InertiaOptions | null
         animation:          AnimationOptions
         onCenterNodeChange: (n:N, s:string)=> void
         // λ or the zoom bounds changed (wheel, pinch, an animation, configure; once after the
@@ -397,6 +401,23 @@ export interface LabelRings {
  * lies. ρ = up 0 ? below[down] (beyond the table 1) : up[up], beyond the table its last
  * value × beyond per level more.
  */
+/**
+ * interaction.inertia (2026-12-05, an experiment): after a fast drag or pinch the view goes on
+ * in the last direction with the speed of the release and brakes, as maps do: at first at
+ * deceleration, then the braking fades out (the speed falls as (1 − τ)², a soft end; 1000 px/s
+ * go on for 1.33 s over 440 px with the preset inertia). Members not given take INERTIA_DEFAULTS.
+ */
+export interface InertiaOptions {
+    deceleration?:      number                   // CSS px/s²: how fast a drag's glide brakes at first (1500); the braking fades out, a soft end
+    pinchDeceleration?: number                   // CSS px/s² each finger brakes at first after a pinch (5000: a short continuation); the braking fades out, a soft end
+    maxSpeed?:          number                   // CSS px/s: faster releases glide as fast as this (3000)
+    minSpeed?:          number                   // CSS px/s: slower releases stop at once (100)
+    window?:            number                   // ms before the release the speed is measured over (100); a pointer that rested longer than half of it stops at once; a pinch's fingers lifted within twice of it count as together
+}
+// (deceleration 3400 for an hour on 2026-12-05, Leaflet's number: the user saw no glide; Leaflet
+// multiplies it by its easeLinearity .2, an average of 680 px/s² over a front-loaded curve)
+export const INERTIA_DEFAULTS : Required<InertiaOptions> = { deceleration: 1500, pinchDeceleration: 5000, maxSpeed: 3000, minSpeed: 100, window: 100 }
+
 export interface RelatednessOptions {
     up:             number[]                         // by up: 0 (1), 1 siblings, 2 cousins …
     beyond:         number                           // per level beyond the up table
@@ -704,6 +725,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
         wheelFactor:        1.175,
         wheelGlide:         150,
+        inertia:            null,
         animation: {
             duration:       750,
             easing:         sigmoid01,

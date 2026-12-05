@@ -9,6 +9,39 @@ import { compose, shift }         from '../geometry/hyperbolic-math'
 import { e2h, translationTo }     from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
 import { Pinch, createPinch }     from './pinch'
+import { INERTIA_DEFAULTS, InertiaOptions } from '../config/schema'
+
+// a queued pointer event (enqueuePointerEvent): m in the disk, p in the view, t its time,
+// v the pointer's speed at a release (view units per ms)
+interface PointerEvent2 { name:string, pid, m:C, p:C, t:number, v?:C }
+
+// A glide after a release (interaction.inertia): from (x, y) in the direction (ux, uy), the
+// speed v0 (view units per ms) falling to 0 in T ms from t0 as v0 · (1 − τ)^k, τ the share of
+// T. k 2 (a drag and a pinch): the braking fades out, a soft end (the user, 2026-12-05: first
+// the pinch's end "nicht so hart", then the drag's too); k 1: linearly, constant friction, a
+// crisp stop (both until then)
+interface Glide { x:number, y:number, ux:number, uy:number, v0:number, T:number, t0:number, k:number }
+// the way it went until now: v0 · T · (1 − (1 − τ)^(k+1)) / (k + 1)
+const glideDistance = (g:Glide, now:number) : number => {
+    if (!(g.T > 0)) return 0
+    const τ = Math.min(1, Math.max(0, (now - g.t0) / g.T)), r = 1 - τ
+    return g.v0 * g.T * (1 - (g.k === 1 ? r * r : r * r * r)) / (g.k + 1)
+}
+const glideAt = (g:Glide, now:number) : C => { const d = glideDistance(g, now); return { re: g.x + g.ux * d, im: g.y + g.uy * d } }
+const ZERO:C = { re: 0, im: 0 }
+// A pointer's speed at the time t from its samples (view units per ms): over the last window
+// ms before its last sample; zero when that sample is older than half the window (it rested)
+// or the samples span less than 8 ms (too little to tell)
+function speedOf(list:{ t:number, x:number, y:number }[], t:number, w:number) : C {
+    const last = list[list.length - 1]
+    if (!last || t - last.t > w / 2) return ZERO
+    let first = last
+    for (let i = list.length - 1; i >= 0 && list[i].t >= last.t - w; i--) first = list[i]
+    const dt = last.t - first.t
+    return dt >= 8 ? { re: (last.x - first.x) / dt, im: (last.y - first.y) / dt } : ZERO
+}
+// a finger that does not glide (a pinch's slow finger stays where it lifted)
+const still = (p:C, t0:number) : Glide => ({ x: p.re, y: p.im, ux: 0, uy: 0, v0: 0, T: 0, t0, k: 1 })
 
 // pointing within this many screen pixels of a node's position hits the node, even
 // if a label of another node lies over it (nodeAt)
@@ -156,20 +189,28 @@ export class InteractionLayer2 implements ILayer
     private fireMouseEvent(e:MouseEvent, eventName:string) {
         e.stopPropagation()
         e.preventDefault()
-        this.enqueuePointerEvent(eventName, 'mouse', this.toDisk(this.mousePosAsC(e)))
+        const p = this.mousePosAsC(e)
+        this.enqueuePointerEvent(eventName, 'mouse', this.toDisk(p), p, e.timeStamp)
     }
 
     // Pointer events are processed once per animation frame, in order; consecutive
     // moves of the same pointer collapse to the latest position. One update per
     // frame instead of one per event (several mouse or touch moves can arrive per frame);
     // the frame is the scheduler's (view/frame-scheduler.ts), shared with the other sources.
-    private pointerQueue : { name:string, pid, m:C }[] = []
-    private enqueuePointerEvent(name:string, pid, m:C) {
+    // (p: the view position, t: when it happened, the event's time stamp; a release carries
+    // the pointer's speed, v: view units per ms, interaction.inertia. The event's time, not
+    // the handler's: on a busy phone a move and the release are handled one right after the
+    // other, 30-50 ms after they happened, and the speed measured by the handler's clock
+    // came out as nothing)
+    private pointerQueue : PointerEvent2[] = []
+    private enqueuePointerEvent(name:string, pid, m:C, p:C, time?:number) {
+        const t = time > 0 ? time : performance.now()
+        const v = this.sampleAt(name, pid, p, t)
         const last = this.pointerQueue[this.pointerQueue.length - 1]
         if (name === 'onPointerMove' && last && last.name === name && last.pid === pid)
-            last.m = m
+            { last.m = m; last.p = p; last.t = t }
         else
-            this.pointerQueue.push({ name, pid, m })
+            this.pointerQueue.push({ name, pid, m, p, t, v })
         this.view.hypertree.frames.beforeFrame(this.flushPointers)
     }
     private flushPointers = ()=> {
@@ -178,7 +219,7 @@ export class InteractionLayer2 implements ILayer
         const s = this.transformation.state, P0 = { re: s.P.re, im: s.P.im }
         let update = false
         for (const e of queue)
-            update = this[e.name](e.pid, e.m) || update
+            update = this[e.name](e.pid, e.m, e) || update
         this.keepValidP(P0)
         if (update)
             this.view.hypertree.frames.request('transform')
@@ -206,6 +247,7 @@ export class InteractionLayer2 implements ILayer
         e.preventDefault()
 
         this.view.hypertree.stopAnimation()
+        this.stopInertia()                        // (a glide after a drag ends where it is)
         const mΔ = e.deltaY
         const glide = this.interaction.wheelGlide
         // a notch during a glide goes on from its target: quick notches add up
@@ -282,8 +324,10 @@ export class InteractionLayer2 implements ILayer
         e.preventDefault()
 
         const changedTouches = e.changedTouches
-        for (let i=0; i < changedTouches.length; ++i)
-            this.enqueuePointerEvent(eventName, changedTouches[i].identifier, this.toDisk(this.mousePosAsC(changedTouches[i])))
+        for (let i=0; i < changedTouches.length; ++i) {
+            const p = this.mousePosAsC(changedTouches[i])
+            this.enqueuePointerEvent(eventName, changedTouches[i].identifier, this.toDisk(p), p, e.timeStamp)
+        }
     }
 
     //-----------------------------------------------------------------------------------------
@@ -316,6 +360,10 @@ export class InteractionLayer2 implements ILayer
         })
 
         if (this.traces.length === 1) {
+            // a glide stops where it is (interaction.inertia); the press that stopped it is no click
+            this.stoppedGlide = this.gliding
+            this.stopInertia()
+            this.pinchLift = null
             this.view.hypertree.stopAnimation()   // the pointer takes over (see stopAnimation)
             this.wheelTarget = null               // and stops the wheel's glide where it is
             this.dST = clone(this.transformation.state)
@@ -399,13 +447,26 @@ export class InteractionLayer2 implements ILayer
         return true
     }
 
-    private onPointerEnd(pid, m)
+    private onPointerEnd(pid, m, e?:PointerEvent2)
     {
         // a pointer that didn't start on the component (pressed on something above it):
         // nothing to end (until 2026-12-01 its release read panStart, null before the first
         // gesture)
         if (!this.findTrace(pid)) return false
         this.traces = this.traces.filter(e=> e.id !== pid)
+
+        // interaction.inertia: the first finger of a pinch lifts. Both fingers' speeds are kept:
+        // when the other one follows within twice inertia.window, the pinch goes on with both
+        // (glideAfter); else the other one went on as a drag and glides alone at its release.
+        // That drag's speed counts from now on only: until then it was the pinch's spread,
+        // and a finger lifted a moment later glided off as a pan (the user, 2026-12-05, phone)
+        const inertia = this.inertiaOptions
+        if (inertia && e && this.traces.length === 1) {
+            const other = this.samples.get(this.traces[0].id)
+            // (no samples: the other finger lifted in the same event, its speed comes with its release)
+            if (this.pinch) this.pinchLift = { t: e.t, p: e.p, vA: e.v, vB: other ? speedOf(other, e.t, inertia.window) : null }
+            if (other) other.length = 0
+        }
 
         this.view.unitdisk.pinchcenter = undefined
         // the pinch's highlight ends with it: 'center' takes the center node again at once
@@ -425,12 +486,14 @@ export class InteractionLayer2 implements ILayer
                 return false
             }
 
-            if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch && !this.startedBeyond) {
+            if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch && !this.startedBeyond && !this.stoppedGlide) {
                 if (CktoCp(m).r < 1) {
                     this.click(m)
                     return false
                 }
             }
+            // interaction.inertia: a fast release goes on and brakes
+            if (inertia && e && this.moved) this.glideAfter(e, inertia)
         }
         else if (this.traces.length === 1)
         {
@@ -451,6 +514,145 @@ export class InteractionLayer2 implements ILayer
         }
         return true
     }
+
+    //-----------------------------------------------------------------------------------------
+    // interaction.inertia (2026-12-05, an experiment): after a fast release the view goes on in
+    // the last direction with the speed of the release, braking at deceleration at first, the
+    // braking fading out (the speed falls as (1 − τ)², a soft end: in 2 · v / deceleration,
+    // over 2 · v² / (3 · deceleration); Glide). A drag goes on as a pointer that keeps moving from where it was released: every
+    // frame the picture point at the release point moves by the glide's step (grabbed anew,
+    // so it never runs into the rim). A pinch whose fingers lift together goes on with both
+    // fingers gliding (each at pinchDeceleration), through the pinch's own move. The wheel
+    // has its own glide (wheelGlide) and is not affected. A new pointer, the wheel or an
+    // animation stops a glide. While it runs the view is in drag mode (low detail); its end
+    // draws the full detail frame, as the end of a drag did.
+
+    // the options with their defaults (null: no glides)
+    private get inertiaOptions() : Required<InertiaOptions> | null {
+        const o = this.interaction.inertia
+        return o ? { ...INERTIA_DEFAULTS, ...o } : null
+    }
+
+    // the recent positions of each pointer (view coordinates, ms) for the speed of a release
+    private samples = new Map<any, { t:number, x:number, y:number }[]>()
+    // a pointer's sample; at its release its speed (view units per ms; zero when it rested
+    // for more than half of inertia.window before, or moved too little to tell)
+    private sampleAt(name:string, pid, p:C, t:number) : C | undefined {
+        if (name === 'onPointerStart') this.samples.set(pid, [])
+        const list = this.samples.get(pid)
+        if (!list) return undefined
+        const o = this.interaction.inertia, w = o && o.window !== undefined ? o.window : INERTIA_DEFAULTS.window
+        if (name !== 'onPointerEnd') {
+            list.push({ t, x: p.re, y: p.im })
+            while (list.length > 2 && list[0].t < t - w) list.shift()
+            return undefined
+        }
+        this.samples.delete(pid)
+        return speedOf(list, t, w)
+    }
+
+    // CSS pixels per view unit (the tree's screen transform)
+    private pxPerUnit() : number {
+        const node = this.view.parent && this.view.parent.node && <SVGGraphicsElement>this.view.parent.node()
+        const m = node && node.getScreenCTM && node.getScreenCTM()
+        const k = m ? Math.hypot(m.a, m.b) : 0
+        return k > 0 ? k : 1
+    }
+
+    // the glide of a release at p with the speed v (view units per ms), braking at first at
+    // deceleration (CSS px/s²), its speed falling as (1 − τ)^power (Glide); null: too slow
+    private glideOf(p:C, v:C, deceleration:number, o:Required<InertiaOptions>, t0:number, power = 1) : Glide | null {
+        const k = this.pxPerUnit(), speed = Math.hypot(v.re, v.im)
+        const px = speed * k * 1000                                   // CSS px/s
+        if (!(px >= o.minSpeed) || !(deceleration > 0)) return null
+        const s = Math.min(px, o.maxSpeed)
+        // (the first braking power · s / T is deceleration)
+        return { x: p.re, y: p.im, ux: v.re / speed, uy: v.im / speed, v0: s / k / 1000, T: power * s / deceleration * 1000, t0, k: power }
+    }
+
+    // the release of the last pointer: the pinch goes on (both fingers lifted within
+    // inertia.window) or the drag glides
+    private glideAfter(e:PointerEvent2, o:Required<InertiaOptions>) {
+        const lift = this.pinchLift
+        this.pinchLift = null
+        if (lift && e.t - lift.t <= 2 * o.window) {
+            // Only the spread goes on: the fingers glide apart (or together) from their common
+            // middle, their common motion is taken out (a pinch drifting sideways went on as a
+            // pan: the user, 2026-12-05). Their speeds: at the first finger's lift (the second
+            // one's at its release when both lifted in one event).
+            const vA = lift.vA, vB = lift.vB || e.v
+            const c = { re: (vA.re + vB.re) / 2, im: (vA.im + vB.im) / 2 }
+            // (a soft end: the braking fades out, Glide k 2)
+            const a = this.glideOf(lift.p, { re: vA.re - c.re, im: vA.im - c.im }, o.pinchDeceleration, o, lift.t, 2) || still(lift.p, lift.t)
+            const b = this.glideOf(e.p, { re: vB.re - c.re, im: vB.im - c.im }, o.pinchDeceleration, o, e.t, 2) || still(e.p, e.t)
+            if (!(a.T > 0) && !(b.T > 0)) return
+            const now = performance.now()
+            const pinch = createPinch({
+                hypertree:      this.view.hypertree,
+                transformation: this.transformation,
+                unculledNodes:  this.view.cache.unculledNodes,
+                pointerRadius:  this.pointerRadius,
+                options:        this.interaction.pinch,
+            }, this.toDisk(glideAt(a, now)), this.toDisk(glideAt(b, now)))
+            if (!pinch) return
+            this.startGlide(now=> {
+                pinch.move(this.toDisk(glideAt(a, now)), this.toDisk(glideAt(b, now)))
+                this.view.unitdisk.pinchcenter = pinch.center
+                return now < a.t0 + a.T || now < b.t0 + b.T
+            })
+            return
+        }
+        // (a soft end: the braking fades out, Glide k 2)
+        const g = this.glideOf(e.p, e.v, o.deceleration, o, e.t, 2)
+        if (!g) return
+        const q = { re: g.x, im: g.y }, r = this.pointerRadius
+        let done = 0
+        this.startGlide(now=> {
+            const d = glideDistance(g, now), δ = d - done
+            done = d
+            if (δ > 0) {
+                const s = this.transformation.state
+                const from = maxR(this.toDisk(q), r), to = maxR(this.toDisk({ re: q.re + g.ux * δ, im: q.im + g.uy * δ }), r)
+                s.P = translationTo(s.θ, e2h(s, from), to)
+            }
+            return now < g.t0 + g.T
+        })
+    }
+
+    // the running glide (its step: false when it ended) and the first finger of a pinch that lifted
+    private glideRun : { step:(now:number)=> boolean } | null = null
+    private pinchLift : { t:number, p:C, vA:C, vB:C | null } | null = null
+    private stoppedGlide = false                // the press stopped a glide (no click)
+
+    private startGlide(step:(now:number)=> boolean) {
+        const run = this.glideRun = { step }
+        this.view.unitdisk.isDraging = true
+        const frame = ()=> {
+            if (this.glideRun !== run) return
+            // an animation (goto and its kin) took over (isAnimationRunning would count the glide itself: isDraging)
+            if (this.view.hypertree.transition) { this.stopInertia(); return }
+            const s = this.transformation.state, P0 = { re: s.P.re, im: s.P.im }
+            const more = run.step(performance.now())
+            this.keepValidP(P0)
+            if (!more) this.endGlide()
+            this.view.hypertree.frames.request('transform')
+            if (more) this.view.hypertree.frames.beforeFrame(frame)
+        }
+        this.view.hypertree.frames.beforeFrame(frame)
+    }
+    private endGlide() {
+        this.glideRun = null
+        this.view.unitdisk.isDraging = false
+        this.view.unitdisk.pinchcenter = undefined
+    }
+    /** Stops a glide after a drag or pinch where it is (a new pointer, the wheel, an animation). */
+    public stopInertia() {
+        if (!this.glideRun) return
+        this.endGlide()
+        this.view.hypertree.frames.request('transform')
+    }
+    /** Whether the view glides after a drag or pinch (interaction.inertia). */
+    public get gliding() : boolean { return !!this.glideRun }
 
     //-----------------------------------------------------------------------------------------
 

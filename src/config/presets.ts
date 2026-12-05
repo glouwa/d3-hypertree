@@ -1,7 +1,7 @@
 // The presets of the library: generic overlays over the defaults. An application's
 // presets live with the application (hypertree-of-life: src/presets.ts).
 
-import { HypertreeArgs, ModelOverlay } from './schema'
+import { HypertreeArgs, ModelOverlay, InertiaOptions, INERTIA_DEFAULTS } from './schema'
 import { coreDefaults }                from './schema'
 import { defaultLayers }               from '../layers'
 import { infovisModel, infovisEmojiModel, InfovisOptions } from './infovis'
@@ -28,6 +28,10 @@ export const presets : { [key:string]: (options?:any)=> ModelOverlay } =
     // or a marker on it that moves along the tree to the next one (layer highlight-marker)
     'highlight.cell':   ()=> highlightCell(),
     'highlight.marker': (o?:HighlightMarkerOptions)=> highlightMarker(o),
+
+    // a fast drag or pinch goes on after the release and brakes (interaction.inertia; the
+    // values: INERTIA_DEFAULTS, Google Maps' feel); options: InertiaOptions to change them
+    'inertia':          (o?:InertiaOptions)=> ({ interaction: { inertia: { ...INERTIA_DEFAULTS, ...(o || {}) } } }),
 
     // the renderer (view.renderer): svg, or WebGL (webgl/renderer.ts: the geometric layers
     // on one canvas) with the filtered nodes or with the whole tree on the GPU

@@ -403,6 +403,7 @@ ht.configure({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } })
 | `infovis.emoji` | As `infovis`, with emojis. |
 | `highlight.cell` | The highlighted node shown as its cell. |
 | `highlight.marker` | The highlighted node shown by a marker that moves along the tree. Options: `size`, `transition`. |
+| `inertia` | Experimental: a fast drag or pinch goes on after the release and brakes softly, as on a map (`interaction.inertia`; deceleration 1500 px/s², a pinch's fingers 5000 px/s²). Options: the members of `interaction.inertia` to change. |
 | `renderer.svg` | The svg renderer (the default): `view: { renderer: 'svg' }`. |
 | `renderer.webgl.filtered` | The WebGL renderer with the filtered nodes: `view: { renderer: 'webgl', webgl: { nodes: 'filtered' } }`. |
 | `renderer.webgl.all` | The WebGL renderer with the whole tree on the GPU: `webgl: { nodes: 'all' }`. |
