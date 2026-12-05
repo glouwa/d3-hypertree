@@ -1,0 +1,161 @@
+// draw.caption.size: the labels' font size as a CSS size ('13px', '0.9rem', '1.2em'), or
+// a function giving one per node. In the units of the disk a label would be as large as
+// the disk (4 px on a phone, much larger on a big screen); here the font of the labels
+// (CSS, in em: the font size of the svg scales them) is set so a caption has the size on
+// the screen, and ht.state.captionHeight (the label boxes, the placement) caption.ratio
+// times that font (until 2026-11-29 the option draw.caption.height). The projection does not change the size (the rim shrink does,
+// draw.caption.shrinkAtRim: label-geometry.ts rimScale). With a function, the font is
+// the root's size and every other label a factor of it (captionFactor: in its
+// transform and its box alike). Kept when the tree's element changes its size
+// (ResizeObserver), its lang, class or style (a language with another script), and
+// when caption.size changes (configure). Until 2026-11-29 draw.caption.px, a number.
+
+import { N } from '../data/n'
+
+/**
+ * The second argument of draw.caption.size as a function: var(name, fallback) is a CSS
+ * custom property of the tree's element as a number (e.g. a factor per script set by
+ * :lang rules: '--label-script'), the fallback when it is not set.
+ */
+export interface CaptionCss {
+    var: (name:string, fallback?:number)=> number
+}
+export type CaptionSize = string | ((n:N, css:CaptionCss)=> string)
+
+/** What the sizing needs of the hypertree. */
+export interface CaptionHost {
+    data?:     N
+    view_:     { parent:HTMLElement, html?:HTMLElement }
+    args:      { draw: { caption: { size:CaptionSize, ratio:number } } }
+    state:     { captionHeight:number }
+    remeasureLabels: ()=> void                 // the labels measured again and a frame
+}
+
+// per tree: the screen pixels of each CSS size met (resolved in the tree's element), the
+// CSS custom properties read (CaptionCss.var), and the base font's pixels (the size of a
+// string, or a function's size for the root); the first two are read again on every
+// sizing (a resize, a language, a class)
+const resolved = new WeakMap<object, Map<string, number>>()
+const vars = new WeakMap<object, Map<string, number>>()
+const bases = new WeakMap<object, number>()
+const cssOf = new WeakMap<object, CaptionCss>()
+
+/** The CSS helper a size function gets for this tree. */
+function captionCss(ht:CaptionHost) : CaptionCss {
+    let c = cssOf.get(ht)
+    if (!c) cssOf.set(ht, c = { var: (name, fallback = 1)=> {
+        let cache = vars.get(ht)
+        if (!cache) vars.set(ht, cache = new Map())
+        let v = cache.get(name)
+        if (v === undefined) {
+            const parent = ht.view_ && ht.view_.parent
+            const text = parent ? getComputedStyle(parent).getPropertyValue(name).trim() : ''
+            const x = parseFloat(text)
+            v = isFinite(x) ? x : NaN
+            cache.set(name, v)
+        }
+        return isNaN(v) ? fallback : v
+    } })
+    return c
+}
+
+const PX = /^\s*(-?[\d.]+)\s*px\s*$/
+
+/** The screen pixels of a CSS size in the tree's element ('13px' directly; rem, em, pt, ... measured once). */
+export function cssPx(ht:CaptionHost, size:string) : number {
+    let cache = resolved.get(ht)
+    if (!cache) resolved.set(ht, cache = new Map())
+    let px = cache.get(size)
+    if (px !== undefined) return px
+    const m = PX.exec(size)
+    if (m) px = parseFloat(m[1])
+    else {
+        const parent = ht.view_ && ht.view_.parent
+        if (!parent) return 0
+        const probe = document.createElement('span')
+        probe.style.cssText = 'position:absolute;visibility:hidden;line-height:1;padding:0;border:0'
+        probe.style.fontSize = size
+        parent.appendChild(probe)
+        px = parseFloat(getComputedStyle(probe).fontSize) || 0
+        parent.removeChild(probe)
+    }
+    cache.set(size, px)
+    return px
+}
+
+/** The base font's screen pixels: the size, or a function's size for the root. */
+function basePx(ht:CaptionHost) : number {
+    const size = ht.args.draw.caption.size
+    const s = typeof size === 'function' ? (ht.data ? size(ht.data, captionCss(ht)) : undefined) : size
+    return s ? cssPx(ht, s) : 0
+}
+
+/**
+ * A label's size relative to the base font (1 for a size that is a string): the factor a
+ * function gives a node's label, in its transform and its box.
+ */
+export function captionFactor(ht:CaptionHost | undefined, n:N) : number {
+    const size = ht && ht.args.draw.caption.size
+    if (typeof size !== 'function') return 1
+    const base = bases.get(ht)
+    const s = size(n, captionCss(ht))
+    if (!base || !s) return 1
+    return cssPx(ht, s) / base
+}
+
+/**
+ * Sizes the labels to draw.caption.size (nothing without an SVG yet). changed: the size
+ * option itself changed (configure, reconfigure): the labels measured and drawn again even
+ * when the base font stayed (a function with the same root size gives the other labels
+ * new factors; until 2026-11-29 nothing was drawn then).
+ */
+export function sizeCaptions(ht:CaptionHost, changed = false) : void {
+    const html = ht.view_ && ht.view_.html
+    const ud = html && <SVGGElement>html.querySelector('.unitDisc')
+    const svg = ud && ud.ownerSVGElement
+    if (!ud || !svg) return
+    resolved.delete(ht); vars.delete(ht)                      // rem, em, a language: read again
+    const want = basePx(ht)
+    if (!(want > 0)) return
+    bases.set(ht, want)
+    // the caption's font relative to the svg's (the CSS: e.g. .002em), measured with a
+    // large svg font: a browser may clamp tiny computed sizes (Chromium's minimum
+    // logical font size, 6 px), which made the measured size of .002em × 16 px wrong
+    const before = svg.style.fontSize
+    const BIG = 10000
+    svg.style.fontSize = `${BIG}px`
+    const probe = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    probe.setAttribute('class', 'caption')
+    probe.textContent = 'M'
+    ud.appendChild(probe)
+    const m = probe.getScreenCTM()
+    const em = parseFloat(getComputedStyle(probe).fontSize) / BIG
+    const scale = m ? Math.hypot(m.a, m.b) : 0                // screen pixels per unit of the disk
+    ud.removeChild(probe)
+    if (!(em > 0) || !(scale > 0)) { svg.style.fontSize = before; return }
+    const font = want / scale                                 // the caption's font in the units of the disk
+    svg.style.fontSize = `${font / em}px`
+    const captionHeight = font * ht.args.draw.caption.ratio
+    // unchanged (a resize that kept the scale): no measuring, no frame
+    if (!changed && svg.style.fontSize === before && Math.abs(captionHeight - ht.state.captionHeight) < 1e-9) return
+    // the label boxes follow (the labels are measured again, a frame)
+    ht.state.captionHeight = captionHeight
+    ht.remeasureLabels()
+}
+
+/**
+ * Sizes the labels again whenever the tree's element changes its size, or its lang,
+ * class or style (a size in em, or a language whose labels the application sizes
+ * otherwise); one per frame.
+ */
+export function watchCaptionSize(ht:CaptionHost) : void {
+    if (!ht.view_ || !ht.view_.parent) return
+    let pending = false
+    const again = ()=> {
+        if (pending) return
+        pending = true
+        requestAnimationFrame(()=> { pending = false; sizeCaptions(ht) })
+    }
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(again).observe(ht.view_.parent)
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(again).observe(ht.view_.parent, { attributes: true, attributeFilter: ['lang', 'class', 'style'] })
+}

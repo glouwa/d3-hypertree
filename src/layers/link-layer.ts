@@ -1,0 +1,201 @@
+import { N }               from '../data/n'
+import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { StateLayerArgs } from './layer-args'
+import { D3UpdatePattern } from '../view/d3-join'
+import { setClass, setStyle, attrs } from '../view/dom-write'
+import { StateDisplay, showsState } from './state-display'
+import { ArcCurvature }    from '../projection/projection'
+import { stemPath }        from './stem-path'
+import { GLContext, strokePath, geodesicCurve, widthOf } from '../webgl/draw'
+import type { GPULinkStyle } from '../webgl/gpu-tree'
+
+export type { ArcCurvature }
+
+/**
+ * What an arc layer draws: 'links' the links of the tree; 'paths' the hover and selection
+ * paths (drawn over the links, thicker, in the path's color).
+ */
+export type ArcRole = 'links' | 'paths'
+
+export interface ArcLayerArgs extends StateLayerArgs
+{
+    className?:  string,
+    role?:       ArcRole,
+    curvature?:  ArcCurvature,          // 1 the geodesic, −1 a sphere's great circle, 0 straight; default draw.link.curvature
+    stroke?:     (d)=> any,
+    strokeWidth?:(d)=> number,          // default draw.link.width
+    hover?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the hover path
+    selection?:  StateDisplay,   // same for the selection
+}
+
+// The links of the tree (or the hover and selection paths) as geodesics of the
+// projection: arcs in the disk, semicircles in the half-plane view; another curvature
+// than 1 changes the arcs' formula (projection/bend.ts; 0 straight).
+export class ArcLayer implements ILayer
+{
+    static links : LayerType<ArcLayerArgs> = {
+        defaults: (ctx)=> ({
+            invisible:   false,
+            hideOnDrag:  false,
+            data:        'links',
+            className:   'arc',
+            role:        'links',
+            curvature:   ctx.model.draw.link.curvature,
+            stroke:      n=> undefined,
+            strokeWidth: (d:N)=> ctx.model.draw.link.width(d),
+            hover:       'path',
+            selection:   'path',
+        }),
+        create: (ctx, name, args)=> new ArcLayer(ctx, name, args),
+    }
+    static paths : LayerType<ArcLayerArgs> = {
+        defaults: (ctx)=> ({
+            invisible:   false,
+            hideOnDrag:  false,
+            data:        'paths',
+            className:   'arc',
+            role:        'paths',
+            curvature:   ctx.model.draw.link.curvature,
+            stroke:      n=> undefined,
+            strokeWidth: (d:N)=> ctx.model.draw.link.width(d) + (.013 * d.dampedDistScale),
+            hover:       'path',
+            selection:   'path',
+        }),
+        create: (ctx, name, args)=> new ArcLayer(ctx, name, args),
+    }
+
+    view:            LayerContext
+    args:            ArcLayerArgs
+    d3updatePattern: D3UpdatePattern
+    name:            string
+    private classStrings?: string[]      // the WebGL path's class strings by state (drawLinks)
+    needs = <const>['data', 'transform', 'style']
+
+    constructor(view:LayerContext, name:string, args:ArcLayerArgs) {
+        this.view = view
+        this.args = args
+        this.name = name
+    }
+
+    update = {
+        parent:         ()=> this.attach(),
+        data:           ()=> this.d3updatePattern.update.data(),
+        transformation: ()=> this.d3updatePattern.update.transformation(),
+        // the paths change with the hover and selection state: their data
+        style:          ()=> this.args.role === 'paths' ? this.d3updatePattern.update.data() : this.d3updatePattern.update.style()
+    }
+
+    // paths: layer options hover / selection false or 'none' leave out the hover path
+    // or the selection paths (other paths, e.g. a query, are always drawn)
+    private data() : N[] {
+        const nodes = layerData(this.view, this.args.data, this)
+        if (this.args.role !== 'paths') return nodes
+        const off = m=> m === false || m === 'none'
+        if (!off(this.args.hover) && !off(this.args.selection)) return nodes
+        return nodes.filter(d=> d.pathes.partof.some(p=>
+            p.type === 'HoverPath'     ? !off(this.args.hover) :
+            p.type === 'SelectionPath' ? !off(this.args.selection) : true))
+    }
+
+    private path(d:N) : string {
+        const p = this.view.projection
+        return d.parent ? p.geodesic(d.cache, d.parent.cache, this.args.curvature) : stemPath(this.view, d, this.args.curvature)
+    }
+
+    // WebGL (view.renderer 'webgl'): the same arcs as polylines (the disk's directly, the
+    // other projections' from their path), the classes and the inline stroke as in svg;
+    // links and paths clipped to the disk (the paths since 2026-12-04: their round ends and
+    // faint edges reached beyond the rim; on the GPU the clip costs nothing, unlike svg's)
+    public drawGL(gl:GLContext) : boolean {
+        const links = this.args.role !== 'paths'
+        // the links on a path last: above the others (as the svg's, moved to the end of the group)
+        const onPath = (d:N)=> links && (showsState(this.args.hover, d, 'hover') || showsState(this.args.selection, d, 'selection'))
+        const data = this.data(), path = data.filter(onPath)
+        // the whole tree from the GPU (in the tree's order), then the paths' links over it
+        // as in the filtered mode (they are visible nodes: their view positions are there)
+        if (links && gl.gpu) { this.drawGPU(gl); this.drawLinks(gl, path); return true }
+        this.drawLinks(gl, path.length ? data.filter(d=> !onPath(d)).concat(path) : data)
+        return true
+    }
+
+    // the links (or paths) of these nodes into the batch, each as one curve
+    private drawLinks(gl:GLContext, nodes:N[]) {
+        const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
+        const poincare = this.view.projection.kind === 'poincare'
+        // the class strings by state (bit 0 hovered, bit 1 selected), built once
+        const C = this.classStrings || (this.classStrings = links
+            ? ['', ' hovered', ' selected', ' hovered selected'].map(s=> this.args.className + s)
+            : ['', ' hovered-path', ' selected-path', ' hovered-path selected-path'].map(s=> this.args.className + s))
+        for (const d of nodes) {
+            let classes:string, stroke
+            if (links) {
+                classes = C[(showsState(this.args.hover, d, 'hover') ? 1 : 0) + (showsState(this.args.selection, d, 'selection') ? 2 : 0)]
+                stroke = (d.pathes && d.pathes.finalcolor) || this.args.stroke(d)
+            } else {
+                classes = C[(d.pathes && d.pathes.isPartOfAnyHoverPath ? 1 : 0) + (d.pathes && d.pathes.isPartOfAnySelectionPath ? 2 : 0)]
+                stroke = d.pathes && d.pathes.finalcolor
+            }
+            const paint = gl.styles.paint(g, 'path', classes, undefined, stroke)
+            if (!paint.stroke) continue
+            const w = widthOf(paint.width, this.args.strokeWidth(d))
+            if (poincare && d.parent) b.curve(geodesicCurve(d.cache, d.parent.cache, this.args.curvature), w, paint.px, paint.stroke)
+            else strokePath(b, this.path(d), w, paint.px, paint.stroke)
+        }
+    }
+
+    // view.webgl.nodes 'all': every link of the tree from the GPU tree; its color and its
+    // width at distScale 1 (the shader scales it by the distance)
+    private drawGPU(gl:GLContext) {
+        const g = this.d3updatePattern.group, f = gl.gpu!
+        const style:GPULinkStyle = n=> {
+            let classes = this.args.className
+            if (showsState(this.args.hover, n, 'hover')) classes += ' hovered'
+            if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
+            const paint = gl.styles.paint(g, 'path', classes, undefined, (n.pathes && n.pathes.finalcolor) || this.args.stroke(n))
+            if (!paint.stroke) return null
+            const ds = n.distScale
+            n.distScale = 1
+            const w = widthOf(paint.width, this.args.strokeWidth(n))
+            n.distScale = ds
+            return { color: paint.stroke, hw0: (paint.px ? w * gl.batch.unitPerPx : w) / 2 }
+        }
+        f.tree.drawLinks(f.root, style, this.args.curvature, gl.reason !== 'transform', f.P, f.θ, f.proj, f.clip)
+    }
+
+    private attach() {
+        // (on every frame while dragging: written only when changed, dom-write.ts)
+        const args = this.args
+        const style = this.args.role === 'paths'
+            ? (s)=> s.each(function(d) {
+                        setClass(this, 'hovered-path',  d.pathes && d.pathes.isPartOfAnyHoverPath)
+                        setClass(this, 'selected-path', d.pathes && d.pathes.isPartOfAnySelectionPath)
+                        setStyle(this, 'stroke', d.pathes && d.pathes.finalcolor)
+                    })
+            : (s)=> s.each(function(d) {
+                        setStyle(this, 'stroke', (d.pathes && d.pathes.finalcolor) || args.stroke(d))
+                        const hovered = showsState(args.hover, d, 'hover'), selected = showsState(args.selection, d, 'selection')
+                        setClass(this, 'hovered',  hovered)
+                        setClass(this, 'selected', selected)
+                        // a link on a path above the others (the end of the group; moved only
+                        // when a link off the paths follows it: once per change of the paths)
+                        const next = this.nextElementSibling
+                        if ((hovered || selected) && next && !next.classList.contains('hovered') && !next.classList.contains('selected'))
+                            this.parentNode.appendChild(this)
+                    })
+        this.d3updatePattern = new D3UpdatePattern({
+            parent:            this.view.parent,
+            layer:             this,
+            // the links' group clipped to the disk. The paths' group not in svg: clipped as a whole,
+            // every change of the hover path rastered it again (the longest frame twice as long,
+            // 28-34 ms instead of 15-20, measured 2026-12-04); in WebGL it is (drawGL)
+            clip:              this.args.role === 'links' ? '#circle-clip' + this.view.model.view.clipRadius : undefined,
+            data:              ()=> this.data(),
+            name:              this.name,
+            className:         this.args.className,
+            elementType:       'path',
+            create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
+            updateColor:       style,
+            updateTransform:   s=> attrs(attrs(s, "d", d=> this.path(d)), "stroke-width", d=> this.args.strokeWidth(d)),
+        })
+    }
+}

@@ -1,0 +1,152 @@
+import { test, expect } from '@playwright/test'
+import { S } from './helpers.mjs'
+
+// The option descriptors (the catalog, src/meta/catalog.ts: the entry d3-hypertree/meta) and the library's defaults must
+// match: every default of the core options and of every layer type is described,
+// every descriptor describes an existing option (../d3-hypertree-playground/docs/PLAYGROUND.md, 3.1).
+
+test('every core default has a descriptor, every core descriptor an option', async ({ page }) => {
+    await page.goto('harness.html?gen=data')
+    await page.waitForFunction(() => window.harness && window.hytMeta)
+    const r = await page.evaluate(() => {
+        const defaults = hyt.coreDefaults()
+        const paths = hyt.pathsOf(defaults)
+        const undescribed = paths.filter(p => !hytMeta.optionInfo(p))
+        // a described path must exist in the defaults (or be an option that is undefined by default)
+        const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o)
+        const undefinedByDefault = ['lang.map', 'data.iconmap', 'data.loader']
+        const has = (o, p) => { const keys = p.split('.'); const parent = keys.length > 1 ? get(o, keys.slice(0, -1).join('.')) : o; return parent != null && typeof parent === 'object' && keys[keys.length - 1] in parent }
+        // typed options (config/typed.ts): the own members of every type described as
+        // path@type.member, and every such descriptor a member of its type
+        const typedMembers = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
+            Object.entries(f.types()).flatMap(([t, d]) => Object.keys(d).map(m => `${path}@${t}.${m}`)))
+        const undescribedTyped = typedMembers.filter(p => !hytMeta.options[p])
+        const typedDescribed = Object.keys(hyt.typedFamilies).filter(p => hytMeta.options[p] && hytMeta.options[p].kind === 'typed')
+        const typeDocs = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
+            Object.keys(f.types()).filter(t => !(hytMeta.options[path] && hytMeta.options[path].types && hytMeta.options[path].types[t])).map(t => `${path}: ${t}`))
+        const stale = Object.keys(hytMeta.options).filter(p => !undefinedByDefault.includes(p)
+            && (p.includes('@') ? !typedMembers.includes(p) : !has(defaults, p)))
+        return { undescribed, undescribedTyped, typedDescribed, typeDocs, stale, described: Object.keys(hytMeta.options).length }
+    })
+    expect(r.undescribed).toEqual([])
+    expect(r.undescribedTyped).toEqual([])
+    expect(r.typeDocs).toEqual([])
+    expect(r.typedDescribed.sort()).toEqual(['interaction.click.action', 'layout', 'navigation.start', 'navigation.transformation', 'view.projection'])
+    expect(r.stale).toEqual([])
+    expect(r.described).toBeGreaterThan(50)
+})
+
+test('every option of every layer type has a descriptor, and the other way round', async ({ page }) => {
+    await page.goto('harness.html?gen=nTree&depth=3&childs=2')
+    await page.waitForFunction(() => window.harness)
+    await page.evaluate(() => harness.ready)
+    const r = await page.evaluate(() => {
+        const problems = []
+        const layers = harness.ht.unitdisk.layerStack.layers
+        const types = Object.fromEntries(hyt.defaultLayers().map(s => [s.name, s.type]))
+        const seen = new Set()
+        for (const [name, layer] of Object.entries(layers)) {
+            const type = types[name]
+            seen.add(type)
+            const infos = hytMeta.layerOptionInfos(type)
+            for (const k of Object.keys(layer.args)) if (!infos[k]) problems.push(`${type}.${k} (layer ${name}) is not described`)
+            for (const k of Object.keys(hytMeta.layerOptions[type] || {})) if (!(k in layer.args)) problems.push(`${type}.${k} is described but not an option`)
+        }
+        const undescribedTypes = Object.keys(hyt.layerTypes).filter(t => !hytMeta.layerOptions[t] || !hytMeta.layerDocs[t])
+        return { problems, undescribedTypes, kinds: new Set(Object.values(hytMeta.options).map(o => o.kind)).size }
+    })
+    expect(r.problems).toEqual([])
+    expect(r.undescribedTypes).toEqual([])
+})
+
+test('resolveNamed: a constant and a named value become functions; a scale stays its description (the library builds it); booleans and enums stay', async ({ page }) => {
+    await page.goto('harness.html?gen=nTree&depth=3&childs=2&values=1')
+    await page.waitForFunction(() => window.harness)
+    await page.evaluate(() => harness.ready)
+    const r = await page.evaluate(() => {
+        const o = hytMeta.resolveNamed({
+            layout: { type: 'spiral', childOrder: 'balanced' },
+            filter: { culling: { weightFilter: { weight: '@uniform' } } },
+            layers: {
+                options: {
+                    'nodes': { fill: '@by depth', show: 'all', hover: 'none' },
+                    'cells': { fill: { scale: 'sequential', input: 'value', interpolator: 'Turbo', opacity: .5 }, hover: false },
+                    'labels': { background: true, maxLabels: 7, color: '#ff0000' },
+                    'stem-arc': { width: .01 },
+                },
+                stack: ['background', { type: 'nodes', name: 'big', options: { r: .05, fill: '@by depth' } }],
+            },
+            draw: {
+                node: {
+                    radius: .02,
+                },
+                link: {
+                    width: { scale: 'linear', input: 'depth', range: [.001, .01] },          // (no domain: the tree's depths)
+                },
+            },
+        })
+        const root = harness.ht.data, leaf = root.leaves()[0]
+        return {
+            type: o.layout.type === 'spiral', childOrder: o.layout.childOrder,          // a typed option: the name stays
+            weight: o.filter.culling.weightFilter.weight(leaf), radius: o.draw.node.radius(null, leaf),
+            widthSpec: hyt.isScaleSpec(o.draw.link.width), widthRoot: hyt.scaleFunction(o.draw.link.width)(root), widthLeaf: hyt.scaleFunction(o.draw.link.width)(leaf),
+            fill: typeof o.layers.options.nodes.fill(leaf), show: o.layers.options.nodes.show, hover: o.layers.options.nodes.hover,
+            cellFill: hyt.scaleFunction(o.layers.options.cells.fill)({ data: leaf }), cellHover: o.layers.options.cells.hover,
+            background: o.layers.options.labels.background, maxLabels: o.layers.options.labels.maxLabels, color: o.layers.options.labels.color(leaf),
+            stem: o.layers.options['stem-arc'].width(leaf),
+            layers: [o.layers.stack[0], typeof o.layers.stack[1].options.r, o.layers.stack[1].options.r(leaf), typeof o.layers.stack[1].options.fill],
+        }
+    })
+    expect(r.type).toBe(true)
+    expect(r.childOrder).toBe('balanced')
+    expect(r.weight).toBe(1)
+    expect(r.radius).toBe(.02)
+    expect(r.widthSpec).toBe(true)
+    expect(r.widthRoot).toBeCloseTo(.001, 5)        // depth 0 -> the start of the range
+    expect(r.widthLeaf).toBeCloseTo(.01, 5)         // the deepest -> the end
+    expect(r.fill).toBe('string')
+    expect(r.show).toBe('all')
+    expect(r.hover).toBe('none')
+    expect(r.cellFill).toMatch(/^rgba\(/)           // opacity .5
+    expect(r.cellHover).toBe(false)
+    expect(r.background).toBe(true)
+    expect(r.maxLabels).toBe(7)
+    expect(r.color).toBe('#ff0000')
+    expect(r.stem).toBe(.01)
+    expect(r.layers).toEqual(['background', 'function', .05, 'function'])
+})
+
+test('the harness builds a named stack: data, presets, own entries (several stack= in order), harness', async ({ page }) => {
+    await page.goto(`harness.html?gen=nTree&depth=3&childs=2&${S.stack(S.preset('infovis'), S.own('mine', { filter: { culling: { radius: .7 } } }))}&${S.filter({ focus: { extension: 2 } })}`)
+    await page.waitForFunction(() => window.harness)
+    await page.evaluate(() => harness.ready)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht, w = p => hyt.whence(ht.provenance, p)
+        return {
+            names: hytMeta.parseStack(new URLSearchParams(location.search)).map(e => e.name),
+            from: [w('data.loader'), w('draw.caption.shrinkAtRim'), w('filter.culling.radius'), w('filter.focus.extension'), w('interaction.click.onClick'), w('filter.alpha')],
+            culling: {
+                radius: ht.args.filter.culling.radius,
+            },
+            focus: {
+                extension: ht.args.filter.focus.extension,
+            },
+        }
+    })
+    expect(r.names).toEqual(['infovis', 'mine', 'filter'])
+    expect(r.from).toEqual(['data', 'infovis', 'mine', 'filter', 'harness', 'defaults'])   // an unknown path: its branch is the defaults'
+    expect(r.culling.radius).toBe(.7)
+    expect(r.focus.extension).toBe(2)
+})
+
+test('layers.stack by name: a default layer\'s name stands for its spec', async ({ page }) => {
+    await page.goto('harness.html?gen=nTree&depth=4&childs=2')
+    await page.waitForFunction(() => window.harness)
+    await page.evaluate(() => harness.ready)
+    const r = await page.evaluate(() => {
+        harness.ht.configure({ layers: { stack: ['background', 'link-arcs', { type: 'nodes', name: 'nodes', options: { show: 'all' } }, 'labels', 'interaction-2'] } })
+        return { names: Object.keys(harness.ht.unitdisk.layerStack.layers), circles: document.querySelectorAll('[id="nodes"] circle').length, visible: harness.ht.unitdisk.cache.unculledNodes.length }
+    })
+    expect(r.names).toEqual(['background', 'link-arcs', 'nodes', 'labels', 'interaction-2'])
+    expect(r.circles).toBe(r.visible)
+})

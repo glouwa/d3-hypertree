@@ -1,289 +1,489 @@
-<iframe width="590" height="590" src="https://glouwa.github.io/d3-hypertree-examples/demo/" frameborder="0" allowfullscreen></iframe>
-A Scalable Intercative Web Component for Hyperbolic Tree Visualisations
+# d3-hypertree API reference
 
-# Installation
+How to use the library: creating a tree, its data, its configuration, changing it at
+run time, and extending it. The complete list of options with their types is the
+[options cheat sheet](../readme.md#options-cheat-sheet). This page describes version 2
+(branch `modernize`, not yet published).
 
-## Downlaod
-If no packaging tool is used, the imports can be replaced by adding the following 
-lines to your html:
+- [Install](#install)
+- [Create a tree](#create)
+- [Data](#data)
+- [Configuration](#configuration)
+- [The `Hypertree` object](#hypertree)
+- [Navigation and animation](#navigation)
+- [Selection and highlight](#selection)
+- [Events](#events)
+- [Layers](#layers)
+- [Presets](#presets)
+- [Extending](#extending)
+- [Other exports](#exports)
+- [For layouts and projections: `d3-hypertree/math`](#math)
+- [For tools: `d3-hypertree/meta`](#meta)
+
+## <a name="install"></a> Install
+
+```bash
+npm install d3-hypertree
+```
+
+The package contains `dist/`:
+
+| File | Use |
+|---|---|
+| `d3-hypertree.mjs` | ES module, for bundlers: `import * as hyt from 'd3-hypertree'` |
+| `d3-hypertree.js` | UMD, for a `<script>` tag: defines the global `hyt` |
+| `d3-hypertree-light.css`, `d3-hypertree-dark.css` | the themes; load exactly one |
+| `d/` | TypeScript declarations |
+| `d3-hypertree-math.mjs`, `d3-hypertree-math.js` | the hyperbolic geometry, `import … from 'd3-hypertree/math'` ([below](#math)). For those who write layouts or projections. |
+| `d3-hypertree-meta.mjs`, `d3-hypertree-meta.js` | a second entry for tools, `import … from 'd3-hypertree/meta'` (as a script: the global `hytMeta`): the catalog of all options with their bounds and docs, and configurations written as data ([below](#meta)). Applications do not need it. |
+
+Both bundles contain their dependencies (d3). Without a bundler:
+
 ```html
-<link  href="index-browser-light.css" rel="stylesheet">
+<link  href="d3-hypertree-light.css" rel="stylesheet">
 <script src="d3-hypertree.js"></script>
 ```
-Adding the bundle exposes the global vaiable 'hyt'.
-Use it to access the module, as shown in [Component Embedding](#component).
-For working examples (full HTML) see [Example Repository](https://github.com/glouwa/d3-hypertree-examples).
 
-## Embedding in HTML
+The examples below use `hyt` for the module, as the global or as
+`import * as hyt from 'd3-hypertree'`.
 
-## Embedding in HTML with Typescript/Webpack 
-```bash
-npm install d3-hypertree --save
-```
-The d3-hypertree component is build with Webpack and exposes a prebuild CommonJS
-module (dist/index.js). For custom builds please import 
-"dist/js/components/hypertree/hypertree". 
-```typescript
-import * as hyt from 'd3-hypertree'
-```
-Add one of the css files to your site. Each css file is a theme.
-- node_modules/d3-hypertree/dist/index-browser-light.css
-- node_modules/d3-hypertree/dist/index-browser-dark.css 
- 
-and instantiate the Component as shown in [Component Embedding](#component). 
-For working examples see [Example Repository]
+## <a name="create"></a> Create a tree
 
-# <a name="component"></a> Component Instantiation
-
-list of used classes
-- Hypertree
-- loaders
-- layouts
-- transformations
-- layers
-- interactionmodel
-- labeloffsets
-- precalctools
-
-- json config construcktor
-- promise modificatins
-- d3 for layers
-- layout part of transformations
-
-The core class of the API is the Hypertree Class. 
-Constructor arguments are used for configuration, see []()
-the 'api' member exposes functonis and Promises for animations and other featrues.
-The initPromise member may be used to call api functinos, 
-like animations after initialisation.
-
-The Hypertree component constructor takes two arguments: 
-Parent element, and hypertree [component configuration](HypertreeViewModel). 
-The Hypertree Component will attach to `parent` and overwrite all previous children.
-
-See [Hypertree Configuration](#apireference) for more options.
-
-```typescript
-// hyt is declared by import or global variable in bundle
-const component = new hyt.Hypertree(
+```js
+const ht = new hyt.Hypertree(
+    { parent: document.getElementById('tree') },
     {
-        parent: document.body,
-        preserveAspectRatio: "xMidYMid meet"
+        data: { loader: hyt.fromFile('data/tree.d3.json') },
+        lang: { initBFS: (ht, n)=> { n.precalc.label = n.data.name } },
     },
-    {
-        model: hyt.loaders.fromFile('data/LDA128-ward.d3.json')
-    }
-);
+)
+await ht.initPromise          // the data is loaded and the first frame drawn
 ```
 
-For more examples see [Example Repository](https://github.com/glouwa/d3-hypertree-examples).
+- The first argument is the place: `parent` (required), and optionally `id`, `classes`,
+  `preserveAspectRatio`. The tree fills `parent` and removes its previous children.
+- The second argument is the [configuration](#configuration). Every option has a
+  default; only `data.loader` is needed.
+- Labels need the `lang.initBFS` line above (or a `lang.map`): the default shows a label
+  only for nodes whose name is in the language map.
 
-## <a name="apireference"></a> Constructor Arguments
+## <a name="data"></a> Data
 
-The Hypertree Configuration object is passed as second argument to the Hypertree
-contructor. It contains four sections which of only `model` is obligate.
+### Loaders
 
-Predefined configurations are found `d3-hypertree.presets`.
+`data.loader` is a function that delivers the tree: `(ok, err)=> void`, calling
+`ok(root)` with a nested object `{ name, children: [...] }` (any other members are your
+data). The library offers these:
 
-```typescript
-export interface HypertreeViewModel
-{    
-    model: HierarchyModel,
-    filter: Filter,
-    geometry: Space,
-    interaction: Interaction,
-}
+| Loader | Delivers |
+|---|---|
+| `fromFile(url)` | a file: `.d3.json` (the nested object as JSON), `.csv` (a column `id` with dotted paths, `a.b.c` is a child of `a.b`), SKOS or TreeML `.xml` |
+| `fromData(object)` | the nested object you already have |
+| `fromLangFile(url)` | for `lang.loader`: a JSON object `{ name: label }` |
+| `generators.nTree(depth, children)` | a full tree: every node has `children` children |
+| `generators.star(n)` | a root with n − 1 children |
+| `generators.path(n)` | one chain of n nodes |
+| `generators.deepStar(arms, depth)` | a root with arms, each a chain |
+
+### Nodes
+
+Every node `n` is a [d3-hierarchy node](https://d3js.org/d3-hierarchy/hierarchy) with
+additions. Function-valued options get it as their argument.
+
+| Member | What |
+|---|---|
+| `n.data` | your object from the loader |
+| `n.parent`, `n.children`, `n.depth`, `n.height`, `n.ancestors()`, `n.descendants()`, `n.leaves()` | from d3-hierarchy |
+| `n.mergeId` | a number unique in the tree |
+| `n.precalc` | what is computed once per tree: `label`, `icon` (an emoji), `imageHref`, `clickable`, `cell`, and the weights (`layoutWeight`, `cullingWeight`, `weightScale`) |
+| `n.layout.z` | the position in the hyperbolic plane (the layout's result) |
+| `n.cache` | the position in the disk for the current view; `n.distScale` shrinks toward the rim |
+| `n.hovered`, `n.selected` | the interaction state |
+
+### Per-node setup
+
+Two callbacks run once per node, breadth first. Set there what does not change per
+frame, so the drawing functions stay cheap.
+
+```js
+data: { initBFS: (ht, n)=> { n.precalc.imageHref = n.data.image } },        // after loading
+lang: { initBFS: (ht, n)=> { n.precalc.label = n.data.name } },             // after loading and on a language change
 ```
 
-| Name            | Default       | Description            |         
-|-----------------|---------------|------------------------|
-| model           | -             | Visualized hierarchy data, including additional objects like tree pathes and selected (highlighted) nodes, as well as a icon map  for landmark nodes, and a language translation map. See section [HierarchyModel](#hierarchymodel) for details. |
-| filter          |               | Scalability is achieved by permieter culling and weight culling. Permimeter culling removed small nodes near the unit circle, weight culling removes nodes width small weight. This configuration is only necessary if the dataset contains more than 1000 nodes. See section [Filter](#filter) for details. |
-| geometry        |               | Defines visible layers and geometrical properties like node size, link curvature and others. See section [Geometry](#geometry). |
-| interaction     |               | Used for user defined interaction events. See section [Interaction](#interaction). |
+`data.iconmap` (`{ name: emoji }`) and `lang.map` (`{ name: label }`) do the common
+cases without code.
 
-## <a name="hierarchymodel"></a> Data Model
+## <a name="configuration"></a> Configuration
 
-```typescript
-export interface HierarchyModel
-{   
-    data:         N,    
-    iconmap:      {},    
-    langmap:      {},    
-    objects: {
-        pathes:     { N, N }[],
-        selections: N[],
-    }
-}
+The configuration is a tree of options in nine groups: `data`, `lang`, `layout`,
+`navigation`, `filter`, `view`, `draw`, `layers`, `interaction`
+([cheat sheet](../readme.md#options-cheat-sheet)).
+
+### Overlays
+
+What you pass is an **overlay** over the library's defaults: you write only the options
+you change.
+
+- objects merge, member by member;
+- arrays and functions replace;
+- `null` switches an option off where it allows that (e.g. `filter.culling.weightFilter: null`);
+- `undefined` is ignored.
+
+### A stack of overlays
+
+Instead of one overlay you can pass a list of named ones, applied in order. This is how
+presets and your own options combine:
+
+```js
+new hyt.Hypertree({ parent }, [
+    { name: 'infovis', overlay: hyt.presets['infovis']({ value: 'data.size' }) },
+    { name: 'app',     overlay: { data: { loader }, view: { projection: 'band' } } },
+])
 ```
 
-| Name            | Default       | Description            |         
-|-----------------|---------------|------------------------|
-| data            | -             | `N` is derived from d3-hierarchy node. See [D3 documentation](https://github.com/d3/d3-hierarchy/blob/master/README.md#hierarchy). It requirres an additional member id, which is used as key in iconmap and langmap to identify a node. d3.hierarchy and d3.stratify can be used if their input data contains such a member. |
-| langmap         | `{}`          | If data files should be language independant this translatino map may be used to translate node labels. |
-| iconmap         | `{}`          | Supports only unicode emojis |
-| objects.pathes  | `[]`          | This array specifys highlighted pathes within the tree. The used nodes must be references to nodes within data. |
-| objects.selections | `[]`          | This array specifys highlighted nodes within the tree. The used nodes must be references to nodes within data. |
+`hyt.composeOverlays(a, b, ...)` merges overlays into one.
 
-###  <a name="filter"></a> Filter Options
+### Typed options
 
-```typescript
-export interface Filter
-{       
-    cullingRadius:   number,
-    cullingWeight:   number | { min:number, max:number }, 
-    weights:         (n)=> number,
-    layout:          LayoutFunction,
-    transformation:  {
-        P: C,        
-        θ: C,
-        λ: C,
-    }
-}
+`layout`, `view.projection`, `navigation.transformation`, `navigation.start` and
+`interaction.click.action` are objects `{ type, ...members }`. A name alone stands for
+`{ type: name }`. Each type has its own members; when an overlay switches the type, the
+old type's members are kept (in `inactive`, without effect) and come back when you
+switch back.
+
+### Values per node
+
+An option that chooses among values offers the common cases by name or as a constant,
+and always a function for everything else:
+
+```js
+layers: { options: { nodes: { show: 'leaves' } } }                       // by name
+layers: { options: { nodes: { show: n=> n.data.important } } }           // per node
+draw:   { caption: { size: '13px' } }                                    // a constant
+draw:   { caption: { size: (n, css)=> n.depth < 2 ? '16px' : '12px' } }  // per node
 ```
 
-| Name            | Default       | Description            |         
-|-----------------|---------------|------------------------|
-| cullingRadius   | `.98`         | Nodes outside the circle with center 0,0 and radius `cullingRadius` will be hidden. |
-| cullingWeight   | `{ min:200, max:400 }` | Culling weight can be specified as constant weight, or as a range which defined the minimun and maximum number of visible nodes. If so, the culling weight will be calculated automatically. |
-| weights         | `d=> d.value?1:0` | Will be used as argument for d3 node.sum. See [D3 documentation](https://github.com/d3/d3-hierarchy/blob/master/README.md#hierarchy). |
-| layout          | `layouts.bergè` | Bergé layout implementation. Currently the only one which supports efficient node culling. |
-| transformation.P | { re:0, im:0 } | Initial hyperbolic translation. Use P to define the initial root node position. |
-| transformation.λ | `undefined`     | Defines the initial link lenght. Valid values are  in intervall (0,1). This parameter is not used if geometry.animateUpRadius is defined. |
+Functions are called for every visible node in every frame: keep them cheap, compute
+ahead in `initBFS`.
 
+### Changing options later
 
-###  <a name="geometry"></a> Geometry and Layer Options
+| Call | What |
+|---|---|
+| `ht.configure(overlay)` | Merges an overlay into the current configuration and updates only what it affects. |
+| `ht.reconfigure(overlay or stack)` | Replaces the configuration: resolved again from the defaults, so options the old one set and the new one does not return to their default. Keeps the data, the view and the selection. |
+| `ht.api.setModel(overlay or stack)` | A new tree: loads the data again, the view starts anew. Returns a promise. |
 
-```typescript
-export interface Geometry
-{   
-    addLayer:        ['traces', 'images'],
-    removeLayer:     ['stem-arc'],    
-    nodeScale:       d=> number,
-    arcWidth:        d=> number,
-    clipRadius:      number,                      
-    labelRadius:     number,
-    animateUpRadius: number    
-}
+`ht.api.setLanguage(loader)` sets another label loader (e.g. `hyt.fromLangFile(url)`):
+the labels change, the tree and the view stay; its promise resolves when they are drawn.
+
+`ht.api.startAfter(promise)` keeps the tree invisible (its disk stays) until the promise is done, then it
+shows the first frame of its start animation (`navigation.start` overview or view) and
+plays it; e.g. until a loading screen is gone. The start view (for `overview` the tree
+laid out several times) is computed while the promise still runs, so a loading screen
+covers it. Call it right after the constructor or
+`setModel` (for that tree):
+
+```js
+const ht = new hyt.Hypertree({ parent }, model)
+ht.api.startAfter(ht.initPromise.then(() => ht.api.prepareImages()).then(() => hideLoadingScreen()))
 ```
 
-| Name            | Default       | Description            |         
-|-----------------|---------------|------------------------|
-| nodeRadius      | `[]`          | Enables additional layers. See [Layers](#layers) for details |
-| nodeRadius      | `[]`          | Disables default layers. See [Layers](#layers) for details  |
-| nodeRadius      | `d=> acosh(d.pos.r)*.02` | Define node size for a node  |
-| arcWidth        | `d=> acosh(d.pos.r)*.015` | Define link width for a node  |
-| clipRadius      | `1`           | Component clipping circle radius. Circle center at 0,0 |
-| labelRadius     | `.005`        | Distance between label center and node center. Not applied on force dirceted label layout. |
-| animateUpRadius | `.8`       | If specified, transformation.λ will be set to a value such that the initial tree will fit within a circle with radius `animateUpRadius`. This circle is centered at transformation.P. |
+`ht.api.prepareImages(onProgress)` makes the bitmaps the emojis are drawn with (layers
+with `asImage`) for every node, before they come into view; `onProgress(f)` with f from
+0 to 1, the promise resolves when they are there. Without it each bitmap is made the
+first time its emoji shows up, inside a frame (on a slow phone a stop of up to 100 ms
+while dragging). With `view.renderer: 'webgl'` it also makes their textures (decoded and
+uploaded, the last tenth of the progress), which the canvas otherwise makes when they
+first show. Behind a loading screen:
 
-### <a name="interaction"></a> Interaction Options
-
-```typescript
-export interface Interaction
-{
-    onNodeSelect: (n:N)=> void
-}
+```js
+ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoadingScreen())
 ```
 
-| Name            | Default       | Description            |         
-|-----------------|---------------|------------------------|
-| onNodeSelect    | Will be called when the user selects or deselects a node given by parameter `n` |
+`configure` and `reconfigure` return what they had to do: `'data'`, `'layout'`,
+`'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'` or `'none'` (the strongest).
 
+### <a name="scales"></a> Scales
 
-## Default Configration
+An option that maps a node to a value (a radius, a width, a factor, a color: e.g.
+`draw.node.radius`, `draw.link.width`, the nodes layer's `fill`) takes, besides a function,
+a **scale**: a plain object naming a value of the node (`input`) and a d3 scale with its
+parameters. The library builds the function with d3-scale itself; the object is JSON, so it
+fits presets and URLs.
 
-```typescript
-import { Hypertree } from 'd3-hypertree'
-import { layouts } from 'd3-hypertree'
-
-const hypertree = new Hypertree(
-    {
-        parent: document.body,
-        preserveAspectRatio: "xMidYMid meet",
-    },
-    {   
-        model: {
-            iconmap: {},
-            langmap: {},
-            data:    d3.hierarchy(...),        
-            objects: {}
-        },
-        filter: {
-            cullingRadius:   .98,
-            cullingWeight:   { min:200, max:400 }, 
-            layout:          layouts.bergé,
-            transformation:  {
-                P: C,
-                λ: number,                
-            }
-        },
-        geometry: {            
-            addLayer:        ['traces', 'images'],
-            removeLayer:     ['stem-arc'],            
-            nodeRadius:      .002,
-            nodeScale:       d=> scales.hyperbolic,        
-            arcWidth:        d=> Math.log(d.weight) * .002,        
-            clipRadius:      1,                      
-            labelRadius:     .9,
-            animateUpRadius: .7,
-        },
-        interaction: {
-            onNodeSelect: ((hypertree:Hypertree, n:N)=> void, 
-        },
-    }
-}
+```js
+ht.configure({ draw: { node: { radius: { scale: 'sqrt', input: 'leaves', domain: [1, 500], range: [.004, .02], clamp: true } } } })
+ht.configure({ layers: { options: { nodes: { fill: { scale: 'sequential', input: 'depth', domain: [0, 12], interpolator: 'Viridis' } } } } })
+ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curve: 'ease-in', domain: [0, 1], range: [.001, .01] } } } })
 ```
 
-Note that filter, geometry and interaction can be omitted if default configuration should be used.
+- `scale`: `linear`, `log` (`base`), `pow` (`exponent`), `sqrt`, `symlog` (`constant`) with
+  `domain`, `range` (two or more stops), `clamp`, `nice`; `sequential` (`domain` [min, max])
+  and `diverging` ([min, mid, max]) with an `interpolator` (a d3-scale-chromatic name:
+  `Viridis`, `Blues`, `RdBu`, …) or colors as `range`; `ordinal` (`domain` the values, `range`
+  or a `scheme`: `Category10`, …); and `curve`, a CSS easing curve (`linear`, `ease`,
+  `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(…)`) from `domain` onto `range`.
+- `input`: `depth`, `height`, `children`, `leaves`, `layoutWeight`, `visWeight`,
+  `cullingWeight`, `weightScale`, `distScale` (changes with every movement), or `data.<field>`
+  (`SCALE_INPUTS`). Default `depth`.
+- `unknown`: the value for an input the scale cannot take (a log of 0, an unknown category).
 
-## <a name="layers"></a> Available Layers
+`ht.args` holds the function, which keeps its description (`fn.scale`): a later overlay
+that sets a part (only `range`) changes that part.
 
-| Name            | Default Visibility  | Description                        |    
-|-----------------|---------|------------------------------------------------|
-| cell-layer      |         | Renders voronoi cells of nodes. Cell defines mouse area of a node. |
-| center-node     |    ✓    | Gray circle background for node next to 0,0    |
-| path-arcs       |    ✓    | Hyperbolic arc links for pathes                |
-| path-lines      |         | Straight line links for pathes                 |
-| link-arcs       |    ✓    | Hyperbolic arc links                           |
-| link-lines      |         | Straight line links                            |
-| nodes           |    ✓    | Circle nodes                                   |
-| images          |         | Renders a image for each node with a imgref member. Imgref must be a valid image url. The image is centered at the node position |
-| emojis          |    ✓    | Renders a emoji for each node occurring in iconmap |
-| labels          |         | Renders labels nex to node                     |
-| labels-force    |    ✓    | Avoids label overlapping by a force directed layout. |
-| traces          |         | Shows touch interaction by rendering a polyline for each touch  |
+## <a name="hypertree"></a> The `Hypertree` object
 
-# Component Modification 
+| Member | What |
+|---|---|
+| `ht.initPromise` | Resolved when the tree is loaded and drawn; rejected when the loader delivered nothing. |
+| `ht.startPromise` | Resolved when the start animation is done (`navigation.start` `overview` or `view`). |
+| `ht.args` | The resolved configuration: every option with its value, the options of every layer included (`ht.args.layers.options.nodes.show`). Read it; change it with `configure`. |
+| `ht.provenance` | `{ 'option.path': name }`: which overlay of the stack set each value (`'defaults'`, your names, `'configure'`). Read it with `hyt.whence(ht.provenance, path)`. |
+| `ht.defaultArgs()` | The complete defaults for this tree: what `ht.args` is without any overlay. |
+| `ht.stats()` | `{ nodes, visible, λ, P, centerNode, layerMs, frameMs }`: the tree as it is drawn now, for a status line. |
+| `ht.data` | The root node. |
+| `ht.state` | What the user changes, apart from the configuration (below). |
+| `ht.zoomBounds` | `[min, max]` of the zoom λ in effect for the loaded tree. |
+| `ht.highlighted` | The highlighted node, or `undefined`. |
+| `ht.element` | The element the tree was created in. |
+| `ht.api` | Navigation, selection, data (below). |
+| `ht.drawDetailFrame()` | Draws a full frame now (after an animation of your own). |
+| `ht.stopAnimation()`, `ht.isAnimationRunning()` | The running `goto…` animation. |
 
-Modification operations like animations or navigating to nodes are implemented as Promises, 
-zu simplify concatenation of such operations. 
+`ht.state`:
 
-## Transformation Animations 
-### Zoom
-### Viewport
-## Path highlighting
-## Node highlighting
-## Search
+| Member | What |
+|---|---|
+| `transformation` | The view. `transformation.state` is `{ P, θ, λ }`: the point in the center, the rotation, the zoom. |
+| `selections` | The selected nodes. |
+| `pathes` | The hover and selection paths. |
+| `zoomBounds`, `captionHeight` | Measured for the loaded tree: the zoom bounds, a label line's height in disk units. |
 
-<!--
-## Ignore it
+## <a name="navigation"></a> Navigation and animation
 
-```typescript
-export interface DecoModel
-{  
-    pathbuttons?: boolean,
-    metabuttons?: boolean            
-    navigation?: boolean | UnitdiskModel,  
-    meta?: boolean,  
-}
+All return a promise that resolves when the animation is done. Their duration and easing
+are `interaction.animation`.
+
+| Call | Animates to |
+|---|---|
+| `ht.api.gotoNode(n)` | the node in the center |
+| `ht.api.gotoHome()` | the root in the center |
+| `ht.api.gotoStart()` | the start view (`navigation.start`), e.g. for a home button |
+| `ht.api.gotoOverview()` | a computed overview: the root at the bottom, the branches filling the disk |
+| `ht.api.gotoλ(λ)` | a zoom, within `ht.zoomBounds` |
+| `ht.api.goto(P, λ)` | a point `{ re, im }` in the center and a zoom (`null`: keep it) |
+
+`ht.api.overview()` and `ht.startView()` only compute their `{ P, λ }`.
+
+`ht.api.zoomStart(rate)` zooms at a constant speed around the center, λ × `rate` per
+second (above 1 in, below 1 out), until `ht.api.zoomStop(afterMs)` or a zoom bound: for
+a zoom button that zooms while it is held. A second `zoomStart` while it runs only
+changes the rate and lifts a pending stop (presses are not queued); `zoomStop(afterMs)`
+lets a short click still be a full step:
+
+```js
+let pressed
+button.onpointerdown = ()=> { pressed = performance.now(); ht.api.zoomStart(1.6) }
+button.onpointerup   = ()=> ht.api.zoomStop(pressed + 750 - performance.now())
 ```
-Youtube:
-- Visualizing the sphere and the hyperbolic plane: five projections of each
-  David Madorevivi
-- Hyperbolic Geometry: An Introduction
-  Uncommon Nonsense
-- Illuminating hyperbolic geometry
-  Henry Segerman
-- What Is The Shape of Space? (ft. PhD Comics)
-  minutephysics
--->
+
+```js
+await ht.initPromise
+await ht.api.gotoNode(ht.data.children[0])
+await ht.api.gotoλ(.3)
+```
+
+## <a name="selection"></a> Selection and highlight
+
+| Call | What |
+|---|---|
+| `ht.api.select(n)`, `deselect(n)`, `toggleSelection(n)` | Change the selection, as `interaction.selection.mode` allows (`'none'`, `'single'`, `'multi'`). |
+| `ht.api.clearSelection()` | Empties it. |
+
+The highlighted node is chosen by `interaction.highlight.node`: `'mousehover'` (the node
+under the mouse), `'center'` (the node nearest to the center, for touch screens) or
+`'none'`. Layers only show the state; the presets `highlight.cell` and
+`highlight.marker` are two ways to show it.
+
+## <a name="events"></a> Events
+
+Events are callbacks in the configuration:
+
+| Option | Called |
+|---|---|
+| `interaction.click.onClick(n, m, layer)` | A click or tap. `n` is the node whose cell was hit (every point of the disk belongs to a node), `m` the point. |
+| `interaction.hold.onHold(n, m, layer)` | Pressed for `hold.duration` ms without moving; no click follows. |
+| `interaction.highlight.onChange(n)` | The highlighted node changed; `undefined` when there is none. |
+| `interaction.selection.onChange(n, selected)` | A node was selected or deselected. |
+| `interaction.onCenterNodeChange(n)` | Another node is nearest to the center. |
+| `interaction.onZoomChange(λ, { min, max, atMin, atMax })` | λ or the zoom bounds changed (wheel, pinch, an animation, `configure`), after the frame; once after the first frame. For zoom buttons disabled at a bound. |
+
+A click can do something without code through `interaction.click.action`: `'select'`,
+`'goto'`, `{ type: 'link', field: 'href' }` (follows `n.data[field]`), or `'none'`
+(default). For anything that depends on your data, use `onClick`:
+
+```js
+interaction: { click: { onClick: (n, m, layer)=> {
+    if (n.data.url) location.href = n.data.url
+    else layer.view.hypertree.api.gotoNode(n)
+} } }
+```
+
+## <a name="layers"></a> Layers
+
+The tree is drawn as a stack of SVG layers. `layers.options[name]` sets a layer's
+options. Every layer has `invisible` and `hideOnDrag` (hidden while dragging or
+animating, for the frame rate).
+
+| Layer | Shown by default | Draws |
+|---|---|---|
+| `cells` | | the Voronoi cell of each node (the area a click belongs to) |
+| `link-arcs` | ✓ | the links |
+| `path-arcs` | ✓ | the hover and selection paths |
+| `stem-arc` | ✓ | the root's stem to the rim |
+| `nodes` | ✓ | a disk per node (`show`: which nodes) |
+| `symbols`, `images` | ✓ | a symbol or `n.precalc.imageHref`, for the nodes that have one |
+| `emojis` | ✓ | `n.precalc.icon` |
+| `emoji-backgrounds` | | a background behind each emoji |
+| `labels` | ✓ | a label beside each node that gets one (`filter.labels`) |
+| `labels-force` | | labels kept apart by a force layout |
+| `labels-placed` | | labels placed without overlap |
+| `highlight-marker` | | a marker on the highlighted node |
+| `λ`, `(0,0)` | ✓ | the zoom circle and the center point |
+| `culling-r`, `mouse-r`, `focus-r`, `center-node` | | indicators of the filter and the view, for development |
+| `traces` | | the touches as polylines |
+
+A layer that is off by default is switched on with `invisible: false`. Use one label
+layer at a time:
+
+```js
+layers: { options: {
+    cells:          { invisible: false, fill: n=> n.data.color },
+    'link-arcs':    { stroke: n=> n.selected ? 'orange' : undefined },
+    labels:         { invisible: true },
+    'labels-force': { invisible: false, hideOnDrag: true },
+} }
+```
+
+`layers.stack` replaces the stack itself: a list of `{ type, name, options }`;
+`hyt.defaultLayers()` is the default one.
+
+### The WebGL renderer
+
+`view.renderer: 'webgl'` draws the geometric layers on one WebGL2 canvas below the
+svg: background, cells, links and paths, stem, nodes, emoji backgrounds, and emojis
+drawn as images. They are drawn every frame in stack order. Labels, the highlight
+marker, own layers and the mouse capture stay in the svg above. Colors and stroke
+widths come from the theme's CSS, as with svg. Without WebGL2 the svg layers draw
+everything. With `view.webgl.nodes: 'all'` the canvas draws the whole tree, not only
+the filter's visible nodes. The links and nodes are uploaded once, and the
+transformation and the projection run in the vertex shader (the disk,
+`schwarz-christoffel`, `klein`, `equal-area`, `equidistant`, `gans` and `stretch`;
+the other projections draw the visible nodes). For that, link
+widths and node radii are taken at `distScale` 1 and scaled in the shader, so they
+must be linear in `distScale`, as the defaults are.
+
+```js
+ht.configure({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } })
+```
+
+## <a name="presets"></a> Presets
+
+`hyt.presets[name](options)` returns an overlay.
+
+| Preset | What |
+|---|---|
+| `infovis` | Size and color by a value of the data. Options: `value`, `radiusValue`, `widthValue`, `colorValue` (`'weight'`, `'data.<field>'` or a function), `interpolator`, `scale` (`'sqrt'`, `'log'`, `'linear'`), `colors`. |
+| `infovis.files` | A file system: size and color by file size. |
+| `infovis.emoji` | As `infovis`, with emojis. |
+| `highlight.cell` | The highlighted node shown as its cell. |
+| `highlight.marker` | The highlighted node shown by a marker that moves along the tree. Options: `size`, `duration`. |
+| `renderer.svg` | The svg renderer (the default): `view: { renderer: 'svg' }`. |
+| `renderer.webgl.filtered` | The WebGL renderer with the filtered nodes: `view: { renderer: 'webgl', webgl: { nodes: 'filtered' } }`. |
+| `renderer.webgl.all` | The WebGL renderer with the whole tree on the GPU: `webgl: { nodes: 'all' }`. |
+| `defaults` | The library's defaults as a whole model. |
+
+`hyt.colorBy(value, interpolator, opacity, scale)` and `hyt.sizeBy(value, [min, max],
+scale)` build such functions for single options.
+
+## <a name="extending"></a> Extending
+
+| To add | Use |
+|---|---|
+| a layout | `hyt.registerLayout(MyLayout)`: a class with `static type` (its name in `layout.type`) and `static defaults` (its own options). Or a bare function `(n, λ, single)=> void` as `layout.type`. |
+| a projection | an object implementing `Projection` as `view.projection.type`; the built-in ones are classes (`PoincareProjection`, …). |
+| a way to navigate | `hyt.registerTransformation(name, class)`, then `navigation.transformation: { type: name }`. |
+| a layer | an entry in `layers.stack` whose `type` is registered in `hyt.layerTypes`. |
+| a typed option family | `hyt.registerTypedFamily(path, family)`. |
+
+## <a name="exports"></a> Other exports
+
+| Group | Names |
+|---|---|
+| configuration | `coreDefaults`, `defaults`, `resolveModel`, `composeOverlays`, `mergeInto`, `pathsOf`, `whence(provenance, path)` |
+| what an option affects | `effectOf(path)`, `effectsOf`, `effectDocs`, `effectOrder` |
+| scales ([below](#scales)) | `SCALE_TYPES`, `SCALE_INPUTS` (the values of a node a scale can take), `scaleOf(spec)` (the d3 scale of a description), `scaleFunction(spec)` (the option's function), `inputOf(spec)`, `cssCurve(name)`, `isScaleSpec(v)` |
+| layouts | `layoutTypes`, `registerLayout`, `createLayout`, the classes `Layout`, `BergeLayout`, `BuchheimLayout`, `SpiralLayout`, `UnitLinesLayout`, `UnitVectorsLayout`, `FunctionLayout` |
+| projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
+| navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
+| layers | `layerTypes`, `defaultLayers`, `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
+| labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `DEFAULT_MAX_LABELS`, `bboxCenter`, `bboxOval`, `labelOffset`, `sizeAt`, `labelSizeAt`, `rimScale` |
+| types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction` |
+
+This list is the whole public API: `src/index.ts` exports these names and nothing
+else.
+
+## <a name="math"></a> For layouts and projections: `d3-hypertree/math`
+
+```js
+import { CaddC, CmulR, h2e, compose, shift, toHalfPlane, RectangleMap, layoutBergé } from 'd3-hypertree/math'
+```
+
+The hyperbolic geometry the library is built on, as pure functions: complex numbers
+and Möbius transformations (`CaddC`, `CsubC`, `CmulR`, `CktoCp`, `CptoCk`, `h2e`, `h2eInto`,
+`e2h`, `compose`, `shift`, `hyperbolicDistance`, `arcCenter`, `πify`), the hyperboloid
+model for barycenters (`toHyperboloid`, `fromHyperboloid`, `minkowski`, `hyperboloidWeights`,
+`hyperboloidMix`; since 2026-12-02), the half-plane and the view (`toHalfPlane`,
+`toView`, `viewToDisk`, `viewScale`, `infinityOf`, `circleToView`), the rectangle
+(`RectangleMap`, `ellipticK`, `carlsonRF`) and the layout functions (`layoutBergé`,
+`layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`, `layoutUnitVectors`, `setZ`). The
+types of points (`C`, `Ck`, `Cp`, `T`) are in the main entry too. As a script:
+`d3-hypertree-math.js`, the global `hytMath`.
+
+## <a name="meta"></a> For tools: `d3-hypertree/meta`
+
+An editor, a documentation generator or a test page needs to know what options exist
+and how to store a configuration as data. That is the second entry:
+
+```js
+import { optionInfo, layerOptionInfos, parseStack, buildStack } from 'd3-hypertree/meta'
+
+optionInfo('view.diskSize')              // { kind: 'number', min, max, step, doc }
+layerOptionInfos('nodes')                // the options of a layer type
+
+// a configuration as data: a list of entries (a preset by name, or an own overlay)
+const entries = [{ name: 'infovis', options: { value: 'data.size' } },
+                 { name: 'mine', own: true, overlay: { view: { diskSize: .9 } } }]
+new hyt.Hypertree({ parent }, [{ name: 'data', overlay: { data: { loader } } }, ...buildStack(entries)])
+```
+
+| Name | What |
+|---|---|
+| `options`, `layerOptions`, `optionInfo(path)`, `layerOptionInfos(type)`, `layerOptionInfo(type, option)` | the catalog: kind, bounds, unit, docs, and `when(model)` (whether the option has an effect now); a function or callback with its signature as TypeScript writes it (`params: ['n: N']`, `returns: 'color'`) |
+| `groupDocs`, `layerDocs`, `presetDocs` | Markdown for the option groups, the layer types, the presets |
+| `tsTypes` | the TypeScript names of the options' types (`core` by path, `layerMembers` per layer type), among them the names of the choices (`ShrinkAtRim`, `LeaderLines`, …) |
+| `parseStack(urlSearchParams)`, `buildStack(entries, { compile })` | the stack: from a URL's `stack=` parameters, and into the named overlays for the constructor |
+| `registerPresets(presets, { docs })`, `presetNames()`, `presetFactory(name)`, `entryKind(entry)` | your own presets, by the names entries use |
+| `resolveNamed(overlay, layerTypeOf, compile)` | an overlay written as JSON into one with functions: constants, `"@name"` (a named value), source text; a [scale](#scales) stays its description (the library builds it) |
+| `interpolators`, `divergingInterpolators`, `schemes`, `scaleTypes`, `valueNames()` | what a tool offers for a scale: the d3 color interpolators and schemes, the scale types, the inputs |
+| `UNSET`, `applyUnset`, `merge` | helpers for edits on top of a preset |
+
+A function option written as source text (`"n => n.depth"`) is only turned into a
+function by the `compile` you pass, e.g. `src => new Function('return (' + src + ')')()`.
+The entry itself never evaluates text: without `compile` such an overlay is an error.
+Pass one only for text you trust.
+
+---
+
+Created 2017-11-01 · Last edit 2026-12-02

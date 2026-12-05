@@ -1,0 +1,105 @@
+import { test, expect } from '@playwright/test'
+import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
+
+// draw.caption.size: the labels' font size as a CSS size or a function of the node, in
+// screen pixels whatever the projection; kept on resize, lang change and configure.
+
+// the size a caption at scale 1 has on the screen: the svg's font size times the
+// caption's em (the theme: .002em) times the disk's scale on the screen (computed here,
+// not read from the caption: Chromium clamps tiny computed font sizes to 6 px)
+const probePx = page => page.evaluate(() => {
+    const ud = document.querySelector('.unitDisc'), svg = ud.ownerSVGElement
+    const m = ud.getScreenCTM()
+    return parseFloat(svg.style.fontSize) * .002 * Math.hypot(m.a, m.b)
+})
+
+test('caption.size: a caption has that size on the screen; kept when the element is resized; changed by configure', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ caption: { size: '14px' } })}`)
+    await page.waitForTimeout(200)
+    expect(await probePx(page)).toBeCloseTo(14, 1)
+    const h = await page.evaluate(() => harness.ht.state.captionHeight)
+    // the element half as wide (and the svg in it, as in a page with a fluid layout): the
+    // disk smaller, the captions keep their size
+    await page.evaluate(() => {
+        const e = document.getElementById('tree'), svg = document.querySelector('.unitDisc').ownerSVGElement
+        e.style.width = '450px'; e.style.height = '450px'
+        svg.style.width = '450px'; svg.style.height = '450px'
+    })
+    await page.waitForTimeout(400)
+    expect(await probePx(page)).toBeCloseTo(14, 1)
+    expect(await page.evaluate(() => harness.ht.state.captionHeight)).toBeGreaterThan(h * 1.5)
+    // configure: another size, in another CSS unit (rem: the root's font, 16 px)
+    await page.evaluate(() => harness.ht.configure({ draw: { caption: { size: '1.25rem' } } }))
+    expect(await probePx(page)).toBeCloseTo(20, 1)
+    expectNoErrors(errors)
+})
+
+test('emojis keep their size on the screen when the element is resized (their bitmaps follow the font)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=nTree&depth=3&childs=3&labels=1&icons=1')
+    await page.waitForTimeout(300)
+    // the emoji nearest the center: its drawn height on the screen
+    const emojiPx = () => page.evaluate(() => {
+        const imgs = [...document.querySelectorAll('image')].filter(e => e.__data__ && e.__data__.precalc && e.__data__.precalc.icon)
+        imgs.sort((a, b) => Math.hypot(a.__data__.cache.re, a.__data__.cache.im) - Math.hypot(b.__data__.cache.re, b.__data__.cache.im))
+        return imgs[0] ? imgs[0].getBoundingClientRect().height : 0
+    })
+    const before = await emojiPx()
+    expect(before).toBeGreaterThan(5)
+    await page.evaluate(() => {
+        const e = document.getElementById('tree'), svg = document.querySelector('.unitDisc').ownerSVGElement
+        e.style.width = '450px'; e.style.height = '450px'
+        svg.style.width = '450px'; svg.style.height = '450px'
+    })
+    await page.waitForTimeout(500)
+    expect(Math.abs(await emojiPx() - before)).toBeLessThan(1)
+    expectNoErrors(errors)
+})
+
+test('caption.size by default: 12 px on the screen', async ({ page }) => {
+    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1')
+    await page.waitForTimeout(200)
+    expect(await probePx(page)).toBeCloseTo(12, 1)
+})
+
+test('caption.size as a function: per node a factor in the label\'s transform; css.var reads a CSS variable, again when the lang changes', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=nTree&depth=3&childs=2&labels=1')
+    await page.waitForTimeout(200)
+    // the leaves 1.5 × the others, all times --script (set by a :lang rule, 1 without)
+    const scales = await page.evaluate(async () => {
+        const style = document.createElement('style')
+        style.textContent = '#tree:lang(zh) { --script: 1.2 }'
+        document.head.appendChild(style)
+        harness.ht.configure({ draw: { caption: { size: (n, css) => `${10 * css.var('--script', 1) * (n.children ? 1 : 1.5)}px` } } })
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const k = n => { const t = [...document.querySelectorAll('text.caption')].find(e => e.__data__ === n); const m = t && /scale\(([\d.e-]+)\)/.exec(t.getAttribute('transform')); return m ? parseFloat(m[1]) / (n.dampedDiskDistScale || n.dampedDistScale) : null }
+        const leaf = harness.ht.unitdisk.cache.unculledNodes.find(n => !n.children && [...document.querySelectorAll('text.caption')].some(e => e.__data__ === n))
+        const inner = harness.ht.unitdisk.cache.unculledNodes.find(n => n.children && n.parent && [...document.querySelectorAll('text.caption')].some(e => e.__data__ === n))
+        return { leaf: leaf && k(leaf), inner: inner && k(inner) }
+    })
+    expect(scales.leaf / scales.inner).toBeCloseTo(1.5, 2)
+    expect(await probePx(page)).toBeCloseTo(10, 1)                         // the root's size: the base font
+    // the tree's element in Chinese: the size function reads 1.2, the labels follow
+    await page.evaluate(() => { document.getElementById('tree').lang = 'zh' })
+    await page.waitForTimeout(300)
+    expect(await probePx(page)).toBeCloseTo(12, 1)
+    expectNoErrors(errors)
+})
+
+test('on Linux and Android a text label keeps its font when its node has an emoji (only the emoji gets the emoji font)', async ({ page }) => {
+    const errors = collectErrors(page)
+    // Android reports 'Linux …' as its platform
+    await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }))
+    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1&icons=1&' + S.layers({ 'labels-force': { invisible: false } }))
+    const r = await page.evaluate(() => {
+        const texts = [...document.querySelectorAll('[id="labels-force"] text')].filter(t => t.__data__ && t.__data__.precalc.icon)
+        return { withIcon: texts.length, emojiFont: texts.filter(t => t.classList.contains('caption-icon')).length }
+    })
+    // (until 2026-12-01 these labels had the class caption-icon: the emoji font first, its
+    // space twice as wide, the text wider than its measured box)
+    expect(r.withIcon).toBeGreaterThan(0)
+    expect(r.emojiFont).toBe(0)
+    expectNoErrors(errors)
+})

@@ -1,0 +1,29 @@
+# Changelog
+
+## 2.0.0 (unreleased)
+
+The 2.x line of d3-hypertree, rewritten in TypeScript. Not compatible with 1.x: a new
+configuration model (one overlay over documented defaults, `ht.configure()` at run time),
+new options and layers, an optional WebGL renderer, touch gestures (drag and pinch) and
+new projections. The options are listed in [readme.md](readme.md) (Options Cheat Sheet),
+the API in [docs/readme.md](docs/readme.md).
+
+License: PolyForm Small Business License 1.0.0 ([LICENSE](LICENSE)); free for
+individuals, non-commercial use and small businesses, commercial licenses for everyone
+else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
+
+### Added
+
+- `navigation.start` type `node`: the tree starts zoomed in on a node, e.g. one named in a
+  shared link (`find`, `λ`).
+- Layer `cells` option `gap`: a gap between the cells (disk units or `'2px'`, or per cell),
+  where the disk's background shows.
+
+### Fixed
+
+- With the WebGL renderer, the hover and selection paths are clipped to the disk like the
+  links.
+
+---
+
+Created 2026-12-04 · Last edit 2026-12-04

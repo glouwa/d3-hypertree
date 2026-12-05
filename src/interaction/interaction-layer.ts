@@ -1,0 +1,590 @@
+import * as d3                    from 'd3'
+import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
+import { N }                      from '../data/n'
+import { C, maxR }                from '../geometry/hyperbolic-math'
+import { CktoCp, ArrtoC }         from '../geometry/hyperbolic-math'
+import { CsubC }                  from '../geometry/hyperbolic-math'
+import { clone }                  from '../geometry/hyperbolic-math'
+import { compose, shift }         from '../geometry/hyperbolic-math'
+import { e2h, translationTo }     from '../geometry/hyperbolic-math'
+import { diskPos }                from '../geometry/cayley'
+import { Pinch, createPinch }     from './pinch'
+
+// pointing within this many screen pixels of a node's position hits the node, even
+// if a label of another node lies over it (nodeAt)
+const NODE_HIT_PX = 8
+
+// (no options of its own: where the pointer acts is navigation.bounds.pointerRadius; until
+// 2026-11-29 also the layer option pointerRadius, which only took it as its default)
+export interface InteractionLayer2Args extends ILayerArgs {}
+
+// Mouse, touch and wheel: panning, pinching and zooming change the transformation
+// (in the disk; pointer positions are mapped back from the view by the projection),
+// hover and click set the node state and call the interaction callbacks.
+export class InteractionLayer2 implements ILayer
+{
+    static type : LayerType<InteractionLayer2Args> = {
+        defaults: ()=> ({}),
+        create:   (ctx, name, args)=> new InteractionLayer2(ctx, name, args),
+    }
+
+    view:       LayerContext
+    args:       InteractionLayer2Args
+    name:       string
+    needs = <const>[]
+    // ms after the last wheel event until the full detail frame
+    static wheelSettle = 150
+    private wheelSettleTimer : any = undefined
+
+    mousedown:  boolean
+    dST
+
+    constructor(view:LayerContext, name:string, args:InteractionLayer2Args) {
+        this.view = view
+        this.args = args
+        this.name = name
+        this.mousedown = false
+    }
+
+    update = {
+        parent:         ()=> this.updateParent(),
+        data:           ()=> {},
+        transformation: ()=> {},
+        style:          ()=> {}
+    }
+
+    private get interaction() { return this.view.model.interaction }
+    // where the pointer acts: the capture circle, the clamp of a drag point and the pinch center
+    private get pointerRadius() { return this.view.model.navigation.bounds.pointerRadius }
+    private get traces() { return this.view.hypertree.state.traces }
+    private set traces(t) { this.view.hypertree.state.traces = t }
+    private get transformation() { return this.view.unitdisk.args.transformation }
+
+    private updateParent() {
+        const mousehandlers = de=> de
+            .on('wheel',        e=> this.fireMouseWheelEvent(e))
+
+            .on('mousedown',    e=> this.fireMouseDown(e))
+            .on('mousemove',    e=> this.fireMouseMove(e))
+            .on('mouseup',      e=> this.fireMouseUp(e))
+            .on('mouseout',     e=> { if (this.mousehover) this.view.hypertree.highlighting.clear() })
+
+            .on('touchstart',   e=> this.fireTouchEvent(e, 'onPointerStart'))
+            .on('touchmove',    e=> this.fireTouchEvent(e, 'onPointerMove'))
+            .on('touchend',     e=> this.fireTouchEvent(e, 'onPointerEnd'))
+            .on('touchcancel',  e=> this.fireTouchEvent(e, 'onPointerEnd'))
+
+        // the capture circle: the component, in view coordinates (the disk's radius is 1); a
+        // press anywhere on it starts a gesture (onPointerStart, since 2026-12-04). It is
+        // part of the tree group's bounding box: r = 1000 for an hour on 2026-12-04 made
+        // that box 200 times larger (an app test placed the mouse by it); 5 covers
+        // components up to 5 times as wide as high
+        this.view.parent
+            .append('circle')
+                .attr('class',      'mouse-circle')
+                .attr('r',          5)
+                .call(              mousehandlers)
+
+        this.view.parent
+            .append('circle')
+                .attr('class',      'mouse-circle-cursor')
+                .attr('r',          this.pointerRadius)
+                .call(              mousehandlers)
+    }
+
+    // just to keep the list above clear
+
+    // the mouse's back and forward buttons (3, 4) belong to the browser: untouched (their
+    // preventDefault on mouseup kept the browser from going back)
+    private static browserButton = (e:MouseEvent)=> e.button === 3 || e.button === 4
+
+    private fireMouseDown(e:MouseEvent) {
+        if (InteractionLayer2.browserButton(e)) return
+        this.mousedown = true
+        this.fireMouseEvent(e, 'onPointerStart')
+    }
+
+    private fireMouseMove(e:MouseEvent) {
+        if (this.mousedown)
+            this.fireMouseEvent(e, 'onPointerMove')
+        else {
+            if (this.mousehover
+             && !this.view.hypertree.isInitializing
+             && !this.view.hypertree.isAnimationRunning()) {
+                // The capture circle (r = 5) reaches far beyond the disk, and the voronoi
+                // cells are unbounded: outside the disk no node is hovered. Labels do not
+                // take part in hovering, only in clicks (nodeAt)
+                const p = this.mousePosAsC(e), m = this.toDisk(p)
+                this.view.hypertree.highlighting.offer(this.nodeAt(p, (m.re * m.re + m.im * m.im) <= 1, false))
+            }
+        }
+    }
+
+    // highlight.node 'mousehover' (default): the mouse sets the highlighted node
+    // (state/highlight.ts; 'center': the center node, 'none': nothing)
+    private get mousehover() { return this.interaction.highlight.node === 'mousehover' }
+
+    // hold.onHold: pointer pressed for hold.duration ms without moving
+    private holdTimer : any = null
+    private held = false
+    private startHoldTimer(m:C) {
+        this.cancelHoldTimer()
+        this.held = false
+        const hold = this.interaction.hold
+        if (!hold.onHold) return
+        this.holdTimer = setTimeout(()=> {
+            this.holdTimer = null
+            if (this.traces.length !== 1 || !this.nopinch) return
+            const v = this.toViewPos(m)
+            this.held = true
+            hold.onHold(this.nodeAt(v), v, this)
+        }, hold.duration)
+    }
+    private cancelHoldTimer() {
+        if (this.holdTimer) clearTimeout(this.holdTimer)
+        this.holdTimer = null
+    }
+
+    private fireMouseUp(e:MouseEvent) {
+        if (InteractionLayer2.browserButton(e)) return
+        this.mousedown = false
+        this.fireMouseEvent(e, 'onPointerEnd')
+    }
+
+    //-----------------------------------------------------------------------------------------
+
+    private fireMouseEvent(e:MouseEvent, eventName:string) {
+        e.stopPropagation()
+        e.preventDefault()
+        this.enqueuePointerEvent(eventName, 'mouse', this.toDisk(this.mousePosAsC(e)))
+    }
+
+    // Pointer events are processed once per animation frame, in order; consecutive
+    // moves of the same pointer collapse to the latest position. One update per
+    // frame instead of one per event (several mouse or touch moves can arrive per frame);
+    // the frame is the scheduler's (view/frame-scheduler.ts), shared with the other sources.
+    private pointerQueue : { name:string, pid, m:C }[] = []
+    private enqueuePointerEvent(name:string, pid, m:C) {
+        const last = this.pointerQueue[this.pointerQueue.length - 1]
+        if (name === 'onPointerMove' && last && last.name === name && last.pid === pid)
+            last.m = m
+        else
+            this.pointerQueue.push({ name, pid, m })
+        this.view.hypertree.frames.beforeFrame(this.flushPointers)
+    }
+    private flushPointers = ()=> {
+        const queue = this.pointerQueue
+        this.pointerQueue = []
+        const s = this.transformation.state, P0 = { re: s.P.re, im: s.P.im }
+        let update = false
+        for (const e of queue)
+            update = this[e.name](e.pid, e.m) || update
+        this.keepValidP(P0)
+        if (update)
+            this.view.hypertree.frames.request('transform')
+    }
+
+    // A translation is a point of the disk: |P| < 1. Whatever a gesture computed, another P
+    // (or no number) is never left in the view: it maps the tree out of the disk. The view
+    // then stays where it was before the gesture's step.
+    private keepValidP(before:C) {
+        const s = this.transformation.state
+        if (Math.hypot(s.P.re, s.P.im) < 1) return           // (false for NaN too)
+        s.P = { re: before.re, im: before.im }
+        this.panGrab = null                                  // (the drag grabs again from the view as it is)
+    }
+
+    private fireMouseWheelEvent(e:WheelEvent)
+    {
+        // The browser zoomed the whole page in (a pinch beside the tree, e.g. over a panel):
+        // a pinch out (a trackpad's pinch is a wheel event with ctrlKey) goes to the browser,
+        // so the page can always be zoomed back; the tree took it, and the page stayed zoomed
+        // (2026-12-04, the user: a scrollbar, no way back)
+        const vv = typeof window !== 'undefined' && window.visualViewport
+        if (e.ctrlKey && e.deltaY > 0 && vv && vv.scale > 1.001) return
+        e.stopPropagation()
+        e.preventDefault()
+
+        this.view.hypertree.stopAnimation()
+        const mΔ = e.deltaY
+        const glide = this.interaction.wheelGlide
+        // a notch during a glide goes on from its target: quick notches add up
+        const fromλ = this.wheelTarget !== null ? this.wheelTarget : this.transformation.state.λ
+        const Δsens = this.interaction.wheelFactor
+        // zoom stops at navigation.zoom.min / max
+        const newλp = this.view.hypertree.clampλ(mΔ>=0 ? fromλ/Δsens : fromλ*Δsens)
+        if (newλp === fromλ) return
+
+        const m = this.toDisk(this.mousePosAsC(e))
+        // A wheel burst is an interaction like dragging: low detail (no voronoi,
+        // no labels, hideOnDrag layers hidden) until no wheel event came and the glide
+        // ended for wheelSettle ms, then one full detail frame.
+        this.view.unitdisk.isWheeling = true
+        this.wheelSettle()
+
+        if (!(glide > 0)) {
+            // (several wheel events in one browser frame: their steps in order, one frame)
+            this.view.hypertree.frames.beforeFrame(()=> {
+                this.wheelStepTo(newλp, this.findUnculledNodeByCell(m))
+                this.view.hypertree.frames.request('transform')
+            })
+            return
+        }
+        // interaction.wheelGlide: λ glides to the target at a constant speed (on log λ) and
+        // reaches it glide ms after the latest notch; the node under the pointer stays
+        this.wheelTarget = newλp
+        this.wheelGlideEnd = performance.now() + glide
+        this.wheelAt = m
+        if (this.wheelGliding) return
+        this.wheelGliding = true
+        let last = performance.now()
+        const frame = ()=> {
+            if (this.wheelTarget === null) { this.wheelGliding = false; return }     // a pointer took over
+            const now = performance.now(), remaining = this.wheelGlideEnd - now
+            const λ = this.transformation.state.λ, target = this.wheelTarget
+            const k = remaining <= 0 ? 1 : Math.min(1, (now - last) / (remaining + now - last))
+            last = now
+            this.wheelStepTo(k >= 1 ? target : λ * Math.pow(target / λ, k), this.findUnculledNodeByCell(this.wheelAt))
+            this.view.hypertree.frames.request('transform')
+            if (k >= 1) { this.wheelTarget = null; this.wheelGliding = false; this.wheelSettle(); return }
+            this.view.hypertree.frames.beforeFrame(frame)
+        }
+        this.view.hypertree.frames.beforeFrame(frame)
+    }
+
+    // the wheel's glide (interaction.wheelGlide): the target λ, when it is reached, where the pointer is
+    private wheelTarget : number = null
+    private wheelGlideEnd = 0
+    private wheelAt : C = null
+    private wheelGliding = false
+
+    // one wheel step: λ, the path of the node under the pointer laid out, that node kept in place
+    private wheelStepTo(λ:number, preservingNode:N) {
+        const t = this.transformation, P0 = { re: t.state.P.re, im: t.state.P.im }
+        t.onDragλ(λ)
+        this.view.hypertree.updateLayoutPath_(preservingNode) // only path to center
+        t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(preservingNode))).P
+        this.keepValidP(P0)
+    }
+
+    // the full detail frame wheelSettle ms after the last wheel event or the glide's end
+    private wheelSettle() {
+        clearTimeout(this.wheelSettleTimer)
+        this.wheelSettleTimer = setTimeout(()=> {
+            if (this.wheelGliding) return                       // (the glide's end sets it again)
+            this.view.unitdisk.isWheeling = false
+            this.view.hypertree.frames.request('transform')
+        }, InteractionLayer2.wheelSettle)
+    }
+
+    private fireTouchEvent(e:TouchEvent, eventName:string) {
+        e.stopPropagation()
+        e.preventDefault()
+
+        const changedTouches = e.changedTouches
+        for (let i=0; i < changedTouches.length; ++i)
+            this.enqueuePointerEvent(eventName, changedTouches[i].identifier, this.toDisk(this.mousePosAsC(changedTouches[i])))
+    }
+
+    //-----------------------------------------------------------------------------------------
+
+    private panStart:C           = null         // where the drag began (the click threshold)
+    private panLast:C            = null         // where the last move put the grabbed point
+    private panGrab:C            = null         // the grabbed point of the tree (layout coordinates)
+    private panSetP:C            = null         // the view's P as the last move set it
+    private nopinch:boolean      = null
+    private pinch:Pinch          = null         // two fingers: the variant of interaction.pinch.mode (pinch/)
+    // the pointer went beyond the click threshold since it was pressed: no click
+    private moved:boolean        = false
+
+    // A pointer counts wherever it is pressed on the component, also beyond the disk (since
+    // 2026-12-04, the user: something always happens; until then a finger or the mouse
+    // pressed beyond the disk was ignored, also as the second finger of a pinch, while the
+    // wheel worked there). Beyond the disk there is no point of the tree to grab: a drag
+    // grabs the point on the pointer circle in its direction (maxR, as every move clamps),
+    // and moving in it comes in exactly there; a pinch chooses and puts its anchor between
+    // the clamped pinch points (pinch/ratio.ts pinchMidpoint). It is never a click or a hold.
+    private startedBeyond = false
+
+    private onPointerStart(pid, m:C)
+    {
+        const beyond = CktoCp(m).r >= 1
+
+        this.traces.push({
+            id: pid,
+            points: [m]
+        })
+
+        if (this.traces.length === 1) {
+            this.view.hypertree.stopAnimation()   // the pointer takes over (see stopAnimation)
+            this.wheelTarget = null               // and stops the wheel's glide where it is
+            this.dST = clone(this.transformation.state)
+            this.view.unitdisk.isDraging = true
+            this.panStart = m
+            // (inside the disk not clamped: the point that was grabbed; beyond it the point
+            // on the pointer circle in its direction)
+            this.panLast = beyond ? maxR(m, this.pointerRadius) : m
+            this.panGrab = null
+            this.moved = false
+            this.nopinch = true
+            this.startedBeyond = beyond
+            if (!beyond) this.startHoldTimer(m)
+        }
+        else if (this.traces.length === 2) {
+            this.cancelHoldTimer()
+            const t0 = this.traces[0]
+            const t0e = t0.points[t0.points.length-1]
+            this.nopinch = false
+            this.pinch = createPinch({
+                hypertree:      this.view.hypertree,
+                transformation: this.transformation,
+                unculledNodes:  this.view.cache.unculledNodes,
+                pointerRadius:  this.pointerRadius,
+                options:        this.interaction.pinch,
+            }, t0e, m)
+            this.view.unitdisk.pinchcenter = this.pinch ? this.pinch.center : undefined
+            // the node that keeps its place is the highlighted one while pinching, whether
+            // the highlight follows the mouse or the center (not with highlight.node 'none';
+            // 2026-12-03, the user): its hover path, its label, its cell
+            if (this.pinch && this.interaction.highlight.node !== 'none')
+                this.view.hypertree.highlighting.hold(this.pinch.anchor)
+        }
+        return false
+    }
+
+    private onPointerMove(pid, m)
+    {
+        const trace = this.findTrace(pid)
+        if (!trace)   // a pointer that didn't start on the component
+            return false
+        trace.points.push(m)
+
+        // moving beyond the click threshold cancels a pending hold and the click
+        if (!this.moved && this.dist(this.panStart, m) >= .006) {
+            this.moved = true
+            this.cancelHoldTimer()
+        }
+
+        if (this.traces.length === 1)
+        {
+            const t = this.transformation
+            // the view moves by the pointer's step since the last move, from the view as it
+            // is (after navigation.bounds.keepTreeInView held it). Until 2026-12-03 the view
+            // was computed from the drag's start: pushed against the bound, the uncorrected
+            // view lay far beyond it and each frame was corrected back from there; and the
+            // tree only followed again once the pointer was back where it had hit the bound
+            // The grabbed point of the tree goes to where the pointer is now, exactly
+            // (translationTo: compose(shift).P drops the rotation of the composition). It
+            // stays the same point for the whole drag, unless something else moved the
+            // view since the last move (the bound's correction): then the point that is
+            // now where the last move put it is grabbed
+            const s = t.state
+            if (!this.panGrab || !this.panSetP || s.P.re !== this.panSetP.re || s.P.im !== this.panSetP.im)
+                this.panGrab = e2h(s, this.panLast)
+            const to = maxR(m, this.pointerRadius)
+            s.P = translationTo(s.θ, this.panGrab, to)
+            this.panSetP = { re: s.P.re, im: s.P.im }
+            this.panLast = to
+        }
+        else if (this.traces.length === 2)
+        {
+            const t0 = this.traces[0]
+            const t0e = t0.points[t0.points.length-1]
+            const t1 = this.traces[1]
+            const t1e = t1.points[t1.points.length-1]
+            if (!this.pinch) return false
+            this.pinch.move(t0e, t1e)
+            this.view.unitdisk.pinchcenter = this.pinch.center
+        }
+        return true
+    }
+
+    private onPointerEnd(pid, m)
+    {
+        // a pointer that didn't start on the component (pressed on something above it):
+        // nothing to end (until 2026-12-01 its release read panStart, null before the first
+        // gesture)
+        if (!this.findTrace(pid)) return false
+        this.traces = this.traces.filter(e=> e.id !== pid)
+
+        this.view.unitdisk.pinchcenter = undefined
+        // the pinch's highlight ends with it: 'center' takes the center node again at once
+        // (it is offered only when it changes); 'mousehover' at the next mouse move
+        if (this.pinch) this.view.hypertree.highlighting.release(
+            this.interaction.highlight.node === 'center' ? this.view.cache.centerNode : undefined)
+        this.pinch = null
+
+        if (this.traces.length === 0)
+        {
+            this.dST = undefined
+            this.view.unitdisk.isDraging = false
+
+            this.cancelHoldTimer()
+            if (this.held) {        // a hold doesn't end in a click
+                this.held = false
+                return false
+            }
+
+            if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch && !this.startedBeyond) {
+                if (CktoCp(m).r < 1) {
+                    this.click(m)
+                    return false
+                }
+            }
+        }
+        else if (this.traces.length === 1)
+        {
+            // The finger that stays goes on as a drag from where it is. It may be beyond the
+            // disk (a pinch can take a finger anywhere, a drag only starts inside): there
+            // is no point of the tree there to grab, so the point on the pointer circle in
+            // its direction is grabbed. Until 2026-12-03 the finger's own position was the
+            // grabbed point: the first move of that finger then set a translation with
+            // |P| > 1 (5.5 measured), which maps the whole tree out of the disk. The tree
+            // was gone until the next drag from inside.
+            const otherPoints = this.traces[0].points
+            this.panStart = otherPoints[otherPoints.length-1]
+            this.panLast = maxR(this.panStart, this.pointerRadius)
+            this.panGrab = null
+
+            this.dST = clone(this.transformation.state)
+            this.view.unitdisk.isDraging = true
+        }
+        return true
+    }
+
+    //-----------------------------------------------------------------------------------------
+
+    public ripple(n:N, m:C, ok, useClip=true) {
+        const cells = this.view.unitdisk.layerStack.layers['cells']
+        if (useClip && cells && !cells.args.invisible) {
+            const rippleClip = this.view.parent
+                .append('clipPath')
+                .attr('id', `cell-clip-${n.mergeId}`)
+                .html(`<use xlink:href="#cell-${n.mergeId}"></use>`)
+
+            const rippleCircle = this.view.parent
+                .insert('g', ':first-child')
+                .attr('class', 'ripple-world')
+                .attr('clip-path', `url(#cell-clip-${n.mergeId})`)
+                    .append('circle')
+                        .attr('class', 'ripple-circle')
+                        .attr('r', .1)
+                        .attr('cx', m.re)
+                        .attr('cy', m.im)
+                        .attr('transform-origin', `${m.re}  ${m.im}`)
+                        .on('animationend', ()=> {
+                            rippleCircle.remove()
+                            rippleClip.remove()
+                            ok()
+                        })
+        }
+        else {
+            const rippleCircle = this.view.parent
+                .insert('g', ':first-child')
+                .attr('class', 'ripple-world')
+                    .append('circle')
+                        .attr('class', 'ripple-circle')
+                        .attr('r', .1)
+                        .attr('cx', m.re)
+                        .attr('cy', m.im)
+                        .attr('transform-origin', `${m.re}  ${m.im}`)
+                        .on('animationend', ()=> {
+                            rippleCircle.remove()
+                            ok()
+                        })
+        }
+    }
+
+    private click(m:C) {
+        const v = this.toViewPos(m)              // the voronoi cells are in view coordinates
+        const n = this.nodeAt(v)
+
+        if (!this.view.hypertree.isAnimationRunning()) {
+            const click = this.interaction.click, a = click.action
+            if (n && a.type === 'select') this.view.hypertree.api.toggleSelection(n)
+            if (n && a.type === 'goto')   this.view.hypertree.api.gotoNode(n)
+            if (n && a.type === 'link' && n.data && typeof n.data[a.field] === 'string') {
+                if (a.newWindow) window.open(n.data[a.field], '_blank', 'noopener')
+                else window.location.assign(n.data[a.field])     // like a link: in this window
+            }
+            click.onClick(n, v, this)        // v: where it is drawn (e.g. for ripple)
+        }
+    }
+
+    private findTrace(pid) {
+        return this.traces.find(e=> e.id === pid)
+    }
+
+    // pointer positions are view coordinates; the transformation works in the disk
+    private toDisk = (p:C) : C => this.view.projection.toDisk(p)
+    private toViewPos = (z:C) : C => this.view.projection.toView(z)
+
+    // position of a mouse event or a touch in the view
+    private mousePosAsC = (e:MouseEvent | Touch)=> ArrtoC(d3.pointer(e, this.view.parent.node()))
+
+    // The node at a view position (hover, click, hold):
+    //   1. a node drawn right there (within NODE_HIT_PX of its position on the screen)
+    //   2. else, for a click or hold only (labelsToo), the node of a label there (a label
+    //      sits beside its node, often in another node's cell: clicking it acts on its
+    //      own node; labels may lie over other nodes, which is why 1. comes first).
+    //      Moving the mouse over a label does not change the hovered node: the labels
+    //      jumped the highlight between nodes while the mouse moved over the tree
+    //   3. else the node of the voronoi cell (only inside the disk for hover)
+    private nodeAt = (v:C, cellToo = true, labelsToo = true) : N | undefined=> {
+        const q = this.view.cache.voronoiDiagram && this.view.cache.voronoiDiagram.find(v.re, v.im)
+        const cell:N = q ? q.data : undefined
+        if (cell && cell.cache && this.screenDistance(v, cell.cache) <= NODE_HIT_PX) return cell
+        return (labelsToo && this.labelNodeAt(v)) || (cellToo ? cell : undefined)
+    }
+    // distance of two view positions in screen pixels
+    private screenDistance(a:C, b:C) : number {
+        const plane = this.view.parent && this.view.parent.node && this.view.parent.node()
+        const ctm = plane && plane.getScreenCTM && plane.getScreenCTM()
+        const scale = ctm ? Math.hypot(ctm.a, ctm.b) : 1
+        return Math.hypot(a.re - b.re, a.im - b.im) * scale
+    }
+
+    // The node of the drawn label at a view position (labels, labels-force,
+    // labels-placed; the text box on the screen, a few pixels larger). Labels have
+    // pointer-events: none, this layer gets the events, so the hit is computed. The
+    // label drawn last (on top) wins.
+    private labelNodeAt(v:C) : N | undefined {
+        const plane = this.view.parent && this.view.parent.node && this.view.parent.node()
+        const stack = plane && plane.parentNode
+        const ctm = plane && plane.getScreenCTM && plane.getScreenCTM()
+        if (!stack || !ctm) return undefined
+        const x = ctm.a * v.re + ctm.c * v.im + ctm.e
+        const y = ctm.b * v.re + ctm.d * v.im + ctm.f
+        const PAD = 2
+        let hit:N = undefined
+        const texts = stack.querySelectorAll('[id="labels"] text, [id="labels-force"] text, [id="labels-placed"] text')
+        for (let i = 0; i < texts.length; i++) {
+            const t:any = texts[i]
+            if (!t.__data__) continue
+            const r = t.getBoundingClientRect()
+            if (r.width < 2 || r.height < 2) continue          // not drawn, or still growing from 0
+            if (x >= r.left - PAD && x <= r.right + PAD && y >= r.top - PAD && y <= r.bottom + PAD) hit = t.__data__
+        }
+        return hit
+    }
+
+    // The visible node nearest to m: what the voronoi cell under m would give (a
+    // voronoi cell is the area nearest to its node), without building a diagram.
+    // Used for the node that stays under the pointer while zooming (wheel, pinch).
+    private findUnculledNodeByCell = (m:C)=> {
+        let best:N = undefined, bestD = Infinity
+        for (const n of this.view.cache.unculledNodes) {
+            const z = diskPos(n)                     // m is a disk position
+            const dx = z.re - m.re, dy = z.im - m.im
+            const d = dx*dx + dy*dy
+            if (d < bestD) { bestD = d; best = n }
+        }
+        return best
+    }
+
+    private dist(a:C, b:C) {
+        const diff = CsubC(a, b)
+        return Math.sqrt(diff.re*diff.re + diff.im*diff.im)
+    }
+
+}

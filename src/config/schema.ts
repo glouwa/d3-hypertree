@@ -1,0 +1,732 @@
+// The configuration of a hypertree: the option types (HypertreeArgs), the core
+// defaults (coreDefaults) and what a change of an option affects (affects).
+//
+// Rules (docs/dev/REFACTORING.md, section 2):
+//   - a default lives exactly once, next to the definition of the option: the core
+//     options here, a layer's options in the layer class (static defaults)
+//   - resolve.ts merges the defaults and the overlays (presets, the application) into
+//     one complete ResolvedModel; nothing downstream falls back at the place of use
+//   - the layers are data (LayerSpec): type, name, cache channel, options
+
+import { N }                   from '../data/n'
+import { LoaderFunction }      from '../data/loaders'
+import { LayoutFunction }      from '../layout/layout-types'
+import { registerTypedFamily } from './typed'
+import { C, T, sigmoid01 }     from '../geometry/hyperbolic-math'
+import { TransformationFactory } from '../navigation/transformation'
+export type { TransformationFactory }
+import { IUnitDisk }           from '../view/unitdisk'
+import { ILayer }              from '../view/layer'
+import { Projection }          from '../projection/projection'
+import type { ProjectionName }  from '../projection/index'
+import type { CaptionSize }     from '../layers/caption-px'
+import type { Growth }          from '../projection/projection'
+
+export type { ArcCurvature } from '../projection/projection'
+import type { ArcCurvature } from '../projection/projection'
+
+// The choices of the options, each a named type (an enum, as C# would declare it): the
+// tools list them by name (build/ts-types.mjs → src/meta/ts-types.ts, the playground's
+// type filter). Their meanings are at the options below.
+export type ChildOrder       = 'data' | 'balanced' | 'alternating'      // layout.childOrder
+export type Renderer         = 'svg' | 'webgl'                          // view.renderer
+export type WebGLNodes       = 'filtered' | 'all'                       // view.webgl.nodes
+export type RelatednessReference = 'center' | 'middle' | 'majority'     // filter.relatedness.reference
+export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.caption.shrinkAtRim
+export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
+export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
+export type LabelFallback    = 'none' | 'ancestor'                      // interaction.highlight.labelFallback
+export type SelectionMode    = 'none' | 'single' | 'multi'              // interaction.selection.mode
+
+/** A layer of the stack: its type (layerTypes), name, cache channel and options. */
+export interface LayerSpec {
+    type:       string                   // a registered layer type (layers/index.ts)
+    name?:      string                   // the layer's name (default: the type's)
+    data?:      string                   // a channel of the frame cache (e.g. 'links'); default from the type
+    options?:   { [option:string]: any } // the layer's options, over the type's defaults
+    removed?:   boolean                  // taken out of the stack (layerOptions[name].invisible hides one instead)
+}
+
+/** The hierarchy: where it comes from and what each node gets once it is loaded. */
+export interface DataOptions {
+    loader?:        LoaderFunction
+    initBFS:        (ht, n:N)=> void                  // per node after loading: emoji, imageHref, clickable, cell
+    iconmap?:       {} | null                         // node name (or id) -> emoji, applied once at initialization
+}
+
+/** The labels' language: the language map and what each node gets from it. */
+export interface LangOptions {
+    loader?:        (ok)=> void                       // delivers the language map (node name -> label text)
+    initBFS:        (ht, n:N)=> void                  // per node after both loaders (and on a language change): the label
+    map?:           {} | null                         // node name -> label text: the base of the language map, the loader's over it
+}
+
+// the sections in the order of the render pipeline: the data and its labels, the
+// layout, the navigation (the transformation), the filter, the projection, what the
+// layers draw with, the layers, the interaction
+export interface HypertreeArgs
+{
+    data:                   DataOptions
+    lang:                   LangOptions
+    layout:                 LayoutOptions
+    navigation:             NavigationOptions
+    filter: {
+        culling:            CullingOptions
+        focus:              FocusOptions
+        labels:             LabelChoiceOptions
+        relatedness:        RelatednessOptions | null   // experimental; null: off
+    }
+    view:                   ViewOptions
+    draw:                   DrawOptions
+    layers:                 LayersOptions
+    interaction: {
+        // strategies that set the node state (n.hovered, n.selected); layers only show it
+        highlight:          HighlightOptions
+        selection:          SelectionOptions
+        hold:               HoldOptions
+        click:              ClickOptions
+        pinch:              PinchOptions
+        wheelFactor:        number                   // zoom step per wheel notch (the zoom's bounds: navigation.zoom)
+        // ms: a notch's zoom glides at a constant speed and is reached this long after the
+        // latest notch (quick notches add up); 0: each notch jumps (until 2026-12-03)
+        wheelGlide:         number
+        animation:          AnimationOptions
+        onCenterNodeChange: (n:N, s:string)=> void
+        // λ or the zoom bounds changed (wheel, pinch, an animation, configure; once after the
+        // first frame too), reported after the frame: e.g. to disable zoom buttons at a bound
+        onZoomChange:       (λ:number, zoom:{ min:number, max:number, atMin:boolean, atMax:boolean })=> void
+    }
+}
+
+/**
+ * The layout: the positions of the nodes. A typed option (config/typed.ts): its type
+ * (layout/layout-types.ts: a registered name or an own function), the members of every
+ * layout, the members of the type (their defaults in its class); a switch of the type
+ * keeps the other type's members in inactive.
+ */
+export type LayoutOptions = BergeLayoutOptions | BuchheimLayoutOptions | SpiralLayoutOptions
+                          | LayoutOptionsOf<'unitLines' | 'unitVectors' | LayoutFunction | string>
+
+/** The members of every layout type. */
+export interface LayoutBase {
+    weight:         (n:N)=> number                   // the layout weight, summed over the subtree: the share of the wedge
+    // order of the children in their wedge: 'data' (as given) or 'balanced' (the
+    // heaviest child in the middle, the others on the lighter side: the heaviest path
+    // runs straight, like a spruce; children-order.ts)
+    childOrder:     ChildOrder
+    rootWedge:      RootWedge
+    // the members of the other types, kept when the type was switched (no effect)
+    inactive?:      { [type:string]: { [member:string]: any } }
+}
+export type LayoutOptionsOf<T> = LayoutBase & { type: T }
+
+/** The root's wedge: where the root's children go; the gap is where the stem goes. */
+export interface RootWedge {
+    orientation:    number                           // its direction (rad)
+    angle:          number                           // its opening angle (rad)
+}
+
+/** The Bergé layout (layout-types.ts BergeLayout, its defaults there; data/fan-weight.ts). */
+export interface BergeLayoutOptions extends LayoutBase {
+    type:           'berge'
+    // the leaf children of a node with many of them in several rows (a staircase), the
+    // node the angle of its columns (true); false: one row, every leaf its own angle
+    multirow:       boolean
+    rootLinkLength: number                           // the root's children's link length in λ (e.g. .5)
+    // false: all other links whole; true: shorter links near the root, growing linearly
+    // from rootLinkLength at the root's children to whole ones at the leaves (by the place
+    // between root and leaves)
+    rootLinkRamp:   boolean
+    linkDecay:      number                           // the link length × this per level (1: every link λ)
+    fanStep:        number                           // the staircase: every further row this many link lengths out
+    fanMin:         number                           // a staircase from this many leaf children on
+    fanRunDivisor:  number                           // k / ln k / fanRunDivisor leaves per run of k leaf children
+}
+
+/** The tidy tree (layout-types.ts BuchheimLayout, its defaults there). */
+export interface BuchheimLayoutOptions extends LayoutBase {
+    type:             'buchheim'
+    cousinSeparation: number                         // the gap of neighboring subtrees of different parents (siblings: 1)
+    depthDivides:     boolean                        // the gaps divided by the depth (the radial variant)
+}
+
+/** The spiral (layout-types.ts SpiralLayout, its defaults there). */
+export interface SpiralLayoutOptions extends LayoutBase {
+    type:           'spiral'
+    nodesPerTurn:   number                           // nodes per turn
+    zoom:           boolean                          // follows λ: node i at the hyperbolic radius λ√i
+}
+
+/** How the plane is shown on the screen (projection/). */
+export interface ViewOptions {
+    // the projection of the hyperbolic plane onto the screen: the disk, the rectangular
+    // half-plane view, the rectangle (the conformal image of the whole disk,
+    // Schwarz–Christoffel), ..., or an own Projection; a typed option (config/typed.ts,
+    // projection/index.ts): { type: 'poincare' } (a name alone stands for it)
+    projection:     { type: ProjectionName | Projection, inactive?: { [type:string]: { [member:string]: any } } }
+    // the screen direction the tree grows in from the root (the stem opposite): the
+    // view of the projection turned (projection/oriented.ts). null: as the projection
+    // draws it (up; the band and the half band to the right)
+    growth:         Growth | null
+    diskSize:       number                           // the diameter of the disk in the square view (.96); > 1: beyond the view
+    clipRadius:     number                           // the radius of the clip circle of the disk
+    // how the layers are drawn: 'svg' every layer an svg group (default); 'webgl' one
+    // canvas under the svg for the layers that can (background, cells, links, paths, stem,
+    // nodes, emoji disks, emojis), the others (labels, the highlight marker, the mouse)
+    // in the svg above (webgl/renderer.ts; without WebGL2: svg)
+    renderer:       Renderer
+    webgl:          WebGLOptions
+}
+
+/** The WebGL renderer (view.renderer 'webgl'). */
+export interface WebGLOptions {
+    // which nodes and links the canvas draws: 'filtered' the ones the weight filter shows
+    // (as svg); 'all' every node and link of the tree, transformed on the GPU (the filter
+    // still chooses the cells, labels, emojis and paths)
+    // DOUBTFUL (2026-12-01, not decided): with 'all' the filter keeps choosing those layers
+    // while every node is drawn, so drawn nodes may lack a label or a cell; whether 'all'
+    // should bypass the filter (or keep it only for the labels) is open
+    // (docs/dev/WEBGL-RENDERER.md, GPU tree)
+    nodes:          WebGLNodes
+}
+
+/** The layer stack (layers/index.ts). */
+export interface LayersOptions {
+    // the stack in drawing order: specs, or the name of a default layer
+    // (defaultLayers) for its spec
+    stack:          (LayerSpec | string)[]
+    options:        { [name:string]: { [option:string]: any } }   // options per layer name, over the specs
+}
+
+/** What the layers draw with, shared by several of them. */
+export interface DrawOptions {
+    node:           NodeOptions
+    link:           LinkOptions
+    caption:        CaptionOptions
+    stem:           StemOptions
+}
+
+/** The root's stem (layers/stem-path.ts). */
+export interface StemOptions {
+    // how far the stem's end may move from the middle: its offset across the growth
+    // direction at most range × the rim's half width (the rectangle's, the disk's
+    // radius); beyond, the stem stays at that point of the rim. null: free, the geodesic
+    // into the gap wherever it is; 0: always the middle of the edge
+    range:          number | null
+}
+
+/** How the view navigates and where it starts. */
+export interface NavigationOptions {
+    // the transformation of the view (navigation/transformation.ts), a typed option:
+    // 'hyperbolic' the Möbius transformation (default), a registered name, or an own
+    // factory (start)=> Transformation; the
+    // running one with the current view is ht.state.transformation (state/model-state.ts)
+    transformation: { type: 'hyperbolic' | string | TransformationFactory }
+    start:          StartOptions
+    zoom:           ZoomOptions                      // where λ may be (every zoom: the start, the wheel, pinch, gotoλ)
+    bounds:         BoundsOptions                    // where the view's center may go (dragging, pinching, the wheel)
+}
+
+/** A click on a node (interaction-layer.ts). */
+export interface ClickOptions {
+    // what a click does besides onClick, a typed option (config/typed.ts; the types'
+    // defaults in clickActionTypes): 'select' toggles the selection, 'goto' animates the
+    // node to the center, 'link' follows the address in the node's data[field] (a node
+    // without one: nothing) in this window, or in a new one with newWindow; 'none'
+    action:         ClickAction
+    onClick:        (n:N, m:C, l:ILayer)=> void
+}
+export type ClickAction = { inactive?: { [type:string]: { [member:string]: any } } } & (
+    | { type: 'select' | 'goto' | 'none' }
+    | { type: 'link', field: string, newWindow: boolean })
+/** The click actions and the defaults of their members (interaction.click.action). */
+export const clickActionTypes : { [type:string]: { [member:string]: any } } = {
+    select: {},
+    goto:   {},
+    link:   { field: 'href', newWindow: false },
+    none:   {},
+}
+registerTypedFamily('interaction.click.action', {
+    base:        [],
+    types:       ()=> clickActionTypes,
+    isTypeValue: v=> typeof v === 'string',
+})
+
+/** Where the view may go (interaction/view-bounds.ts). */
+export interface BoundsOptions {
+    // the center of the view stays in the hyperbolic convex hull of the tree's nodes, or
+    // beside it by at most a slack: dragging, pinching and zooming out can't take it
+    // farther (the disk view only; view-bounds.ts has the rule)
+    keepTreeInView: boolean
+    // the radius (disk units) within which the pointer acts: the capture circle of clicks,
+    // hover and drag (the interaction layer), the clamp of a drag point and of the pinch
+    // center (beyond, a Möbius shift grows without bound)
+    pointerRadius:  number
+}
+
+/** What is culled (filter/culling.ts): beyond a radius, and by weight. */
+export interface CullingOptions {
+    radius:         number                           // nodes beyond this radius are hidden
+    // the number of visible nodes (visibleNodes) decides what is drawn; null: no weight
+    // culling, every node within radius is visible
+    weightFilter: {
+        weight:     (n:N)=> number                   // the culling weight, summed over the subtree
+        visibleNodes: { min:number, max:number }
+        alpha:      number                           // how fast the threshold adapts per update
+    } | null
+}
+
+/** The focus circle: inside it the weight filter hides nothing (min(λ × extension, maxRadius)). */
+export interface FocusOptions {
+    extension:      number
+    maxRadius:      number
+}
+
+/** Which nodes get a label (filter/labels.ts): score × distScale^centerDistance. */
+export interface LabelChoiceOptions {
+    // the weight of a node when the label layers choose which nodes get a label
+    // (times distScale^centerDistance): default its subtree weight (precalc.cullingWeight);
+    // e.g. a felt importance from the data. A function returning undefined or null for
+    // a node falls back to the subtree weight. reference: the node filter.relatedness
+    // measures from in this frame (the region the user explores), undefined without it.
+    score:          ((n:N, reference?:N)=> number) | null
+    // how much a node's distance from the center of the view lowers its label score:
+    // score × distScale^centerDistance. The center is a point of the view (the center of
+    // the unit disk after the transformation, the middle of the picture in every
+    // projection), not the center node, not a distance in the tree. distScale = √(1 − r²),
+    // r the node's distance from the center of the disk (0 center, 1 rim; times the
+    // projection's local scale). 2 (default): heavy nodes near the center first; 0: the
+    // score alone, as many labels at the rim as there are heavy nodes there. No effect
+    // with the Euclidean transformation (distScale 1). (Until 2026-11-28 nearness.)
+    centerDistance: number
+    // experimental: the hover path's labels at most max[i] in ring i of the distance from
+    // the center of the view (r in the disk: ring 0 r < bounds[0], …, the last r >=
+    // bounds[last]), the path nodes with the highest score first; the path keeps its
+    // place before the other labels. null: no limit (docs/dev/WEIGHTS-CONCEPT.md)
+    rings:          LabelRings | null
+    // the nodes that always get a label (like the root and the hovered node; they count in
+    // maxLabels): chosen by the application from the candidates of the frame (the visible
+    // nodes with a label, the root first, then by label priority, the best first; since
+    // 2026-12-02, before in the walk's order), e.g. the strongest fork in view. reference:
+    // as for score; center: the node in the center of the view (its ancestors: the stem).
+    // null: none
+    pinned:         ((candidates:N[], reference?:N, center?:N)=> N[]) | null
+}
+
+/** Rings of the distance from the center of the view with a label quota each. */
+export interface LabelRings {
+    bounds:         number[]                         // ascending, in 0..1 (e.g. [.5, .75, .9])
+    max:            number[]                         // one more than bounds (e.g. [Infinity, Infinity, 2, 1])
+}
+
+/**
+ * Experimental: the relation in the tree to the center node (cache.centerNode) as a
+ * factor ρ on the culling weight and the label score (filter/culling.ts, filter/labels.ts;
+ * docs/dev/WEIGHTS-CONCEPT.md). up: how many levels above the center node a node's branch
+ * leaves the path to it (0: the center, its subtree, its ancestors); down: how far below
+ * that branch point the node lies. ρ = up 0 ? below[down] (beyond the table 1)
+ * : up[up], beyond the table its last value × beyond per level more.
+ */
+export interface RelatednessOptions {
+    up:             number[]                         // by up: 0 (1), 1 siblings, 2 cousins …
+    beyond:         number                           // per level beyond the up table
+    min:            number                           // the floor of ρ (far relatives less likely, never impossible), e.g. .01
+    below:          number[]                         // the center's subtree by down: the center, children, grandchildren …
+    culling:        boolean                          // the culling weight × ρ
+    labels:         boolean                          // the label score × ρ
+    ancestors?:     boolean                          // labels: the center's ancestors weakened by their level like a sibling branch there (the culling keeps them: the path)
+    named?:         boolean                          // up counts only the named ancestors (precalc.label), not every level (trees with many unnamed levels)
+    reference?:     RelatednessReference             // from what: the center node (default), the common ancestor of the visible nodes within middleRadius of the center of the view (steadier), or the deepest node below which most of them lie ('majority')
+    middleRadius?:  number                           // for reference 'middle' and 'majority' (default .5)
+    boost?:         number                           // with boostRadius: the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
+    boostRadius?:   number                           // e.g. .5
+}
+
+/** The node disks (layer nodes). */
+export interface NodeOptions {
+    radius:         (ud:IUnitDisk, n:N)=> number
+    scale:          (n:N)=> number
+    // (which nodes get a disk: the nodes layer's option show; until 2026-11-29 also filter here)
+}
+
+/** The links (the arc layers, the stem). */
+export interface LinkOptions {
+    width:          (n:N)=> number
+    // the curvature of the links, the constant in the formula of the disk's arcs
+    // (projection/bend.ts): 1 the hyperbolic geodesic, −1 a great circle of a sphere
+    // (the links arch outward like flight routes over a planet), 0 straight, any real
+    // number; a layer can override it
+    curvature:      ArcCurvature
+}
+
+/** The labels' size (layers/label-measure.ts, layers/caption-px.ts). */
+export interface CaptionOptions {
+    // the font family the labels are measured in while there is no SVG to measure in
+    // (label-measure.ts; the size comes from size); with an SVG the CSS's font counts
+    font:           string
+    // the labels' font size as a CSS size ('13px', '0.9rem', '1.2em': resolved in the
+    // tree's element), or a function giving one per node (some labels larger); the
+    // projection does not change it, the rim shrink (shrinkAtRim) does; kept on resize
+    // (layers/caption-px.ts)
+    size:           CaptionSize
+    // the height of a label line (its box) this many times the font: measured into
+    // ht.state.captionHeight (disk units)
+    ratio:          number
+    shrinkAtRim:    ShrinkAtRim                      // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
+    // the width of the labels' halo, the stroke behind their letters (paint-order: stroke;
+    // its color is the theme's .caption stroke), in disk units, or a function per node;
+    // scaled with the label (shrinkAtRim). null: the theme's CSS decides (.005)
+    halo:           number | ((n:N)=> number) | null
+}
+
+/** The members of every start type. */
+export interface StartBase {
+    // the members of the other types, kept when the type was switched (no effect)
+    inactive?:      { [type:string]: { [member:string]: any } }
+}
+/** The start types and the defaults of their members (navigation.start). */
+export const startTypes : { [type:string]: { [member:string]: any } } = {
+    fit:      { size: .97, position: null },
+    overview: {},
+    view:     { P: { re: 0, im: 0 }, λ: .3 },
+    node:     { find: null, λ: .3 },
+}
+registerTypedFamily('navigation.start', {
+    base:        [],
+    types:       ()=> startTypes,
+    isTypeValue: v=> typeof v === 'string',
+})
+/**
+ * Where the navigation starts, a typed option (config/typed.ts; the types' defaults in
+ * startTypes): 'fit' the tree as loaded, no animation; 'overview', 'view' and 'node' a
+ * start view: the tree zooms up to it and moves there, api.gotoStart() goes back.
+ */
+export type StartOptions = StartBase & (
+    | { type: 'fit',      size: number, position: C | null }  // the outermost visible node within size of the disk radius; position the initial translation
+    | { type: 'overview' }                                   // api.overview(): the root at the bottom, the main branchings in the middle
+    | { type: 'view',     P: C, λ: number }                  // a given view
+    // the first node for which find returns true in the middle, at zoom λ (e.g. a node named
+    // in a shared link); no such node (or find null): as 'overview'
+    | { type: 'node',     find: ((n:N)=> boolean) | null, λ: number })
+
+/** The highlighted node (n.hovered, the hover path and label; state/highlight.ts). */
+export interface HighlightOptions {
+    // where it comes from: 'mousehover' the node under the mouse, 'center' the node
+    // nearest to the center (also while dragging; touch screens), 'none'
+    node:           HighlightNode
+    // when: 'live' at once (every mouse move, every frame while dragging), 'settled'
+    // when the view stands still and the mouse / center rested delay ms
+    update:         HighlightUpdate
+    delay:          number
+    // a highlighted node without a label: 'ancestor' shows its nearest ancestor's label
+    // (only as the hover label), 'none' no label
+    labelFallback:  LabelFallback
+    // the highlighted node changed (mouse or center; undefined when leaving the tree)
+    onChange:       (n:N)=> void
+}
+
+/** The selected nodes (n.selected, ht.state.selections; state/selection.ts). */
+export interface SelectionOptions {
+    mode:           SelectionMode                    // 'single': a new selection replaces the old one
+    max:            number                           // 'multi': the oldest selection is dropped beyond this
+    // every selection change (api.toggleSelection/select/deselect/clearSelection,
+    // clickAction 'select', replaced or dropped selections); selected = new state
+    onChange:       (n:N, selected?:boolean)=> void
+}
+
+/** Holding the pointer on a node (interaction-layer.ts). */
+/**
+ * The two-finger pinch (interaction-layer.ts, docs/dev/PINCH.md): what stays under the
+ * fingers. An experiment (2026-12-02): the modes can be compared, the rotation stays
+ * locked in every mode.
+ *   ratio:  λ × (finger distance / its start)^γ, γ by the fingers' start distance (close
+ *           together .5 … far apart 1.6; interaction-layer.ts PINCH_GAMMA, measured against
+ *           mode nodes; the exponent was 1 until 2026-12-02), the node under the fingers'
+ *           midpoint moves with the midpoint
+ *   nodes:  the node under each finger is an anchor: λ is solved so that the anchors'
+ *           screen distance is the finger distance, P puts them under the fingers
+ *   points: the picture point under each finger is an anchor: a mix of its three nearest
+ *           nodes (hyperboloid barycenter) that moves with them when λ changes
+ *   anchor: with nodes and points, where P puts the anchors: their midpoint under the
+ *           fingers' midpoint (the rotation rest split on both), or the first anchor
+ *           exactly under the first finger
+ */
+export interface PinchOptions {
+    mode:           'ratio' | 'nodes' | 'points'
+    anchor:         'midpoint' | 'first'
+}
+
+export interface HoldOptions {
+    duration:       number                           // ms without moving
+    // pointer pressed on a node for duration ms without moving; no click follows.
+    // null: no hold (a long press is a click)
+    onHold:         ((n:N, m:C, l:ILayer)=> void) | null
+}
+
+/** The zoom λ: where it may be (layout/fit.ts, hypertree.ts clampλ; navigation.zoom). */
+export interface ZoomOptions {
+    // the range of λ: start zoom, wheel, pinch and gotoλ stay inside. λ is the length of
+    // a normal link whose parent is in the middle of the disk (share of the disk radius),
+    // so max is the longest such link when zoomed in. (Until 2026-11-29 the pair bounds:
+    // a preset could not set one end alone)
+    min:            number
+    max:            number
+    // the tree never fills less than this share of the disk radius (e.g. .9): the
+    // lower bound is computed per tree after loading, replacing min
+    minFill:        number | null
+}
+
+/** The animations of goto, gotoNode, gotoHome, gotoλ, gotoOverview. */
+export interface AnimationOptions {
+    duration:       number                           // ms
+    // the share of the way at a share of the time, both 0..1 (default: a symmetric
+    // sigmoid, tanh, which starts and stops softly)
+    easing:         (t:number)=> number
+}
+
+/** A partial model: an overlay over the defaults (a preset, the application's options). */
+export type ModelOverlay = DeepPartial<HypertreeArgs>
+export type DeepPartial<T> = { [P in keyof T]?: T[P] extends (...a:any[])=> any ? T[P] : T[P] extends object ? DeepPartial<T[P]> | T[P] : T[P] }
+
+const π = Math.PI
+const isLeaf = (n:N)=> !n.children || !n.children.length
+
+/**
+ * The core defaults (everything but the layers; those come from the layer classes,
+ * layers/index.ts). A fresh object on every call (configure changes the resolved model
+ * in place). The state (the view, the selections) is ht.state (state/model-state.ts).
+ */
+export const coreDefaults = () : HypertreeArgs => ({
+    data: {
+        initBFS: (ht, n:N)=> {
+            n.precalc.imageHref = undefined
+            n.precalc.icon = undefined
+            n.precalc.clickable = true
+            n.precalc.cell = true
+        },
+    },
+    lang: {
+        loader:  ok=> ok(),
+        initBFS: (ht, n:N)=> {
+            // the language map's text for the node name (lang.map or lang.loader), set once
+            n.precalc.label = ht.langMap && n.data ? ht.langMap[n.data.name] : undefined
+        },
+    },
+    layout: {
+        type:               'berge',                 // its own members' defaults: layout-types.ts
+        weight:             (n:N)=> (isLeaf(n) ? 1 : 0),
+        childOrder:         'data',
+        rootWedge: {
+            orientation:    3*π/2,
+            angle:          3*π/2,
+        },
+    } as LayoutOptions,
+    navigation: {
+        transformation:     { type: 'hyperbolic' },
+        start:              { type: 'fit' } as StartOptions,   // the types' members: startTypes
+        zoom: {
+            min:            1/40,
+            max:            .65,
+            minFill:        null,
+        },
+        bounds: {
+            keepTreeInView: true,
+            pointerRadius:  .9,
+        },
+    },
+    filter: {
+        culling: {
+            radius:         .99,
+            weightFilter: {
+                alpha:      1.05,
+                weight:     (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
+                visibleNodes: { min:150, max:500 },
+            },
+        },
+        focus: {
+            extension:      1.6,
+            maxRadius:      .85,
+        },
+        labels: {
+            score:          null,
+            centerDistance: 2,
+            rings:          null,
+            pinned:         null,
+        },
+        relatedness:        null,
+    },
+    view: {
+        projection:         { type: 'poincare' },
+        growth:             null,
+        diskSize:           .96,
+        renderer:           'svg',
+        webgl:              { nodes: 'filtered' },
+        clipRadius:         1,
+    },
+    draw: {
+        node: {
+            // relative to the width of the node's link (link.width includes the distance
+            // scale, the node layer scales the radius with node.scale): inner nodes half
+            // the link width, so the disk never sticks out of the link; leaves 1.5 times
+            // (a disk three times as wide as the link), else they would be invisible at
+            // the end of their thin links
+            radius:         (ud:IUnitDisk, d:N)=> {
+                                const linkWidth = ud.args.model.draw.link.width(d) / (d.distScale > 1e-9 ? d.distScale : 1)
+                                return linkWidth * (isLeaf(d) ? 1.5 : .5)
+                            },
+            // (nodes with hidden children larger: the nodes layer's lazyScale; until
+            // 2026-11-29 also × .8 here, against its 1.5)
+            scale:          (d:N)=> d.distScale,
+        },
+        link: {
+            width:          (d:N)=> .025 * d.distScale * d.precalc.weightScale,
+            curvature:      1,
+        },
+        caption: {
+            font:           'Roboto',
+            size:           '12px',
+            ratio:          1.25,
+            shrinkAtRim:    'damped',
+            halo:           null,
+        },
+        stem: {
+            range:          null,
+        },
+    },
+    layers: {
+        stack:              [],                   // filled by resolve.ts from the layer types
+        options:            {},
+    },
+    interaction: {
+        highlight: {
+            node:           'mousehover',
+            update:         'live',
+            delay:          0,
+            labelFallback:  'none',
+            onChange:       (n:N)=> {},
+        },
+        selection: {
+            mode:           'multi',
+            max:            10,
+            onChange:       ()=> {},
+        },
+        hold: {
+            duration:       500,
+            onHold:         null,
+        },
+        pinch: {
+            mode:           'ratio',
+            anchor:         'midpoint',
+        },
+        wheelFactor:        1.175,
+        wheelGlide:         150,
+        animation: {
+            duration:       750,
+            easing:         sigmoid01,
+        },
+        click: {
+            action:         { type: 'none' } as ClickAction,
+            onClick:        (n:N, m:C)=> {},
+        },
+        onCenterNodeChange: (n:N)=> {},
+        onZoomChange:       ()=> {},
+    },
+})
+
+/**
+ * What a change of an option needs (ht.configure, ht.reconfigure): the longest matching
+ * path prefix of `affects` gives its effect; an effect implies others (`implies`), the
+ * closure is applied in the order of `effectOrder` (hypertree.ts applyEffects). The tree
+ * is never created again: every change goes into the running one, the view stays
+ * (docs/dev/LIVE-UPDATES.md).
+ */
+export type Effect = 'data' | 'tree' | 'lang' | 'layout' | 'bounds' | 'layers' | 'labels' | 'start' | 'frame' | 'style' | 'none'
+
+/** What each effect does (the playground shows them with an option). */
+export const effectDocs : { [e in Effect]: string } = {
+    data:   'the data loaded again and the tree initialized anew (the view kept)',
+    tree:   'the loaded tree initialized again without loading: the root\'s wedge, data.initBFS, the icons, the weights, the child order, the labels, the start zoom (the view kept)',
+    lang:   'the language map loaded again, the labels again (the data stays)',
+    layout: 'the layout weights and the layout again (a new layout instance)',
+    bounds: 'the zoom bounds computed again from the loaded tree, λ clamped to them',
+    layers: 'the projection and the transformation created again, the layer stack built again',
+    labels: 'the labels measured again',
+    start:  'the start view computed again (api.gotoStart goes there)',
+    frame:  'a frame: the filter and the layers',
+    style:  'the hover and selection styles only',
+    none:   'read at its next use',
+}
+
+/** The effects an effect brings along (transitively): e.g. a new layout reaches elsewhere, so the zoom bounds. */
+export const implies : { [e in Effect]: Effect[] } = {
+    data:   [],                                   // (initializes everything itself)
+    tree:   ['layers', 'start'],                  // (initializes the layout, the labels and the bounds itself; the projection takes the root's wedge)
+    lang:   [],                                   // (the loader's callback measures the labels)
+    layout: ['bounds', 'start', 'frame'],         // minFill measures how far this layout reaches; an overview depends on it
+    bounds: ['frame'],
+    layers: ['frame'],
+    labels: ['frame'],
+    start:  [],
+    frame:  [],
+    style:  [],
+    none:   [],
+}
+
+/** The order the effects are applied in, the strongest first (configure returns the strongest). */
+export const effectOrder : Effect[] = ['data', 'tree', 'lang', 'layout', 'layers', 'labels', 'bounds', 'start', 'frame', 'style', 'none']
+
+export const affects : { [pathPrefix:string]: Effect } = {
+    'data':                       'data',       // a new loader: the data loaded again
+    'data.initBFS':               'tree',       // the loaded nodes initialized again
+    'data.iconmap':               'tree',
+    'lang':                       'lang',
+    'layout':                     'layout',
+    'layout.rootWedge':           'tree',       // the root's wedge is set when the tree is initialized
+    'filter':                     'frame',
+    // with or without the weight filter the culling weights differ (data/weights.ts)
+    'filter.culling.weightFilter':            'layout',
+    'filter.culling.weightFilter.visibleNodes': 'frame',
+    'filter.culling.weightFilter.alpha':      'frame',
+    'filter.culling.weightFilter.weight':     'layout',   // the culling weights are summed with the layout weights
+    'filter.labels.score':          'frame',
+    'filter.labels.centerDistance': 'frame',
+    'filter.labels.rings':          'frame',
+    'filter.labels.pinned':         'frame',
+    'filter.relatedness':           'frame',
+    'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
+    'layers':                     'layers',
+    'draw':                       'frame',
+    'draw.caption.font':          'labels',
+    'draw.caption.size':          'none',       // configure measures ht.state.captionHeight and measures the labels again (layers/caption-px.ts)
+    'draw.caption.ratio':         'none',
+    'draw.link.curvature':        'layers',     // the arc layers take it as their default when they are created
+    'navigation':                 'none',
+    'navigation.start':           'start',      // the start view is computed once per tree
+    'navigation.transformation':  'layers',     // a new transformation (the view kept), the unit disk built again
+    'interaction':                'none',
+    'navigation.bounds.pointerRadius': 'layers',  // the interaction layer takes it when it is created (its capture circle)
+    // the zoom bounds depend on the loaded tree only: computed again, λ clamped (zoom.min,
+    // zoom.max; zoom.minFill applies over min)
+    'navigation.zoom':                'bounds',
+}
+
+/** The effect of a changed option path (e.g. 'draw.caption.font'), without what it implies. */
+export function effectOf(path:string) : Effect {
+    // the kept members of another type of a typed option (config/typed.ts): no effect
+    if (/(^|\.)inactive(\.|$)/.test(path)) return 'none'
+    let best:Effect = 'frame', bestLen = -1
+    for (const prefix in affects)
+        if ((path === prefix || path.startsWith(prefix + '.')) && prefix.length > bestLen) { best = affects[prefix]; bestLen = prefix.length }
+    return best
+}
+
+/** Effects with everything they imply, in the order they are applied (effectOrder). */
+export function closeEffects(effects:Effect[]) : Effect[] {
+    const all = new Set<Effect>()
+    const add = (e:Effect)=> { if (all.has(e)) return; all.add(e); for (const x of implies[e]) add(x) }
+    effects.forEach(add)
+    return effectOrder.filter(e=> all.has(e))
+}
+
+/** What a change of the path brings about: its effect and everything implied, in order. */
+export const effectsOf = (path:string) : Effect[] => closeEffects([effectOf(path)])
