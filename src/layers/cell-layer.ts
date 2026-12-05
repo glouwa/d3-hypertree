@@ -12,6 +12,49 @@ export interface CellLayerArgs extends ILayerArgs
     fill?:       (d)=> any,
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> any,
+    // the gap between the cells: each cell's polygon shrunk by half of it on every side, so
+    // what lies under the cells shows between them. A number in disk units, a CSS pixel size
+    // ('2px'), or a function of the cell for either (undefined, 0: none). A cell too small
+    // for it is not drawn. (2026-12-04)
+    gap?:        number | string | ((d)=> number | string | undefined),
+}
+
+/**
+ * A convex polygon (a voronoi cell: [x, y] pairs, maybe closed, the first point repeated)
+ * shrunk by h on every side: each edge moved inward by h, the new corners where the moved
+ * edges meet. null when it vanishes (an edge turned around: the cell is narrower than 2h).
+ */
+export function insetPolygon(poly:[number, number][], h:number) : [number, number][] | null {
+    const p:[number, number][] = []
+    for (const q of poly) { const l = p[p.length - 1]; if (!l || Math.abs(l[0] - q[0]) + Math.abs(l[1] - q[1]) > 1e-12) p.push(q) }
+    if (p.length > 1 && Math.abs(p[0][0] - p[p.length - 1][0]) + Math.abs(p[0][1] - p[p.length - 1][1]) <= 1e-12) p.pop()
+    const n = p.length
+    if (n < 3) return null
+    let area = 0
+    for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1] }
+    const s = area > 0 ? 1 : -1
+    // each edge: its direction and a point of it moved inward (the interior to its left for
+    // a positive orientation)
+    const ex = new Array(n), ey = new Array(n), ox = new Array(n), oy = new Array(n)
+    for (let i = 0; i < n; i++) {
+        const a = p[i], b = p[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy)
+        ex[i] = dx; ey[i] = dy
+        ox[i] = a[0] - s * dy / len * h; oy[i] = a[1] + s * dx / len * h
+    }
+    const out:[number, number][] = []
+    for (let i = 0; i < n; i++) {
+        const j = (i + n - 1) % n                                // the edge before corner i
+        const c = ex[j] * ey[i] - ey[j] * ex[i]
+        if (Math.abs(c) < 1e-18) { out.push([ox[i], oy[i]]); continue }
+        const t = ((ox[i] - ox[j]) * ey[i] - (oy[i] - oy[j]) * ex[i]) / c
+        out.push([ox[j] + t * ex[j], oy[j] + t * ey[j]])
+    }
+    // vanished: an edge of the result points against its original
+    for (let i = 0; i < n; i++) {
+        const a = out[i], b = out[(i + 1) % n]
+        if ((b[0] - a[0]) * ex[i] + (b[1] - a[1]) * ey[i] <= 0) return null
+    }
+    return out
 }
 
 // the class strings of a cell by its state (bit 0 hovered, bit 1 selected), built once
@@ -31,6 +74,7 @@ export class CellLayer implements ILayer
             fill:        n=> undefined,
             stroke:      n=> undefined,
             strokeWidth: n=> undefined,
+            gap:         0,
         }),
         create: (ctx, name, args)=> new CellLayer(ctx, name, args),
     }
@@ -53,6 +97,26 @@ export class CellLayer implements ILayer
         this.name = name
     }
 
+    // the cell's gap in disk units (option gap; unitPerPx: the disk units of a CSS pixel)
+    private gapOf(d, unitPerPx:number) : number {
+        const g = this.args.gap
+        const v = typeof g === 'function' ? g(d) : g
+        if (v === undefined || v === null) return 0
+        return typeof v === 'string' && /px$/.test(v) ? parseFloat(v) * unitPerPx : Number(v) || 0
+    }
+    // the polygon drawn for a cell: shrunk by half its gap (null: too small, not drawn)
+    private shape(d, unitPerPx:number) : [number, number][] | null {
+        const g = this.gapOf(d, unitPerPx)
+        return g > 0 ? insetPolygon(d, g / 2) : d
+    }
+    // the disk units of a CSS pixel in the svg (its screen transform; 1 without one)
+    private svgUnitPerPx() : number {
+        const node = this.view.parent && this.view.parent.node && <SVGGraphicsElement>this.view.parent.node()
+        const m = node && node.getScreenCTM && node.getScreenCTM()
+        const k = m ? Math.hypot(m.a, m.b) : 0
+        return k > 0 ? 1 / k : 1
+    }
+
     // WebGL (view.renderer 'webgl'): the polygons filled and outlined, the classes and
     // inline styles as in svg; clipped like the svg group
     public drawGL(gl:GLContext) : boolean {
@@ -67,8 +131,10 @@ export class CellLayer implements ILayer
             // that wants that writes it into its fill lambda)
             const paint = gl.styles.paint(g, 'polygon', classes, this.args.fill(d), this.args.stroke(d), this.args.strokeWidth(d))
             // (the polygon's pairs straight into the batch: until 2026-12-02 a flat copy per cell)
-            b.polygonPairs(d, paint.fill)
-            if (paint.stroke) b.polylinePairs(d, widthOf(paint.width, 1), paint.px, paint.stroke, true)
+            const p = this.shape(d, b.unitPerPx)
+            if (!p) continue
+            b.polygonPairs(p, paint.fill)
+            if (paint.stroke) b.polylinePairs(p, widthOf(paint.width, 1), paint.px, paint.stroke, true)
         }
         return true
     }
@@ -102,7 +168,11 @@ export class CellLayer implements ILayer
                                         setStyle(this, 'fill', fill(d))
                                     })
                                },
-            updateTransform:   s=> attrs(s, "points", d=> d && d.join(" ")),
+            updateTransform:   s=> {
+                                    // (the pixel scale once per frame, only with a gap)
+                                    const u = this.args.gap ? this.svgUnitPerPx() : 1
+                                    return attrs(s, "points", d=> { const p = d && this.shape(d, u); return p ? p.join(" ") : "" })
+                               },
         })
     }
 }

@@ -12,6 +12,18 @@ License: PolyForm Small Business License 1.0.0 ([LICENSE](LICENSE)); free for
 individuals, non-commercial use and small businesses, commercial licenses for everyone
 else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
+### Added
+
+- `navigation.start` type `node`: the tree starts zoomed in on a node, e.g. one named in a
+  shared link (`find`, `λ`).
+- Layer `cells` option `gap`: a gap between the cells (disk units or `'2px'`, or per cell),
+  where the disk's background shows.
+
+### Fixed
+
+- With the WebGL renderer, the hover and selection paths are clipped to the disk like the
+  links.
+
 ---
 
 Created 2026-12-04 · Last edit 2026-12-04

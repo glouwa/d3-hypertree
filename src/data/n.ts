@@ -56,6 +56,10 @@ export interface NodeTransformation {
     isOutWeight?:         boolean,   // hidden by its weight
     isOut?:               boolean,   // not drawn (culling.ts processNode)
     hasOutChildren?:      boolean,   // some child is not drawn (the lazy dot)
+    // on the path from the root to the frame's center node (the node nearest to the middle),
+    // the center node itself too: for an application's link width or color along the way
+    // to the middle (culling.ts markCenterPath, 2026-12-04)
+    onCenterPath?:        boolean,
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
 
     forcepoints?:         { x:number, y:number }                     // labels-force: center of the label

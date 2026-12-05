@@ -196,6 +196,12 @@ export class InteractionLayer2 implements ILayer
 
     private fireMouseWheelEvent(e:WheelEvent)
     {
+        // The browser zoomed the whole page in (a pinch beside the tree, e.g. over a panel):
+        // a pinch out (a trackpad's pinch is a wheel event with ctrlKey) goes to the browser,
+        // so the page can always be zoomed back; the tree took it, and the page stayed zoomed
+        // (2026-12-04, the user: a scrollbar, no way back)
+        const vv = typeof window !== 'undefined' && window.visualViewport
+        if (e.ctrlKey && e.deltaY > 0 && vv && vv.scale > 1.001) return
         e.stopPropagation()
         e.preventDefault()
 

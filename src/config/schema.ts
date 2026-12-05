@@ -389,6 +389,7 @@ export const startTypes : { [type:string]: { [member:string]: any } } = {
     fit:      { size: .97, position: null },
     overview: {},
     view:     { P: { re: 0, im: 0 }, λ: .3 },
+    node:     { find: null, λ: .3 },
 }
 registerTypedFamily('navigation.start', {
     base:        [],
@@ -397,13 +398,16 @@ registerTypedFamily('navigation.start', {
 })
 /**
  * Where the navigation starts, a typed option (config/typed.ts; the types' defaults in
- * startTypes): 'fit' the tree as loaded, no animation; 'overview' and 'view' a start
- * view: the tree zooms up to it and moves there, api.gotoStart() goes back.
+ * startTypes): 'fit' the tree as loaded, no animation; 'overview', 'view' and 'node' a
+ * start view: the tree zooms up to it and moves there, api.gotoStart() goes back.
  */
 export type StartOptions = StartBase & (
     | { type: 'fit',      size: number, position: C | null }  // the outermost visible node within size of the disk radius; position the initial translation
     | { type: 'overview' }                                   // api.overview(): the root at the bottom, the main branchings in the middle
-    | { type: 'view',     P: C, λ: number })                 // a given view
+    | { type: 'view',     P: C, λ: number }                  // a given view
+    // the first node for which find returns true in the middle, at zoom λ (e.g. a node named
+    // in a shared link); no such node (or find null): as 'overview'
+    | { type: 'node',     find: ((n:N)=> boolean) | null, λ: number })
 
 /** The highlighted node (n.hovered, the hover path and label; state/highlight.ts). */
 export interface HighlightOptions {

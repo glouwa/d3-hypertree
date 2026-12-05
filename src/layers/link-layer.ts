@@ -104,7 +104,8 @@ export class ArcLayer implements ILayer
 
     // WebGL (view.renderer 'webgl'): the same arcs as polylines (the disk's directly, the
     // other projections' from their path), the classes and the inline stroke as in svg;
-    // the links clipped like their svg group
+    // links and paths clipped to the disk (the paths since 2026-12-04: their round ends and
+    // faint edges reached beyond the rim; on the GPU the clip costs nothing, unlike svg's)
     public drawGL(gl:GLContext) : boolean {
         const links = this.args.role !== 'paths'
         // the links on a path last: above the others (as the svg's, moved to the end of the group)
@@ -114,7 +115,7 @@ export class ArcLayer implements ILayer
         // as in the filtered mode (they are visible nodes: their view positions are there)
         if (links && gl.gpu) { this.drawGPU(gl); this.drawLinks(gl, path); return true }
         this.drawLinks(gl, path.length ? data.filter(d=> !onPath(d)).concat(path) : data)
-        return links
+        return true
     }
 
     // the links (or paths) of these nodes into the batch, each as one curve
@@ -184,6 +185,9 @@ export class ArcLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
+            // the links' group clipped to the disk. The paths' group not in svg: clipped as a whole,
+            // every change of the hover path rastered it again (the longest frame twice as long,
+            // 28-34 ms instead of 15-20, measured 2026-12-04); in WebGL it is (drawGL)
             clip:              this.args.role === 'links' ? '#circle-clip' + this.view.model.view.clipRadius : undefined,
             data:              ()=> this.data(),
             name:              this.name,

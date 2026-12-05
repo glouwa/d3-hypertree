@@ -43,11 +43,24 @@ export function startView(ht:Hypertree) : { P:C, λ:number } {
     const s = ht.args.navigation.start
     const v = s.type === 'overview' ? ht.api.overview()
             : s.type === 'view' ? { P: s.P, λ: s.λ }
+            : s.type === 'node' ? nodeView(ht, s.find, ht.clampλ(s.λ))
             : { P: (s.type === 'fit' && s.position) || { re: 0, im: 0 }, λ: ht.initλ }
     return ht.startView_ = { P: { re: v.P.re, im: v.P.im }, λ: ht.clampλ(v.λ) }
 }
 
-// navigation.start overview or view: the start animation, zoomed up to its λ, then moved to its P
+// navigation.start 'node': the first node find accepts in the middle at λ (its chain laid
+// out for λ, the translation that takes it to the center, as updateLayoutPath_); none: the
+// overview
+function nodeView(ht:Hypertree, find:((n:N)=> boolean) | null, λ:number) : { P:C, λ:number } {
+    let found:N | null = null
+    if (find && ht.data) ht.data.each((n:N)=> { if (!found && find(n)) found = n })
+    if (!found) return ht.api.overview()
+    layoutChain(ht, found, λ)
+    const z = (<N>found).layout.z
+    return { P: { re: -z.re, im: -z.im }, λ }
+}
+
+// navigation.start overview, view or node: the start animation, zoomed up to its λ, then moved to its P
 /**
  * After the start waited (api.startAfter), before the tree is shown: the tree as the
  * start animation begins, a point (λ .001, the sizes grown with it), so its first visible

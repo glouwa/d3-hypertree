@@ -375,6 +375,7 @@ new hyt.Hypertree(
                   { type: 'fit', size: number, position: C | null }   // as loaded: fits into size (default .97), the root at position
                 | { type: 'overview' }                     // zooms up to api.overview(); api.gotoStart() goes back
                 | { type: 'view', P: C, λ: number }        // zooms up to that view
+                | { type: 'node', find: (n)=> boolean, λ: number }   // zooms up to the first node find accepts, in the middle (none: the overview)
             zoom: {                                        // where λ may be: the start zoom, the wheel, pinch and gotoλ stay inside
                 min:            number                     // how far out (default 1/40)
                 max:            number                     // how far in: the longest link in the middle (default .65)
@@ -460,6 +461,7 @@ new hyt.Hypertree(
                     fill:              (n:N)=> color
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
+                    gap:               number | '2px' | (cell)=> number | string   // a gap between the cells (default 0)
                 },
                 links: {
                     stroke:            (n:N)=> color

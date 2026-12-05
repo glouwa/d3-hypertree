@@ -436,7 +436,20 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
      && lastCenter.seen === cache.frameNo && !lastCenter.isOut
      && lastCenter.cachep.r < cache.centerNode.cachep.r + centerMargin)
         cache.centerNode = lastCenter
+    markCenterPath(cache)
     return t1
+}
+
+// n.onCenterPath: the nodes from the root to the frame's center node; marked again only when
+// the center node changed (the previous path unmarked)
+function markCenterPath(cache:TransformationCache) {
+    const c = cache.centerNode
+    if (cache.centerPathFor === c) return
+    if (cache.centerPath) for (const n of cache.centerPath) n.onCenterPath = false
+    const path:N[] = []
+    for (let n = c; n; n = n.parent) { n.onCenterPath = true; path.push(n) }
+    cache.centerPath = path
+    cache.centerPathFor = c
 }
 
 function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)

@@ -148,6 +148,30 @@ test('navigation.start live: api.gotoStart goes to the new start view', async ({
     expectNoErrors(errors)
 })
 
+// navigation.start 'node' (2026-12-04): the node find accepts in the middle, at λ; no such
+// node: the overview
+test('navigation.start node: the start view puts the found node in the middle, at its λ', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht
+        const target = ht.data.descendants().find(n => n.depth === 3 && n.children)
+        const effect = ht.configure({ navigation: { start: { type: 'node', find: n => n === target, λ: .25 } } })
+        await ht.api.gotoStart()
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const s = ht.state.transformation.state
+        const none = ht.configure({ navigation: { start: { type: 'node', find: n => false, λ: .25 } } })
+        const overview = ht.api.overview(), start = ht.startView()
+        return { effect, none, λ: +s.λ.toFixed(4), off: Math.hypot(target.cache.re, target.cache.im),
+                 fallback: Math.hypot(start.P.re - overview.P.re, start.P.im - overview.P.im) }
+    })
+    expect(r.effect).toBe('start')
+    expect(r.λ).toBe(.25)
+    expect(r.off).toBeLessThan(.01)               // in the middle (view units, the radius 1)
+    expect(r.fallback).toBeLessThan(1e-9)         // no node found: the overview
+    expectNoErrors(errors)
+})
+
 test('lang.initBFS and lang.map live (effect lang): the labels follow, the data stays', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&labels=1`)

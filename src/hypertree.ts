@@ -128,7 +128,7 @@ export class Hypertree
      *              the provenance; e.g. presets and the application's own options)
      */
     /**
-     * Resolved when the start animation (navigation.start overview or view: zoomed up, then moved to
+     * Resolved when the start animation (navigation.start overview, view or node: zoomed up, then moved to
      * the start view) is done; right after initPromise with start fit.
      */
     startPromise : Promise<void>
@@ -196,7 +196,7 @@ export class Hypertree
     public api = {
         /**
          * A new model (the data included): a new tree. Its navigation starts anew: P and λ
-         * of the new tree's start (resetData, findInitλ), and with start overview or view
+         * of the new tree's start (resetData, findInitλ), and with start overview, view or node
          * its start animation (startPromise, set anew on every call). Resolved when the
          * tree is initialized (not waiting for the start animation).
          */
@@ -234,7 +234,7 @@ export class Hypertree
         gotoHome: ()=>     new Promise((ok, err)=> this.animateTo(ok, err, { re:0, im:0 }, null)),
         /**
          * The tree waits for this promise before it shows anything and plays its start
-         * animation (navigation.start overview or view), e.g. until a loading screen is gone:
+         * animation (navigation.start overview, view or node), e.g. until a loading screen is gone:
          * `ht.api.startAfter(loadingScreenGone)`, right after the constructor or setModel (for
          * that tree). Until then the tree is invisible, its disk stays (it is laid out and measured
          * as usual). A rejected promise counts as done.

@@ -12,6 +12,10 @@ export class TransformationCache
     N:              number
     focusR:         number
     centerNode:     N
+    // the path from the root to the center node, marked on its nodes (n.onCenterPath;
+    // culling.ts markCenterPath): the nodes, and the center node it was marked for
+    centerPath?:    N[]
+    centerPathFor?: N
     unculledNodes:  N[]
     // the pass that filled this cache (culling.ts collectNodesByWeight): a node with
     // n.seen === frameNo was processed in it; the start node of its walk
