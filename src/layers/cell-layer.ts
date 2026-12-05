@@ -33,28 +33,29 @@ export function insetPolygon(poly:[number, number][], h:number) : [number, numbe
     let area = 0
     for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1] }
     const s = area > 0 ? 1 : -1
-    // each edge: its direction and a point of it moved inward (the interior to its left for
-    // a positive orientation)
-    const ex = new Array(n), ey = new Array(n), ox = new Array(n), oy = new Array(n)
-    for (let i = 0; i < n; i++) {
+    // The cell (convex: a voronoi cell) cut by every edge's line moved inward by h (the
+    // interior to the edge's left for a positive orientation): the intersection of the
+    // half-planes is the exact inset. A short edge whose offset line passes the rest falls
+    // out by itself; null only when nothing is left. (Until 2026-12-05 the offset lines of
+    // neighbouring edges were intersected corner by corner, and a cell with one short edge,
+    // which such an inset turns around, was dropped as a whole: on the app's branch pages
+    // 399 of 928 filled cells vanished, among them cells of 2000 px².)
+    let out:[number, number][] = p
+    for (let i = 0; i < n && out.length > 2; i++) {
         const a = p[i], b = p[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy)
-        ex[i] = dx; ey[i] = dy
-        ox[i] = a[0] - s * dy / len * h; oy[i] = a[1] + s * dx / len * h
+        if (len < 1e-12) continue
+        const nx = -s * dy / len, ny = s * dx / len                // the inward unit normal
+        const c = a[0] * nx + a[1] * ny + h                        // inside: q·n >= c
+        const next:[number, number][] = []
+        for (let k = 0; k < out.length; k++) {
+            const q = out[k], r = out[(k + 1) % out.length]
+            const fq = q[0] * nx + q[1] * ny - c, fr = r[0] * nx + r[1] * ny - c
+            if (fq >= 0) next.push(q)
+            if ((fq >= 0) !== (fr >= 0)) { const t = fq / (fq - fr); next.push([q[0] + t * (r[0] - q[0]), q[1] + t * (r[1] - q[1])]) }
+        }
+        out = next
     }
-    const out:[number, number][] = []
-    for (let i = 0; i < n; i++) {
-        const j = (i + n - 1) % n                                // the edge before corner i
-        const c = ex[j] * ey[i] - ey[j] * ex[i]
-        if (Math.abs(c) < 1e-18) { out.push([ox[i], oy[i]]); continue }
-        const t = ((ox[i] - ox[j]) * ey[i] - (oy[i] - oy[j]) * ex[i]) / c
-        out.push([ox[j] + t * ex[j], oy[j] + t * ey[j]])
-    }
-    // vanished: an edge of the result points against its original
-    for (let i = 0; i < n; i++) {
-        const a = out[i], b = out[(i + 1) % n]
-        if ((b[0] - a[0]) * ex[i] + (b[1] - a[1]) * ey[i] <= 0) return null
-    }
-    return out
+    return out.length > 2 ? out : null
 }
 
 // the class strings of a cell by its state (bit 0 hovered, bit 1 selected), built once
