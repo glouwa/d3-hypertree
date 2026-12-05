@@ -397,6 +397,7 @@ new hyt.Hypertree(
                 minAngle:       null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter is hidden (default null)
                 angleWeightRatio: null | number            // with minAngle: hidden only when lighter than the other by more than this factor (default null: whatever the weights); never protects leaves
                 angleRatioAbove: null | number             // the ratio only where the heavier weighs this many times the weight filter's threshold (default null: everywhere)
+                angleKeep:      number                     // a sibling shown in the last frame counts this much heavier against a newcomer (default 1.5; 1: none)
             }
             focus: {                                       // the focus circle: min(λ × extension, maxRadius)
                 extension:      number

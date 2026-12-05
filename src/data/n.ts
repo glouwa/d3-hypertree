@@ -60,6 +60,7 @@ export interface NodeTransformation {
     // the center node itself too: for an application's link width or color along the way
     // to the middle (culling.ts markCenterPath, 2026-12-04)
     onCenterPath?:        boolean,
+    shownAt?:             number,    // the frame the angle culling last kept the node (culling.ts cullByAngle, angleKeep)
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
 
     forcepoints?:         { x:number, y:number }                     // labels-force: center of the label

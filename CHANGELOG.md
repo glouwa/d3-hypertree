@@ -21,7 +21,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - `filter.culling.minAngle`: siblings at a smaller angle from their parent than this
   (degrees) are drawn once: the lighter one is hidden. `angleWeightRatio` keeps both when
   their weights are within the ratio (never leaves); `angleRatioAbove` limits that to the
-  branches above the weight filter's threshold.
+  branches above the weight filter's threshold; `angleKeep` lets the siblings shown stay
+  against newcomers.
 
 ### Fixed
 

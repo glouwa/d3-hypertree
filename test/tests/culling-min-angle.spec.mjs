@@ -80,6 +80,58 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
     expectNoErrors(errors)
 })
 
+// angleKeep: a fan of many leaves (a star) with the weight filter on, zoomed in step by step
+// (the filter admits leaves one after the other): with the preference the set of shown
+// children changes by additions only, no child is swapped for another in one step; without
+// it (angleKeep 1) the sweep's chain shifts and children are swapped
+const STAR = `gen=star&childs=400&${S.filter({ culling: { weightFilter: { visibleNodes: { min: 60, max: 120 } }, minAngle: 4 } })}`
+
+const swapsWhileZooming = async (page, keep) => {
+    await page.evaluate(k => { harness.ht.configure({ filter: { culling: { angleKeep: k } } }); harness.ht.drawDetailFrame() }, keep)
+    await page.waitForTimeout(300)
+    await page.evaluate(() => {
+        const ht = harness.ht, root = ht.data
+        window.sw = { frames: 0, swaps: 0, added: 0, removed: 0 }
+        let last = -1, prev = null
+        window.tick = () => {
+            const c = ht.unitdisk.cache
+            if (c.frameNo !== last) {
+                last = c.frameNo; sw.frames++
+                const now = new Set(c.unculledNodes.filter(n => n.parent === root))
+                if (prev) {
+                    let added = 0, removed = 0
+                    for (const n of now) if (!prev.has(n)) added++
+                    for (const n of prev) if (!now.has(n)) removed++
+                    sw.added += added; sw.removed += removed; sw.swaps += Math.min(added, removed)
+                }
+                prev = now
+            }
+            if (!window.stopTick) requestAnimationFrame(tick)
+        }
+        window.stopTick = false; tick()
+    })
+    await page.mouse.move(400, 400)
+    for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(80) }
+    await waitForStable(page)
+    for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(80) }
+    await waitForStable(page)
+    return page.evaluate(() => { window.stopTick = true; return sw })
+}
+
+test('culling angleKeep: the shown children of a fan stay while zooming; without it they are swapped', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, STAR)
+    await waitForStable(page)
+    const without = await swapsWhileZooming(page, 1)
+    const withKeep = await swapsWhileZooming(page, 1.5)
+    expect(without.frames).toBeGreaterThan(20)
+    expect(without.added + without.removed).toBeGreaterThan(0)        // the zoom changes the shown children
+    expect(withKeep.added + withKeep.removed).toBeGreaterThan(0)
+    expect(without.swaps).toBeGreaterThan(withKeep.swaps)              // the preference removes the swaps
+    expect(withKeep.swaps).toBeLessThanOrEqual(without.swaps / 10)
+    expectNoErrors(errors)
+})
+
 // angleRatioAbove: with the weight filter on, the ratio protects only the branches above its
 // threshold; far above it (a huge factor) nothing is protected and the inner nodes thin out
 // as without the ratio
@@ -90,12 +142,13 @@ test('culling angleRatioAbove: the ratio protects only above the weight filter\'
     await openTree(page, FILTERED)
     await waitForStable(page)
     const set = o => page.evaluate(o => { harness.ht.configure({ filter: { culling: o } }); harness.ht.drawDetailFrame() }, o).then(() => page.waitForTimeout(300))
-    // (a wide angle: with 60–120 visible nodes the siblings lie far apart)
-    await set({ minAngle: 25 })
+    // (a wide angle: with 60–120 visible nodes the siblings lie far apart; angleKeep 1: with
+    // the preference the result depends on what was shown before)
+    await set({ minAngle: 25, angleKeep: 1 })
     const plain = await stats(page)
-    await set({ minAngle: 25, angleWeightRatio: 1, angleRatioAbove: null })
+    await set({ minAngle: 25, angleKeep: 1, angleWeightRatio: 1, angleRatioAbove: null })
     const everywhere = await stats(page)
-    await set({ minAngle: 25, angleWeightRatio: 1, angleRatioAbove: 1e9 })
+    await set({ minAngle: 25, angleKeep: 1, angleWeightRatio: 1, angleRatioAbove: 1e9 })
     const nowhere = await stats(page)
     expect(plain.culled).toBeGreaterThan(0)
     expect(everywhere.innerVisible).toBeGreaterThan(plain.innerVisible)   // the ratio keeps inner siblings

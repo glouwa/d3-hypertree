@@ -465,6 +465,13 @@ function cullByAngle(ud:IUnitDisk, cache:TransformationCache) {
     }
     const culled = new Set<N>()
     const keeps = (n:N)=> n.onCenterPath || n === start
+    // filter.culling.angleKeep: a sibling the angle culling kept in the last frame (n.shownAt)
+    // counts this much heavier against a newcomer, so the ones shown stay and a newcomer only
+    // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
+    // the whole chain of survivors: a fan showed a different set of children on every zoom
+    // step at about the same count (the user, 2026-12-05)
+    const keep = ud.args.model.filter.culling.angleKeep, lastFrame = cache.frameNo - 1
+    const weightOf = (n:N)=> n.precalc.cullingWeight * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
     // filter.culling.angleWeightRatio: two siblings whose weights are within the ratio both
     // stay (the coarse structure of the tree: two heavy branches at a small angle), also
     // against the center path
@@ -498,44 +505,80 @@ function cullByAngle(ud:IUnitDisk, cache:TransformationCache) {
         if (tx * (arc.mid.re - px) + ty * (arc.mid.im - py) < 0) { tx = -tx; ty = -ty }
         return Math.atan2(ty, tx)
     }
+    type Sib = { n:N, a:number }
+    const wasShown = (n:N)=> n.shownAt === lastFrame
     for (const [p, list] of kids) {
         if (list.length < 2) continue
         const deg = angleOf(p)
         if (!deg || deg <= 0) continue
         const min = deg * Math.PI / 180
-        const byAngle = list.map(n=> ({ n, a: direction(p, n) })).sort((x, y)=> x.a - y.a)
-        // along the angles: a sibling within min of the one kept last competes with it, the
-        // heavier stays (a node that always stays wins)
-        let kept = byAngle[0]
-        for (let i = 1; i < byAngle.length; i++) {
-            const c = byAngle[i]
-            if (c.a - kept.a >= min || alike(c.n, kept.n)) { kept = c; continue }
-            // the lighter one goes, unless it always stays: then both stay (the heavier is never
-            // hidden for a light sibling on the center path; until that evening it was, and the
-            // ducks vanished with the center on the screamers, the user)
-            const lighter = c.n.precalc.cullingWeight > kept.n.precalc.cullingWeight ? kept : c
-            if (!keeps(lighter.n)) culled.add(lighter.n)
-            if (lighter === kept || keeps(lighter.n)) kept = c
+        const all:Sib[] = list.map(n=> ({ n, a: direction(p, n) })).sort((x, y)=> x.a - y.a)
+        // Two passes with angleKeep: first the siblings shown in the last frame (and the ones
+        // that always stay) among themselves along the angles, then the newcomers into the
+        // gaps wide enough on both sides. With one pass over all of them, a shown sibling that
+        // had to go (the ring's angle grew while zooming out) was followed by the next sibling
+        // far enough from its neighbour, often a newcomer, although a shown one further on
+        // would have fitted: the fan's children were swapped, not thinned (2026-12-05).
+        const twoPasses = keep > 1
+        const kept:Sib[] = []                                   // the survivors, by angle
+        // pass 1: the chain along the angles: a sibling within min of the one kept last
+        // competes with it, the lighter one goes, unless it always stays: then both stay
+        // (the heavier is never hidden for a light sibling on the center path; until that
+        // evening it was, and the ducks vanished with the center on the screamers, the user)
+        let last:Sib | null = null
+        for (const c of all) {
+            if (twoPasses && !wasShown(c.n) && !keeps(c.n)) continue
+            if (!last || c.a - last.a >= min || alike(c.n, last.n)) { kept.push(c); last = c; continue }
+            const lighter = weightOf(c.n) > weightOf(last.n) ? last : c
+            if (keeps(lighter.n)) { kept.push(c); last = c; continue }
+            culled.add(lighter.n)
+            if (lighter === last) { kept.pop(); kept.push(c); last = c }
         }
-        // around the full circle: the last and the first sibling
-        if (byAngle.length > 2) {
-            const first = byAngle[0], last = kept
-            if (first.n !== last.n && !culled.has(first.n) && first.a + 2 * Math.PI - last.a < min && !alike(first.n, last.n)) {
-                const lighter = last.n.precalc.cullingWeight > first.n.precalc.cullingWeight ? first.n : last.n
-                if (!keeps(lighter)) culled.add(lighter)
+        // around the full circle: the last and the first survivor
+        if (kept.length > 2) {
+            const first = kept[0], end = kept[kept.length - 1]
+            if (first.a + 2 * Math.PI - end.a < min && !alike(first.n, end.n)) {
+                const lighter = weightOf(end.n) > weightOf(first.n) ? first : end
+                if (!keeps(lighter.n)) { culled.add(lighter.n); kept.splice(kept.indexOf(lighter), 1) }
             }
         }
+        if (!twoPasses) continue
+        // pass 2: a newcomer is admitted into a gap wide enough on both sides (around the
+        // circle); within min of a survivor it competes with it: it displaces the survivor
+        // only when heavier by the factor (never one that always stays), else it goes
+        for (const c of all) {
+            if (wasShown(c.n) || keeps(c.n)) continue
+            let i = 0
+            while (i < kept.length && kept[i].a < c.a) i++
+            const k = kept.length
+            const near:Sib[] = []
+            if (k) {
+                const before = kept[(i + k - 1) % k], after = kept[i % k]
+                const dBefore = i > 0 ? c.a - before.a : c.a + 2 * Math.PI - before.a
+                const dAfter = i < k ? after.a - c.a : after.a + 2 * Math.PI - c.a
+                // (one survivor: before and after are the same node, seen from both sides)
+                if (dBefore < min && !alike(c.n, before.n)) near.push(before)
+                if (dAfter < min && !near.includes(after) && !alike(c.n, after.n)) near.push(after)
+            }
+            const w = weightOf(c.n)
+            if (near.some(s=> keeps(s.n) || weightOf(s.n) >= w)) { culled.add(c.n); continue }
+            for (const s of near) { culled.add(s.n); kept.splice(kept.indexOf(s), 1); if (s.a < c.a) i-- }
+            kept.splice(Math.max(0, Math.min(i, kept.length)), 0, c)
+        }
     }
-    if (!culled.size) return
-    // the subtrees of the hidden nodes (the pass's order: a parent before its children)
-    for (const n of nodes) if (n.parent && culled.has(n.parent)) culled.add(n)
-    for (const n of culled) {
-        n.isOut = true
-        if (n.parent && !culled.has(n.parent)) n.parent.hasOutChildren = true
+    if (culled.size) {
+        // the subtrees of the hidden nodes (the pass's order: a parent before its children)
+        for (const n of nodes) if (n.parent && culled.has(n.parent)) culled.add(n)
+        for (const n of culled) {
+            n.isOut = true
+            if (n.parent && !culled.has(n.parent)) n.parent.hasOutChildren = true
+        }
+        cache.unculledNodes = nodes.filter(n=> !culled.has(n))
+        cache.emojis = cache.emojis.filter(n=> !culled.has(n))
+        cache.angleCulled = culled.size
     }
-    cache.unculledNodes = nodes.filter(n=> !culled.has(n))
-    cache.emojis = cache.emojis.filter(n=> !culled.has(n))
-    cache.angleCulled = culled.size
+    // the survivors of this frame (angleKeep in the next one)
+    for (const n of cache.unculledNodes) n.shownAt = cache.frameNo
 }
 
 // n.onCenterPath: the nodes from the root to the frame's center node; marked again only when

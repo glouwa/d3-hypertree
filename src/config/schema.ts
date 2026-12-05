@@ -290,6 +290,12 @@ export interface CullingOptions {
     // alone. Leaves are never protected. null: the ratio holds at every weight (also without
     // the weight filter).
     angleRatioAbove: number | null
+    // with minAngle: the siblings the angle culling kept in the last frame are placed first,
+    // then the newcomers into the gaps wide enough; within the angle of a kept sibling a
+    // newcomer displaces it only when heavier by this factor (1: no preference, one pass over
+    // all). So the children shown stay, one comes or one goes; without it a fan showed another
+    // set of its children on every zoom step
+    angleKeep:      number
 }
 
 /** The focus circle: inside it the weight filter hides nothing (min(λ × extension, maxRadius)). */
@@ -561,6 +567,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             minAngle:       null,
             angleWeightRatio: null,
             angleRatioAbove: null,
+            angleKeep:      1.5,
         },
         focus: {
             extension:      1.6,
@@ -708,6 +715,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.culling.minAngle':                'frame',
     'filter.culling.angleWeightRatio':        'frame',
     'filter.culling.angleRatioAbove':         'frame',
+    'filter.culling.angleKeep':               'frame',
     'filter.culling.weightFilter.alpha':      'frame',
     'filter.culling.weightFilter.weight':     'layout',   // the culling weights are summed with the layout weights
     'filter.labels.score':          'frame',
