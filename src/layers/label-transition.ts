@@ -11,13 +11,14 @@ import { N } from '../data/n'
 
 export const DEFAULT_TRANSITION = 250
 const FOLLOW = 70          // ms: time constant of the drawn offset following the computed one
-const MAX_SPEED = .001     // view units per ms: a label that changes its place glides there
+const MAX_SPEED = .0435    // em of the labels' font per ms: a label that changes its place glides there
 const MAX_DT = 50          // ms: a longer pause (no updates) ...
 const IDLE_DT = 16         // ms: ... counts as one frame
-// view units: a drawn offset this near its target snaps to it (the exponential
-// approach never ends by itself; .0005 is a fifth of a pixel on a 400 px disk, 1e-4
-// took 7 more frames for nothing visible)
-const SNAP = 5e-4
+// em of the labels' font: a drawn offset this near its target snaps to it (the exponential
+// approach never ends by itself; about a third of a pixel at a 13 px font)
+const SNAP = .022
+// the labels' font in disk units when the layer gives none
+const NO_FONT = .023
 
 interface LabelState {
     g:    number,               // growth 0..1
@@ -47,9 +48,12 @@ export class LabelTransitions
      *           interaction's end the hypertree draws a frame that continues here)
      * instant:  labels without animation (e.g. the highlighted node's, layer option
      *           highlightTransition false): full size and in place at once, gone at once
+     * font:     the labels' font in disk units (label-geometry.ts labelFont): the speed and
+     *           the snap are relative to it, the same on every disk size
      */
     constructor(private duration:()=> number, private redraw:()=> void, private active:()=> boolean,
-                private busy:()=> boolean = ()=> false, private instant:(n:N)=> boolean = ()=> false) {}
+                private busy:()=> boolean = ()=> false, private instant:(n:N)=> boolean = ()=> false,
+                private font:()=> number = ()=> NO_FONT) {}
 
     private get animated() { return this.duration() > 0 }
 
@@ -112,12 +116,13 @@ export class LabelTransitions
             // exponentially toward the target, but not faster than MAX_SPEED (a far jump,
             // e.g. to another place, would otherwise start with a big step)
             const f = 1 - Math.exp(-this.dt / FOLLOW)
+            const em = this.font() || NO_FONT
             let mx = (s.tx - s.dx) * f, my = (s.ty - s.dy) * f
-            const len = Math.hypot(mx, my), max = MAX_SPEED * this.dt
+            const len = Math.hypot(mx, my), max = MAX_SPEED * em * this.dt
             if (len > max) { mx *= max / len; my *= max / len }
             s.dx += mx
             s.dy += my
-            if (Math.abs(s.tx - s.dx) + Math.abs(s.ty - s.dy) > SNAP) this.moving = true
+            if (Math.abs(s.tx - s.dx) + Math.abs(s.ty - s.dy) > SNAP * em) this.moving = true
             else { s.dx = s.tx; s.dy = s.ty }
         }
         return { dx: s.dx, dy: s.dy }

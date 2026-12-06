@@ -85,12 +85,21 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
     if (!list) {
         const r = labelRanking(ud)
         const n = Math.max(0, r.root ? m - 1 : m)
-        const d = ud.args.model.filter.labels.spacing
+        const d = spacingOf(ud)
         const nearest = d > 0 ? spaced(ranked(ud, r), n, d) : r.others.length > n ? ranked(ud, r).slice(0, n) : r.others
         list = cache.labelsByMax[m] = r.root ? [r.root, ...nearest] : nearest
         if (m === DEFAULT_MAX_LABELS) cache.labels = list
     }
     return list
+}
+
+// filter.labels.spacing (em of the labels' font) in view units: the labels' font is
+// ht.state.labelHeight over draw.label.lineHeight (layers/caption-px.ts); 0 without a spacing
+function spacingOf(ud:IUnitDisk) : number {
+    const s = ud.args.model.filter.labels.spacing
+    if (!(s > 0)) return 0
+    const ht = ud.view.hypertree
+    return s * ht.state.labelHeight / ud.args.model.draw.label.lineHeight
 }
 
 // filter.labels.spacing: at most n of the ranked nodes, in their order, each at least d (view
@@ -160,7 +169,7 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
     // the others by priority keep it from every label placed before them (the selected
     // nodes, the root, the highlighted node, the pinned ones included). One too near is left
     // out, its place goes on.
-    const d = ud.args.model.filter.labels.spacing, d2 = d > 0 ? d * d : 0
+    const d = spacingOf(ud), d2 = d > 0 ? d * d : 0
     const placed:N[] = []
     const room = (n:N)=> {
         if (!d2) return true

@@ -26,8 +26,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - Layer `highlight-marker` option `update`: `'settled'` hides the marker while the view
   moves; when it rests the marker moves on to the highlighted node (cheaper on phones);
   default `'live'`.
-- `filter.labels.spacing` (experimental): a least distance between labels, so a dense part of
-  the tree does not take all of them.
+- `filter.labels.spacing` (experimental): a least distance between labels in em of their font,
+  so a dense part of the tree does not take all of them.
 - Layer `labels-force` option `selectionLabels`: the selected nodes' labels first in
   `maxLabels`, drawn like the highlighted label, in the selection's color.
 - `interaction.inertia` (experimental) and the preset `inertia`: a fast drag or pinch goes on
@@ -43,7 +43,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - The labels' halo (the stroke behind the letters) is relative to the label's font: the theme's
   `.2em`, and `draw.label.strokeWidth` in em (before: disk units, so the halo was thinner on a
   small disk and thicker on a large one than the same labels' letters). The offset of the
-  `labels` layer (`bboxOval`, `bboxCenter`, `labelOffset`) is relative to the font as well.
+  `labels` layer (`bboxOval`, `bboxCenter`, `labelOffset`) is relative to the font as well, and
+  so are the placed labels' distance from their node, the free space between them and the speed
+  at which a label glides to another place (`labels-force`, `labels-placed`).
 - The filters' weights are **terms**: `filter.weights` defines the values (`subtree`,
   `importance`, `relatedness`), `filter.culling.terms` and `filter.labels.terms` say with
   which scale each one enters (a scale description such as `{ scale: 'pow', exponent: 2 }`

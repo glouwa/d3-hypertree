@@ -6,7 +6,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel, captionHalo } from './label-layer'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt } from './label-geometry'
-import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
 
@@ -24,7 +24,8 @@ export interface LabelPlacementLayerArgs extends LabelChoiceLayerArgs
     transition?:  number,
 }
 
-const MARGIN = .004
+const MARGIN = .174        // free space between labels, em of the labels' font
+const GAP = .52            // from the node to its label's box, em of the label's font
 
 // Labels placed like on a map (no simulation): every label has a list of candidate
 // positions around its node, ordered by the distance to its rest position
@@ -74,7 +75,9 @@ export class LabelPlacementLayer implements ILayer
         ()=> this.args.transition,
         ()=> this.update.data(),
         ()=> !!this.d3updatePattern && !this.args.hidden,
-        ()=> this.view.hypertree.isAnimationRunning())
+        ()=> this.view.hypertree.isAnimationRunning(),
+        ()=> false,
+        ()=> labelFont(this.view))
 
     // hidden: nothing is drawn (d3-join.ts), so nothing is placed either (the
     // placement ran on every frame for the hidden layer: 2-3 ms per frame on a phone);
@@ -96,7 +99,7 @@ export class LabelPlacementLayer implements ILayer
     }
 
     private size(n:N) { return labelSizeAt(this.view, n) }
-    private gap(n:N) { return .012 * this.size(n) }
+    private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
     // the drawn box: centered on the drawn position, scaled by the growth
     private drawnBox(n:N) : Box | undefined {
@@ -135,6 +138,7 @@ export class LabelPlacementLayer implements ILayer
     private place() : boolean {
         const labels = this.data().slice().sort((a, b)=> this.priority(b) - this.priority(a))
         const labelHeight = captionHeightOf(this.view)
+        const margin = MARGIN * labelFont(this.view)
         const boxes:Box[] = []
         const placed:N[] = []
         const last = new Map<N, string>()
@@ -148,7 +152,7 @@ export class LabelPlacementLayer implements ILayer
             if (prev) { const i = cands.findIndex(c=> c.id === prev); if (i > 0) cands.unshift(cands.splice(i, 1)[0]) }
             for (const cand of cands) {
                 const b = { x: cand.c.re, y: cand.c.im, w: W, h }
-                if (boxes.some(o=> overlapping(o, b, MARGIN))) continue
+                if (boxes.some(o=> overlapping(o, b, margin))) continue
                 boxes.push(b)
                 placed.push(n)
                 n.placedLabel = b

@@ -435,7 +435,7 @@ new hyt.Hypertree(
                     centerDistance: Term                   // of distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim): how the distance from the view's center lowers the priority (default { scale: 'pow', exponent: 2 }; null: more labels at the rim); no effect without a hyperbolic transformation
                 }
                 rings:          null | { bounds:number[], max:number[] }   // experimental: the highlight path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
-                spacing:        null | number                // experimental: the least distance between labels (the disk's radius 1): a dense part of the tree gets a few, the rest of the limit goes around; default null
+                spacing:        null | number                // experimental: the least distance between labels (em of the labels' font): a dense part of the tree gets a few, the rest of the limit goes around; default null
                 pinned:         null | ((candidates:N[], reference?:N, center?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; candidates: the visible labeled nodes, the root first, then the best first; center: the node in the center (its ancestors: the stem); default null
             }
         }

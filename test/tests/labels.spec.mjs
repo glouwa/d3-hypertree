@@ -175,9 +175,10 @@ test('filter.labels.spacing: the labels keep their distance, the limit goes to n
     await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&${S.layers(opts)}`)
     await waitForStable(page)
     const without = await labels(null)
-    // (more than the least distance without it)
+    // (more than the least distance without it; the option in em of the labels' font)
     const d = Math.min(.5, without.least * 1.6)
-    const spaced = await labels(d)
+    const font = await page.evaluate(() => harness.ht.state.labelHeight / harness.ht.args.draw.label.lineHeight)
+    const spaced = await labels(d / font)
     expect(spaced.least).toBeGreaterThanOrEqual(d - 1e-9)
     expect(spaced.count).toBe(without.count)                     // the limit filled all the same
     expect(spaced.meanR).toBeGreaterThan(without.meanR)          // with nodes farther out

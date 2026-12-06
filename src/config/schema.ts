@@ -377,8 +377,8 @@ export interface LabelChoiceOptions {
     // bounds[last]), the path nodes with the highest score first; the path keeps its
     // place before the other labels. null: no limit (docs/dev/filter/WEIGHTS-CONCEPT.md)
     rings:          LabelRings | null
-    // the least distance between two labels chosen by priority (view units: the disk's
-    // radius 1, between their nodes): taken in the order of the ranking, a candidate nearer
+    // the least distance between two labels chosen by priority (em of the labels' font,
+    // between their nodes: the same on every disk size): taken in the order of the ranking, a candidate nearer
     // to one already taken is left out and its place goes on to the next one. A dense part
     // of the tree (many children in the middle) gets a few labels, the rest of the limit
     // goes around it (2026-12-05). null: none (the ranking alone). The selected nodes, the

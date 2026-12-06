@@ -6,7 +6,7 @@ import { setClass, setStyle, attrs, styles } from '../view/dom-write'
 import { setLabelText, markHoveredLabel, captionHalo } from './label-layer'
 import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt } from './label-geometry'
 import { captionFactor } from './caption-px'
-import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { labelsWithHover, DEFAULT_MAX_LABELS } from '../filter/labels'
 
@@ -56,7 +56,8 @@ const ITERATIONS_MOVING = 8
 const ITERATIONS_SETTLED = 40
 const PULL = .25           // share of the way to the rest position per iteration
 const INWARD = .25         // weight of a push toward the center (outward pushes: 1)
-const MARGIN = .004        // free space between labels
+const MARGIN = .174        // free space between labels, em of the labels' font
+const GAP = .52            // from the node to its label's box, em of the label's font
 
 export class LabelForceLayer implements ILayer
 {
@@ -96,7 +97,8 @@ export class LabelForceLayer implements ILayer
         ()=> this.update.data(),
         ()=> !!this.d3updatePattern && !this.args.hidden,
         ()=> this.view.hypertree.isAnimationRunning(),
-        (n:N)=> this.args.highlightTransition === false && !!n.highlighted)
+        (n:N)=> this.args.highlightTransition === false && !!n.highlighted,
+        ()=> labelFont(this.view))
 
     update = {
         parent:         ()=> this.attach(),
@@ -186,7 +188,7 @@ export class LabelForceLayer implements ILayer
         const fp = n.forcepoints
         return { x: fp.x, y: fp.y, w: d.w, h: d.h }
     }
-    private gap(n:N) { return .012 * this.size(n) }
+    private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
 
     // the relaxation: labels in n.forcepoints = { x, y } (box center, view coordinates)
@@ -219,6 +221,7 @@ export class LabelForceLayer implements ILayer
             n.forcepoints = t ? { x: n.cache.re + t.dx, y: n.cache.im + t.dy } : { x: r.re, y: r.im }
         }
         const grown = labels.map(n=> this.growth(n))
+        const margin = MARGIN * labelFont(this.view)
         const boxes = labels.map(n=> this.box(n))
         const outs = labels.map(n=> outward(n, proj))
         for (let it = 0; it < iterations; it++) {
@@ -233,7 +236,7 @@ export class LabelForceLayer implements ILayer
             for (let i = 0; i < labels.length; i++)
                 for (let j = i + 1; j < labels.length; j++) {
                     const a = boxes[i], b = boxes[j]
-                    const o = overlap(a, b, MARGIN * Math.min(grown[i], grown[j]))
+                    const o = overlap(a, b, margin * Math.min(grown[i], grown[j]))
                     if (o.x <= 0 || o.y <= 0) continue
                     // along the axis of the smaller overlap, away from each other
                     const alongX = o.x < o.y
