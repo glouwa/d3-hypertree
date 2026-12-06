@@ -392,7 +392,7 @@ new hyt.Hypertree(
                 pointerRadius:  number                     // where the pointer acts: the capture circle, the clamp of drag and pinch (default .9)
             }
         }
-        filter: {                                          // which nodes are drawn and which get a label (docs/dev/FILTER-CONCEPT.md)
+        filter: {                                          // which nodes are drawn and which get a label
             weights: {                                     // the values the terms read
                 subtree:        (n)=> number               // the own weight, summed over the subtree (precalc.cullingWeight; default leaves 1, inner nodes height²)
                 importance:     null | (n, reference?)=> number   // an importance per node, not summed (the culling reads the largest in the subtree); default null
@@ -532,7 +532,7 @@ new hyt.Hypertree(
                 duration:       number                       // default 500
                 onHold:         (n:N, m:C, l:ILayer)=> void  // pressed for duration ms without moving; no click follows (default null)
             }
-            pinch: {                                         // experimental: what the two-finger pinch keeps under the fingers (docs/dev/PINCH.md)
+            pinch: {                                         // experimental: what the two-finger pinch keeps under the fingers
                 mode:           'ratio' | 'nodes' | 'points' // default 'ratio': λ by the finger distance, the midpoint's node moves along; 'nodes': the two nodes under the fingers stay under them; 'points': the two picture points (a mix of their nearest nodes)
                 anchor:         'midpoint' | 'first'         // nodes, points: the anchors' midpoint under the fingers' midpoint (default), or the first anchor exactly under the first finger
             }

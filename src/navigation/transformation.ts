@@ -4,7 +4,7 @@
 // (projection/) then maps the transformed disk onto the screen. The gestures are the
 // interaction layer's (interaction-layer.ts: it changes state.P and calls onDragλ);
 // where the pointer may act is navigation.bounds.pointerRadius
-// (docs/dev/CONFIG-TYPES.md).
+// (docs/dev/config/CONFIG-TYPES.md).
 import { N }                                     from '../data/n'
 import { T, C }                                  from '../geometry/hyperbolic-math'
 import { h2e, h2eInto, lengthDilledation }       from '../geometry/hyperbolic-math'

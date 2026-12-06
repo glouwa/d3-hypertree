@@ -3,7 +3,7 @@ import { C, maxR, translationTo, h2e } from '../../geometry/hyperbolic-math'
 import { Pinch, PinchContext, PinchFactory, dist, midpoint, nearestUnculled } from './pinch'
 
 // Mode ratio: λ × f^γ, f the finger distance over its start, γ by the fingers' start
-// distance in the disk (docs/dev/PINCH.md section 2). With γ = 1 (until 2026-12-02) the
+// distance in the disk (docs/dev/interaction/PINCH.md section 2). With γ = 1 (until 2026-12-02) the
 // nodes under the fingers ran ahead of them when the fingers started close together and
 // lagged when they started far apart (the Tree of Life's Mammalia page on a phone: the
 // exponent the exact solution of mode nodes implies was .44 at a start distance of .36

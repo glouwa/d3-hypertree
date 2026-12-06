@@ -85,7 +85,7 @@ export function playStart(ht:Hypertree) : Promise<void> {
 /**
  * The chain from the root down to n laid out for λ (top-down, each node from its parent;
  * what updateLayoutPath_ does for the preserved node, without touching P): the pinch's
- * anchors (interaction-layer.ts, docs/dev/PINCH.md).
+ * anchors (interaction-layer.ts, docs/dev/interaction/PINCH.md).
  */
 export function layoutChain(ht:Hypertree, n:N, λ:number) : void {
     const chain:N[] = []

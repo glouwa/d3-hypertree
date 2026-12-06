@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.mjs'
 
-// What a frame does while dragging (docs/dev/RENDER-AUDIT.md): at most one frame of the
+// What a frame does while dragging (docs/dev/rendering/RENDER-AUDIT.md): at most one frame of the
 // tree per browser frame (view/frame-scheduler.ts), no frames of the weight filter while
 // the button is down, positions written only when they changed (view/dom-write.ts), the
 // emojis' bitmaps made before (api.prepareImages), a drag out and back is no click.

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// filter.weights.relatedness (experimental, docs/dev/WEIGHTS-CONCEPT.md): the culling weight and the
+// filter.weights.relatedness (experimental, docs/dev/filter/WEIGHTS-CONCEPT.md): the culling weight and the
 // label score times a factor by the relation in the tree to the center node: its
 // descendants boosted (children, grandchildren), branches that leave the path to it further
 // up weakened (siblings, cousins, then sharply). filter.labels.rings: the highlight path's labels

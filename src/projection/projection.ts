@@ -1,4 +1,4 @@
-// How the hyperbolic plane appears on the screen (docs/dev/REFACTORING.md, section 4).
+// How the hyperbolic plane appears on the screen (docs/dev/architecture/REFACTORING.md, section 4).
 //
 // Layout, filter and transformation work in the Poincaré disk. A projection maps the
 // disk positions of a frame into view coordinates at the end of the pipeline, maps

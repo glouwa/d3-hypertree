@@ -6,7 +6,7 @@ import { openTree, waitForStable, S } from './helpers.mjs'
 // independently of the drawing: every point of the drawn stem, mapped back into the
 // disk, lies on the circle orthogonal to the rim through the transformed root and the
 // transformed gap point (the geodesic); until 2026-11-28 the stem ended at a point
-// below the root and was drawn mirrored (docs/dev/VIEW-ORIENTATION.md).
+// below the root and was drawn mirrored (docs/dev/projection/VIEW-ORIENTATION.md).
 
 const KINDS = ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'klein']
 const STATES = [[{ re: .3, im: .3 }, 0], [{ re: -.5, im: .2 }, 0], [{ re: .2, im: .5 }, 30], [{ re: 0, im: .6 }, 90]]

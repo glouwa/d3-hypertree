@@ -9,7 +9,7 @@
 // types are separate values (one namespace per type). After all overlays the type's
 // defaults fill what is not set (its class's static defaults: a default lives once,
 // next to the option); members the type does not know are reported.
-// (docs/dev/TYPED-OPTIONS.md)
+// (docs/dev/config/TYPED-OPTIONS.md)
 
 export interface TypedFamily {
     /** members every type has (shared across a type switch) */

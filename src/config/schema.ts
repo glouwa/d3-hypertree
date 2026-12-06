@@ -1,7 +1,7 @@
 // The configuration of a hypertree: the option types (HypertreeArgs), the core
 // defaults (coreDefaults) and what a change of an option affects (affects).
 //
-// Rules (docs/dev/REFACTORING.md, section 2):
+// Rules (docs/dev/architecture/REFACTORING.md, section 2):
 //   - a default lives exactly once, next to the definition of the option: the core
 //     options here, a layer's options in the layer class (static defaults)
 //   - resolve.ts merges the defaults and the overlays (presets, the application) into
@@ -71,7 +71,7 @@ export interface HypertreeArgs
     lang:                   LangOptions
     layout:                 LayoutOptions
     navigation:             NavigationOptions
-    // which nodes are drawn and which get a label (filter/, docs/dev/FILTER-CONCEPT.md): the
+    // which nodes are drawn and which get a label (filter/, docs/dev/filter/FILTER-CONCEPT.md): the
     // weights the terms read, the culling (its gates and its terms), the focus circle, the
     // label choice (its terms, quotas and fixed slots)
     filter: {
@@ -194,7 +194,7 @@ export interface WebGLOptions {
     // DOUBTFUL (2026-12-01, not decided): with 'all' the filter keeps choosing those layers
     // while every node is drawn, so drawn nodes may lack a label or a cell; whether 'all'
     // should bypass the filter (or keep it only for the labels) is open
-    // (docs/dev/WEBGL-RENDERER.md, GPU tree)
+    // (docs/dev/rendering/WEBGL-RENDERER.md, GPU tree)
     nodes:          WebGLNodes
 }
 
@@ -283,7 +283,7 @@ export interface BoundsOptions {
 export type Term = ScaleSpec | ((value:number)=> number) | null
 
 /**
- * The values the filters' terms read (filter/weights, docs/dev/FILTER-CONCEPT.md §3):
+ * The values the filters' terms read (filter/weights, docs/dev/filter/FILTER-CONCEPT.md §3):
  * defined once, used by the culling's and the labels' terms.
  */
 export interface WeightsOptions {
@@ -375,7 +375,7 @@ export interface LabelChoiceOptions {
     // experimental: the highlight path's labels at most max[i] in ring i of the distance from
     // the center of the view (r in the disk: ring 0 r < bounds[0], …, the last r >=
     // bounds[last]), the path nodes with the highest score first; the path keeps its
-    // place before the other labels. null: no limit (docs/dev/WEIGHTS-CONCEPT.md)
+    // place before the other labels. null: no limit (docs/dev/filter/WEIGHTS-CONCEPT.md)
     rings:          LabelRings | null
     // the least distance between two labels chosen by priority (view units: the disk's
     // radius 1, between their nodes): taken in the order of the ranking, a candidate nearer
@@ -404,7 +404,7 @@ export interface LabelRings {
 /**
  * Experimental: the relation in the tree to the center node (cache.centerNode) as a
  * factor ρ per frame (filter.weights.relatedness; the culling's and the labels' term
- * `relatedness` read it: filter/culling.ts, filter/labels.ts; docs/dev/WEIGHTS-CONCEPT.md).
+ * `relatedness` read it: filter/culling.ts, filter/labels.ts; docs/dev/filter/WEIGHTS-CONCEPT.md).
  * up: how many levels above the center node a node's branch leaves the path to it (0: the
  * center, its subtree, its ancestors); down: how far below that branch point the node
  * lies. ρ = up 0 ? below[down] (beyond the table 1) : up[up], beyond the table its last
@@ -534,7 +534,7 @@ export interface SelectionOptions {
 
 /** Holding the pointer on a node (interaction-layer.ts). */
 /**
- * The two-finger pinch (interaction-layer.ts, docs/dev/PINCH.md): what stays under the
+ * The two-finger pinch (interaction-layer.ts, docs/dev/interaction/PINCH.md): what stays under the
  * fingers. An experiment (2026-12-02): the modes can be compared, the rotation stays
  * locked in every mode.
  *   ratio:  λ × (finger distance / its start)^γ, γ by the fingers' start distance (close
@@ -754,7 +754,7 @@ export const coreDefaults = () : HypertreeArgs => ({
  * path prefix of `affects` gives its effect; an effect implies others (`implies`), the
  * closure is applied in the order of `effectOrder` (hypertree.ts applyEffects). The tree
  * is never created again: every change goes into the running one, the view stays
- * (docs/dev/LIVE-UPDATES.md).
+ * (docs/dev/architecture/LIVE-UPDATES.md).
  */
 export type Effect = 'data' | 'tree' | 'lang' | 'layout' | 'bounds' | 'layers' | 'labels' | 'start' | 'frame' | 'style' | 'none'
 

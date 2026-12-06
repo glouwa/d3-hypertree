@@ -1,4 +1,4 @@
-// Scales (docs/dev/SCALES.md): an option that maps a node to a value (a radius, a width, a
+// Scales (docs/dev/config/SCALES.md): an option that maps a node to a value (a radius, a width, a
 // factor, a color) can be a plain object instead of a function, a d3 scale of a value of the
 // node:
 //
@@ -35,7 +35,7 @@ export interface ScaleSpec {
 export const SCALE_TYPES = ['linear', 'log', 'pow', 'sqrt', 'symlog', 'sequential', 'sequentialLog', 'sequentialSqrt', 'sequentialPow', 'sequentialSymlog',
                             'diverging', 'ordinal', 'curve']
 
-/** The values of a node a scale can take as its input (docs/dev/SCALES.md). */
+/** The values of a node a scale can take as its input (docs/dev/config/SCALES.md). */
 export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'number', dynamic?:boolean, of:(n:N)=> number } } = {
     depth:         { doc: 'the node\'s depth, the root 0', type: 'integer', of: n=> n.depth },
     height:        { doc: 'the height of its subtree, a leaf 0', type: 'integer', of: n=> n.height },

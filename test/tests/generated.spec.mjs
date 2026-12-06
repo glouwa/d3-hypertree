@@ -155,7 +155,7 @@ test.describe('interaction', () => {
 test.describe('deep trees', () => {
     // Node positions are global Poincaré-disk coordinates composed from parent to
     // child, so deep nodes end up extremely close to the rim (1 − |z| ≈ 1e-8 at the
-    // end of an arm of depth 80, the clamp of the layout; docs/dev/FOCUS-ROOTED-LAYOUT.md).
+    // end of an arm of depth 80, the clamp of the layout; docs/dev/layout/FOCUS-ROOTED-LAYOUT.md).
     // Navigating down a long arm used to empty the view (the path search started from
     // a stale center, culling-path.spec.mjs); now the neighbourhood stays: the nodes
     // around the center and the links to them. Circles are no measure here: the node

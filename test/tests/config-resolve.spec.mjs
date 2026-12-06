@@ -3,7 +3,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 
 // The configuration (src/config/): the defaults and the overlays resolved into one
 // model with the provenance of every value, the merge rules, the migration of v1
-// option names, and configure() at runtime (docs/dev/REFACTORING.md, section 2).
+// option names, and configure() at runtime (docs/dev/architecture/REFACTORING.md, section 2).
 
 test('resolveModel: the defaults with the overlays applied, every value with its provenance', async ({ page }) => {
     await page.goto('harness.html?gen=data')

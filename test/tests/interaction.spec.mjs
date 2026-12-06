@@ -110,7 +110,7 @@ for (const [name, query] of configs) {
                 expectNoErrors(errors)
             })
 
-            // the pinch per interaction.pinch.mode (docs/dev/PINCH.md); ratio keeps the old scenes
+            // the pinch per interaction.pinch.mode (docs/dev/interaction/PINCH.md); ratio keeps the old scenes
             for (const mode of ['ratio', 'nodes', 'points']) test(`pinch (${mode}): fingers together zoom out, apart zoom in`, async ({ page }, testInfo) => {
                 const errors = collectErrors(page)
                 const suffix = mode === 'ratio' ? '' : '-' + mode

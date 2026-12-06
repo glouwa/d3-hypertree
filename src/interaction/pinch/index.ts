@@ -7,7 +7,7 @@ import { pointsPinch }        from './points'
 
 export type { Pinch, PinchContext, PinchFactory } from './pinch'
 
-// interaction.pinch.mode → its variant (one file each in this folder; docs/dev/PINCH.md)
+// interaction.pinch.mode → its variant (one file each in this folder; docs/dev/interaction/PINCH.md)
 const VARIANTS : Record<PinchOptions['mode'], PinchFactory> = {
     ratio:  ratioPinch,
     nodes:  nodesPinch,

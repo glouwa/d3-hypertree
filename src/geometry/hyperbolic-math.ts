@@ -172,7 +172,7 @@ export function e2h(t:T, z:C) : C
     return h2e(makeT(Cneg(CmulC(Ccon(t.θ), t.P)), Ccon(t.θ)), z)
 }
 
-// --- the hyperboloid model (docs/dev/PINCH.md section 3): a disk point as a vector
+// --- the hyperboloid model (docs/dev/interaction/PINCH.md section 3): a disk point as a vector
 // (x, y, t) with ⟨X, X⟩ = x² + y² − t² = −1. Isometries are linear there, so a normalized
 // linear combination of points is a hyperbolic barycenter that moves with the points.
 export type Hyperboloid = [number, number, number]

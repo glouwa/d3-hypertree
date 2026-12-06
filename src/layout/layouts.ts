@@ -89,7 +89,7 @@ export function layoutSpiral(root, λ = .3, o:SpiralOptions = SPIRAL_DEFAULTS)
 // The tidy tree of Buchheim, Jünger and Leipert ("Improving Walker's Algorithm to Run
 // in Linear Time", Graph Drawing 2002, LNCS 2528, 344–353; Reingold–Tilford for
 // n-ary trees in O(n), as d3.tree implements it), radial and hyperbolic
-// (docs/dev/MORE-LAYOUT.md):
+// (docs/dev/layout/MORE-LAYOUT.md):
 //
 // - the tidy algorithm gives every node its angle (layout.tidyθ): the leaves in their
 //   order around the root wedge (layout.rootWedge), every parent centered over its

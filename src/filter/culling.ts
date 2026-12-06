@@ -157,7 +157,7 @@ function jumpDown(hideAts:number[], n:number, target:number, alpha:number) : num
 // During a gesture (a finger or the mouse button down, a wheel burst) the filter asks
 // for no frames: the gesture's frames take its steps, the frame after the gesture
 // settles the rest. Its own frames were up to a fifth of a drag's frames, each a full
-// frame (docs/dev/RENDER-AUDIT.md, finding 3).
+// frame (docs/dev/rendering/RENDER-AUDIT.md, finding 3).
 //
 // When the view stands still (no drag, pinch, wheel or animation: nothing else draws),
 // the remaining steps run at once without drawing, as settleMagic before the first
@@ -180,7 +180,7 @@ function settle(ud:IUnitDisk) {
 }
 
 // Experimental: the relation in the tree to the center node (filter.relatedness,
-// docs/dev/WEIGHTS-CONCEPT.md). up: how many levels above the center node the node's
+// docs/dev/filter/WEIGHTS-CONCEPT.md). up: how many levels above the center node the node's
 // branch leaves the path; down: how far below that branch point it lies. The path's nodes
 // (ancestors of the center, and the center) are 1; the center's subtree by `below`, the
 // other branches by `up` (beyond its table × `beyond` per level). Set on the node in the

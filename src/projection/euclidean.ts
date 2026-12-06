@@ -3,7 +3,7 @@ import { ArcCurvature, ViewBox }      from './projection'
 import { MappedProjection, ViewPos, wideViewBox } from './mapped'
 import { toHalfPlane, viewToDisk, viewScale } from '../geometry/cayley'
 
-// Closed-form maps of the Poincaré disk into the plane (docs/dev/GLATZHOFER-TRANSFORMATION.md
+// Closed-form maps of the Poincaré disk into the plane (docs/dev/projection/GLATZHOFER-TRANSFORMATION.md
 // lists them with the others). All keep layout, filter and navigation in the disk;
 // MappedProjection (mapped.ts) draws them.
 //
@@ -14,7 +14,7 @@ import { toHalfPlane, viewToDisk, viewScale } from '../geometry/cayley'
 //                                                small areas, saturating toward π (a bounded map
 //                                                cannot keep the infinite area); the center
 //                                                magnified 2×, the rim compressed (the Poincaré
-//                                                disk is πr² = πH/(H+4π)): docs/dev/EQUAL-AREA-PROJECTION.md
+//                                                disk is πr² = πH/(H+4π)): docs/dev/projection/EQUAL-AREA-PROJECTION.md
 //     'equidistant'  f = tanh(artanh(r)/2)      hyperbolic distance from the center halved, then
 //                                                bounded: more context near the rim than the disk
 //     'gans'         f = 2r/(1−r²) / 4          the orthographic image of the hyperboloid;

@@ -1,6 +1,6 @@
 // The values of function options in an overlay written as JSON (a stack entry of a
 // URL or a file): a constant, "@name" (a named value), a scale (the library's description,
-// { scale, input, domain, range, … }, docs/dev/SCALES.md: it stays as it is, the library
+// { scale, input, domain, range, … }, docs/dev/config/SCALES.md: it stays as it is, the library
 // builds its function), or own source (a function expression as text). resolveNamed turns
 // the others into functions.
 // Part of the entry d3-hypertree/meta. (Until 2026-11-30 in playground/options.js; until

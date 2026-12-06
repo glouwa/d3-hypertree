@@ -5,7 +5,7 @@
 // and the style recalculation they cause took about a quarter of a frame on a phone.
 // A frame where the view did not move (a frame of the weight filter, the detail frame
 // after a gesture) wrote every position again with the value it had: up to 99 % of its
-// writes (docs/dev/RENDER-AUDIT.md, finding 4). The value last written is kept on the
+// writes (docs/dev/rendering/RENDER-AUDIT.md, finding 4). The value last written is kept on the
 // element (an expando per class, property or attribute); a value set elsewhere (CSS,
 // create, a direct setAttribute) is not known, so the first call writes. An attribute
 // written here must not be written by other means afterwards.

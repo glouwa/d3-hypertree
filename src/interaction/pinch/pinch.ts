@@ -5,7 +5,7 @@ import { Hypertree }          from '../../hypertree'
 import { Transformation }     from '../../navigation/transformation'
 import { PinchOptions }       from '../../config/schema'
 
-// The pinch variants (interaction.pinch.mode, docs/dev/PINCH.md): one file each in this
+// The pinch variants (interaction.pinch.mode, docs/dev/interaction/PINCH.md): one file each in this
 // folder, created by createPinch (index.ts) when the second finger touches. The
 // interaction layer keeps the fingers' traces and hands the two latest points to the
 // variant on every move; the variant changes the transformation's λ and P.

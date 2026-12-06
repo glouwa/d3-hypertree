@@ -5,7 +5,7 @@ import { AnchorPinch, PinchAnchor } from './anchor-pinch'
 
 // Mode points: the anchor under each finger is the touched point itself, as a mix of its
 // three nearest nodes in layout coordinates (the hyperboloid barycenter with weights fixed
-// at the touch; docs/dev/PINCH.md sections 2 and 3). Degenerate (three nodes near one
+// at the touch; docs/dev/interaction/PINCH.md sections 2 and 3). Degenerate (three nodes near one
 // line, the point far outside their triangle): the point as a rigid offset from its
 // nearest node. Fewer than three visible nodes: the nearest node, as mode nodes.
 

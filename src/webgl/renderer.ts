@@ -1,4 +1,4 @@
-// The WebGL renderer (view.renderer 'webgl', docs/dev/WEBGL-RENDERER.md): one canvas under
+// The WebGL renderer (view.renderer 'webgl', docs/dev/rendering/WEBGL-RENDERER.md): one canvas under
 // the tree's svg, one WebGL2 context for the whole layer stack. The layers that can draw
 // themselves here (ILayer.drawGL: the background, cells, links, paths, the stem, nodes,
 // emoji disks and emojis) do so in their order, every frame; the others (labels, the

@@ -4,7 +4,7 @@ import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle } from './bend'
 import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'
 
-// The compressed half-plane (docs/dev/GLATZHOFER-TRANSFORMATION.md, candidate A): the
+// The compressed half-plane (docs/dev/projection/GLATZHOFER-TRANSFORMATION.md, candidate A): the
 // Cayley map to the upper half-plane (geometry/cayley.ts), then a compression of the
 // half-plane into a rectangle
 //

@@ -1,4 +1,4 @@
-// The layer types and the default layer stack (docs/dev/REFACTORING.md, section 2.2).
+// The layer types and the default layer stack (docs/dev/architecture/REFACTORING.md, section 2.2).
 //
 // A layer is data: { type, name, data, options } (LayerSpec, config/schema.ts). The
 // type names a LayerType here; its defaults (in the layer class) are merged with the

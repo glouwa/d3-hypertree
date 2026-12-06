@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // The compressed half-plane (view.projection 'glatzhofer', projection/glatzhofer.ts,
-// docs/dev/GLATZHOFER-TRANSFORMATION.md candidate A): the Cayley half-plane squeezed
+// docs/dev/projection/GLATZHOFER-TRANSFORMATION.md candidate A): the Cayley half-plane squeezed
 // into the rectangle x ∈ ±A, y ∈ ±1 (A the aspect ratio of the drawn box) by
 // Y = y/(1+y), X = (A/2)·tanh(2x/(A(1+y)²)). The rim is the top edge; the other edges
 // are the gap of the root wedge, which no node reaches. Layout, filter and

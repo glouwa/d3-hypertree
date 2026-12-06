@@ -6,7 +6,7 @@ import { FrameReason } from './layer'
 // frame callback (beforeFrame, in order), then one frame is drawn for the strongest
 // reason asked for (request). Until 2026-11-30 each had its own requestAnimationFrame
 // and drew: two of them in one browser frame drew the tree twice, the first drawing was
-// never seen (docs/dev/RENDER-AUDIT.md, finding 3).
+// never seen (docs/dev/rendering/RENDER-AUDIT.md, finding 3).
 //
 // The synchronous ht.update.* stay (configure, tests, applications); a frame drawn so
 // covers what was asked for before it (covered).

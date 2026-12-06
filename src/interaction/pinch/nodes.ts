@@ -3,7 +3,7 @@ import { PinchContext, PinchFactory, nearestUnculled } from './pinch'
 import { AnchorPinch, PinchAnchor } from './anchor-pinch'
 
 // Mode nodes: the anchor under each finger is the node nearest to it at the touch (the
-// visible node whose voronoi cell the finger is in). docs/dev/PINCH.md section 2.
+// visible node whose voronoi cell the finger is in). docs/dev/interaction/PINCH.md section 2.
 
 /** The node anchor under the disk point m, or null without visible nodes. */
 export function nodeAnchor(ctx:PinchContext, m:C) : PinchAnchor | null {

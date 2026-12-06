@@ -8,7 +8,7 @@ import { Projection, ArcCurvature, ViewBox, Growth } from './projection'
 // decorator turns the inner projection's view by the difference, a rotation R by 0,
 // ±90° or 180° (never a mirror: a mirror reverses the order of the children and the
 // sweep of the arcs). It is the one place that knows about the turn
-// (docs/dev/VIEW-ORIENTATION.md):
+// (docs/dev/projection/VIEW-ORIENTATION.md):
 //   - positions: the inner view position rotated (project, toView); the pointer
 //     unrotated before the inner map (toDisk)
 //   - paths (geodesic): the inner's path for the unrotated endpoints, its coordinates

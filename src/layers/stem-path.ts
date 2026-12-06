@@ -13,7 +13,7 @@ import { ArcCurvature } from '../projection/projection'
 // Until 2026-11-28 each projection approximated the stem (the point straight below
 // the root, the fixed gap point of the view, the half-plane's vertical ray), right
 // only when the transformation fixed g; the stem layer drew it with the mirrored
-// curvature (then '+', now −1), which hid the error (docs/dev/VIEW-ORIENTATION.md).
+// curvature (then '+', now −1), which hid the error (docs/dev/projection/VIEW-ORIENTATION.md).
 
 const STEP = .12            // hyperbolic distance between samples (artanh units × 2)
 const MAX_STEPS = 160       // artanh(1 − 1e-9) / STEP ≈ 90: the rim is reached well before

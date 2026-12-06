@@ -6,7 +6,7 @@ import { openTree, S } from './helpers.mjs'
 // would pass the roundtrip and curvature tests (both are invariant under a mirror of
 // the whole map) and show the tree mirrored, the children in the reverse order.
 // And where the root wedge's gap (the stem, the direction g of the disk) and the rim
-// point opposite land: docs/dev/VIEW-ORIENTATION.md.
+// point opposite land: docs/dev/projection/VIEW-ORIENTATION.md.
 
 const KINDS = ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'half-band',
                'klein', 'equal-area', 'equidistant', 'gans', 'stretch', 'squircle', 'sector']

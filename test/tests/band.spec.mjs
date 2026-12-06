@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // The band (strip) model (view.projection 'band', projection/band.ts,
-// docs/dev/GLATZHOFER-TRANSFORMATION.md candidate B): the Cayley half-plane under the
+// docs/dev/projection/GLATZHOFER-TRANSFORMATION.md candidate B): the Cayley half-plane under the
 // complex logarithm, a horizontal strip y ∈ ±1 with the rim on its top and bottom
 // edges, the gap of the root wedge at the left end, the stem along the axis. Conformal;
 // the box shows x ∈ ±A. Layout, filter and transformation stay in the disk.

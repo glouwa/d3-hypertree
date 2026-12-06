@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// The filters' terms (2026-12-05, docs/dev/FILTER-CONCEPT.md §4): filter.weights defines the
+// The filters' terms (2026-12-05, docs/dev/filter/FILTER-CONCEPT.md §4): filter.weights defines the
 // values, filter.culling.terms and filter.labels.terms the scale each enters with; the product
 // of the terms is the weight the culling compares and the priority the labels are ranked by.
 const COUNT = { visibleNodes: { min: 80, max: 160 } }

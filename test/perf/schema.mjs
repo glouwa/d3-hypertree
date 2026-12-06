@@ -114,7 +114,7 @@ export const FEATURES = {
     straightLinks:    { layers: { options: { 'link-arcs': { curvature: 0 }, 'path-arcs': { curvature: 0 } } } },
     noNodes:          { layers: { options: { nodes: { hidden: true } } } },
     noLinks:          { layers: { options: { 'link-arcs': { hidden: true } } } },
-    // the WebGL renderer (view.renderer, docs/dev/WEBGL-RENDERER.md; 2026-12-02): the
+    // the WebGL renderer (view.renderer, docs/dev/rendering/WEBGL-RENDERER.md; 2026-12-02): the
     // filtered nodes on the canvas, and the whole tree on the GPU
     webgl:            { query: stack(own('webgl', { view: { renderer: 'webgl' } })) },
     webglAll:         { query: stack(own('webgl all', { view: { renderer: 'webgl', webgl: { nodes: 'all' } } })) },

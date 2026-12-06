@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.mjs'
 
-// Live updates (docs/dev/LIVE-UPDATES.md): every change goes into the running tree, the
+// Live updates (docs/dev/architecture/LIVE-UPDATES.md): every change goes into the running tree, the
 // tree is never created again. An effect implies others (config/schema.ts implies); after
 // a change the tree equals a fresh one with the same configuration: the weights, the zoom
 // bounds, the positions at the same λ.

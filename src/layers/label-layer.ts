@@ -254,7 +254,7 @@ export class LabelLayer implements ILayer
  * font, and then reused as an <image>.
  *
  * Making a bitmap is expensive (the canvas encoded as a PNG: 100 to 400 ms on a slow
- * phone); one made inside a frame stopped a drag for that long (docs/dev/RENDER-AUDIT.md,
+ * phone); one made inside a frame stopped a drag for that long (docs/dev/rendering/RENDER-AUDIT.md,
  * finding 1). So they are made before: prepareTextImages (Hypertree api.prepareImages,
  * e.g. behind the loading screen) encodes them asynchronously (canvas.toBlob, off the
  * main thread); textImage makes one in the frame only for a text nobody prepared.

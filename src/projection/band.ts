@@ -4,7 +4,7 @@ import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle } from './bend'
 import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'
 
-// The band (strip) model (docs/dev/GLATZHOFER-TRANSFORMATION.md, candidate B): the
+// The band (strip) model (docs/dev/projection/GLATZHOFER-TRANSFORMATION.md, candidate B): the
 // Cayley map to the half-plane (geometry/cayley.ts), then the complex logarithm
 //
 //   ξ = log w = ln|w| + i·arg w,   0 < arg w < π

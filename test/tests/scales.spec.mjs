@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// Scales (config/scale.ts, docs/dev/SCALES.md): an option that maps a node to a value as a
+// Scales (config/scale.ts, docs/dev/config/SCALES.md): an option that maps a node to a value as a
 // d3 scale of a value of the node, built with d3-scale itself; the function keeps its spec.
 
 test('a scale for draw.node.r: the function d3 computes, with its spec; a partial overlay changes a part', async ({ page }) => {
