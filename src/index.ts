@@ -49,7 +49,7 @@ export { D3UpdatePattern }           from './view/d3-join'
 export type { D3UpdatePatternArgs }  from './view/d3-join'
 export { voronoiLayout }             from './filter/voronoi'
 export { labelsWithHover, labelsFor, labelWeight, labelPriority, DEFAULT_MAX_LABELS } from './filter/labels'
-export { bboxCenter, bboxOval, labelOffset, sizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
+export { bboxCenter, bboxOval, labelOffset, labelFont, sizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
 
 import * as cell from './layers/cell-layer'
 import * as arc  from './layers/link-layer'

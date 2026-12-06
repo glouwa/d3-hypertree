@@ -34,13 +34,14 @@ export interface LabelLayerArgs extends LabelChoiceLayerArgs
 
 /**
  * The halo width of a text label (draw.label.strokeWidth: a number, a function of the node, or
- * null for the theme's CSS), as the inline stroke-width every label layer writes; undefined:
- * none written (the CSS decides).
+ * null for the theme's CSS), as the inline stroke-width every label layer writes, in em of the
+ * label's font (the halo keeps its share of the letters whatever the disk's size on the
+ * screen); undefined: none written (the CSS decides).
  */
 export function captionHalo(view:LayerContext, d:N) : string | undefined {
     const h = view.model.draw.label.strokeWidth
     const v = typeof h === 'function' ? h(d) : h
-    return v === null || v === undefined ? undefined : String(v)
+    return v === null || v === undefined ? undefined : v + 'em'
 }
 
 // Labels at their node (option kind 'text') or emojis (kind 'emoji'), without placement

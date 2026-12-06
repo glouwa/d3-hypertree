@@ -45,7 +45,7 @@ $nodeStroke:    #90caf9;
             fill: #b5b5b5;
             paint-order:stroke;
             stroke: rgba(#000, 1);
-            stroke-width: .005;
+            stroke-width: .2em;       // relative to the label's font: the same on every disk size
             font-weight: 400;
             //stroke-linecap: butt;
             //stroke-linejoin: miter;

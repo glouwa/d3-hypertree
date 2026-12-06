@@ -45,7 +45,7 @@ $nodeStroke:    #90caf9;
         .caption {  
             paint-order:stroke;
             stroke: rgba(#fff, .7);
-            stroke-width: .005;
+            stroke-width: .2em;       // relative to the label's font: the same on every disk size
             stroke-linecap: butt;
             stroke-linejoin: miter;
             font-weight: 300;

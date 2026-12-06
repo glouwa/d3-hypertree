@@ -463,7 +463,7 @@ new hyt.Hypertree(
                 fontSize:       string | (n, css)=> string // the font size as a CSS size ('12px' default, '0.9rem', '1.2em'), the same in every projection; a function per node (some labels larger; css.var(name, fallback): a CSS variable of the tree's element as a number)
                 lineHeight:     number                     // a label line's height = lineHeight × the font (the measured height: ht.state.labelHeight)
                 shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
-                strokeWidth:    number | (n)=> number | null // the labels' halo width (the stroke behind the letters) in disk units (default null: the theme's CSS, .005)
+                strokeWidth:    number | (n)=> number | null // the labels' halo width (the stroke behind the letters) in em of the label's font (default null: the theme's CSS, .2em)
             }
             stem: {
                 range:          number | null              // the stem's end at most this share of the rim's half width from the middle, then it stays (default null: free; 0: always the middle)

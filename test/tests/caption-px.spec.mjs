@@ -35,6 +35,31 @@ test('label.fontSize: a label has that size on the screen; kept when the element
     expectNoErrors(errors)
 })
 
+test('the labels\' halo is relative to their font: the same share on a smaller disk; draw.label.strokeWidth in em', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ label: { fontSize: '14px' } })}`)
+    await page.waitForTimeout(200)
+    // the halo's width on the screen over the font's (both in the caption's units)
+    const share = () => page.evaluate(() => {
+        const t = document.querySelector('text.caption'), cs = getComputedStyle(t)
+        return { share: parseFloat(cs.strokeWidth) / parseFloat(cs.fontSize), inline: t.style.strokeWidth }
+    })
+    const a = await share()
+    expect(a.share).toBeCloseTo(.2, 3)                          // the theme's .2em
+    await page.evaluate(() => {
+        const e = document.getElementById('tree'), svg = document.querySelector('.unitDisc').ownerSVGElement
+        e.style.width = '450px'; e.style.height = '450px'
+        svg.style.width = '450px'; svg.style.height = '450px'
+    })
+    await page.waitForTimeout(400)
+    expect((await share()).share).toBeCloseTo(.2, 3)
+    await page.evaluate(() => harness.ht.configure({ draw: { label: { strokeWidth: .3 } } }))
+    const b = await share()
+    expect(b.inline).toBe('0.3em')
+    expect(b.share).toBeCloseTo(.3, 3)
+    expectNoErrors(errors)
+})
+
 test('emojis keep their size on the screen when the element is resized (their bitmaps follow the font)', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=nTree&depth=3&childs=3&labels=1&icons=1')

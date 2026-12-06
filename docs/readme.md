@@ -435,7 +435,7 @@ scale)` build such functions for single options.
 | projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
 | layers | `layerTypes`, `defaultLayers`, `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
-| labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `DEFAULT_MAX_LABELS`, `bboxCenter`, `bboxOval`, `labelOffset`, `sizeAt`, `labelSizeAt`, `rimScale` |
+| labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `DEFAULT_MAX_LABELS`, `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
 | types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction` |
 
 This list is the whole public API: `src/index.ts` exports these names and nothing

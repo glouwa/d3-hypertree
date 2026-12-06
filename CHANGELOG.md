@@ -40,6 +40,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- The labels' halo (the stroke behind the letters) is relative to the label's font: the theme's
+  `.2em`, and `draw.label.strokeWidth` in em (before: disk units, so the halo was thinner on a
+  small disk and thicker on a large one than the same labels' letters). The offset of the
+  `labels` layer (`bboxOval`, `bboxCenter`, `labelOffset`) is relative to the font as well.
 - The filters' weights are **terms**: `filter.weights` defines the values (`subtree`,
   `importance`, `relatedness`), `filter.culling.terms` and `filter.labels.terms` say with
   which scale each one enters (a scale description such as `{ scale: 'pow', exponent: 2 }`

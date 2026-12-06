@@ -63,24 +63,40 @@ export function labelSizeAt(ctx:LayerContext, d:N) : number {
 // offsets (delta) are measured at the damped scale: factor for the actual rim scale
 export const offsetFactor = (ctx:LayerContext, d:N)=> rimScale(ctx, d) / dampedDiskScale(d)
 
-/** The offset that centers a label (its measured width precalc[cacheId]) on its node. */
-export var bboxCenter = (d:N, cacheId = 'labelslen')=> {
+// the box of bboxCenter / bboxOval in em of the label's font: its height and the room left and
+// right / above and below (relative to the font, so a label keeps its offset on every disk size)
+const BOX_H = 1.12, BOX_PAD_LR = 2, BOX_PAD_TB = .5
+// without a font given: the box in disk units (BOX_* at a font of .04 disk units)
+const NO_FONT = .04
+
+/** The font of the labels in disk units (the label height over draw.label.lineHeight). */
+export const labelFont = (ctx:LayerContext) : number => labelHeight(ctx) / ctx.model.draw.label.lineHeight
+
+/**
+ * The offset that centers a label (its measured width precalc[cacheId]) on its node. font: the
+ * labels' font in disk units (labelFont); without it a fixed one (.04).
+ */
+export var bboxCenter = (d:N, cacheId = 'labelslen', font?:number)=> {
     var w = d.precalc[cacheId]
-    var h = .045
+    var h = BOX_H * (font || NO_FONT)
     console.assert(w)
     return { re:-w/2, im:h/3 }
 }
 
-/** The offset that puts a label's box beside its node, on the side away from the center. */
-export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined)=> {
+/**
+ * The offset that puts a label's box beside its node, on the side away from the center.
+ * font: the labels' font in disk units (labelFont); without it a fixed one (.04).
+ */
+export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined, font?:number)=> {
     var w = d.precalc[cacheId]
-    var h = .045
+    const em = font || NO_FONT
+    var h = BOX_H * em
     console.assert(w)
     // (the angle of the node in the view from its position: n.cachep has no θ in the disk since 2026-12-05)
     const θ = θn ? θn.θ : Math.atan2(d.cache.im, d.cache.re)
     const result = {
-        re:(paddingLeftRight/2 + w/2) * Math.cos(θ) - w/2,
-        im:(paddingTopBottom/2 + h/2) * Math.sin(θ) + h/3
+        re:(BOX_PAD_LR * em/2 + w/2) * Math.cos(θ) - w/2,
+        im:(BOX_PAD_TB * em/2 + h/2) * Math.sin(θ) + h/3
     }
     console.assert(!!result.re)
     return result
@@ -89,7 +105,7 @@ export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined)=> {
 /** The offset of a label from its node: outward by the node radius, then its box beside the node. */
 export function labelOffset(ctx:LayerContext, d:N, cacheId = 'labelslen') : C {
     const r = ctx.model.draw.node.r(ctx.unitdisk, d) * d.distScale * 1.5
-    return CaddC(CptoCk({ θ: Math.atan2(d.cache.im, d.cache.re), r }), bboxOval(d, cacheId))
+    return CaddC(CptoCk({ θ: Math.atan2(d.cache.im, d.cache.re), r }), bboxOval(d, cacheId, undefined, labelFont(ctx)))
 }
 
 /** The direction away from the center (unit vector, view coordinates). */

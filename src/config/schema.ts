@@ -472,8 +472,8 @@ export interface LabelOptions {
     lineHeight:     number
     shrinkAtRim:    ShrinkAtRim                      // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
     // the width of the labels' halo, the stroke behind their letters (paint-order: stroke;
-    // its color is the theme's .caption stroke), in disk units, or a function per node;
-    // scaled with the label (shrinkAtRim). null: the theme's CSS decides (.005)
+    // its color is the theme's .caption stroke), in em of the label's font, or a function per
+    // node; scaled with the label (shrinkAtRim). null: the theme's CSS decides (.2em)
     strokeWidth:    number | ((n:N)=> number) | null
 }
 
