@@ -10,6 +10,12 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
     // of ht.state.labelHeight), times the rim factor (draw.label.shrinkAtRim) where it is
     r?:         number | ((ctx:LayerContext)=> number),
     transition?:  number,       // ms of the way from the old to the new highlighted node (0: it jumps)
+    // 'live': it moves with the view in every frame; 'settled': hidden while the view moves (a
+    // drag, a pinch, the wheel, a glide, an animation); when the view rests it appears where it
+    // was and moves along the tree to the highlighted node (transition). Every move of the disk
+    // rasters the svg again with all its labels (on a phone ~20 ms of the main thread per frame,
+    // measured 2026-12-05)
+    update?:     'live' | 'settled',
     // the colors, lambdas of the highlighted node (undefined: the theme's, class
     // highlight-marker)
     fill?:      (n:N)=> any,
@@ -38,6 +44,7 @@ export class HighlightMarkerLayer implements ILayer
             className:  'highlight-marker',
             r:          .012,
             transition:   250,
+            update:     'live',
             fill:       n=> undefined,
             stroke:     n=> undefined,
         }),
@@ -73,7 +80,7 @@ export class HighlightMarkerLayer implements ILayer
         const g = this.view.parent.append('g').attr('class', this.name).node() as SVGGElement
         this.circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle') as SVGCircleElement
         this.circle.setAttribute('class', this.args.className)
-        this.circle.style.display = 'none'
+        setStyle(this.circle, 'display', 'none')
         g.appendChild(this.circle)
     }
 
@@ -143,11 +150,18 @@ export class HighlightMarkerLayer implements ILayer
         const c = this.circle
         if (!c) return
         const n = this.view.hypertree.highlighted
+        // update 'settled': hidden while the view moves (once: no more writes); its target stays
+        // the node it was at, so when the view rests it goes on from there to the highlighted
+        // node, along the tree (retarget below; the user, 2026-12-05)
+        if (this.args.update === 'settled' && this.view.hypertree.isAnimationRunning()) {
+            setStyle(c, 'display', 'none')
+            return
+        }
         if (n !== this.target) this.retarget(n)
-        if (!this.target || this.hidden()) { c.style.display = 'none'; return }
+        if (!this.target || this.hidden()) { setStyle(c, 'display', 'none'); return }
         const at = this.at(this.ease(this.progress()))
         const ca = at.a.cache, cb = at.b.cache
-        if (!ca || !cb || !isFinite(ca.re) || !isFinite(cb.re)) { c.style.display = 'none'; return }
+        if (!ca || !cb || !isFinite(ca.re) || !isFinite(cb.re)) { setStyle(c, 'display', 'none'); return }
         const x = ca.re + (cb.re - ca.re) * at.f, y = ca.im + (cb.im - ca.im) * at.f
         const k = rimScale(this.view, at.a) + (rimScale(this.view, at.b) - rimScale(this.view, at.a)) * at.f
         c.setAttribute('cx', String(x))
@@ -156,7 +170,7 @@ export class HighlightMarkerLayer implements ILayer
         c.setAttribute('r', String(r * k))
         setStyle(c, 'fill', this.args.fill(this.target))
         setStyle(c, 'stroke', this.args.stroke(this.target))
-        c.style.display = ''
+        setStyle(c, 'display', null)
         if (this.progress() < 1) this.animate()
     }
 

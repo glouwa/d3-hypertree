@@ -159,6 +159,31 @@ test('rootLabel: the root always has its label, first in maxLabels', async ({ pa
     expect((await labelled()).length).toBe(2)                       // still the limit: the root and the highlighted node
 })
 
+// filter.labels.spacing (2026-12-05): no two labels of the ranking nearer than the spacing; the
+// limit is filled with nodes farther out instead
+test('filter.labels.spacing: the labels keep their distance, the limit goes to nodes farther out', async ({ page }) => {
+    const errors = collectErrors(page)
+    const labels = (spacing) => page.evaluate(async spacing => {
+        harness.ht.configure({ filter: { labels: { spacing } } })
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const ns = [...document.querySelectorAll('[id="labels-force"] text')].map(t => t.__data__).filter(n => n && n.parent)
+        let least = Infinity
+        for (const a of ns) for (const b of ns) if (a !== b) least = Math.min(least, Math.hypot(a.cache.re - b.cache.re, a.cache.im - b.cache.im))
+        return { count: ns.length, least, meanR: ns.reduce((s, n) => s + Math.hypot(n.cache.re, n.cache.im), 0) / ns.length }
+    }, spacing)
+    const opts = { 'labels-force': { hidden: false, hideOnDrag: false, maxLabels: 12, transition: 0 } }
+    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&${S.layers(opts)}`)
+    await waitForStable(page)
+    const without = await labels(null)
+    // (more than the least distance without it)
+    const d = Math.min(.5, without.least * 1.6)
+    const spaced = await labels(d)
+    expect(spaced.least).toBeGreaterThanOrEqual(d - 1e-9)
+    expect(spaced.count).toBe(without.count)                     // the limit filled all the same
+    expect(spaced.meanR).toBeGreaterThan(without.meanR)          // with nodes farther out
+    expectNoErrors(errors)
+})
+
 // selectionLabels (labels-force, 2026-12-05): the selected nodes' labels first in maxLabels,
 // drawn like the highlighted label, the text and the box's border in the selection's color
 test('selectionLabels: the selected nodes\' labels first, with the highlighted label\'s box in the selection\'s color', async ({ page }) => {

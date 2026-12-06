@@ -377,6 +377,15 @@ export interface LabelChoiceOptions {
     // bounds[last]), the path nodes with the highest score first; the path keeps its
     // place before the other labels. null: no limit (docs/dev/WEIGHTS-CONCEPT.md)
     rings:          LabelRings | null
+    // the least distance between two labels chosen by priority (view units: the disk's
+    // radius 1, between their nodes): taken in the order of the ranking, a candidate nearer
+    // to one already taken is left out and its place goes on to the next one. A dense part
+    // of the tree (many children in the middle) gets a few labels, the rest of the limit
+    // goes around it (2026-12-05). null: none (the ranking alone). The selected nodes, the
+    // root and the highlighted node always have their label; the pinned nodes keep the
+    // distance from each other (the application's first one always stays); the highlight path
+    // (nearest first) and then the others keep it from every label placed before them.
+    spacing:        number | null
     // the nodes that always get a label (like the root and the highlighted node; they count in
     // maxLabels): chosen by the application from the candidates of the frame (the visible
     // nodes with a label, the root first, then by label priority, the best first; since
@@ -657,6 +666,7 @@ export const coreDefaults = () : HypertreeArgs => ({
                 centerDistance: { scale: 'pow', exponent: 2 },
             },
             rings:          null,
+            spacing:        null,
             pinned:         null,
         },
     },

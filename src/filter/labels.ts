@@ -85,11 +85,28 @@ export function labelsFor(ud:IUnitDisk, max:number|undefined) : N[] {
     if (!list) {
         const r = labelRanking(ud)
         const n = Math.max(0, r.root ? m - 1 : m)
-        const nearest = r.others.length > n ? ranked(ud, r).slice(0, n) : r.others
+        const d = ud.args.model.filter.labels.spacing
+        const nearest = d > 0 ? spaced(ranked(ud, r), n, d) : r.others.length > n ? ranked(ud, r).slice(0, n) : r.others
         list = cache.labelsByMax[m] = r.root ? [r.root, ...nearest] : nearest
         if (m === DEFAULT_MAX_LABELS) cache.labels = list
     }
     return list
+}
+
+// filter.labels.spacing: at most n of the ranked nodes, in their order, each at least d (view
+// units) from every one taken before. (A prefix for a larger n: the same choice goes on.)
+function spaced(list:N[], n:number, d:number) : N[] {
+    const out:N[] = [], d2 = d * d
+    for (let i = 0; i < list.length && out.length < n; i++) {
+        const p = list[i].cache
+        let free = true
+        for (let k = 0; k < out.length; k++) {
+            const q = out[k].cache, dx = p.re - q.re, dy = p.im - q.im
+            if (dx * dx + dy * dy < d2) { free = false; break }
+        }
+        if (free) out.push(list[i])
+    }
+    return out
 }
 
 /**
@@ -138,13 +155,37 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
     // (visible, with a label, not labelOnHover; the ranking's root first, then the others
     // by priority, since 2026-12-02; before in the walk's order), after the root and the
     // highlighted node
+    // filter.labels.spacing: the pinned nodes keep that distance from each other (in the
+    // application's order: its first, e.g. the strongest fork, always stays); the path and then
+    // the others by priority keep it from every label placed before them (the selected
+    // nodes, the root, the highlighted node, the pinned ones included). One too near is left
+    // out, its place goes on.
+    const d = ud.args.model.filter.labels.spacing, d2 = d > 0 ? d * d : 0
+    const placed:N[] = []
+    const room = (n:N)=> {
+        if (!d2) return true
+        const p = n.cache
+        for (let k = 0; k < placed.length; k++) {
+            const q = placed[k].cache, dx = p.re - q.re, dy = p.im - q.im
+            if (dx * dx + dy * dy < d2) return false
+        }
+        placed.push(n)
+        return true
+    }
+    // up to limit of the nodes, in their order, each with room (spacing)
+    const take = (nodes:N[], limit:number) : N[] => {
+        const out:N[] = []
+        for (let i = 0; i < nodes.length && out.length < limit; i++) if (room(nodes[i])) out.push(nodes[i])
+        return out
+    }
     let pinned:N[] = []
     if (pinnedOf) {
         const rk = labelRanking(ud)
         const candidates = (rk.root ? [rk.root, ...ranked(ud, rk)] : ranked(ud, rk)).filter(n=> !root.includes(n) && !highlight.includes(n) && !selected.includes(n))
-        pinned = pinnedOf(candidates, ud.cache.relReference, ud.cache.centerNode)
-            .slice(0, Math.max(0, max - selected.length - root.length - highlight.length))
+        pinned = take(pinnedOf(candidates, ud.cache.relReference, ud.cache.centerNode),
+                      Math.max(0, max - selected.length - root.length - highlight.length))
     }
+    placed.unshift(...selected, ...root, ...highlight)
     const fixed = [...selected, ...root, ...highlight, ...pinned]
     const onPath = !args.highlightPathLabels || !hp ? [] : (<N[]>hp.ancestors)
         .filter((n:N)=> drawn(n) && !fixed.includes(n) && shown(n))
@@ -153,11 +194,16 @@ export function labelsWithHover(ud:IUnitDisk, args:{ maxLabels?:number, highligh
     // of the limit; the rest stays for the labels by weight (until 2026-11-30 the path took
     // all it needed)
     const pathMax = args.highlightPathMax === undefined || args.highlightPathMax === null ? Math.floor(max / 2) : args.highlightPathMax
-    const path = (rings ? withinRings(ud, onPath, rings) : onPath)
-        .sort((a, b)=> b.depth - a.depth)                          // the highlighted node (its head), then the nearest
-        .slice(0, Math.max(0, Math.min(max - fixed.length, pathMax - highlight.length)))
+    const path = take((rings ? withinRings(ud, onPath, rings) : onPath)
+        .sort((a, b)=> b.depth - a.depth),                         // the highlighted node (its head), then the nearest
+        Math.max(0, Math.min(max - fixed.length, pathMax - highlight.length)))
     const taken = new Set([...fixed, ...path])
     const rest = Math.max(0, max - taken.size)
+    // spacing: the others by priority, each with room beside all placed so far
+    if (d2) {
+        const others = rest ? take(ranked(ud, labelRanking(ud)).filter(n=> !taken.has(n)), rest) : []
+        return others.concat(selected, root, highlight, pinned, path)
+    }
     // the others: the rest of the limit (a node already on the path does not count twice;
     // both lists are prefixes of the ranking, labelsFor)
     let base = rest ? labelsFor(ud, rest) : []
