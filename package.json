@@ -38,6 +38,7 @@
     "perf:commit": "node test/perf/run.mjs --write commit",
     "perf:push": "node test/perf/run.mjs --write push",
     "perf:longterm": "node test/perf/run.mjs --write longterm",
+    "perf:longterm-compare": "node test/perf/run.mjs --write longterm-compare",
     "hooks": "git config core.hooksPath .githooks",
     "perf:compare": "node test/perf/compare.mjs"
   },

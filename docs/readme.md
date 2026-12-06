@@ -99,6 +99,8 @@ additions. Function-valued options get it as their argument.
 | `n.layout.z` | the position in the hyperbolic plane (the layout's result) |
 | `n.cache` | the position in the disk for the current view; `n.distScale` shrinks toward the rim |
 | `n.highlighted`, `n.selected` | the interaction state |
+| `n.underMouse` | the node under the mouse, whatever `interaction.highlight.node` says (`false` while a button is pressed) |
+| `n.isCenterNode`, `n.onCenterPath` | the node nearest to the middle of the view, and the nodes from the root to it |
 
 ### Per-node setup
 

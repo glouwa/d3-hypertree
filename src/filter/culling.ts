@@ -699,11 +699,13 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     }
 }
 
-// n.onCenterPath: the nodes from the root to the frame's center node; marked again only when
-// the center node changed (the previous path unmarked)
+// n.onCenterPath: the nodes from the root to the frame's center node, n.isCenterNode: the
+// center node itself; marked again only when the center node changed (the previous unmarked)
 function markCenterPath(cache:TransformationCache) {
     const c = cache.centerNode
     if (cache.centerPathFor === c) return
+    if (cache.centerPathFor) cache.centerPathFor.isCenterNode = false
+    if (c) c.isCenterNode = true
     if (cache.centerPath) for (const n of cache.centerPath) n.onCenterPath = false
     const path:N[] = []
     for (let n = c; n; n = n.parent) { n.onCenterPath = true; path.push(n) }

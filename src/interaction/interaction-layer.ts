@@ -100,7 +100,7 @@ export class InteractionLayer2 implements ILayer
             .on('mousedown',    e=> this.fireMouseDown(e))
             .on('mousemove',    e=> this.fireMouseMove(e))
             .on('mouseup',      e=> this.fireMouseUp(e))
-            .on('mouseout',     e=> { if (this.mousehover) this.view.hypertree.highlighting.clear() })
+            .on('mouseout',     e=> { this.setUnderMouse(undefined); if (this.mousehover) this.view.hypertree.highlighting.clear() })
 
             .on('touchstart',   e=> this.fireTouchEvent(e, 'onPointerStart'))
             .on('touchmove',    e=> this.fireTouchEvent(e, 'onPointerMove'))
@@ -134,6 +134,7 @@ export class InteractionLayer2 implements ILayer
     private fireMouseDown(e:MouseEvent) {
         if (InteractionLayer2.browserButton(e)) return
         this.mousedown = true
+        this.setUnderMouse(undefined)
         this.fireMouseEvent(e, 'onPointerStart')
     }
 
@@ -141,16 +142,29 @@ export class InteractionLayer2 implements ILayer
         if (this.mousedown)
             this.fireMouseEvent(e, 'onPointerMove')
         else {
-            if (this.mousehover
-             && !this.view.hypertree.isInitializing
+            if (!this.view.hypertree.isInitializing
              && !this.view.hypertree.isAnimationRunning()) {
                 // The capture circle (r = 5) reaches far beyond the disk, and the voronoi
-                // cells are unbounded: outside the disk no node is highlighted. Labels do not
-                // take part in hovering, only in clicks (nodeAt)
+                // cells are unbounded: outside the disk no node is under the mouse. Labels do
+                // not take part in hovering, only in clicks (nodeAt)
                 const p = this.mousePosAsC(e), m = this.toDisk(p)
-                this.view.hypertree.highlighting.offer(this.nodeAt(p, (m.re * m.re + m.im * m.im) <= 1, false))
+                const n = this.nodeAt(p, (m.re * m.re + m.im * m.im) <= 1, false)
+                this.setUnderMouse(n)
+                if (this.mousehover) this.view.hypertree.highlighting.offer(n)
             }
         }
+    }
+
+    // n.underMouse: the node under the mouse, whatever highlight.node says. Changed only when
+    // the node changes; a style frame then draws what depends on it ('mousehover': the
+    // highlight's change requests its own)
+    private mouseNode : N | undefined = undefined
+    private setUnderMouse(n:N | undefined) {
+        if (n === this.mouseNode) return
+        if (this.mouseNode) this.mouseNode.underMouse = false
+        if (n) n.underMouse = true
+        this.mouseNode = n
+        if (!this.mousehover) this.view.hypertree.frames.request('style')
     }
 
     // highlight.node 'mousehover' (default): the mouse sets the highlighted node

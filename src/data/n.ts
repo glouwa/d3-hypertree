@@ -65,7 +65,10 @@ export interface NodeTransformation {
     // the center node itself too: for an application's link width or color along the way
     // to the middle (culling.ts markCenterPath, 2026-12-04)
     onCenterPath?:        boolean,
-    shownAt?:             number,    // the filter pass (cache.frameNo) that last kept the node: n.shownAt === cache.frameNo is "drawn in this frame" (culling.ts accept; angleKeep asks the pass before)
+    // the frame's center node itself (cache.centerNode): the last node of the center path
+    // (culling.ts markCenterPath, set again only when the center node changes)
+    isCenterNode?:        boolean,
+    shownAt?:            number,    // the filter pass (cache.frameNo) that last kept the node: n.shownAt === cache.frameNo is "drawn in this frame" (culling.ts accept; angleKeep asks the pass before)
     eff?:                 number,    // the culling's weight of the node in this frame: the product of its terms (filter.culling.terms; culling.ts)
     flags?:               number,    // what the node is, as bits (F_CLICKABLE, F_LABEL, …; nodeFlags below)
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
@@ -134,9 +137,11 @@ export function initNodeFields(n:any) {
     n.relFrame = 0
     n.highlighted = false
     n.selected = false
+    n.underMouse = false
     n.forcepoints = undefined
     n.placedLabel = undefined
     n.onCenterPath = false
+    n.isCenterNode = false
     n.shownAt = -1
     n.eff = 0
     // the marks of the relatedness (culling.ts referenceUps, majorityNode), each valid for its stamp
@@ -196,6 +201,9 @@ export interface N extends NodeTransformation {
     // the layers only decide how they show it
     highlighted?:           boolean
     selected?:          boolean
+    // the node under the mouse (also when interaction.highlight.node is not 'mousehover');
+    // false while a button is pressed and when the mouse left the tree (interaction-layer.ts)
+    underMouse?:        boolean
 
     minWeight:          number
 /*

@@ -14,6 +14,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- Node members `n.isCenterNode` (the node nearest to the middle of the view) and
+  `n.underMouse` (the node under the mouse, also when the highlight follows the center), for
+  drawing functions that depend on them.
 - `navigation.start` type `node`: the tree starts zoomed in on a node, e.g. one named in a
   shared link (`find`, `λ`).
 - Layer `cells` option `gap`: a gap between the cells (disk units or `'2px'`, or per cell),
