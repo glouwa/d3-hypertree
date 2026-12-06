@@ -504,8 +504,10 @@ export class Hypertree
     useTransformation() {
         const type = this.args.navigation.transformation.type, src = String(type)
         if (src === this.transformationSource) return
-        const s = this.state.transformation.state
+        const s = this.state.transformation.state, N = this.state.transformation.cache.N
         this.state.transformation = createTransformation(type, { P: { ...s.P }, θ: { ...s.θ }, λ: s.λ })
+        // (the node count of the loaded tree: kept, the new cache knows it only at the next load)
+        if (N !== undefined) this.state.transformation.cache.N = N
         this.transformationSource = src
     }
 

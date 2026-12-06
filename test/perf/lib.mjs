@@ -109,6 +109,7 @@ export const HOOKS = () => {
                 layers: m.names.map((n, k) => [n, +m.Δ[k].toFixed(2)]),
                 n: c.unculledNodes ? c.unculledNodes.length : 0,
                 v: c.visited, sk: c.skipped,          // the walk's counts (culling.ts, since 2026-12-02)
+                l: +this.args.transformation.state.λ.toPrecision(4),   // the zoom the frame drew (scalability.mjs: the cost per zoom level)
                 moving: this.view.hypertree.isAnimationRunning(),
             })
         }

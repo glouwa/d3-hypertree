@@ -757,7 +757,9 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
  */
 export function settleMagic(ud:IUnitDisk, cache:TransformationCache, maxSteps = 1000) : number {
     const filter = ud.args.model.filter.culling.count, st = ud.view.hypertree.state
-    const total = ud.args.data ? ud.args.data.descendants().length : 0
+    // the node count kept at loading (cache.N); descendants() would build an array of every node
+    // at the end of each wheel burst and each configure
+    const total = cache.N || (ud.args.data ? ud.args.data.descendants().length : 0)
     for (let step = 0; step < maxSteps; step++) {
         const before = st.magic
         collectNodesByWeight(ud, cache, pathToLastVisible(ud, cache))   // one adjustMagic step + selection
