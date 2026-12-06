@@ -349,7 +349,8 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         update:     { kind: 'enum', values: ['live', 'settled'], when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'When the marker moves.',
                       valueDocs: { live: 'with the view in every frame (default)', settled: 'hidden while the view moves (a drag, a pinch, the wheel, a glide, an animation); when the view rests it appears where it was and moves along the tree to the highlighted node (`transition`). Every move of the marker draws the svg with all labels again (on a phone about 20 ms per frame)' } },
         r:          { kind: 'function', returns: 'number', min: .002, max: .1, step: .001, when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'The radius of the marker in the middle of the disk: a number or a function of the layer context, e.g. of `draw.label.height` (the preset `highlight.marker`: 3 label lines high), times the rim factor of `draw.label.shrinkAtRim` where it is.' },
-        transition: { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'The time of the marker\'s way from the old to the new highlighted node, along the tree (default `250`). `0`: it jumps.' },
+        transition: { kind: 'number', min: 0, max: 2000, step: 10, unit: 'ms', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'The time of the marker\'s way from the old to the new highlighted node, along the tree (default `250`). `0`: it jumps.' },
+        easing:     { kind: 'function', returns: 'number', when: (m, a) => highlighting(m) && a.transition > 0, note: 'nothing is highlighted or transition is 0', doc: 'The curve of the marker\'s way: the share of the way at the share `t` of the time (0 at 0, 1 at 1). Default: fast at first, stopping softly (`1 − (1 − t)³`); e.g. an ease-in-out `t < .5 ? 4t³ : 1 − (−2t + 2)³ / 2` starts and stops softly.' },
         fill:       { kind: 'function', returns: 'color', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'The fill of the marker, a function of the highlighted node (`undefined`: the theme\'s).' },
         stroke:     { kind: 'function', returns: 'color', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)', doc: 'The border of the marker, a function of the highlighted node (`undefined`: the theme\'s).' },
     },
@@ -402,7 +403,7 @@ const PARAMS : { [path:string]: string[] } = {
 const LAYER_PARAMS : { [type:string]: { [k:string]: string[] } } = {
     'cells':            { fill: ['c: Cell'], stroke: ['c: Cell'], strokeWidth: ['c: Cell'] },
     'focus':            { r: ['ctx: LayerContext'], center: ['ctx: LayerContext'] },
-    'highlight-marker': { r: ['ctx: LayerContext'] },
+    'highlight-marker': { r: ['ctx: LayerContext'], easing: ['t: number'] },
 }
 const withParams = (info:OptionInfo, params?:string[]) : OptionInfo =>
     info.kind === 'function' ? Object.assign({}, info, { params: params || ['n: N'] })

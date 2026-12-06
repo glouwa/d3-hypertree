@@ -18,6 +18,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   shared link (`find`, `λ`).
 - Layer `cells` option `gap`: a gap between the cells (disk units or `'2px'`, or per cell),
   where the disk's background shows.
+- Layer `highlight-marker` option `easing` (also in the preset `highlight.marker`): the curve of
+  the marker's way to the next node.
 - Layer `highlight-marker` option `update`: `'settled'` hides the marker while the view
   moves; when it rests the marker moves on to the highlighted node (cheaper on phones);
   default `'live'`.

@@ -55,6 +55,7 @@ export function highlightCell() : ModelOverlay {
 export interface HighlightMarkerOptions {
     size?:     number      // the marker's height in label lines (ht.state.labelHeight / draw.label.lineHeight: the font) in the center; default 3
     transition?: number      // ms of its way to the next node; default 250
+    easing?:   (t:number)=> number   // the curve of that way (layer option easing); default the layer's
 }
 
 /**
@@ -68,7 +69,7 @@ export function highlightMarker(o:HighlightMarkerOptions = {}) : ModelOverlay {
     layers: {
         options: {
         'cells':            { highlight: false },
-        'highlight-marker': { hidden: false, transition: o.transition === undefined ? 250 : o.transition,
+        'highlight-marker': { hidden: false, transition: o.transition === undefined ? 250 : o.transition, ...(o.easing ? { easing: o.easing } : {}),
                               r: (ctx)=> size / 2 * ctx.hypertree.state.labelHeight / ctx.model.draw.label.lineHeight },
     },
     },

@@ -10,6 +10,9 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
     // of ht.state.labelHeight), times the rim factor (draw.label.shrinkAtRim) where it is
     r?:         number | ((ctx:LayerContext)=> number),
     transition?:  number,       // ms of the way from the old to the new highlighted node (0: it jumps)
+    // the curve of that way: the share of the way at the share t of the time (0 at 0, 1 at 1);
+    // default easeOutCubic (fast at first, stopping softly)
+    easing?:     (t:number)=> number,
     // 'live': it moves with the view in every frame; 'settled': hidden while the view moves (a
     // drag, a pinch, the wheel, a glide, an animation); when the view rests it appears where it
     // was and moves along the tree to the highlighted node (transition). Every move of the disk
@@ -44,6 +47,7 @@ export class HighlightMarkerLayer implements ILayer
             className:  'highlight-marker',
             r:          .012,
             transition:   250,
+            easing:     easeOutCubic,
             update:     'live',
             fill:       n=> undefined,
             stroke:     n=> undefined,
@@ -89,7 +93,7 @@ export class HighlightMarkerLayer implements ILayer
     }
 
     // the share of the way at time t (0..1): starts fast, stops softly
-    private ease(t:number) : number { return 1 - Math.pow(1 - t, 3) }
+    private ease(t:number) : number { return this.args.easing ? this.args.easing(t) : t }
 
     private progress() : number {
         const d = this.args.transition || 0
@@ -184,6 +188,9 @@ export class HighlightMarkerLayer implements ILayer
         })
     }
 }
+
+/** The marker's default curve (option easing): fast at first, stopping softly. */
+export const easeOutCubic = (t:number) : number => 1 - Math.pow(1 - t, 3)
 
 /** The nodes from u to v along the tree (u first, v last): up to the nearest common ancestor, down to v. */
 export function treePath(u:N, v:N) : N[] {
