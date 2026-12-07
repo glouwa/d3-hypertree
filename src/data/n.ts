@@ -1,5 +1,4 @@
 import { C, Cp, Ck }     from '../geometry/hyperbolic-math'
-import { HierarchyNode } from 'd3'
 import { Path } from '../state/path';
 
 export interface NodePrecalulations {

@@ -1,9 +1,9 @@
 import { N, F_EXIT }       from '../data/n'
-import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
-import { showsState, StateDisplay } from './state-display'
+import { showsState }               from './state-display'
 import { GLContext, widthOf, translateScale } from '../webgl/draw'
 import type { GPUNodeStyle } from '../webgl/gpu-tree'
 

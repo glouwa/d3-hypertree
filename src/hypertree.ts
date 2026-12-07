@@ -1,39 +1,23 @@
-import * as d3                 from 'd3'
 import { HTML }                from './util/ducd'
-import { clone }               from './util/ducd'
-import { HypertreeArgs, ModelOverlay, Effect, effectOf, effectOrder, closeEffects } from './config/schema'
-import { resolveModel, mergeInto, pathsOf, Provenance, completeTyped } from './config/resolve'
-import { defaults }            from './config/presets'
-import { completeLayerOptions } from './config/layer-options'
+import { HypertreeArgs, ModelOverlay, Effect } from './config/schema'
+import { Provenance }          from './config/resolve'
 import { LayerContext }        from './view/layer'
 import { Projection }          from './projection/projection'
-import { createProjection }    from './projection'
 import { N, nodeFlags }        from './data/n'
 import { Path }                from './state/path'
-import { computeWeights }      from './data/weights'
-import { orderChildren }       from './data/children-order'
-import { setZ }                from './layout/layouts'
-import { Layout, createLayout } from './layout/layout-types'
-import { keepTreeInView }      from './interaction/view-bounds'
+import { Layout }              from './layout/layout-types'
 import { createTransformation } from './navigation/transformation'
 import { originOf, setOrigin, rootView } from './navigation/origin'
-import { applyλBounds, findInitλ } from './layout/fit'
-import { settleMagic }         from './filter/culling'
 import { overview, OverviewOptions, OverviewView } from './layout/overview'
-import { πify }                from './geometry/hyperbolic-math'
 import { C }                   from './geometry/hyperbolic-math'
-import { CassignC }            from './geometry/hyperbolic-math'
-import { CaddC, CsubC, CmulR } from './geometry/hyperbolic-math'
-import { compose, shift }      from './geometry/hyperbolic-math'
-import { diskPos }             from './geometry/cayley'
 import { IUnitDisk, UnitDisk } from './view/unitdisk'
 import { measureLabels }       from './layers/label-measure'
 import { sizeCaptions, watchCaptionSize } from './layers/caption-px'
-import { Animation, Transition } from './interaction/animation'
+import { Transition }          from './interaction/animation'
 import * as selection          from './state/selection'
 import { Highlight }           from './state/highlight'
 import { FrameScheduler }      from './view/frame-scheduler'
-import { HypertreeState, createState, MAGIC_START } from './state/model-state'
+import { HypertreeState, createState } from './state/model-state'
 import * as lifecycle          from './tree/lifecycle'
 import * as configure          from './tree/configure'
 import * as animation          from './tree/animation'
@@ -352,7 +336,9 @@ export class Hypertree
         const layerMs:{ [layer:string]: number } = {}
         if (meta) meta.names.forEach((n:string, i:number)=> { layerMs[n] = meta.Δ[i] })
         return {
-            nodes:      this.data ? this.data.descendants().length : 0,
+            // (the count kept at loading: descendants() builds an array of every node, and a
+            // status line asks per frame)
+            nodes:      this.data ? this.state.transformation.cache.N || this.data.descendants().length : 0,
             visible:    cache && cache.unculledNodes ? cache.unculledNodes.length : 0,
             λ:          s.λ,
             // (where the root is shown: the view's own P while the root is the origin)

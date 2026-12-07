@@ -12,7 +12,7 @@ import { N }                   from '../data/n'
 import { LoaderFunction }      from '../data/loaders'
 import { LayoutFunction }      from '../layout/layout-types'
 import { registerTypedFamily } from './typed'
-import { C, T, sigmoid01 }     from '../geometry/hyperbolic-math'
+import { C, sigmoid01 }        from '../geometry/hyperbolic-math'
 import { TransformationFactory } from '../navigation/transformation'
 export type { TransformationFactory }
 import { IUnitDisk }           from '../view/unitdisk'

@@ -12,7 +12,7 @@
 import { N }                   from '../data/n'
 import { angleWeights, FAN_DEFAULTS } from '../data/fan-weight'
 import { registerTypedFamily } from '../config/typed'
-import { layoutBergé, bergéChain, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
+import { layoutBergé, bergéChain, bergéPlace, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
          angleShares, bergéLinkRadius,
          BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS } from './layouts'
 
@@ -59,6 +59,13 @@ export abstract class Layout {
 
     /** Positions n at the zoom λ; single: n alone (its parent placed), else its subtree. */
     abstract place(n:N, λ:number, single?:boolean) : void
+
+    /**
+     * Optional: the position of n again from its parent's current one, when n was placed by
+     * this instance at this λ and only its parent's position is another one (the layout's
+     * origin moved). Everything else place() gave n holds. Without the method: place().
+     */
+    placeAgain?(n:N, λ:number) : void
 
     /**
      * Optional: how far place() would put n from its parent at the zoom λ, without placing
@@ -116,6 +123,13 @@ export class BergeLayout extends Layout {
     place(n:N, λ:number, single = false) {
         if (this.origin) this.placeChain(λ)
         layoutBergé(n, λ, single, this.options)
+    }
+    // (the slice, the link and the children's slices depend on the tree and λ alone: after
+    // another origin only the place, a Möbius map per node instead of the wedge of every
+    // inner node)
+    placeAgain(n:N, λ:number) {
+        if (this.origin) this.placeChain(λ)
+        bergéPlace(n)
     }
 
     // The origin's chain (the origin and its ancestors, marked layout.up): placed from the

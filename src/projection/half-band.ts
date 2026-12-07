@@ -1,5 +1,5 @@
 import { N }                          from '../data/n'
-import { C, CktoCp, arcCenter }       from '../geometry/hyperbolic-math'
+import { C, CktoCp }                  from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle } from './bend'
 import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'

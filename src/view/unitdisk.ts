@@ -7,7 +7,7 @@ import { LayerStack }              from './layerstack'
 import { FrameReason }             from './layer'
 import { UnitDiskArgs }            from './unitdisk-model'
 import { UnitDiskView }            from './unitdisk-model'
-import { cacheUpdate, cacheUpdateStyle } from '../filter/culling'
+import { cacheUpdate, cacheUpdateStyle, originChangedAfterFrame } from '../filter/culling'
 import { keepTreeInView }          from '../interaction/view-bounds'
 import { followCenter }            from '../navigation/origin'
 
@@ -79,10 +79,14 @@ export class UnitDisk implements IUnitDisk
      * view corrected when an interaction left the tree behind.
      */
     public frame(reason:FrameReason, keepInView = reason === 'transform') {
+        const ht = this.view.hypertree
         // what was asked for at the scheduler and this frame draws is done
-        this.view.hypertree.frames.covered(reason)
-        // the layout's origin follows the node in the middle (the picture stays; navigation/origin.ts)
-        followCenter(this.view.hypertree, !!(this.isDraging || this.isWheeling))
+        ht.frames.covered(reason)
+        // the layout's origin follows the node in the middle (the picture stays;
+        // navigation/origin.ts). While the view moves: before the frame, which computes
+        // every position anyway
+        const moving = !!(this.isDraging || this.isWheeling)
+        if (moving) followCenter(ht, true)
         // a style frame with the view unchanged keeps the visible set (culling.ts)
         if (reason !== 'style' || !cacheUpdateStyle(this, this.cache)) {
             cacheUpdate(this, this.cache)
@@ -90,6 +94,11 @@ export class UnitDisk implements IUnitDisk
             if (keepInView && keepTreeInView(this)) cacheUpdate(this, this.cache)
         }
         this.layerStack.frame(reason)
+        // At rest: after the frame. Positions computed for another origin differ in their
+        // last digits, so a frame drawn after the change would write every position again
+        // for the same picture; this one drew what it had, and what it showed is placed
+        // for the new origin (culling.ts)
+        if (!moving && followCenter(ht, false)) originChangedAfterFrame(this, this.cache)
     }
 
     public update = {

@@ -29,7 +29,6 @@ function parseString(data: string, callback: (err: Error | null, result: any) =>
 }
 
 
-  declare type WeightFunction = (node: TreeNode) => void;
 
   //===================================================
   class MissingFieldError extends Error {

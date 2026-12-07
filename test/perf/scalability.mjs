@@ -1,19 +1,25 @@
 // The scalability series of d3-hypertree: the frame rate of the interactions over the number of
 // nodes, the branching factor, the size of a fan and the depth, on generated trees in the test
-// harness (headless Edge). The design keeps every tree inside the layout's depth wall (the
-// clamp of the positions near the rim): docs/dev/measurement/SCALABILITY.md, section "For
-// whoever implements the series". Every tree gets its own navigation.zoom.max; a preflight
-// verifies it on the tree that was built; guards after every gesture stop a row that reached
-// the wall anyway (no number is reported for it).
+// harness (headless Edge). docs/dev/measurement/SCALABILITY.md.
 //
-//   node test/perf/scalability.mjs --prove-guards   the guards fire on a tree beyond the wall (a test of the suite)
+// --origin center (the default): the layout's origin follows the middle of the view
+// (navigation.origin), a tree may be as deep as one likes. Every series has one zoom bound
+// (.40); the depth series goes to chains of 1 281 links.
+// --origin root: the layout's coordinates around the root, as before 2026-12-07. The design
+// then keeps every tree inside the layout's depth wall (the clamp of the positions near the
+// rim; SCALABILITY.md, "For whoever implements the series"): the depth series at a small zoom
+// bound, a second one with a bound per tree, a preflight that verifies the bound on the tree
+// that was built, and a guard after every gesture that stops a row that reached the wall
+// anyway (no number is reported for it).
+//
+//   node test/perf/scalability.mjs --prove-guards   the wall's guards fire on a tree beyond it (origin root; a test of the suite)
 //   node test/perf/scalability.mjs --dry            the smallest trees of every series, desktop, 1 iteration
 //                                                   -> scalability-dry.md/.json
 //   node test/perf/scalability.mjs                  all series, desktop and slow, 3 iterations
 //                                                   -> scalability.md/.json
 //
-// Options: --series n,branching,depth,depthOwn (default; also fan, only when named); --modes
-//   desktop,slow; --views root,mid,leaf;
+// Options: --origin center|root; --series n,branching,depth (default; with --origin root also
+//   depthOwn; fan only when named); --modes desktop,slow; --views root,mid,leaf;
 //   --iterations N; --max-nodes N (larger trees skipped); --heap-limit-mb N (a tree whose heap,
 //   extrapolated from the trees before, would pass it is skipped; default 1500); --stop-fps N
 //   (an interaction below N frames/sec in a view is not measured in that view on the larger
@@ -30,8 +36,22 @@ import { DIR } from './compare.mjs'
 import { writeReport } from './scalability-report.mjs'
 import { waitForStable } from '../tests/helpers.mjs'
 
+// --- arguments (the origin first: the series depend on it)
+const argv = process.argv.slice(2)
+const has = k => argv.includes(`--${k}`)
+const arg = (k, d) => has(k) ? argv[argv.indexOf(`--${k}`) + 1] : d
+const dry = has('dry'), prove = has('prove-guards')
+// navigation.origin of the measured trees. center (the default, the library's): the origin
+// follows the middle of the view; the positions are relative to it and say nothing about the
+// distance from the root, there is no wall to keep away from. root: the layout's coordinates
+// around the root (what the runs before 2026-12-07 measured): the zoom bound per tree, the
+// preflight and the wall's guard below are about it. (--prove-guards proves the wall's guards.)
+const origin = prove ? 'root' : arg('origin', 'center')
+if (!['root', 'center'].includes(origin)) { console.error(`--origin root|center, not ${origin}`); process.exit(2) }
+
 // --- the series (SCALABILITY.md "Designing the test data"); zoomMax: the tree's
-// navigation.zoom.max, the largest λ with the deepest node's distance from the root ≤ 15
+// navigation.zoom.max. With the origin at the root the largest λ with the deepest node's
+// distance from the root ≤ 15; with the origin following, the same bound for every series
 const nTree = (c, d) => ({ query: `gen=nTree&depth=${d}&childs=${c}&labels=1`, label: `${c}^${d}`, nodes: (c ** (d + 1) - 1) / (c - 1), depth: d })
 const fan = k => ({ query: `gen=fan&n=${k}&depth=3&labels=1`, label: `fan ${k}`, nodes: k + 1 + 1 + 15, depth: 4 })
 const deep = (d, zoomMax) => ({ query: `gen=deepStar&arms=4&depth=${d}&labels=1`, label: `deep ${d + 1}`, nodes: 4 * (d + 1) + 1, depth: d + 1, zoomMax })
@@ -39,8 +59,14 @@ const SERIES = {
     n:         { title: 'Number of nodes (3 children per node)', zoomMax: .40, trees: [6, 7, 8, 9, 10, 11, 12].map(d => nTree(3, d)) },
     branching: { title: 'Branching factor (N about constant)', zoomMax: .40, trees: [[2, 15], [3, 10], [5, 7], [8, 5], [16, 4], [32, 3]].map(([c, d]) => nTree(c, d)) },
     fan:       { title: 'A fan of k leaves under the root', zoomMax: .40, trees: [1000, 5000, 20000, 50000].map(fan) },
-    depth:     { title: 'Depth (4 arms), one zoom bound for all (.09)', zoomMax: .09, trees: [20, 40, 60, 80].map(d => deep(d)) },
-    depthOwn:  { title: 'Depth (4 arms), each its own safe zoom bound', trees: [[20, .34], [40, .18], [60, .12], [80, .09]].map(([d, z]) => deep(d, z)) },
+    ...(origin === 'center' ? {
+        // chains of 21 to 1 281 links at the zoom bound of the other series: at λ .40 a link is
+        // 0.85 units long, the deepest leaf 1 085 units from the root
+        depth:     { title: 'Depth (4 arms), the zoom bound of the other series (.40)', zoomMax: .40, trees: [20, 80, 320, 1280].map(d => deep(d)) },
+    } : {
+        depth:     { title: 'Depth (4 arms), one zoom bound for all (.09)', zoomMax: .09, trees: [20, 40, 60, 80].map(d => deep(d)) },
+        depthOwn:  { title: 'Depth (4 arms), each its own safe zoom bound', trees: [[20, .34], [40, .18], [60, .12], [80, .09]].map(([d, z]) => deep(d, z)) },
+    }),
 }
 // the start λ: the suite's wheel zooms up to ×1.175^10 = ×5.02 and its pinch up to ×2.17 and
 // down to ×0.21 (lib.mjs wheel, pinch; ratio mode, exponent ≤ 1.6): so every zoom gesture stays
@@ -59,11 +85,7 @@ const RENDERERS = {
     'webgl.all':      { view: { renderer: 'webgl', webgl: { nodes: 'all' } } },
 }
 
-// --- arguments
-const argv = process.argv.slice(2)
-const has = k => argv.includes(`--${k}`)
-const arg = (k, d) => has(k) ? argv[argv.indexOf(`--${k}`) + 1] : d
-const dry = has('dry'), prove = has('prove-guards')
+// --- the other arguments
 // the default leaves out the fan (the user, 2026-12-06: a node with 1 000 children shown is of
 // no value to a reader, the fan is a known limit of the concept, not a priority); --series fan
 const seriesNames = arg('series', Object.keys(SERIES).filter(s => s !== 'fan').join(',')).split(',').filter(Boolean)
@@ -81,13 +103,6 @@ const heapLimitMB = Number(arg('heap-limit-mb', 1500))
 // Interaktion A unter dieser Framerate fällt, heißt das nicht, dass Interaktion B abgebrochen
 // werden muss"). 10 frames/sec (the user).
 const stopFps = Number(arg('stop-fps', 10))
-// navigation.origin of the measured trees. root (the default): the layout's coordinates
-// around the root, which is what the zoom bound per tree, the preflight and the wall's guard
-// below are about (and what the runs before 2026-12-07 measured). center: the origin follows
-// the middle of the view; the positions are then relative to it and say nothing about the
-// distance from the root, so the preflight and the guard do not check them.
-const origin = arg('origin', 'root')
-if (!['root', 'center'].includes(origin)) { console.error(`--origin root|center, not ${origin}`); process.exit(2) }
 const label = arg('label', '')
 // the result's name (--out: e.g. a test of the suite that must not overwrite a run)
 const kind = arg('out', dry ? 'scalability-dry' : 'scalability')
@@ -357,11 +372,12 @@ async function measureTree(browser, seriesName, tree, modeName, renderer) {
         const heap = (await L.metrics(cdp)).JSHeapUsedSize / 1e6
         const nodes = await page.evaluate(() => harness.ht.data.descendants().length)
         if (nodes >= 20000) heapPerNode.push(heap / nodes)
-        const pre = await page.evaluate(PREFLIGHT)
+        // (the preflight is the wall's: only with the root as the origin; it places the whole tree)
+        const pre = origin === 'root' ? await page.evaluate(PREFLIGHT) : null
         const vis = await page.evaluate(() => harness.ht.args.filter.culling.count.visibleNodes)
-        if (!settings[treeKey]) settings[treeKey] = { zoomMax, zoomMin, λStart, nodes, heapMB: +heap.toFixed(1), preflight: pre, visibleNodes: vis }
+        if (!settings[treeKey]) settings[treeKey] = { zoomMax, zoomMin, λStart, nodes, depth: tree.depth, heapMB: +heap.toFixed(1), preflight: pre, visibleNodes: vis }
         add(`${treeKey}|${mr}|tree`, 'heapMB', heap)
-        if (origin === 'root' && pre.maxR > WALL) {
+        if (pre && pre.maxR > WALL) {
             note(`${treeKey}|${mr}`, `PREFLIGHT FAILED: at λ ${pre.λmax} the deepest node (depth ${pre.deepest}) is at 1 − |z| = ${pre.oneMinus.toExponential(1)}: the tree or its zoom bound violates the design, not measured`)
             return
         }
@@ -449,15 +465,22 @@ const cell = (row, m, d = 0) => { const s = row && row[m]; return s && s.n ? (s.
 const md = []
 md.push(`# Scalability${dry ? ' (dry run)' : ''}`, '',
     `Generated by test/perf/scalability.mjs, do not edit. ${result.date.slice(0, 16).replace('T', ' ')}${label ? `, "${label}"` : ''}. ${iterations} iteration(s); cells are mean ± standard deviation over the iterations.`, '',
-    `Library ${commit}${dirty ? ' (uncommitted changes)' : ''}. ${result.machine.cpu}, ${result.machine.os}, Node ${result.machine.node}. Runtime ${result.runtimeMin} min. navigation.origin ${origin}${origin === 'center' ? ' (the positions are relative to the origin: the preflight and the wall\'s guard do not check them)' : ''}.`, '',
-    'The design (docs/dev/measurement/SCALABILITY.md): every tree has its own navigation.zoom.max, the largest λ that keeps its deepest node inside the layout\'s depth wall; a preflight verified it on the built tree; guards after every gesture stop a view that reached the wall anyway. Views: root, a node at half the height, a leaf (down the middle child). frames/sec = 1000 / the median JS of the gesture\'s frames (the rate the JS allows). Desktop: wheel and hover; slow (CPU ×6, touch): pinch.', '')
+    `Library ${commit}${dirty ? ' (uncommitted changes)' : ''}. ${result.machine.cpu}, ${result.machine.os}, Node ${result.machine.node}. Runtime ${result.runtimeMin} min. navigation.origin ${origin}.`, '',
+    (origin === 'center'
+        ? 'The design (docs/dev/measurement/SCALABILITY.md): the layout\'s origin follows the middle of the view, so a tree may be as deep as one likes; every series has one zoom bound (navigation.zoom.max). Guards after every gesture stop a view with an empty frame, positions that are no numbers, or a zoom beyond the bound.'
+        : 'The design (docs/dev/measurement/SCALABILITY.md): the layout\'s coordinates are the root\'s; every tree has its own navigation.zoom.max, the largest λ that keeps its deepest node inside the layout\'s depth wall; a preflight verified it on the built tree; guards after every gesture stop a view that reached the wall anyway.')
+    + ' Views: root, a node at half the height, a leaf (down the middle child). frames/sec = 1000 / the median JS of the gesture\'s frames (the rate the JS allows). Desktop: wheel and hover; slow (CPU ×6, touch): pinch.', '')
 const notesFor = prefix => Object.entries(notes).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => `- ${k}: ${v.join('; ')}`)
 for (const [s] of plan) {
     md.push(`## ${SERIES[s].title}`, '')
     const st = Object.entries(settings).filter(([k]) => k.startsWith(s + '|'))
     if (st.length) {
-        md.push('| tree | nodes | zoom.max | start λ | deepest node at the bound: 1 − abs(z) | heap MB after loading |', '|---|---:|---:|---:|---:|---:|')
-        for (const [k, v] of st) md.push(`| ${k.split('|')[1]} | ${v.nodes} | ${v.zoomMax} | ${v.λStart.toFixed(3)} | ${v.preflight.oneMinus.toExponential(1)} | ${v.heapMB} |`)
+        // (the deepest node's distance from the root at the bound, in hyperbolic units: a link
+        // is 2·artanh λ long, the root's links half of it; with the root as the origin also
+        // where the preflight found it)
+        const reach = v => ((v.depth - .5) * 2 * Math.atanh(v.zoomMax)).toFixed(1)
+        md.push(`| tree | nodes | depth | zoom.max | start λ | deepest node from the root at the bound, units |${origin === 'root' ? ' the same as 1 − abs(z) (preflight) |' : ''} heap MB after loading |`, `|---|---:|---:|---:|---:|---:|${origin === 'root' ? '---:|' : ''}---:|`)
+        for (const [k, v] of st) md.push(`| ${k.split('|')[1]} | ${v.nodes} | ${v.depth} | ${v.zoomMax} | ${v.λStart.toFixed(3)} | ${reach(v)} |${v.preflight ? ` ${v.preflight.oneMinus.toExponential(1)} |` : origin === 'root' ? ' - |' : ''} ${v.heapMB} |`)
         md.push('')
     }
     for (const modeName of modes) for (const renderer of renderers) for (const view of views) {

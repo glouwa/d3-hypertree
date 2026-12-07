@@ -1,6 +1,6 @@
-// Internal copy of the helpers d3-hypertree used from the ducd package (ducd 1.0.9,
-// same author). Not exported from the library. Kept identical in behavior; the
-// debug output of mergeDeep is removed in Phase 2 with the other debug output.
+// Internal copy of the helpers d3-hypertree uses from the ducd package (ducd 1.0.9,
+// same author): the html parser, the string hash and the palette. Not exported from the
+// library.
 
 export class HTML
 {
@@ -21,51 +21,6 @@ export class HTML
             }
         }
     }
-}
-
-// transpose a matrix (array of rows)
-export var t = m=> m[0].map((x,i) => m.map(x=> x[i]))
-
-// digits as unicode subscript characters
-export function tosub(s)
-{
-    var result = ''
-    var str = s.toString().trim()
-    for (var i = 0; i < str.length; i++)
-        result += String.fromCharCode(8320 + Number(str.charAt(i)))
-    return result
-}
-
-const isPrimitive = item=> typeof item !== 'object' // function, string, number, boolean, undefined, symbol
-const isObject    = item=> typeof item === 'object' && !Array.isArray(item)
-const isArray     = item=> typeof item === 'object' &&  Array.isArray(item)
-
-export const mergeDeep = (target, source)=> {
-    console.assert(
-        (isObject(target) && isObject(source)) ||
-        (isArray(target)  && isArray(source))
-    )
-    for (const key in source)
-    {
-        if (isObject(source[key]))
-        {
-            target[key] = mergeDeep(target[key] || Object.create(Object.getPrototypeOf(source[key])) , source[key])
-        }
-        else if (isArray(source[key]))
-        {
-            target[key] = mergeDeep(target[key] || [], source[key])
-        }
-        else if (isPrimitive(source[key]))
-        {
-            target[key] = source[key]
-        }
-        else console.assert(false)
-    }
-    return target
-}
-
-export function clone(o) {
-    return JSON.parse(JSON.stringify(o))
 }
 
 export function stringhash(s:string) : number {

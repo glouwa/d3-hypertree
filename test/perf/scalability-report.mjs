@@ -96,7 +96,12 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 
 function html(data) {
     const title = data.kind === 'scalability-dry' ? 'Scalability (dry run)' : data.kind === 'scalability-dummy' ? 'Scalability (invented data)' : 'Scalability'
-    const meta = `${data.date.slice(0, 16).replace('T', ' ')} · library ${data.lib.commit}${data.lib.dirty ? ' (uncommitted changes)' : ''} · ${data.iterations} iteration(s) · ${data.runtimeMin} min · ${data.machine.cpu.trim()}`
+    // (results before 2026-12-07 name no origin: the layout's coordinates were the root's)
+    const origin = data.origin || 'root'
+    const meta = `${data.date.slice(0, 16).replace('T', ' ')} · library ${data.lib.commit}${data.lib.dirty ? ' (uncommitted changes)' : ''} · navigation.origin ${origin} · ${data.iterations} iteration(s) · ${data.runtimeMin} min · ${data.machine.cpu.trim()}`
+    const design = origin === 'center'
+        ? 'The layout\'s origin follows the middle of the view: a tree may be as deep as one likes, every series has one zoom bound (guards after every gesture: no empty frame, no position that is not a number).'
+        : 'Every tree has its own zoom bound that keeps its deepest node inside the layout\'s depth wall (verified per tree; guards after every gesture).'
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
@@ -164,7 +169,7 @@ ul.notes { color: var(--text-secondary); font-size: 13px; padding-left: 18px; }
 <h1>${esc(title)}</h1>
 <div class="meta">${esc(meta)}</div>
 ${data.kind === 'scalability-dummy' ? '<p class="sub warn">Invented data: only to judge the layout of the report. No number on this page was measured.</p>' : ''}
-<p class="sub">Every tree has its own zoom bound that keeps its deepest node inside the layout's depth wall (verified per tree; guards after every gesture). An interaction that falls below ${esc(data.stopFps ?? 10)} frames/sec in a view is not measured in that view on the larger trees of the series; the others go on. Views: the root, a node at half the height, a leaf. Desktop: drag, wheel, hover; slow (CPU ×6, touch): drag, pinch.</p>
+<p class="sub">${esc(design)} An interaction that falls below ${esc(data.stopFps ?? 10)} frames/sec in a view is not measured in that view on the larger trees of the series; the others go on. Views: the root, a node at half the height, a leaf. Desktop: drag, wheel, hover; slow (CPU ×6, touch): drag, pinch.</p>
 <div class="bar">
   <div><label>series</label><span class="seg" id="f-series"></span></div>
   <div><label>renderer (A, B, D, E, F)</label><span class="seg" id="f-renderer"></span></div>
@@ -181,7 +186,9 @@ const SERIES_META = {
   n:         { title: 'Number of nodes (3 children per node)', x: 'nodes', log: true },
   branching: { title: 'Branching factor (N about constant)', x: 'children per node', log: true },
   fan:       { title: 'A fan of k leaves under the root', x: 'leaves in the fan', log: true },
-  depth:     { title: 'Depth (4 arms), one zoom bound for all', x: 'depth', log: false },
+  // (with the origin following the view the depth series spans 21 to 1 281: a log axis)
+  depth:     DATA.origin === 'center' ? { title: 'Depth (4 arms), the zoom bound of the other series', x: 'depth', log: true }
+                                      : { title: 'Depth (4 arms), one zoom bound for all', x: 'depth', log: false },
   depthOwn:  { title: 'Depth (4 arms), each its own safe zoom bound', x: 'depth', log: false },
 }
 const GESTURES = [

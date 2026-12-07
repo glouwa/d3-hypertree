@@ -1,6 +1,6 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
-import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
 import { LabelChoiceLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'

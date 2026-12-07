@@ -66,7 +66,7 @@ function analyzeTrace(buffer) {
 // CPU profile: attribute each sample to a pipeline phase by its call stack
 
 const PHASES = [
-    ['layout',  /^(layoutBergé|layoutNode|layoutUnitLines|layoutUnitVectors|layoutSpiral|layoutBuchheim|wedgeTranslate|setZ)$/],
+    ['layout',  /^(layoutBergé|bergéRule|placeFrom|bergéChain|placeChain|layoutNode|layoutUnitLines|layoutUnitVectors|layoutSpiral|layoutBuchheim|setZ)$/],
     ['labels',  /^doLabelStuff$/],
     ['voronoi', /^doVoronoiStuff$/],
     ['filter',  /^(cacheUpdate|pathToLastVisible|collectNodesByWeight|peocessNode|peocessNodeTransformation|abortfilter|doImageStuff|addPathToUnculled)$/],

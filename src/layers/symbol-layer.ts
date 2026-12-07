@@ -1,10 +1,10 @@
 import { attrs, setClass } from '../view/dom-write'
 import * as d3             from 'd3'
 import { N }               from '../data/n'
-import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { showsState, StateDisplay } from './state-display'
+import { showsState }               from './state-display'
 
 export interface SymbolLayerArgs extends StateLayerArgs
 {

@@ -697,14 +697,8 @@ export class WebGLRenderer
     }
 }
 
-/**
- * The clip shape of the plane (the svg's clipPath: a circle, or a rect, maybe rotated by
- * a transform), in view units.
- */
-export function clipShapeOf(svg:SVGSVGElement, id:string) : ClipShape | null {
-    const shape = svg.querySelector(`[id="${id}"] > circle, [id="${id}"] > rect`)
-    return shape ? parseClipShape(shape) : null
-}
+// the clip shape of the plane (the svg's clipPath: a circle, or a rect, maybe rotated by a
+// transform), in view units
 function parseClipShape(shape:Element) : ClipShape {
     const t = shape.getAttribute('transform') || ''
     const rot = +((t.match(/rotate\(\s*(-?[\d.e+-]+)/) || [])[1] || 0) * Math.PI / 180

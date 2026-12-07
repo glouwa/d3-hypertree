@@ -7,31 +7,11 @@ export function dfs(n, fpre, idx?) {
             dfs(n.children[i], fpre, i)
 }
 
-/*
-es git zwei arten von filter:
- - nur element reausnehmen (kinder trotzdem besuchen)
- - element und kinder rausnehmen (gar nicht erst besuchen)
-*/
-
 export function dfsFlat(n, f?) {
     if (!n) return []
     var r = []
     dfs(n, n=> { if(!f || f(n)) r.push(n) })
     return r
-}
-
-type VisitOrder = 'dfs' | 'bfs' | 'dfsReverse' | 'bfsReverse'
-interface VisitArgs {
-    tree: {}, // N eigentlich
-    order: VisitOrder,
-    abortFilter: (n)=> boolean,
-    visitFilter: (n)=> boolean,
-    preAction:  (n)=> void,
-    postAction: (n)=> void
-}
-
-function visit(args:VisitArgs)
-{
 }
 
 /**
@@ -262,21 +242,10 @@ export type Ck = { re:number, im:number }
 export type Cp = { θ:number, r:number }
 export type C  = Ck
 
-       var R2toArr =     (p:R2)=>           ([ p.x,                            p.y ])
-       var R2assignR2 =  (a, b)=>           {  a.x=b.x;                        a.y=b.y; return a; }
-       var R2toC =       (p:R2)=>           ({ re:p.x,                         im:p.y })
-       var R2neg =       (p:R2)=>           ({ x:-p.x,                         y:-p.y })
-       var R2addR2 =     (a:R2, b:R2)=>     ({ x:a.x + b.x,                    y:a.y + b.y })
-       var R2subR2 =     (a:R2, b:R2)=>     ({ x:a.x - b.x,                    y:a.y - b.y })
-       var R2mulR =      (p:R2, s:number)=> ({ x:p.x * s,                      y:p.y * s })
-       var R2divR =      (p:R2, s:number)=> ({ x:p.x / s,                      y:p.y / s })
-
 export var CktoCp =      (k:Ck)=>           ({ θ:Math.atan2(k.im, k.re),       r:Math.sqrt(k.re*k.re + k.im*k.im) })
 export var CptoCk =      (p:Cp)=>           ({ re:p.r*Math.cos(p.θ),           im:p.r*Math.sin(p.θ) })
 
-       var CktoArr =     (p:Ck)=>           ([ p.re,                           p.im ])
        var CkassignCk =  (a:Ck, b:Ck)=>     {  a.re=b.re;                      a.im=b.im; return a; }
-       var CktoR2 =      (p:Ck)=>           ({ x:p.re,                         y:p.im })
        var Ckneg =       (p:Ck)=>           ({ re:-p.re,                       im:-p.im })
        var Ckcon =       (p:Ck)=>           ({ re:p.re,                        im:-p.im })
        var CkaddC =      (a:Ck, b:Ck)=>     ({ re:a.re + b.re,                 im:a.im + b.im })
@@ -289,12 +258,8 @@ export var CptoCk =      (p:Cp)=>           ({ re:p.r*Math.cos(p.θ),           
        var Cklog =       (a:Ck)=>           CptoCk(Cplog(CktoCp(a)))
 
 
-       var CpmulCp =     (a:Cp, b:Cp)=>     CktoCp({ re:a.r*b.r * Math.cos(a.θ+b.θ), im:a.r*b.r * Math.sin(a.θ+b.θ) })
-       var CpdivCp =     (a:Cp, b:Cp)=>     CktoCp({ re:a.r/b.r * Math.cos(a.θ-b.θ), im:a.r/b.r * Math.sin(a.θ-b.θ) })
        var Cplog =       (a:Cp)=>           CplogImpl(a)
-       var CtoArr =      CktoArr
 export var CassignC =    CkassignCk
-       var CtoR2 =       CktoR2
 export var Cneg =        Ckneg
        var Ccon =        Ckcon
 export var CaddC =       CkaddC
@@ -307,21 +272,7 @@ export var Clog =        Cklog
 export var CdivR =       CkdivR
 
 export var ArrtoC =      (p:number[])=>     ({ re:p[0],                        im:p[1] })
-       var ArrtoR2 =     (p:number[])=>     ({ x:p[0],                         y:p[1]  })
 export function ArrAddR(p:[number, number], s:number) : [number,number] { return [ p[0] + s, p[1] + s ] }
-       function ArrDivR(p:[number, number], s:number) : [number,number] { return [ p[0] / s, p[1] / s ] }
-
-        function CkdivCkImpl(a:Ck, b:Ck)
-        {
-            var dn = b.re * b.re + b.im * b.im
-            var r = {
-                re:(a.re * b.re + a.im * b.im) / dn,
-                im:(a.im * b.re - a.re * b.im) / dn
-            }
-            if (isNaN(r.re)) { r.re = 0 }
-            if (isNaN(r.im)) { r.im = 0 }
-            return r
-        }
 
         function CkdivCkImpl2(a:Ck, b:Ck)
         {

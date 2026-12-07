@@ -223,10 +223,6 @@ export function rootLayout(orientation:number, angle:number) : NodeLayout {
     return L
 }
 
-function r2g(r) {
-    return r/π * 360
-}
-
 /**
  * Bergé's own options (the members of layout type 'berge'; their defaults here,
  * layout-types.ts BergeLayout takes them):
@@ -399,6 +395,16 @@ export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions =
     }
 
     layoutNode(n)
+}
+
+/**
+ * The place of n again from its parent's current place: its link (layout.sre, sim) as the
+ * rule left it. Not for a node of the origin's chain (layout.up: placed from below).
+ */
+export function bergéPlace(n:N) : void
+{
+    const L = <any>n.layout
+    if (n.parent && !L.up) placeFrom(L, n.parent.layout, L.sre, L.sim)
 }
 
 /**

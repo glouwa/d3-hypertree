@@ -302,8 +302,9 @@ test('webgl nodes all: another origin of the layout, the same picture on the GPU
         ht.configure({ navigation: { origin: () => want } })
         await ht.api.goto({ re: .2, im: -.15 }, .25)
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
-        // a transform frame and its pixels in the same task (a data frame would build the base again)
-        const grab = () => { ht.update.transformation(); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px }
+        // transform frames and the pixels in the same task (a data frame would build the base again;
+        // two frames: at rest the origin changes after a frame is drawn, the next one draws with it)
+        const grab = () => { ht.update.transformation(); ht.update.transformation(); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px }
         const differ = (a, b) => { let n = 0, marks = 0; for (let i = 0; i < a.length; i += 4) { if (a[i + 3] > 8) marks++; if (Math.abs(a[i + 3] - b[i + 3]) > 24 || Math.abs(a[i] - b[i]) > 24) n++ } return { n, marks } }
         const tree = ht.unitdisk.layerStack.gpuTree
         const before = grab(), built = tree.builtFor

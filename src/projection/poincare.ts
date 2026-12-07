@@ -1,5 +1,5 @@
 import { N }                          from '../data/n'
-import { C, CsubC, CktoCp, arcCenter } from '../geometry/hyperbolic-math'
+import { C }                           from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, diskArc, arcPath }     from './bend'
 

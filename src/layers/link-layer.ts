@@ -1,5 +1,5 @@
 import { N }               from '../data/n'
-import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs } from '../view/dom-write'

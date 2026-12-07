@@ -1,11 +1,8 @@
 import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../data/n'
 import { IUnitDisk }                from '../view/unitdisk'
-import { dfs2, dfsFlat2, dfsFlat }  from '../geometry/hyperbolic-math'
 import { TransformationCache }      from './frame-cache'
-import { C, CptoCk, CktoCp, πify }  from '../geometry/hyperbolic-math'
 import { CassignC }                 from '../geometry/hyperbolic-math'
 import { RelatednessOptions }       from '../config/schema'
-import { diskPos }                  from '../geometry/cayley'
 import { diskArc }                  from '../projection/bend'
 import { termFunction }             from './terms'
 
@@ -876,6 +873,29 @@ export function cacheUpdateStyle(ud:IUnitDisk, cache:TransformationCache) : bool
 }
 
 /**
+ * The layout's origin changed after a frame was drawn (the picture is the same): the nodes
+ * the frame showed get their positions for the new origin, top-down from the root, and
+ * the update holds for the view as it is now (a style frame keeps it). Their positions in
+ * the view stay as they were computed: computed again they would differ in their last
+ * digits, and the layers would write every one of them for the same picture.
+ */
+export function originChangedAfterFrame(ud:IUnitDisk, cache:TransformationCache) : void {
+    const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
+    // (each node once, its ancestors first; a loop, not a recursion: a chain may be deep)
+    const placed = new Set<N>(), chain:N[] = []
+    const place = (n:N)=> {
+        let k = 0
+        for (let a = n; a && !placed.has(a); a = a.parent) { placed.add(a); chain[k++] = a }
+        while (k > 0) layoutNode(ht, chain[--k], λ)
+    }
+    place(cache.centerNode)
+    const shown = cache.unculledNodes
+    if (shown) for (let i = 0; i < shown.length; i++) place(shown[i])
+    const last = fullUpdates.get(cache), sig = updateSignature(ud)
+    if (last && sig !== null) fullUpdates.set(cache, { sig, data: last.data })
+}
+
+/**
  * The path the selection starts from: the ancestors of the center node (the nearest
  * node of the last frame; the root before the first) that lie within the culling
  * radius, from the highest one down to the center. path[0] is the start node of the
@@ -930,13 +950,23 @@ function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
  * parent's current position (setZ creates a new position object on every layout,
  * so a relaid parent invalidates its children). Panning doesn't change λ, so while
  * dragging the layout isn't recomputed (phase 3).
+ *
+ * When only the parent's position is another one (the same instance and λ: the layout's
+ * origin moved), a layout that can (Layout.placeAgain) gives n its position alone: what n
+ * got from its parent's wedge, its link and its children's wedges, holds for this zoom.
  */
 export function layoutNode(ht, n:N, λ:number) {
     const type = ht.layout                  // the instance: new when a layout option changed
     const L = <any>n.layout
     const basis = n.parent && n.parent.layout ? n.parent.layout.z : null
-    if (L && L.z && L.λ === λ && L.basis === basis && L.type === type)
-        return
+    if (L && L.z && L.λ === λ && L.type === type) {
+        if (L.basis === basis) return
+        if (basis && type.placeAgain) {
+            type.placeAgain(n, λ)
+            L.basis = n.parent.layout.z
+            return
+        }
+    }
     type.place(n, λ, true)
     const L2 = <any>n.layout
     L2.λ = λ

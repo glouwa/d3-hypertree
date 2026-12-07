@@ -4,7 +4,6 @@ import { N }                      from '../data/n'
 import { C, maxR }                from '../geometry/hyperbolic-math'
 import { CktoCp, ArrtoC }         from '../geometry/hyperbolic-math'
 import { CsubC }                  from '../geometry/hyperbolic-math'
-import { clone }                  from '../geometry/hyperbolic-math'
 import { e2h }                    from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
 import { showAt, showNode }       from '../navigation/origin'
@@ -70,7 +69,6 @@ export class InteractionLayer2 implements ILayer
     private wheelSettleTimer : any = undefined
 
     mousedown:  boolean
-    dST
 
     constructor(view:LayerContext, name:string, args:InteractionLayer2Args) {
         this.view = view
@@ -392,7 +390,6 @@ export class InteractionLayer2 implements ILayer
             this.pinchLift = null
             this.view.hypertree.stopAnimation()   // the pointer takes over (see stopAnimation)
             this.wheelTarget = null               // and stops the wheel's glide where it is
-            this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true
             this.panStart = m
             // (inside the disk not clamped: the point that was grabbed; beyond it the point
@@ -505,7 +502,6 @@ export class InteractionLayer2 implements ILayer
 
         if (this.traces.length === 0)
         {
-            this.dST = undefined
             this.view.unitdisk.isDraging = false
 
             this.cancelHoldTimer()
@@ -537,7 +533,6 @@ export class InteractionLayer2 implements ILayer
             this.panLast = maxR(this.panStart, this.pointerRadius)
             this.panGrab = null
 
-            this.dST = clone(this.transformation.state)
             this.view.unitdisk.isDraging = true
         }
         return true

@@ -35,7 +35,10 @@ test('another origin, the same picture: every visible node stays where it is, an
         let want = null
         ht.configure({ navigation: { origin: () => want } })
         await ht.api.goto({ re: .35, im: -.2 }, .3)              // a view off the root, zoomed in
+        // (two frames: at rest the origin changes after a frame is drawn, the next one is
+        // computed with it)
         const pic = () => {
+            ht.update.transformation()
             ht.update.transformation()
             return new Map(ht.unitdisk.cache.unculledNodes.filter(n => !n.isOut).map(n => [n, { re: n.cache.re, im: n.cache.im }]))
         }
@@ -223,6 +226,8 @@ test('navigation.origin: root keeps the root, a function decides, set while the 
     await waitForStable(page)
     const followed = await page.evaluate(() => ({ atRoot: harness.ht.origin === harness.ht.data, isCenter: harness.ht.origin === harness.ht.unitdisk.cache.centerNode }))
     expect(followed).toEqual({ atRoot: false, isCenter: true })
+    // (a frame computed with the new origin: at rest the origin changes after a frame is drawn)
+    await page.evaluate(() => harness.ht.update.transformation())
     expect(compare(rooted, await picture(page)).worst).toBeLessThan(1e-9)
 
     // a function: here the center node's parent
@@ -235,6 +240,7 @@ test('navigation.origin: root keeps the root, a function decides, set while the 
     await page.evaluate(() => harness.ht.configure({ navigation: { origin: 'root' } }))
     await waitForStable(page)
     expect(await page.evaluate(() => harness.ht.origin === harness.ht.data)).toBe(true)
+    await page.evaluate(() => harness.ht.update.transformation())
     expect(compare(rooted, await picture(page)).worst).toBeLessThan(1e-9)
     expectNoErrors(errors)
 })
@@ -282,5 +288,61 @@ test('a long drag: the origin moves before it gets far from the middle, and the 
     expect(start.d).not.toBeNull()
     for (const s of seen) if (s.d !== null) expect(Math.abs(s.d - start.d), JSON.stringify({ start, s })).toBeLessThan(1e-6)
     expect(seen.filter(s => s.d !== null).length).toBeGreaterThan(20)
+    expectNoErrors(errors)
+})
+
+// At rest the origin changes after the frame is drawn. Positions computed for another origin
+// differ in their last digits, so a frame drawn with the new one would write every position
+// into the DOM again for the same picture.
+test('an origin change at rest writes nothing: the frame draws what it had, a style frame after it too', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=nTree&depth=6&childs=3')
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, s = ht.state.transformation.state
+        let want = null
+        ht.configure({ navigation: { origin: () => want } })
+        await ht.api.goto({ re: .35, im: -.2 }, .3)
+        // (the frames the animation's end asked for are drawn)
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        ht.update.transformation()
+        // what one frame writes into the svg (the records of that frame alone)
+        const svg = document.querySelector('svg')
+        const writes = frame => {
+            const mo = new MutationObserver(() => {})
+            mo.observe(svg, { attributes: true, childList: true, characterData: true, subtree: true })
+            frame()
+            const n = mo.takeRecords().length
+            mo.disconnect()
+            return n
+        }
+        const out = { same: writes(() => ht.update.transformation()) }
+        const shown = ht.unitdisk.cache.unculledNodes
+        const before = new Map(shown.map(n => [n, [n.cache.re, n.cache.im]]))
+        want = ht.unitdisk.cache.centerNode.parent
+        out.atRoot = ht.origin === ht.data
+        out.change = writes(() => ht.update.transformation())
+        out.isOrigin = ht.origin === want
+        out.moved = [...before].filter(([n, z]) => n.cache.re !== z[0] || n.cache.im !== z[1]).length
+        out.style = writes(() => ht.update.pathes())
+        // the nodes the frame showed are placed for the new origin: the view maps them where they are drawn
+        let worst = 0
+        for (const n of shown) {
+            const z = n.layout.z, wr = s.θ.re * z.re - s.θ.im * z.im, wi = s.θ.re * z.im + s.θ.im * z.re
+            const Dr = 1 + s.P.re * wr + s.P.im * wi, Di = s.P.re * wi - s.P.im * wr, d2 = Dr * Dr + Di * Di
+            const nr = wr + s.P.re, ni = wi + s.P.im
+            worst = Math.max(worst, Math.hypot((nr * Dr + ni * Di) / d2 - n.cache.re, (ni * Dr - nr * Di) / d2 - n.cache.im))
+        }
+        out.visible = shown.length
+        out.worst = worst
+        return out
+    })
+    expect(r.visible).toBeGreaterThan(100)
+    expect(r.atRoot).toBe(true)
+    expect(r.same).toBe(0)                                               // (the write guard: nothing changed)
+    expect(r.isOrigin).toBe(true)
+    expect(r.change, JSON.stringify(r)).toBe(0)
+    expect(r.moved).toBe(0)
+    expect(r.style, JSON.stringify(r)).toBe(0)
+    expect(r.worst, JSON.stringify(r)).toBeLessThan(1e-12)
     expectNoErrors(errors)
 })

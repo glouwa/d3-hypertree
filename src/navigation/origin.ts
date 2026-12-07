@@ -195,10 +195,11 @@ export function rootViewWith(ht:OriginHost, n:N, λ:number) : C {
 }
 
 /**
- * Before a frame: the origin follows the center node (the node nearest to the middle of the
- * disk, the last frame's). At rest whenever the two differ; while the view moves (moving: a
- * drag, a glide, a pinch, a wheel burst) only when the origin is far from the middle. Not
- * while an animation runs (it sets the origin itself) or the tree is initialized.
+ * With a frame: the origin follows the center node (the node nearest to the middle of the
+ * disk, the last frame's). At rest whenever the two differ, after the frame is drawn; while
+ * the view moves (moving: a drag, a glide, a pinch, a wheel burst) before the frame, and only
+ * when the origin is far from the middle. Not while an animation runs (it sets the origin
+ * itself) or the tree is initialized. (view/unitdisk.ts frame)
  */
 export function followCenter(ht:OriginHost, moving:boolean) : boolean {
     if (!ht.data || !ht.layout || !ht.layout.relative || ht.isInitializing) return false
