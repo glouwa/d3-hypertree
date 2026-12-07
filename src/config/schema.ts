@@ -494,7 +494,7 @@ export interface StartBase {
 export const startTypes : { [type:string]: { [member:string]: any } } = {
     fit:      { size: .97, position: null },
     overview: {},
-    view:     { P: { re: 0, im: 0 }, λ: .3 },
+    view:     { P: { re: 0, im: 0 }, λ: .3, path: [] },
     node:     { find: null, λ: .3 },
 }
 registerTypedFamily('navigation.start', {
@@ -510,7 +510,10 @@ registerTypedFamily('navigation.start', {
 export type StartOptions = StartBase & (
     | { type: 'fit',      size: number, position: C | null }  // the outermost visible node within size of the disk radius; position the initial translation
     | { type: 'overview' }                                   // api.overview(): the root at the bottom, the main branchings in the middle
-    | { type: 'view',     P: C, λ: number }                  // a given view
+    // a given view: the node at path (child indices from the root in the data's order,
+    // api.pathOf; [] the root) shown at P, e.g. api.view() of a shared link; a path that
+    // names no node: as 'overview'
+    | { type: 'view',     P: C, λ: number, path: number[] }
     // the first node for which find returns true in the middle, at zoom λ (e.g. a node named
     // in a shared link); no such node (or find null): as 'overview'
     | { type: 'node',     find: ((n:N)=> boolean) | null, λ: number })
@@ -584,11 +587,22 @@ export interface ZoomOptions {
 
 /** The animations of goto, gotoNode, gotoHome, gotoλ, gotoOverview. */
 export interface AnimationOptions {
-    duration:       number                           // ms
+    // ms of an animation without a way (a zoom alone), and at least of one that also zooms;
+    // with speed null of every animation (0: no animations, the view jumps)
+    duration:       number
+    // the tree's speed on its way: hyperbolic units per second (an animation takes its way's
+    // length / speed); null: every animation takes duration
+    speed:          number | null
     // the share of the way at a share of the time, both 0..1 (default: a symmetric
     // sigmoid, tanh, which starts and stops softly)
     easing:         (t:number)=> number
+    // how an animation reaches a node out of view (with a layout whose origin moves):
+    // 'stages' along the tree path, node by node in view to the middle (default; the
+    // picture turns a little at each); 'geodesic' the middle of the view on the geodesic
+    // toward it (a straight way); a function (origin, target) that decides per animation
+    far:            FarWay | ((origin:N, target:N)=> FarWay)
 }
+export type FarWay = 'stages' | 'geodesic'
 
 /** A partial model: an overlay over the defaults (a preset, the application's options). */
 export type ModelOverlay = DeepPartial<HypertreeArgs>
@@ -747,7 +761,9 @@ export const coreDefaults = () : HypertreeArgs => ({
         inertia:            null,
         animation: {
             duration:       750,
+            speed:          3,
             easing:         sigmoid01,
+            far:            'stages' as FarWay,
         },
         click: {
             action:         { type: 'none' } as ClickAction,

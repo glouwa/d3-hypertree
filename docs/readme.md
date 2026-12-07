@@ -269,8 +269,10 @@ that sets a part (only `range`) changes that part.
 
 ## <a name="navigation"></a> Navigation and animation
 
-All return a promise that resolves when the animation is done. Their duration and easing
-are `interaction.animation`.
+All return a promise that resolves when the animation is done. They move the tree at a
+constant speed, `interaction.animation.speed` (hyperbolic units per second: a far target
+takes longer than a near one); a zoom alone takes `interaction.animation.duration`, the easing
+is `interaction.animation.easing`.
 
 | Call | Animates to |
 |---|---|
@@ -280,8 +282,23 @@ are `interaction.animation`.
 | `ht.api.gotoOverview()` | a computed overview: the root at the bottom, the branches filling the disk |
 | `ht.api.gotoλ(λ)` | a zoom, within `ht.zoomBounds` |
 | `ht.api.goto(P, λ)` | the root shown at the disk position P `{ re, im }` (`{ re: 0, im: 0 }`: in the center) and a zoom (`null`: keep it) |
+| `ht.api.goto({ node, P, λ })` | the node shown at P (default: the center), at the zoom λ (default: kept); `path` (child indices, below) instead of `node`, e.g. a view saved with `ht.api.view()` |
 
-`ht.api.overview()` and `ht.startView()` only compute their `{ P, λ }`.
+`ht.api.overview()` only computes its `{ P, λ }`, `ht.startView()` its `{ node, P, λ }`
+(`node` undefined: P is where the root is shown).
+
+**A view as data.** `ht.api.view()` returns the current view as `{ path, P, λ }`: the node at
+the center of the layout's coordinates (at rest the node in the middle) as its path of child
+indices from the root, where it is shown, and the zoom. It survives JSON and a reload of the
+same data: `ht.api.goto(view)`, or as the start view (`navigation.start: { type: 'view',
+path, P, λ }`), e.g. for a shared link. `ht.api.pathOf(n)` gives a node's path (in the order
+the data gave, whatever `layout.childOrder` does; `[]` the root), `ht.api.nodeAt(path)` the
+node (`null` when there is none), `ht.api.find(n => …)` the first node a test accepts (it walks
+the whole tree).
+
+A node far out of view is reached as `interaction.animation.far` says: `'stages'` (default,
+along the tree path, one node in view after the other to the middle) or `'geodesic'` (the
+middle of the view on the straight way toward it). Both are exact at any depth.
 
 `ht.api.zoomStart(rate)` zooms at a constant speed around the center, λ × `rate` per
 second (above 1 in, below 1 out), until `ht.api.zoomStop(afterMs)` or a zoom bound: for
@@ -437,7 +454,7 @@ scale)` build such functions for single options.
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
 | layers | `layerTypes`, `defaultLayers`, `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
 | labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `DEFAULT_MAX_LABELS`, `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
-| types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction` |
+| types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction`, `TreeView` (`api.view()`), `ViewTarget` (what `api.goto` takes), `StartView` (`ht.startView()`) |
 
 This list is the whole public API: `src/index.ts` exports these names and nothing
 else.

@@ -7,6 +7,7 @@
 export { Hypertree }                 from './hypertree'
 export type { NamedOverlay }         from './hypertree'
 export type { HypertreeState }       from './state/model-state'
+export type { TreeView, ViewTarget, StartView } from './tree/animation'
 
 // --- the configuration: the model, overlays, presets, what an option affects -----------
 export type { HypertreeArgs, ModelOverlay, LayerSpec, Effect } from './config/schema'

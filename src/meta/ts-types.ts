@@ -60,7 +60,8 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "interaction.click.action": "ClickAction",
         "interaction.pinch": "PinchOptions",
         "interaction.inertia": "InertiaOptions | null",
-        "interaction.animation": "AnimationOptions"
+        "interaction.animation": "AnimationOptions",
+        "interaction.animation.far": "FarWay | ((origin:N, target:N)=> FarWay)"
     },
     "layerTypes": {
         "background": "BackgroundLayerArgs",

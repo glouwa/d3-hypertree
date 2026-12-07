@@ -20,6 +20,16 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `navigation.origin`: `'center'` (default: the origin follows the middle of the view),
   `'root'` (it stays the root, as before), or a function `(center, origin)=> node`. The
   picture is the same with every origin.
+- A view as data: `ht.api.view()` gives `{ path, P, λ }` (a node as its path of child
+  indices from the root, where it is shown, the zoom), `ht.api.goto({ node | path, P, λ })`
+  goes to a node at a position, `navigation.start` type `view` takes a `path`. Also
+  `ht.api.pathOf(n)`, `ht.api.nodeAt(path)`, `ht.api.find(test)`.
+- `interaction.animation.speed` (default 3 hyperbolic units per second): the animations move
+  the tree at a constant speed, their duration follows from the way's length (`null`: every
+  animation takes `duration`, as before). `duration` is now the time of a zoom alone.
+- `interaction.animation.far`: how an animation reaches a node out of view, `'stages'`
+  (default: along the tree path, node by node) or `'geodesic'` (straight), or a function.
+  Animations to far nodes and to the root from deep in the tree are exact at any depth.
 - Node members `n.isCenterNode` (the node nearest to the middle of the view) and
   `n.underMouse` (the node under the mouse, also when the highlight follows the center), for
   drawing functions that depend on them.
@@ -51,10 +61,12 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `ht.startView()`, `api.overview()` and `navigation.start` `view` take and give that as
   before. Code that writes `state.P` itself sets `navigation.origin: 'root'`. A node's
   `n.layout.z` is in the origin's coordinates, and current only for the nodes a frame showed.
-- `api.gotoNode(n)`: a node in view goes to the middle on a straight line at an even pace,
-  at any depth. (Before, the root's place moved on a straight line: how fast the node
-  approached depended on where the root was. A node far out of view is still reached that
-  way. With `navigation.origin: 'root'` as before.)
+- `api.gotoNode(n)`: a node in view goes to the middle on a straight line, eased over its
+  hyperbolic way (`interaction.animation.easing`), at any depth. (Before, the root's place
+  moved on a straight line: how fast the node approached depended on where the root was.) A
+  node out of view: `interaction.animation.far`. With `navigation.origin: 'root'` as before.
+- `ht.startView()` gives `{ node, P, λ }`: with `navigation.start` type `node` the node and
+  `P` `{ 0, 0 }` (before: where the root is shown then).
 - The labels' halo (the stroke behind the letters) is relative to the label's font: the theme's
   `.2em`, and `draw.label.strokeWidth` in em (before: disk units, so the halo was thinner on a
   small disk and thicker on a large one than the same labels' letters). The offset of the
@@ -115,6 +127,10 @@ to one, and one word per thing:
 
 ### Fixed
 
+- Layer `highlight-marker` with `update: 'settled'`: after an animation to a far node the
+  marker started at, and ran through, places of the picture before the animation. It now runs
+  the tree path from the node it was at to the highlighted one as the resting picture shows
+  it.
 - With the WebGL renderer, the hover and selection paths are clipped to the disk like the
   links.
 - `filter.focus: null` no longer throws.

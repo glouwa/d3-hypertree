@@ -19,6 +19,7 @@
 //   setOrigin(n)       another origin, the picture stays as it is
 import { N }                        from '../data/n'
 import { C, T, translationTo }      from '../geometry/hyperbolic-math'
+import { IDENTITY, alongPath, mobAt0, treePath } from './tree-path'
 
 /** What the origin's functions need of the hypertree. */
 export interface OriginHost {
@@ -50,12 +51,23 @@ export function originMoves(ht:OriginHost) : boolean {
     return !!ht.layout && ht.layout.relative && ht.args.navigation.origin !== 'root'
 }
 
-// the root's place in the origin's coordinates for the zoom λ: its position q and its turn
-// (the root's layout record), placed when it is not
-function rootPlace(ht:OriginHost, λ:number) : any {
-    ht.layoutChain(ht.data, λ)
-    return ht.data.layout
+// the root's place in the origin's coordinates for the zoom λ: its position q and its turn,
+// from the map along the tree path (tree-path.ts: exact also where the root is farther than
+// positions hold; then q is a point at the rim in the root's direction, which is what the
+// rotation's rule needs of it)
+function rootPlace(ht:OriginHost, λ:number) : { z:C, θre:number, θim:number } {
+    const o = originOf(ht)
+    ht.layoutChain(o, λ)
+    // the root's own coordinates -> the origin's: w -> (a·w + b) / (b̄·w + ā) = T(q)(θ·w),
+    // q = b / ā, θ = a / ā
+    const M = alongPath(IDENTITY, treePath(o, ht.data))
+    const a2 = M.ar * M.ar + M.ai * M.ai
+    // (far away |q| rounds to 1 or beyond: kept inside the disk, in its direction)
+    const z = mobAt0(M), r = Math.hypot(z.re, z.im)
+    if (r > ROOT_RIM) { z.re *= ROOT_RIM / r; z.im *= ROOT_RIM / r }
+    return { z, θre: (M.ar * M.ar - M.ai * M.ai) / a2, θim: 2 * M.ar * M.ai / a2 }
 }
+const ROOT_RIM = 1 - 1e-12
 
 /**
  * The rotation of the view that shows the origin at c: θ = ρ̄·(ρ − c·q̄) / conj(ρ − c·q̄),
@@ -185,13 +197,14 @@ export function rootView(ht:OriginHost) : C {
 }
 
 /**
- * Where the root is shown by the view that has the node n in the middle of the disk at the
- * zoom λ (the target of an animation to n, a start view at a node). The view itself stays.
+ * Where the root is shown by the view that has the node n at the disk position at (default:
+ * the middle) at the zoom λ. The view itself stays. Within the reach of the root's
+ * coordinates only (a layout that keeps the root as its origin).
  */
-export function rootViewWith(ht:OriginHost, n:N, λ:number) : C {
+export function rootViewWith(ht:OriginHost, n:N, λ:number, at:C = { re: 0, im: 0 }) : C {
     ht.layoutChain(n, λ)
-    const v = viewAt(ht, n.layout.z, { re: 0, im: 0 }, λ)
-    return apply(v, ht.data.layout.z)
+    const v = viewAt(ht, n.layout.z, at, λ)
+    return apply(v, rootPlace(ht, λ).z)
 }
 
 /**

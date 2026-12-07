@@ -4,6 +4,7 @@ import { Provenance }          from './config/resolve'
 import { LayerContext }        from './view/layer'
 import { Projection }          from './projection/projection'
 import { N, nodeFlags }        from './data/n'
+import { pathOf, nodeAt }      from './data/children-order'
 import { Path }                from './state/path'
 import { Layout }              from './layout/layout-types'
 import { createTransformation } from './navigation/transformation'
@@ -134,17 +135,18 @@ export class Hypertree
     // the start view of the tree (navigation.start), computed once per tree
     // (api.overview lays the tree out several times)
     /** @internal */
-    startView_ : { P:C, λ:number } | null = null
+    startView_ : animation.StartView | null = null
     // the zoom findInitλ found for the tree (the view of start fit)
     /** @internal */
     initλ : number
 
     /**
-     * The start view { P, λ }: navigation.start (overview: api.overview(), view: a
-     * given { P, λ }), fit: the view the tree started with (its position, the
-     * zoom of the initialization). Computed once per tree.
+     * The start view { node, P, λ }: the node shown at P at the zoom λ (node undefined: P is
+     * where the root is shown). navigation.start: overview api.overview(), view its { path,
+     * P, λ }, node its node in the middle, fit the view the tree started with (its position,
+     * the zoom of the initialization). Computed once per tree.
      */
-    public startView() : { P:C, λ:number } { return animation.startView(this) }
+    public startView() : animation.StartView { return animation.startView(this) }
 
     /** @internal tree/animation.ts */
     public playStart() : Promise<void> { return animation.playStart(this) }
@@ -241,7 +243,7 @@ export class Hypertree
         // cells and links flashed up behind a loading screen)
         startAfter: (p:Promise<any>)=> { this.startHolds.push(Promise.resolve(p).catch(()=> {})); this.setTreeHidden(true) },
         /** Animates to the start view (startView(): navigation.start), e.g. for a home button. */
-        gotoStart: ()=>    { const v = this.startView(); return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ)) },
+        gotoStart: ()=>    { const v = this.startView(); return new Promise((ok, err)=> animation.animateToStart(this, ok, err, v, v.λ)) },
         /**
          * Animates a node to the center. Its path from the root is laid out at the current
          * zoom first (the layout is computed lazily, for visible nodes only), so a node that
@@ -249,7 +251,43 @@ export class Hypertree
          */
         gotoNode: (n:N)=> new Promise((ok, err)=> animation.animateToNode(this, ok, err, n)),
 
-        goto:     (p, l)=> new Promise((ok, err)=> this.animateTo(ok, err, p, l)),
+        /**
+         * Animates to a view: goto(P, λ) the root shown at the disk position P, at the zoom λ
+         * (null: kept); goto({ node | path, P, λ }) the node (or the node at the path of child
+         * indices, pathOf) shown at P (default the middle), e.g. a view saved with view().
+         * A path that names no node: rejected.
+         */
+        goto: (p:C | animation.ViewTarget, l?:number | null)=> new Promise<void>((ok, err)=> {
+            if ((<C>p).re !== undefined) { this.animateTo(ok, err, <C>p, l); return }
+            const v = <animation.ViewTarget>p
+            const λ = v.λ !== undefined && v.λ !== null ? v.λ : l !== undefined ? l : null
+            const P = v.P || { re: 0, im: 0 }
+            // (no node: P is where the root is shown, as goto(P, λ); e.g. api.overview()'s { P, λ })
+            if (v.node === undefined && v.path === undefined) { this.animateTo(ok, err, P, λ); return }
+            const n = v.node || nodeAt(this.data, v.path)
+            if (!n) { err(new Error(`d3-hypertree: goto: no node at the path [${Array.from(v.path).join(', ')}]`)); return }
+            animation.animateToView(this, ok, err, n, P, λ)
+        }),
+        /**
+         * The view, serializable: the node at the center of the layout's coordinates (the
+         * origin; at rest the node in the middle) as its path of child indices, where it is
+         * shown (P) and the zoom. goto(view) goes back to it, also in another session with the
+         * same data.
+         */
+        view: () : animation.TreeView=> {
+            const s = this.state.transformation.state
+            return { path: pathOf(originOf(this)), P: { re: s.P.re, im: s.P.im }, λ: s.λ }
+        },
+        /** The path of child indices from the root to n, in the order the data gave ([]: the root). */
+        pathOf: (n:N) : number[]=> pathOf(n),
+        /** The node at a path of child indices (pathOf); null when there is none. */
+        nodeAt: (path:ArrayLike<number>) : N | null=> this.data ? nodeAt(this.data, path) : null,
+        /** The first node (breadth first) for which test returns true; null when there is none. Walks the tree: O(N). */
+        find: (test:(n:N)=> boolean) : N | null=> {
+            let found:N | null = null
+            if (this.data) this.data.each((n:N)=> { if (!found && test(n)) found = n })
+            return found
+        },
         gotoλ:    (l)=>    new Promise((ok, err)=> this.animateToλ(ok, err, l)),
         /**
          * Zooms at a constant speed around the center, λ × rate per second (rate > 1 in,

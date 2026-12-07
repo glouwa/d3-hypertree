@@ -2,6 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { rimScale }        from './label-geometry'
 import { setStyle }        from '../view/dom-write'
+import { layoutNode }      from '../filter/culling'
 
 export interface HighlightMarkerLayerArgs extends ILayerArgs
 {
@@ -14,10 +15,9 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
     // default easeOutCubic (fast at first, stopping softly)
     easing?:     (t:number)=> number,
     // 'live': it moves with the view in every frame; 'settled': hidden while the view moves (a
-    // drag, a pinch, the wheel, a glide, an animation); when the view rests it appears where it
-    // was and moves along the tree to the highlighted node (transition). Every move of the disk
-    // rasters the svg again with all its labels (on a phone ~20 ms of the main thread per frame,
-    // measured 2026-12-05)
+    // drag, a pinch, the wheel, a glide, an animation); when the view rests it appears at the
+    // node it was at and moves along the tree path to the highlighted node (transition), the
+    // way as the resting picture shows it (also the parts of the way the frame did not show)
     update?:     'live' | 'settled',
     // the colors, lambdas of the highlighted node (undefined: the theme's, class
     // highlight-marker)
@@ -28,6 +28,8 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
 // A point on the tree: on the link between the nodes a and b, at the share f from a
 // (f 0: at a). The marker is always on the tree, so it can go on from where it is.
 interface At { a:N, b:N, f:number }
+// a node's place in the view: its position and its rim factor (rimScale)
+interface Spot { x:number, y:number, k:number }
 
 // The highlight marker: a disk on the highlighted node (state/highlight.ts, both
 // sources: the mouse and the center node). When the highlight moves on, the disk moves
@@ -73,6 +75,12 @@ export class HighlightMarkerLayer implements ILayer
     private way  : N[] = []
     private start = 0
     private animating = false
+    // update 'settled': the places of the way's nodes in the resting view, for one filter pass
+    // (cache.frameNo). n.cache is a node's view position only for a pass that showed the node;
+    // the rest of the way (the node the marker comes from, after an animation far out of the
+    // picture) is placed here (placeWay)
+    private spots = new Map<N, Spot | null>()
+    private spotsFor = -1
 
     constructor(view:LayerContext, name:string, args:HighlightMarkerLayerArgs) {
         this.view = view
@@ -112,18 +120,73 @@ export class HighlightMarkerLayer implements ILayer
         this.from = at
         this.way = treePath(first, n)
         this.start = performance.now()
+        this.spotsFor = -1
+    }
+
+    // a node's place in the view as it is. 'live': the frame's (n.cache: the nodes of the way
+    // that the frame did not show are where they were last shown). 'settled': every node of
+    // the way placed for the resting view (placeWay), once per filter pass
+    private spot(n:N) : Spot | null {
+        if (this.args.update !== 'settled') {
+            const c = n.cache
+            return c && isFinite(c.re) ? { x: c.re, y: c.im, k: rimScale(this.view, n) } : null
+        }
+        const pass = this.view.cache.frameNo
+        if (this.spotsFor !== pass) this.placeWay(pass)
+        let s = this.spots.get(n)
+        if (s === undefined) {
+            // (not on the way: its own chain)
+            this.view.hypertree.layoutChain(n, this.view.hypertree.state.transformation.state.λ)
+            this.spots.set(n, s = this.placeNode(n))
+        }
+        return s
+    }
+
+    // update 'settled': the way's nodes (the start's link, then the way) placed for the view:
+    // the first node's chain from the root, then each node of the way from the one before it
+    // (a tree path: up through ancestors already placed, down from the parent just placed)
+    private placeWay(pass:number) {
+        this.spots.clear()
+        this.spotsFor = pass
+        if (!this.from || !this.way.length) return
+        const ht = this.view.hypertree, λ = ht.state.transformation.state.λ
+        ht.layoutChain(this.way[0], λ)
+        for (const n of [this.from.a, this.from.b, ...this.way]) {
+            if (this.spots.has(n)) continue
+            if (n.shownAt !== pass) layoutNode(ht, n, λ)
+            this.spots.set(n, this.placeNode(n))
+        }
+    }
+
+    // a placed node's view position and rim factor: the frame's when the frame showed it, else
+    // transformed and projected as the filter does it (into a scratch record: the node's own
+    // fields belong to the frame)
+    private placeNode(n:N) : Spot | null {
+        if (n.shownAt === this.view.cache.frameNo) {
+            const c = n.cache
+            return c && isFinite(c.re) ? { x: c.re, y: c.im, k: rimScale(this.view, n) } : null
+        }
+        const z = n.layout && n.layout.z
+        if (!z) return null
+        const t = this.view.hypertree.state.transformation, disk = t.transformPoint(z)
+        if (!isFinite(disk.re) || !isFinite(disk.im)) return null
+        const ds = t.transformDist(disk), damped = ds * (.5 / ds + .5)
+        const scratch = <any>{ cache: { re: disk.re, im: disk.im }, distScale: ds, dampedDistScale: damped }
+        this.view.projection.project([scratch])
+        const k = rimScale(this.view, <any>{ diskDistScale: ds, dampedDiskDistScale: damped, distScale: ds, dampedDistScale: damped })
+        return isFinite(scratch.cache.re) ? { x: scratch.cache.re, y: scratch.cache.im, k } : null
     }
 
     // the points of the way: the start (on a link) and the nodes, at their current place
     private points() : { at:At, x:number, y:number }[] | null {
-        const pos = (n:N)=> n.cache && isFinite(n.cache.re) ? { x: n.cache.re, y: n.cache.im } : null
+        const pos = (n:N)=> this.spot(n)
         const a = pos(this.from.a), b = pos(this.from.b)
         if (!a || !b) return null
         const pts = [{ at: this.from, x: a.x + (b.x - a.x) * this.from.f, y: a.y + (b.y - a.y) * this.from.f }]
         for (const n of this.way) {
             const p = pos(n)
             if (!p) return null
-            pts.push({ at: { a: n, b: n, f: 0 }, ...p })
+            pts.push({ at: { a: n, b: n, f: 0 }, x: p.x, y: p.y })
         }
         return pts
     }
@@ -164,10 +227,10 @@ export class HighlightMarkerLayer implements ILayer
         if (n !== this.target) this.retarget(n)
         if (!this.target || this.hidden()) { setStyle(c, 'display', 'none'); return }
         const at = this.at(this.ease(this.progress()))
-        const ca = at.a.cache, cb = at.b.cache
-        if (!ca || !cb || !isFinite(ca.re) || !isFinite(cb.re)) { setStyle(c, 'display', 'none'); return }
-        const x = ca.re + (cb.re - ca.re) * at.f, y = ca.im + (cb.im - ca.im) * at.f
-        const k = rimScale(this.view, at.a) + (rimScale(this.view, at.b) - rimScale(this.view, at.a)) * at.f
+        const sa = this.spot(at.a), sb = this.spot(at.b)
+        if (!sa || !sb) { setStyle(c, 'display', 'none'); return }
+        const x = sa.x + (sb.x - sa.x) * at.f, y = sa.y + (sb.y - sa.y) * at.f
+        const k = sa.k + (sb.k - sa.k) * at.f
         c.setAttribute('cx', String(x))
         c.setAttribute('cy', String(y))
         const r = typeof this.args.r === 'function' ? this.args.r(this.view) : this.args.r

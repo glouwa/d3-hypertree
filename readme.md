@@ -381,7 +381,7 @@ new hyt.Hypertree(
             start:                                         // where the tree starts (default { type: 'fit' })
                   { type: 'fit', size: number, position: C | null }   // as loaded: fits into size (default .97), the root at position
                 | { type: 'overview' }                     // zooms up to api.overview(); api.gotoStart() goes back
-                | { type: 'view', P: C, λ: number }        // zooms up to that view
+                | { type: 'view', P: C, λ: number, path: number[] }   // zooms up to that view: the node at path (default [] the root) at P (ht.api.view())
                 | { type: 'node', find: (n)=> boolean, λ: number }   // zooms up to the first node find accepts, in the middle (none: the overview)
             zoom: {                                        // where λ may be: the start zoom, the wheel, pinch and gotoλ stay inside
                 min:            number                     // how far out (default 1/40)
@@ -543,8 +543,11 @@ new hyt.Hypertree(
                                                              // experimental: a fast drag or pinch goes on after the release and brakes softly
                                                              // (px/s², px/s, ms; default null: it stops; the preset 'inertia' switches it on)
             animation: {
-                duration:       number                       // ms of goto, gotoNode, gotoHome, gotoλ, gotoOverview (default 750)
+                duration:       number                       // ms of a zoom alone (gotoλ), the least of one that also zooms; of every animation with speed null (default 750)
+                speed:          number | null                // the tree's speed on an animation's way, hyperbolic units per second: duration = way / speed (default 3)
                 easing:         (t:number)=> number          // the share of the way at a share of the time
+                far:            'stages' | 'geodesic' | (origin, target)=> 'stages' | 'geodesic'
+                                                             // how a node out of view is reached: along the tree path, node by node (default), or straight
             }
             click: {
                 action:                                      // besides onClick (default { type: 'none' })

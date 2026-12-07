@@ -47,6 +47,31 @@ export function orderChildren(root:N, mode:'data' | 'balanced' | 'alternating') 
     if (mode === 'balanced') balanceChildren(root)
 }
 
+/** n's children in the order the data gave (after data.initBFS), whatever layout.childOrder made of them. */
+export function dataChildren(n:N) : N[] | undefined {
+    return dataOrder.get(n) || n.children
+}
+
+/**
+ * The path of child indices from the root to n, in the order the data gave ([]: the root).
+ * It names the same node after any change of layout.childOrder: a serializable address.
+ */
+export function pathOf(n:N) : number[] {
+    const path:number[] = []
+    for (let a = n; a && a.parent; a = a.parent) path.push(dataChildren(a.parent).indexOf(a))
+    return path.reverse()
+}
+
+/** The node at the path of child indices from root (pathOf); null when there is none. */
+export function nodeAt(root:N, path:ArrayLike<number>) : N | null {
+    let n = root
+    for (let i = 0; n && i < path.length; i++) {
+        const cs = dataChildren(n), k = path[i]
+        n = cs && Number.isInteger(k) && k >= 0 && k < cs.length ? cs[k] : null
+    }
+    return n || null
+}
+
 const weight = (c:N)=> (c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight) || 0
 
 /** Orders the children of every node of the tree (weights: precalc.angleWeight, the
