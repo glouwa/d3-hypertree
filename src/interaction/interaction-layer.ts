@@ -5,9 +5,9 @@ import { C, maxR }                from '../geometry/hyperbolic-math'
 import { CktoCp, ArrtoC }         from '../geometry/hyperbolic-math'
 import { CsubC }                  from '../geometry/hyperbolic-math'
 import { clone }                  from '../geometry/hyperbolic-math'
-import { compose, shift }         from '../geometry/hyperbolic-math'
-import { e2h, translationTo }     from '../geometry/hyperbolic-math'
+import { e2h }                    from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
+import { showAt, showNode }       from '../navigation/origin'
 import { Pinch, createPinch }     from './pinch'
 import { INERTIA_DEFAULTS, InertiaOptions } from '../config/schema'
 
@@ -230,22 +230,32 @@ export class InteractionLayer2 implements ILayer
     private flushPointers = ()=> {
         const queue = this.pointerQueue
         this.pointerQueue = []
-        const s = this.transformation.state, P0 = { re: s.P.re, im: s.P.im }
+        const before = this.viewNow()
         let update = false
         for (const e of queue)
             update = this[e.name](e.pid, e.m, e) || update
-        this.keepValidP(P0)
+        this.keepValidP(before)
         if (update)
             this.view.hypertree.frames.request('transform')
+    }
+
+    // the view as it is (its translation, its rotation, the origin they are relative to), to
+    // go back to (keepValidP)
+    private viewNow() {
+        const s = this.transformation.state
+        return { P: { re: s.P.re, im: s.P.im }, θ: { re: s.θ.re, im: s.θ.im }, origin: this.view.hypertree.layout ? this.view.hypertree.layout.origin : null }
     }
 
     // A translation is a point of the disk: |P| < 1. Whatever a gesture computed, another P
     // (or no number) is never left in the view: it maps the tree out of the disk. The view
     // then stays where it was before the gesture's step.
-    private keepValidP(before:C) {
+    private keepValidP(before:{ P:C, θ:C, origin:N | null }) {
         const s = this.transformation.state
-        if (Math.hypot(s.P.re, s.P.im) < 1) return           // (false for NaN too)
-        s.P = { re: before.re, im: before.im }
+        if (Math.hypot(s.P.re, s.P.im) < 1 && isFinite(s.θ.re) && isFinite(s.θ.im)) return   // (false for NaN too)
+        const ht = this.view.hypertree, layout = ht.layout
+        if (layout && layout.origin !== before.origin) { layout.setOrigin(before.origin); ht.originChanged(null) }
+        s.P = before.P
+        s.θ = before.θ
         this.panGrab = null                                  // (the drag grabs again from the view as it is)
     }
 
@@ -314,13 +324,15 @@ export class InteractionLayer2 implements ILayer
     private wheelAt : C = null
     private wheelGliding = false
 
-    // one wheel step: λ, the path of the node under the pointer laid out, that node kept in place
+    // one wheel step: λ, the node under the pointer kept where it is in the disk
     private wheelStepTo(λ:number, preservingNode:N) {
-        const t = this.transformation, P0 = { re: t.state.P.re, im: t.state.P.im }
+        const t = this.transformation, before = this.viewNow()
+        const at = diskPos(preservingNode)
         t.onDragλ(λ)
-        this.view.hypertree.updateLayoutPath_(preservingNode) // only path to center
-        t.state.P = compose(t.state, shift(t.state, { re:0, im:0 }, diskPos(preservingNode))).P
-        this.keepValidP(P0)
+        showNode(this.view.hypertree, preservingNode, { re: at.re, im: at.im })
+        // (the next frame's path search starts at the node kept in place)
+        t.cache.centerNode = preservingNode
+        this.keepValidP(before)
     }
 
     // the full detail frame wheelSettle ms after the last wheel event or the glide's end
@@ -440,11 +452,13 @@ export class InteractionLayer2 implements ILayer
             // stays the same point for the whole drag, unless something else moved the
             // view since the last move (the bound's correction): then the point that is
             // now where the last move put it is grabbed
+            // (the grabbed point is a point of the layout's coordinates: another origin
+            // since the last move is such a change, P is then another)
             const s = t.state
             if (!this.panGrab || !this.panSetP || s.P.re !== this.panSetP.re || s.P.im !== this.panSetP.im)
                 this.panGrab = e2h(s, this.panLast)
             const to = maxR(m, this.pointerRadius)
-            s.P = translationTo(s.θ, this.panGrab, to)
+            showAt(this.view.hypertree, this.panGrab, to)
             this.panSetP = { re: s.P.re, im: s.P.im }
             this.panLast = to
         }
@@ -627,7 +641,7 @@ export class InteractionLayer2 implements ILayer
             if (δ > 0) {
                 const s = this.transformation.state
                 const from = maxR(this.toDisk(q), r), to = maxR(this.toDisk({ re: q.re + g.ux * δ, im: q.im + g.uy * δ }), r)
-                s.P = translationTo(s.θ, e2h(s, from), to)
+                showAt(this.view.hypertree, e2h(s, from), to)
             }
             return now < g.t0 + g.T
         })
@@ -645,9 +659,9 @@ export class InteractionLayer2 implements ILayer
             if (this.glideRun !== run) return
             // an animation (goto and its kin) took over (isAnimationRunning would count the glide itself: isDraging)
             if (this.view.hypertree.transition) { this.stopInertia(); return }
-            const s = this.transformation.state, P0 = { re: s.P.re, im: s.P.im }
+            const before = this.viewNow()
             const more = run.step(performance.now())
-            this.keepValidP(P0)
+            this.keepValidP(before)
             if (!more) this.endGlide()
             this.view.hypertree.frames.request('transform')
             if (more) this.view.hypertree.frames.beforeFrame(frame)

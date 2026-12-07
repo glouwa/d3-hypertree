@@ -31,14 +31,22 @@ export interface NodePrecalulations {
 }
 
 export interface NodeLayout {
+    // the node's slice of its parent's wedge, in the parent's own coordinates (layout/layouts.ts)
     wedge: {
-        α:              number,
-        Ω:              number,
-        L?:             number,
+        α:              number,      // where it begins
+        Ω:              number,      // where it ends
+        L?:             number,      // the row of a staircase of leaf children
+        w?:             number,      // its width (α and Ω alone cannot tell a full circle from none)
     },
-    z?:                 Ck,
-    t?:                 number,      // the link's length to the parent as tanh(length / 2): the radius of the node seen from its parent (culling.ts layoutNode)
-    dir?:               number,      // the direction in which the link leaves the parent, in layout coordinates (culling.ts layoutNode)
+    z?:                 Ck,          // the position, in the layout's coordinates
+    t?:                 number,      // the link's length to the parent as tanh(length / 2): the radius of the node seen from its parent
+    dir?:               number,      // the direction in which the link leaves the parent, in the parent's own coordinates
+    // a layout that places a node in its parent's coordinates (Layout.relative; layouts.ts):
+    sre?:               number,      // the node seen from its parent, t·e^(i·dir)
+    sim?:               number,
+    θre?:               number,      // how the node's own coordinates are turned in the layout's (a unit number)
+    θim?:               number,
+    up?:                boolean,     // the origin or an ancestor of it: placed from the origin upward (Layout.origin)
 }
 
 export interface NodeTransformation {
@@ -219,7 +227,6 @@ export interface N extends NodeTransformation {
     }    
     */
     layout:             NodeLayout
-    layoutReference:    NodeLayout
 }
 
 

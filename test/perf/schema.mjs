@@ -111,6 +111,9 @@ export const FEATURES = {
     noHighlight:      { interaction: { highlight: { node: 'none' } } },
     noMarker:         { layers: { options: { 'highlight-marker': { hidden: true } } } },
     noKeepInView:     { navigation: { bounds: { keepTreeInView: false } } },
+    // the layout's origin kept at the root (navigation.origin; base: it follows the middle
+    // of the view): what the origin's changes cost, against the coordinates of before
+    originRoot:       { navigation: { origin: 'root' } },
     straightLinks:    { layers: { options: { 'link-arcs': { curvature: 0 }, 'path-arcs': { curvature: 0 } } } },
     noNodes:          { layers: { options: { nodes: { hidden: true } } } },
     noLinks:          { layers: { options: { 'link-arcs': { hidden: true } } } },

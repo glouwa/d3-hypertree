@@ -230,6 +230,14 @@ export interface NavigationOptions {
     // factory (start)=> Transformation; the
     // running one with the current view is ht.state.transformation (state/model-state.ts)
     transformation: { type: 'hyperbolic' | string | TransformationFactory }
+    // The node at the center of the layout's coordinates, the origin (navigation/origin.ts):
+    // the view { P, θ } is relative to it, and the positions near it are exact. 'center'
+    // (default): it follows the node in the middle of the view, so a tree can be as deep
+    // and zoomed in as far as one likes; 'root': it stays the root (P is then where the
+    // root is shown, in every view; trees of some 20 link lengths at most); a function
+    // (center, origin)=> node decides (null: the root). Only with a layout that places its
+    // nodes relative to their parents (Bergé); else the root.
+    origin:         'center' | 'root' | ((center:N, origin:N)=> N | null)
     start:          StartOptions
     zoom:           ZoomOptions                      // where λ may be (every zoom: the start, the wheel, pinch, gotoλ)
     bounds:         BoundsOptions                    // where the view's center may go (dragging, pinching, the wheel)
@@ -621,6 +629,7 @@ export const coreDefaults = () : HypertreeArgs => ({
     } as LayoutOptions,
     navigation: {
         transformation:     { type: 'hyperbolic' },
+        origin:             'center',
         start:              { type: 'fit' } as StartOptions,   // the types' members: startTypes
         zoom: {
             min:            1/40,
@@ -816,6 +825,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'draw.label.lineHeight':         'none',
     'draw.link.curvature':        'layers',     // the arc layers take it as their default when they are created
     'navigation':                 'none',
+    'navigation.origin':          'frame',      // the next frame moves the origin (the picture stays)
     'navigation.start':           'start',      // the start view is computed once per tree
     'navigation.transformation':  'layers',     // a new transformation (the view kept), the unit disk built again
     'interaction':                'none',

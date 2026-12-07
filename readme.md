@@ -377,6 +377,7 @@ new hyt.Hypertree(
         }
         navigation: {
             transformation:     { type: 'hyperbolic' | string | (start)=> Transformation }   // how the view navigates (the running one is ht.state.transformation)
+            origin:             'center' | 'root' | (center, origin)=> N | null   // the node the view is relative to (ht.origin): follows the middle of the view (default; any depth), or stays the root
             start:                                         // where the tree starts (default { type: 'fit' })
                   { type: 'fit', size: number, position: C | null }   // as loaded: fits into size (default .97), the root at position
                 | { type: 'overview' }                     // zooms up to api.overview(); api.gotoStart() goes back
@@ -584,4 +585,4 @@ The bundles in `dist/` contain d3 and its dependencies under their own licenses
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-04
+Created 2017-11-01 · Last edit 2026-12-07

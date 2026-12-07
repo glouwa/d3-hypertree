@@ -8,12 +8,17 @@ import { openTree, waitForStable, S } from './helpers.mjs'
 // transformed gap point (the geodesic); until 2026-11-28 the stem ended at a point
 // below the root and was drawn mirrored (docs/dev/projection/VIEW-ORIENTATION.md).
 
+// The tests set the view by hand, as where the root is shown and how the picture is turned
+// there (state.P, state.θ), and take the layout's center for the root: so with the root as
+// the layout's origin (navigation.origin; by default it follows the middle of the view).
+const ROOT_ORIGIN = S.navigation({ origin: 'root' })
+
 const KINDS = ['poincare', 'cayley', 'schwarz-christoffel', 'glatzhofer', 'band', 'klein']
 const STATES = [[{ re: .3, im: .3 }, 0], [{ re: -.5, im: .2 }, 0], [{ re: .2, im: .5 }, 30], [{ re: 0, im: .6 }, 90]]
 
 for (const kind of KINDS) {
     test(`${kind}: the stem is the geodesic from the root into the gap, dragged and rotated`, async ({ page }) => {
-        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}&${ROOT_ORIGIN}`)
         const r = await page.evaluate(async states => {
             const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
             const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path')
@@ -95,7 +100,7 @@ for (const kind of KINDS) {
 // the rim, the stem still a geodesic (to that point); within, unchanged
 for (const kind of ['schwarz-christoffel', 'poincare']) {
     test(`${kind}: stemRange bounds the stem's end across the growth direction, and it stays there`, async ({ page }) => {
-        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}`)
+        await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: kind })}&${ROOT_ORIGIN}`)
         const r = await page.evaluate(async () => {
             const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
             const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path')
@@ -158,7 +163,7 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
 }
 
 test(`poincare: the stem layer's curvature −1 draws the arc to the same end, bent to the other side`, async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=4&childs=3&${S.draw({ stem: { range: Math.sin(10 * Math.PI / 180) } })}`)
+    await openTree(page, `gen=nTree&depth=4&childs=3&${S.draw({ stem: { range: Math.sin(10 * Math.PI / 180) } })}&${ROOT_ORIGIN}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht, t = ht.unitdisk.args.transformation
         const draw = async curvature => {

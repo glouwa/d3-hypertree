@@ -286,6 +286,50 @@ test('webgl nodes all: the radial projections (the ball: equal-area) and stretch
     expectNoErrors(errors)
 })
 
+// The tree on the GPU keeps positions of its own (its base). When the layout's origin moves
+// (navigation.origin) the picture must stay: its base follows the map between the old and
+// the new coordinates, nothing is built or uploaded again; and a base built after another
+// origin places the whole tree in the new coordinates first.
+test('webgl nodes all: another origin of the layout, the same picture on the GPU', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'labels-force': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
+    await openTree(page, `gen=nTree&depth=6&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'all' } })}&${layers}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, c = document.querySelector('canvas.hypertree-webgl'), gl = c.getContext('webgl2')
+        const w = c.width, h = c.height
+        // the origin by hand: a rule that takes the node set here (null: the root)
+        let want = null
+        ht.configure({ navigation: { origin: () => want } })
+        await ht.api.goto({ re: .2, im: -.15 }, .25)
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        // a transform frame and its pixels in the same task (a data frame would build the base again)
+        const grab = () => { ht.update.transformation(); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px }
+        const differ = (a, b) => { let n = 0, marks = 0; for (let i = 0; i < a.length; i += 4) { if (a[i + 3] > 8) marks++; if (Math.abs(a[i + 3] - b[i + 3]) > 24 || Math.abs(a[i] - b[i]) > 24) n++ } return { n, marks } }
+        const tree = ht.unitdisk.layerStack.gpuTree
+        const before = grab(), built = tree.builtFor
+        // another origin, the view as it is: the base follows
+        want = ht.data.children[1].children[0].children[2]
+        const moved = grab()
+        const followed = { isOrigin: ht.origin === want, sameBase: tree.builtFor === built, ...differ(before, moved) }
+        // the base built again with that origin (a data frame): the whole tree placed in its coordinates
+        ht.update.data()
+        const rebuilt = { ...differ(before, grab()), newBase: tree.builtFor !== built, origin: tree.builtFor.origin === want }
+        // back at the root
+        want = null
+        const again = grab()
+        const back = { atRoot: ht.origin === ht.data, ...differ(before, again) }
+        return { followed, rebuilt, back }
+    })
+    expect(r.followed.isOrigin).toBe(true)
+    expect(r.followed.sameBase).toBe(true)                       // nothing built again
+    expect(r.followed.marks).toBeGreaterThan(2000)
+    // (the same picture: the GPU's 32 bit and the antialiasing of thin links leave single pixels)
+    for (const s of [r.followed, r.rebuilt, r.back]) expect(s.n, JSON.stringify(r)).toBeLessThan(s.marks * .02)
+    expect(r.rebuilt.newBase && r.rebuilt.origin).toBe(true)
+    expect(r.back.atRoot).toBe(true)
+    expectNoErrors(errors)
+})
+
 test('webgl nodes all: every node and link of the tree on the GPU, more than the filter shows', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}`)

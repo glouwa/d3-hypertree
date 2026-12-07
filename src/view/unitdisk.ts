@@ -9,6 +9,7 @@ import { UnitDiskArgs }            from './unitdisk-model'
 import { UnitDiskView }            from './unitdisk-model'
 import { cacheUpdate, cacheUpdateStyle } from '../filter/culling'
 import { keepTreeInView }          from '../interaction/view-bounds'
+import { followCenter }            from '../navigation/origin'
 
 //----------------------------------------------------------------------------------------
 
@@ -80,6 +81,8 @@ export class UnitDisk implements IUnitDisk
     public frame(reason:FrameReason, keepInView = reason === 'transform') {
         // what was asked for at the scheduler and this frame draws is done
         this.view.hypertree.frames.covered(reason)
+        // the layout's origin follows the node in the middle (the picture stays; navigation/origin.ts)
+        followCenter(this.view.hypertree, !!(this.isDraging || this.isWheeling))
         // a style frame with the view unchanged keeps the visible set (culling.ts)
         if (reason !== 'style' || !cacheUpdateStyle(this, this.cache)) {
             cacheUpdate(this, this.cache)

@@ -9,8 +9,10 @@ const configs = [
     ['filter-default', 'gen=nTree&depth=10&childs=2'],
 ]
 
+// (P: where the root is shown, what goto takes; the state's own P is relative to the
+// layout's origin, navigation.origin)
 const state = page => page.evaluate(() => {
-    const s = harness.ht.unitdisk.args.transformation.state
+    const s = harness.ht.stats()
     return { λ: s.λ, P: { re: s.P.re, im: s.P.im } }
 })
 const center = async page => {

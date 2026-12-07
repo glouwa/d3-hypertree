@@ -1,6 +1,7 @@
 import { N }                  from '../../data/n'
-import { C, maxR, compose, shift, h2e, one } from '../../geometry/hyperbolic-math'
+import { C, maxR, h2e, e2h, one } from '../../geometry/hyperbolic-math'
 import { hyperboloidMix, toHyperboloid } from '../../geometry/hyperbolic-math'
+import { viewAt }             from '../../navigation/origin'
 import { Pinch, PinchContext, dist, midpoint, nearestUnculled } from './pinch'
 
 // The solver of the two exact variants, nodes (nodes.ts) and points (points.ts): they differ
@@ -17,7 +18,17 @@ export interface PinchAnchor { nodes:N[], w:number[] | null, offset:C | null }
 export function anchorLayout(a:PinchAnchor) : C {
     if (a.w) { const p = hyperboloidMix(a.nodes.map(n=> toHyperboloid(n.layout.z)), a.w); if (p) return p }
     const z = a.nodes[0].layout.z
-    return a.offset ? h2e({ P: z, θ: one, λ: null }, a.offset) : z
+    return a.offset ? h2e({ P: z, θ: turnOf(a.nodes[0]), λ: null }, a.offset) : z
+}
+
+/**
+ * How a node's own coordinates are turned in the layout's (1 for a layout that keeps none,
+ * layout/layouts.ts): an offset from a node is kept in the node's own coordinates, so it
+ * stays the same point of the tree when the layout's origin moves.
+ */
+export function turnOf(n:N) : C {
+    const L = <any>n.layout
+    return L.θre === undefined ? one : { re: L.θre, im: L.θim }
 }
 
 // Two fingers at the disk points m1, m2: λ so that the anchors are as far apart on the
@@ -46,16 +57,17 @@ export class AnchorPinch implements Pinch {
         const dF = dist(m1, m2)
         const first = this.ctx.options.anchor === 'first'
         const chains = [...new Set([...A1.nodes, ...A2.nodes])]
-        const θ = T.state.θ
         const evaluate = (λ:number)=> {
             for (const n of chains) ht.layoutChain(n, λ)
             const a1 = anchorLayout(A1), a2 = anchorLayout(A2)
-            const S = { P: T.state.P, θ, λ }
+            const S = { P: T.state.P, θ: T.state.θ, λ }
             const v1 = h2e(S, a1), v2 = h2e(S, a2)
             const from = first ? v1 : midpoint(v1, v2), to = first ? m1 : midpoint(m1, m2)
-            const P = compose(S, shift(S, from, to)).P
-            const S2 = { P, θ, λ }
-            return { P, f: dist(h2e(S2, a1), h2e(S2, a2)) - dF }
+            // the view that shows the layout point now at `from` at `to` (the picture not
+            // turned at the root: navigation/origin.ts)
+            const V = viewAt(ht, e2h(S, from), to, λ)
+            const S2 = { P: V.P, θ: V.θ, λ }
+            return { P: V.P, θ: V.θ, f: dist(h2e(S2, a1), h2e(S2, a2)) - dF }
         }
         const λ0 = T.state.λ
         const clampλ = (λ:number)=> ht.clampλ(Math.min(λ0 * 1.3, Math.max(λ0 / 1.3, λ)))
@@ -76,6 +88,7 @@ export class AnchorPinch implements Pinch {
         if (!isFinite(best.λ) || !isFinite(fin.P.re) || !isFinite(fin.P.im)) { evaluate(λ0); return }   // (no solution: the view stays)
         T.onDragλ(best.λ)
         T.state.P = fin.P
+        T.state.θ = fin.θ
         // the next frame's walk starts from the first anchor's node, whose chain has the new λ
         T.cache.centerNode = A1.nodes[0]
         this.lastDist = dF

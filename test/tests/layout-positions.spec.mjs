@@ -9,11 +9,17 @@ import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 // per tree, no polar copy of the position). A change of the layout's arithmetic shows here
 // as a difference in the last digits; a wanted change of the positions needs a new
 // reference: LAYOUT_POSITIONS=write npx playwright test tests/layout-positions.spec.mjs
+//
+// The positions are the root's coordinates: the layout's origin kept at the root
+// (navigation.origin; by default it follows the middle of the view). Since 2026-12-07 the
+// layout places a node in its parent's frame: these recorded positions are the proof that it
+// gives the positions the layout gave with absolute coordinates.
 
+const ROOT_ORIGIN = S.navigation({ origin: 'root' })
 const TREES = [
-    ['nary',     `gen=nTree&depth=5&childs=3&${S.FILTER_OFF}`],
-    ['fan',      `gen=fan&n=100&depth=3&${S.FILTER_OFF}`],
-    ['deepStar', `gen=deepStar&arms=4&depth=30&${S.FILTER_OFF}`],
+    ['nary',     `gen=nTree&depth=5&childs=3&${S.FILTER_OFF}&${ROOT_ORIGIN}`],
+    ['fan',      `gen=fan&n=100&depth=3&${S.FILTER_OFF}&${ROOT_ORIGIN}`],
+    ['deepStar', `gen=deepStar&arms=4&depth=30&${S.FILTER_OFF}&${ROOT_ORIGIN}`],
 ]
 const ZOOMS = [.1, .3, .6]
 

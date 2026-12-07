@@ -5,7 +5,8 @@ import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.m
 
 const open = (page, navigation) =>
     openTree(page, `gen=nTree&depth=6&childs=3` + (navigation ? `&${S.navigation(navigation)}` : ''))
-const view = page => page.evaluate(() => { const s = harness.ht.state.transformation.state; return { P: { re: s.P.re, im: s.P.im }, λ: s.λ } })
+// (P: where the root is shown, what a start view gives; the state's own P is relative to the layout's origin)
+const view = page => page.evaluate(() => { const s = harness.ht.stats(); return { P: { re: s.P.re, im: s.P.im }, λ: s.λ } })
 const close = (a, b, eps = 1e-6) => Math.abs(a.P.re - b.P.re) < eps && Math.abs(a.P.im - b.P.im) < eps && Math.abs(a.λ - b.λ) < eps
 
 test('startView { P, λ }: the tree zooms up and moves there at the start (startPromise)', async ({ page }) => {
@@ -60,7 +61,7 @@ test('startView "overview": the view of api.overview(), computed once', async ({
     const r = await page.evaluate(async () => {
         const ht = harness.ht
         await ht.startPromise
-        const s = ht.state.transformation.state
+        const s = ht.stats()
         return { now: { P: { re: s.P.re, im: s.P.im }, λ: s.λ }, start: ht.startView(), same: ht.startView() === ht.startView() }
     })
     expect(close(r.now, r.start)).toBe(true)
@@ -97,7 +98,7 @@ test('api.setModel with new data starts the navigation anew: P and λ of the new
             const ht = harness.ht
             await ht.api.setModel(hypertreeConfig.buildStack(new URLSearchParams(q)))
             await ht.startPromise
-            const s = ht.state.transformation.state
+            const s = ht.stats()
             return { now: { P: { re: s.P.re, im: s.P.im }, λ: s.λ }, start: ht.startView(), nodes: ht.data.descendants().length }
         }, q)
         expect(r.nodes).toBe(80)                               // the new tree (star: n nodes)
@@ -147,7 +148,7 @@ test('api.startAfter: the tree shows nothing until the promise is done (the disk
         await new Promise(r => requestAnimationFrame(r))
         const started = { visible: plane('content') === 'visible', λ: ht.state.transformation.state.λ }
         await ht.startPromise
-        const s = ht.state.transformation.state
+        const s = ht.stats()
         return { early, waiting, started, done: { P: { re: s.P.re, im: s.P.im }, λ: s.λ } }
     })
     expect(r.early.hidden).toBe(true)

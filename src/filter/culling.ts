@@ -860,7 +860,9 @@ function updateSignature(ud:IUnitDisk) : string | null {
         .filter(p=> p.type !== 'HighlightPath')
         .map(p=> p.type + ':' + (p.head ? p.head.mergeId : ''))
         .join(',')
-    return `${s.P.re}|${s.P.im}|${s.θ}|${s.λ}|${wf ? st.magic : ''}|${paths}`
+    // (the view: P and θ are relative to the layout's origin)
+    const origin = ud.view.hypertree.layout && ud.view.hypertree.layout.origin
+    return `${s.P.re}|${s.P.im}|${s.θ.re}|${s.θ.im}|${origin ? origin.mergeId : ''}|${s.λ}|${wf ? st.magic : ''}|${paths}`
 }
 /** The light update of a 'style' frame; false: the full cacheUpdate is needed. */
 export function cacheUpdateStyle(ud:IUnitDisk, cache:TransformationCache) : boolean {
@@ -940,6 +942,8 @@ export function layoutNode(ht, n:N, λ:number) {
     L2.λ = λ
     L2.basis = n.parent && n.parent.layout ? n.parent.layout.z : null
     L2.type = type
+    // (a layout that places a node in its parent's coordinates sets the link itself: dir, t)
+    if (type.relative) return
     // the direction in which the geodesic to n leaves its parent, in layout coordinates: the
     // angle of n seen from the parent moved to the origin, arg((z − b) / (1 − b̄ z)). The
     // view's Möbius map turns it by the same angle for every child of that parent, so the

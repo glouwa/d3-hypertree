@@ -197,7 +197,7 @@ export class GPUTree
 {
     private base:Mob | null = null
     private pos = new Map<N, Cx>()
-    private builtFor:{ data:N, λ:number } | null = null
+    private builtFor:{ data:N, λ:number, origin:N | null } | null = null
     private linksDirty = true
     private nodesDirty = true
     private links = 0
@@ -217,18 +217,32 @@ export class GPUTree
      * whole tree out at λ first), when the view moved far from the base (the delta moves the
      * center more than .5), or when asked (rebuild: a data frame).
      */
-    prepare(data:N, λ:number, P:C, θ:C, place:(λ:number)=> void, rebuild:boolean) {
+    prepare(data:N, λ:number, P:C, θ:C, place:(λ:number)=> void, rebuild:boolean, origin:N | null = null) {
         const now = mobOf(P, θ), b = this.builtFor
         const changed = !b || b.data !== data || b.λ !== λ
         let far = !this.base
         if (this.base) { const d = mobCompose(now, mobInverse(this.base)), o = cd(d[1], d[3]); far = Math.hypot(o[0], o[1]) > .5 }
         if (!changed && !far && !rebuild) return
-        if (changed) place(λ)
+        // (the whole tree placed in the coordinates of the layout's origin of now: after
+        // another origin only the nodes a frame showed were placed again)
+        if (changed || b.origin !== origin) place(λ)
         this.base = now
         this.pos.clear()
         data.each((n:N)=> { const z = n.layout && n.layout.z; if (z) this.pos.set(n, mobApply(now, [z.re, z.im])) })
-        this.builtFor = { data, λ }
+        this.builtFor = { data, λ, origin }
         this.linksDirty = this.nodesDirty = true
+    }
+
+    /**
+     * The layout's coordinates changed (another origin). H: the map from the new ones to the
+     * old ones, as a navigation map (the new origin's position and turn in the old ones): the
+     * base follows it and nothing is computed again. Without it the base is computed again
+     * at the next frame.
+     */
+    originMoved(H:{ P:C, θ:C } | null) {
+        if (!this.base) return
+        if (H) this.base = mobCompose(this.base, mobOf(H.P, H.θ))
+        else this.builtFor = null
     }
 
     /** The links of this frame (restyle: their colors and widths again, e.g. a style frame). */

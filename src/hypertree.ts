@@ -16,6 +16,7 @@ import { setZ }                from './layout/layouts'
 import { Layout, createLayout } from './layout/layout-types'
 import { keepTreeInView }      from './interaction/view-bounds'
 import { createTransformation } from './navigation/transformation'
+import { originOf, setOrigin, rootView } from './navigation/origin'
 import { applyλBounds, findInitλ } from './layout/fit'
 import { settleMagic }         from './filter/culling'
 import { overview, OverviewOptions, OverviewView } from './layout/overview'
@@ -262,11 +263,7 @@ export class Hypertree
          * zoom first (the layout is computed lazily, for visible nodes only), so a node that
          * was never visible can be the target (e.g. a search result).
          */
-        gotoNode: (n:N)=> {
-            const λ = this.state.transformation.state.λ
-            n.ancestors().reverse().forEach(a=> this.layout.place(a, λ, true))
-            return new Promise((ok, err)=> this.animateTo(ok, err, CmulR({ re:n.layout.z.re, im:n.layout.z.im }, -1), null))
-        },
+        gotoNode: (n:N)=> new Promise((ok, err)=> animation.animateToNode(this, ok, err, n)),
 
         goto:     (p, l)=> new Promise((ok, err)=> this.animateTo(ok, err, p, l)),
         gotoλ:    (l)=>    new Promise((ok, err)=> this.animateToλ(ok, err, l)),
@@ -286,9 +283,19 @@ export class Hypertree
          */
         overview: (o?:OverviewOptions) : OverviewView=> {
             const state = this.state.transformation.state
-            const v = overview(this.data, (n, λ)=> this.layout.place(n, λ), this.args.layout.rootWedge.orientation,
-                state.λ, this.zoomBounds, o)
-            this.layout.place(this.data, state.λ)          // the layout of the current view again
+            // (searched in the root's coordinates: the layout's origin back at the root
+            // meanwhile; the view itself is not touched)
+            const origin = this.layout.origin
+            this.layout.setOrigin(null)
+            let v:OverviewView
+            try {
+                v = overview(this.data, (n, λ)=> this.layout.place(n, λ), this.args.layout.rootWedge.orientation,
+                    state.λ, this.zoomBounds, o)
+            }
+            finally {
+                this.layout.setOrigin(origin)
+                this.layout.place(this.data, state.λ)      // the layout of the current view again
+            }
             v.P = this.projection.overviewClamp(v.P)            // the root in the picture
             return v
         },
@@ -348,7 +355,8 @@ export class Hypertree
             nodes:      this.data ? this.data.descendants().length : 0,
             visible:    cache && cache.unculledNodes ? cache.unculledNodes.length : 0,
             λ:          s.λ,
-            P:          { re: s.P.re, im: s.P.im },
+            // (where the root is shown: the view's own P while the root is the origin)
+            P:          rootView(this),
             centerNode: cache ? cache.centerNode : undefined,
             layerMs,
             frameMs:    Object.values(layerMs).reduce((a, b)=> a + b, 0),
@@ -553,6 +561,20 @@ export class Hypertree
 
     /** @internal Measures the labels again (layers/label-measure.ts); applications: remeasureLabels. */
     public updateLabelLen_() : void { measureLabels(this) }
+
+    /**
+     * The node at the center of the layout's coordinates: the view's P is where it is
+     * shown. The root at the start and with a layout that cannot move it; else it follows
+     * the node in the middle of the view (navigation/origin.ts).
+     */
+    public get origin() : N { return originOf(this) }
+    /** @internal another origin (null: the root), the picture stays as it is */
+    public setOrigin(n:N | null) : boolean { return setOrigin(this, n) }
+    /** @internal the layout's coordinates changed (navigation/origin.ts): the tree on the GPU keeps positions of its own */
+    public originChanged(H:{ P:C, θ:C } | null) : void {
+        const stack = this.unitdisk && this.unitdisk.layerStack
+        if (stack && stack.gpuTree) stack.gpuTree.originMoved(H)
+    }
 
     /** @internal tree/animation.ts */
     public updateLayoutPath_(preservingnode:N) : void { animation.updateLayoutPath_(this, preservingnode) }

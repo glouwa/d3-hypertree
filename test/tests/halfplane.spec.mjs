@@ -129,7 +129,10 @@ test('drag: the grabbed node follows the pointer', async ({ page }) => {
 // the Cayley image of the disk positions.
 const zoomState = page => page.evaluate(() => {
     const ht = harness.ht, g = hytMath.infinityOf(ht.args.layout.rootWedge)
-    const child = ht.data.children[0], r = Math.hypot(child.layout.z.re, child.layout.z.im)
+    // (the link's radius: the child seen from the root, whatever node the layout's coordinates are centered on)
+    const child = ht.data.children[0]
+    ht.layoutChain(child, ht.unitdisk.args.transformation.state.λ)
+    const r = child.layout.t
     const exact = ht.unitdisk.cache.unculledNodes.every(n => {
         const v = hytMath.toView(n.cacheDisk, g)
         return Math.hypot(v.re - n.cache.re, v.im - n.cache.im) < 1e-12

@@ -13,8 +13,13 @@ import { HyperbolicTransformation } from '../navigation/transformation'
 export interface HypertreeState
 {
     // the view: the Möbius transformation {P, θ, λ} of the disk onto itself (what
-    // dragging, pinching, the wheel and goto change) and the frame cache it holds
+    // dragging, pinching, the wheel and goto change) and the frame cache it holds. It maps
+    // the layout's coordinates, whose center is the origin (a node: ht.layout.origin, the
+    // root at the start): P is where the origin is shown (navigation/origin.ts)
     transformation:  Transformation<N>
+    // how the picture is turned at the root: no view turns it there (while the root is the
+    // origin this is the view's own θ; navigation/origin.ts)
+    rotation:        { re:number, im:number }
     selections:      N[]                // the selected nodes (state/selection.ts)
     pathes:          Path[]             // the hover and selection paths
     traces:          Trace[]            // touch traces (interaction-layer.ts)
@@ -45,6 +50,7 @@ export function createState() : HypertreeState {
             θ:          { re: 1, im: 0 },
             λ:          .1,
         }),
+        rotation:       { re: 1, im: 0 },
         selections:     [],
         pathes:         [],
         traces:         [],

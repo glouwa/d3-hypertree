@@ -21,6 +21,7 @@ import { setZ }                from '../layout/layouts'
 import { Layout, createLayout } from '../layout/layout-types'
 import { keepTreeInView }      from '../interaction/view-bounds'
 import { createTransformation } from '../navigation/transformation'
+import { showNode, setOrigin }  from '../navigation/origin'
 import { applyλBounds, findInitλ } from '../layout/fit'
 import { settleMagic }         from '../filter/culling'
 import { overview, OverviewOptions, OverviewView } from '../layout/overview'
@@ -197,9 +198,9 @@ export function validateView(ht:Hypertree, paths:string[]) {
 // laid out for the current λ, then the translation that moves it there (as the
 // wheel does, interaction-layer.ts)
 export function keepAt(ht:Hypertree, n:N, at:C) {
-    const state = ht.state.transformation.state
-    ht.updateLayoutPath_(n)
-    state.P = compose(state, shift(state, { re: 0, im: 0 }, at)).P
+    showNode(ht, n, at)
+    // (the next frame's path search starts at the node kept in place)
+    ht.state.transformation.cache.centerNode = n
     ht.update.transformation()
 }
 
@@ -218,6 +219,9 @@ export function updateBounds(ht:Hypertree) {
 
 export function applyEffect(ht:Hypertree, effect:Effect) {
     if (!ht.data) return                      // not loaded yet: read at initialization
+    // a tree, its records or its layout made anew start with the root as the origin: the
+    // view they keep is taken in the root's coordinates (the picture stays)
+    if (effect === 'data' || effect === 'tree' || effect === 'layout') setOrigin(ht, null)
     const state = ht.state.transformation.state
     switch (effect) {
         case 'data': {

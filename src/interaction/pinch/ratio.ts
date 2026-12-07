@@ -1,5 +1,6 @@
 import { N }                  from '../../data/n'
-import { C, maxR, translationTo, h2e } from '../../geometry/hyperbolic-math'
+import { C, maxR, h2e }       from '../../geometry/hyperbolic-math'
+import { showNode }           from '../../navigation/origin'
 import { Pinch, PinchContext, PinchFactory, dist, midpoint, nearestUnculled } from './pinch'
 
 // Mode ratio: λ × f^γ, f the finger distance over its start, γ by the fingers' start
@@ -37,6 +38,7 @@ class RatioPinch implements Pinch {
         this.γ = Math.min(PINCH_GAMMA.max, Math.max(PINCH_GAMMA.min, PINCH_GAMMA.perDisk * this.initDist))
         // (where the node is in the view as it is now, not where the last frame drew it: the
         // first finger may have moved the view since, in the same batch of pointer events)
+        ctx.hypertree.layoutChain(preserving, this.initλ)
         const p = h2e(ctx.transformation.state, preserving.layout.z), c = this.between(m1, m2)
         this.offset = { re: p.re - c.re, im: p.im - c.im }
         this.center = c
@@ -53,6 +55,7 @@ class RatioPinch implements Pinch {
         // away again, in jumps as λ trembled up and down (the bound lets a growing λ through:
         // view-bounds.ts)
         if (this.setP && (s.P.re !== this.setP.re || s.P.im !== this.setP.im)) {
+            ht.layoutChain(this.preserving, s.λ)
             const p = h2e(s, this.preserving.layout.z)
             this.offset = { re: p.re - this.center.re, im: p.im - this.center.im }
         }
@@ -65,11 +68,10 @@ class RatioPinch implements Pinch {
         this.center = this.between(m1, m2)
 
         t.onDragλ(λ)
-        ht.layoutChain(this.preserving, λ)                    // only the node's path from the root
         const to = maxR({ re: this.center.re + this.offset.re, im: this.center.im + this.offset.im }, this.ctx.pointerRadius)
-        s.P = translationTo(s.θ, this.preserving.layout.z, to)
+        showNode(ht, this.preserving, to)                     // the node at the new λ, shown there
         this.setP = { re: s.P.re, im: s.P.im }
-        // the next frame's walk starts from the node, whose chain has the new λ
+        // the next frame's walk starts from the node
         t.cache.centerNode = this.preserving
     }
     private setP:C = null                 // the view's P as the last move set it

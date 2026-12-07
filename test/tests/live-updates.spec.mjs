@@ -121,19 +121,23 @@ test('data.initBFS live: the icons follow, the data is not loaded again, the vie
     await openTree(page, TREE)
     const r = await page.evaluate(() => {
         const ht = harness.ht, data = ht.data, s = ht.state.transformation.state
-        s.P = { re: .2, im: -.1 }; ht.update.transformation()
-        const before = { re: s.P.re, im: s.P.im, λ: s.λ }
+        // (the view as where the root is shown: with the root as the origin P itself; read
+        // back the same way, whatever node the origin is by then)
+        const view = () => { const v = ht.stats(); return { re: v.P.re, im: v.P.im, λ: v.λ } }
+        ht.setOrigin(null); s.P = { re: .2, im: -.1 }; ht.update.transformation()
+        const before = view()
         const effect = ht.configure({ data: { initBFS: (h, n) => { n.precalc.icon = n.children ? undefined : '🌱' } } })
         const icons = ht.data.leaves().filter(n => n.precalc.icon === '🌱').length
         const off = ht.configure({ data: { initBFS: (h, n) => {} } })
         return { effect, off, icons, after: ht.data.leaves().filter(n => n.precalc.icon).length, sameData: ht.data === data,
-                 view: { re: s.P.re, im: s.P.im, λ: s.λ }, before, labels: ht.data.descendants().filter(n => n.precalc.label !== undefined).length }
+                 view: view(), before, labels: ht.data.descendants().filter(n => n.precalc.label !== undefined).length }
     })
     expect(r.effect).toBe('tree')
     expect(r.icons).toBeGreaterThan(100)
     expect(r.after).toBe(0)                                 // the old initBFS's icons are gone
     expect(r.sameData).toBe(true)
-    expect(r.view).toEqual(r.before)
+    expect(Math.hypot(r.view.re - r.before.re, r.view.im - r.before.im)).toBeLessThan(1e-12)
+    expect(r.view.λ).toBe(r.before.λ)
     expectNoErrors(errors)
 })
 

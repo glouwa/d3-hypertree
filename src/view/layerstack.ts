@@ -165,7 +165,7 @@ export class LayerStack
         if (proj) {
             const s = ud.args.transformation.state
             if (!this.gpuTree) this.gpuTree = new GPUTree(gl)
-            this.gpuTree.prepare(ht.data, s.λ, s.P, s.θ, λ=> ht.layout.place(ht.data, λ), reason === 'data')
+            this.gpuTree.prepare(ht.data, s.λ, s.P, s.θ, λ=> ht.layout.place(ht.data, λ), reason === 'data', ht.layout.origin)
             ctx.gpu = { tree: this.gpuTree, root: ht.data, P: s.P, θ: s.θ, proj, clip }
         }
         const animating = ht.isAnimationRunning(), treeHidden = ht.treeHidden

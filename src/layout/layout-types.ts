@@ -12,7 +12,7 @@
 import { N }                   from '../data/n'
 import { angleWeights, FAN_DEFAULTS } from '../data/fan-weight'
 import { registerTypedFamily } from '../config/typed'
-import { layoutBergé, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
+import { layoutBergé, bergéChain, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
          angleShares, bergéLinkRadius,
          BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS } from './layouts'
 
@@ -32,6 +32,21 @@ export abstract class Layout {
      * a wrong one (interaction/view-bounds.ts).
      */
     readonly spreadsInWedges:boolean = false
+
+    /**
+     * place() puts a node in the coordinates of its parent: it sets the link (layout.dir,
+     * layout.t) and the turn of the node's own coordinates (layout.θre, θim) beside the
+     * position (layouts.ts). Without it the filter takes the link from the positions.
+     */
+    readonly relative:boolean = false
+
+    /**
+     * The node at the center of the layout's coordinates (null: the root). Only a relative
+     * layout can move it (setOrigin); the view is relative to it (navigation/origin.ts).
+     */
+    origin:N | null = null
+    /** Another origin (null: the root): the positions are placed again when they are asked for. */
+    setOrigin(n:N | null) : void {}
 
     /** options: the resolved layout.* (the base's and the type's members) */
     constructor(readonly options:any) {}
@@ -62,6 +77,7 @@ export abstract class Layout {
 export class BergeLayout extends Layout {
     static type = 'berge'
     readonly spreadsInWedges = true
+    readonly relative = true
     static defaults = {
         // the leaf children of a node with many of them in several rows (a staircase), the
         // node the angle of its columns (true); false: one row, every leaf its own angle
@@ -97,7 +113,41 @@ export class BergeLayout extends Layout {
             n.precalc.linkFactor = f0 + (1 - f0) * t
         })
     }
-    place(n:N, λ:number, single = false) { layoutBergé(n, λ, single, this.options) }
+    place(n:N, λ:number, single = false) {
+        if (this.origin) this.placeChain(λ)
+        layoutBergé(n, λ, single, this.options)
+    }
+
+    // The origin's chain (the origin and its ancestors, marked layout.up): placed from the
+    // origin upward, once per zoom and origin (layouts.ts bergéChain); place() leaves their
+    // positions alone. Stamped as the filter stamps a node it placed (culling.ts layoutNode:
+    // λ, the parent's position, this instance), so it takes them as placed.
+    private chainλ:number = NaN
+    private placeChain(λ:number) : void {
+        if (this.chainλ === λ) return
+        bergéChain(this.origin, λ, this.options)
+        for (let a = this.origin; a; a = a.parent) {
+            const L = <any>a.layout
+            L.up = true
+            L.λ = λ; L.type = this; L.basis = a.parent ? a.parent.layout.z : null
+        }
+        this.chainλ = λ
+    }
+    setOrigin(n:N | null) : void {
+        if (n === this.origin) return
+        // the old chain: placed from their parents again. (Every node placed from an old
+        // position is placed again by itself: the chain's nodes get new position objects,
+        // and a node is valid only for the position object of the node it was placed from)
+        let root:N = null
+        for (let a = this.origin; a; a = a.parent) { if (a.layout) (<any>a.layout).up = false; root = a }
+        this.origin = n
+        // the new chain: not valid for any zoom until it is placed (the root is the first
+        // node every walk asks for)
+        for (let a = n; a; a = a.parent) if (a.layout) { (<any>a.layout).up = true; (<any>a.layout).λ = NaN }
+        this.chainλ = NaN
+        // back at the root: at the center, not turned
+        if (!n && root && root.layout) { const L = <any>root.layout; L.z = { re: 0, im: 0 }; L.θre = 1; L.θim = 0 }
+    }
     linkRadius(n:N, λ:number) : number | undefined {
         // (the row of the staircase is in the wedge the parent gave when it was placed)
         const w = n.parent && n.layout && n.layout.wedge

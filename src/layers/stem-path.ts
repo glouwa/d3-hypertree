@@ -37,6 +37,7 @@ const SEARCH = 32           // bisection steps for the bound's rim point
 const cmul = (a:C, b:C) : C => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re })
 const cdiv = (a:C, b:C) : C => { const n = b.re * b.re + b.im * b.im; return { re: (a.re * b.re + a.im * b.im) / n, im: (a.im * b.re - a.re * b.im) / n } }
 const conj = (a:C) : C => ({ re: a.re, im: -a.im })
+const add1 = (a:C) : C => ({ re: 1 + a.re, im: a.im })
 const polar = (φ:number, r = IDEAL) : C => ({ re: r * Math.cos(φ), im: r * Math.sin(φ) })
 
 // the rim's extent across the growth axis (center and largest offset), per projection:
@@ -66,7 +67,16 @@ function rimExtent(p:any, across:(v:C)=> number, ok:(v:C)=> boolean) : { center:
 export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : string {
     const o = ctx.model.layout.rootWedge.orientation + Math.PI
     const g = { re: Math.cos(o), im: Math.sin(o) }
-    const transform = ctx.unitdisk.args.transformation.transformPoint
+    // a point of the root's own coordinates into the view: first into the layout's (the root
+    // is at rz there, turned by rθ: it need not be their center; layout/layouts.ts), then the
+    // navigation
+    const R = <any>root.layout, rz:C = (R && R.z) || { re: 0, im: 0 }
+    const rθ:C = R && R.θre !== undefined ? { re: R.θre, im: R.θim } : { re: 1, im: 0 }
+    const navigate = ctx.unitdisk.args.transformation.transformPoint
+    const transform = (w:C) : C => {
+        const v = cmul(rθ, w)
+        return navigate(cdiv({ re: v.re + rz.re, im: v.im + rz.im }, add1(cmul(conj(rz), v))))
+    }
     const p = ctx.projection
     const ok = (v:C)=> isFinite(v.re) && isFinite(v.im) && Math.abs(v.re) <= FAR && Math.abs(v.im) <= FAR
     // the view position at hyperbolic distance k·STEP from the origin along the ray (k real)

@@ -15,7 +15,7 @@ import { N, initNodeFields, newPrecalc, newPathes, nodeFlags } from '../data/n'
 import { Path }                from '../state/path'
 import { computeWeights }      from '../data/weights'
 import { orderChildren }       from '../data/children-order'
-import { setZ }                from '../layout/layouts'
+import { rootLayout }          from '../layout/layouts'
 import { Layout, createLayout } from '../layout/layout-types'
 import { keepTreeInView }      from '../interaction/view-bounds'
 import { createTransformation } from '../navigation/transformation'
@@ -107,9 +107,14 @@ export function resetData(ht:Hypertree) {
     ht.langMap = undefined
 
     ht.startView_ = null
+    // the view of a new tree: the root as the origin, in the middle (how the picture is
+    // turned at the root stays)
+    if (ht.layout && ht.layout.origin) {
+        ht.layout.setOrigin(null)
+        ht.state.transformation.state.θ = { re: ht.state.rotation.re, im: ht.state.rotation.im }
+    }
     ht.state.transformation.state.λ = .001
-    ht.state.transformation.state.P.re = 0
-    ht.state.transformation.state.P.im = 0
+    ht.state.transformation.state.P = { re: 0, im: 0 }
     ht.state.magic = MAGIC_START
     ht.state.transformation.cache.centerNode = undefined
 
@@ -136,7 +141,6 @@ export function initData(ht:Hypertree, d3h, t0, t1, dl) {
             n.precalc = newPrecalc()
             n.pathes = newPathes()
             n.layout = null
-            n.layoutReference = null
             initNodeFields(n)                 // one object shape for every node (data/n.ts)
         })
     ht.unitdisk.args.data = ht.data
@@ -162,15 +166,7 @@ export function initTree(ht:Hypertree, t0 = 0, t1 = 0, t2 = performance.now(), n
     ht.data.each((n:any)=> { n.precalc = newPrecalc(); n.layout = null })
 
     // the root wedge (layout.rootWedge) and the root in the center
-    const startAngle    = ht.args.layout.rootWedge.orientation
-    const defAngleWidth = ht.args.layout.rootWedge.angle
-    ht.data.layout = {
-        wedge: {
-            α: πify(startAngle - defAngleWidth/2),
-            Ω: πify(startAngle + defAngleWidth/2)
-        }
-    }
-    setZ(ht.data, { re:0, im:0 })
+    ht.data.layout = rootLayout(ht.args.layout.rootWedge.orientation, ht.args.layout.rootWedge.angle)
 
     var t3 = performance.now()
     ht.layout = createLayout(ht.args.layout)
@@ -199,7 +195,6 @@ export function initTree(ht:Hypertree, t0 = 0, t1 = 0, t2 = performance.now(), n
     findInitλ(ht)
     ht.initλ = ht.state.transformation.state.λ
     ht.startView_ = null
-    ht.data.each((n:N)=> n.layoutReference = clone(n.layout))
 }
 
 export function updateLang_(ht:Hypertree, dl=0) : void {

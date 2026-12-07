@@ -52,6 +52,7 @@
 import { N }                      from '../data/n'
 import { C, e2h, translationTo }  from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
+import { viewAt }                 from '../navigation/origin'
 import { KEEP_IN_VIEW_KINDS }     from '../projection/index'
 
 /** What the view bounds need of the unit disk. */
@@ -231,9 +232,13 @@ export function keepTreeInView(ud:ViewBoundsHost, force = false) : boolean {
     const remember = (r:number)=> { lastChecked.set(ud, { r, λ: state.λ, root }) }
     if (!interacting || !(r > allowed + EPS)) { remember(r); return false }
     // beyond: the tree's point there is moved to `allowed` from the center, on its radius
-    const P = translationTo(state.θ, e2h(state, { re: px, im: py }), { re: px * allowed / r, im: py * allowed / r })
-    if (!isFinite(P.re) || !isFinite(P.im)) { remember(r); return false }
-    state.P.re = P.re; state.P.im = P.im
+    // (the view that shows it there: navigation/origin.ts; without a hypertree, a test's
+    // host, the translation that keeps the rotation)
+    const g = e2h(state, { re: px, im: py }), to = { re: px * allowed / r, im: py * allowed / r }
+    const ht = ud.view && <any>ud.view.hypertree
+    const v = ht && ht.state ? viewAt(ht, g, to) : { P: translationTo(state.θ, g, to), θ: state.θ }
+    if (!isFinite(v.P.re) || !isFinite(v.P.im) || !isFinite(v.θ.re) || !isFinite(v.θ.im)) { remember(r); return false }
+    state.P = v.P; state.θ = v.θ
     remember(allowed)
     return true
 }

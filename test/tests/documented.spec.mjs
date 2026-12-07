@@ -156,7 +156,7 @@ test('docs: ht.state.selections can be changed through toggleSelection', async (
 // "navigation.start": fit's position = the initial translation
 test('docs: navigation.start fit with position sets the initial translation', async ({ page }) => {
     await openTree(page, `${tree}&${m({ navigation: { start: { type: 'fit', position: { re: -0.2, im: 0.1 } } } })}`)
-    const P = await page.evaluate(() => harness.ht.unitdisk.args.transformation.state.P)
+    const P = await page.evaluate(() => harness.ht.stats().P)       // where the root is shown
     expect(P.re).toBeCloseTo(-0.2, 9)
     expect(P.im).toBeCloseTo(0.1, 9)
 })

@@ -247,8 +247,9 @@ that sets a part (only `range`) changes that part.
 | `ht.args` | The resolved configuration: every option with its value, the options of every layer included (`ht.args.layers.options.nodes.show`). Read it; change it with `configure`. |
 | `ht.provenance` | `{ 'option.path': name }`: which overlay of the stack set each value (`'defaults'`, your names, `'configure'`). Read it with `hyt.whence(ht.provenance, path)`. |
 | `ht.defaultArgs()` | The complete defaults for this tree: what `ht.args` is without any overlay. |
-| `ht.stats()` | `{ nodes, visible, λ, P, centerNode, layerMs, frameMs }`: the tree as it is drawn now, for a status line. |
+| `ht.stats()` | `{ nodes, visible, λ, P, centerNode, layerMs, frameMs }`: the tree as it is drawn now, for a status line. `P`: where the root is shown (what `api.goto(P, λ)` takes). |
 | `ht.data` | The root node. |
+| `ht.origin` | The node the view is relative to (`navigation.origin`): by default the one in the middle of the view, so a tree can be as deep as one likes. |
 | `ht.state` | What the user changes, apart from the configuration (below). |
 | `ht.zoomBounds` | `[min, max]` of the zoom λ in effect for the loaded tree. |
 | `ht.highlighted` | The highlighted node, or `undefined`. |
@@ -261,7 +262,7 @@ that sets a part (only `range`) changes that part.
 
 | Member | What |
 |---|---|
-| `transformation` | The view. `transformation.state` is `{ P, θ, λ }`: the point in the center, the rotation, the zoom. |
+| `transformation` | The view. `transformation.state` is `{ P, θ, λ }`: where `ht.origin` is shown in the disk, the rotation around it, the zoom. With `navigation.origin: 'root'` P is where the root is shown in every view; else read that from `ht.stats().P`. |
 | `selections` | The selected nodes. |
 | `pathes` | The hover and selection paths. |
 | `zoomBounds`, `labelHeight` | Measured for the loaded tree: the zoom bounds, a label line's height in disk units. |
@@ -278,7 +279,7 @@ are `interaction.animation`.
 | `ht.api.gotoStart()` | the start view (`navigation.start`), e.g. for a home button |
 | `ht.api.gotoOverview()` | a computed overview: the root at the bottom, the branches filling the disk |
 | `ht.api.gotoλ(λ)` | a zoom, within `ht.zoomBounds` |
-| `ht.api.goto(P, λ)` | a point `{ re, im }` in the center and a zoom (`null`: keep it) |
+| `ht.api.goto(P, λ)` | the root shown at the disk position P `{ re, im }` (`{ re: 0, im: 0 }`: in the center) and a zoom (`null`: keep it) |
 
 `ht.api.overview()` and `ht.startView()` only compute their `{ P, λ }`.
 
@@ -493,4 +494,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-05
+Created 2017-11-01 · Last edit 2026-12-07

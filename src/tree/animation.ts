@@ -19,6 +19,7 @@ import { setZ }                from '../layout/layouts'
 import { Layout, createLayout } from '../layout/layout-types'
 import { keepTreeInView }      from '../interaction/view-bounds'
 import { createTransformation } from '../navigation/transformation'
+import { showNode, rootView, rootViewWith, originMoves } from '../navigation/origin'
 import { applyλBounds, findInitλ } from '../layout/fit'
 import { settleMagic, layoutNode } from '../filter/culling'
 import { overview, OverviewOptions, OverviewView } from '../layout/overview'
@@ -55,9 +56,7 @@ function nodeView(ht:Hypertree, find:((n:N)=> boolean) | null, λ:number) : { P:
     let found:N | null = null
     if (find && ht.data) ht.data.each((n:N)=> { if (!found && find(n)) found = n })
     if (!found) return ht.api.overview()
-    layoutChain(ht, found, λ)
-    const z = (<N>found).layout.z
-    return { P: { re: -z.re, im: -z.im }, λ }
+    return { P: rootViewWith(ht, <N>found, λ), λ }
 }
 
 // navigation.start overview, view or node: the start animation, zoomed up to its λ, then moved to its P
@@ -95,18 +94,18 @@ export function layoutChain(ht:Hypertree, n:N, λ:number) : void {
     for (let i = chain.length - 1; i >= 0; i--) layoutNode(ht, chain[i], λ)
 }
 
+/**
+ * The node in the middle of the disk for the current zoom (a new λ: a zoom around it): it
+ * becomes the origin, or with a layout that keeps the root as its origin its chain is
+ * placed and the view translated (navigation/origin.ts showNode).
+ */
 export function updateLayoutPath_(ht:Hypertree, preservingnode:N) : void {
     const t = ht.state.transformation
     console.assert(!!preservingnode)
     const t0 = performance.now()
 
-    // (layoutNode, not layout.place: the layout's marks are set, the frame's walk finds the
-    // chain laid out for this λ; until 2026-12-05 it placed every node of it a second time)
-    const λ = t.state.λ
-    for (let a = preservingnode.ancestors(), i = a.length - 1; i >= 0; i--) layoutNode(ht, a[i], λ)
-    t.state.P = CmulR(preservingnode.layout.z, -1) // set preserving node back to .... zero? no, orig pos?
-    // the next frame's path search starts here: the one node whose chain was just
-    // laid out for the new λ and that the caller keeps in place (wheel, pinch)
+    showNode(ht, preservingnode, { re: 0, im: 0 })
+    // the next frame's path search starts here: the node the caller keeps in place
     t.cache.centerNode = preservingnode
 
     ht.layoutMeta = { Δ: performance.now()-t0 }
@@ -181,14 +180,18 @@ export function zoomStop(ht:Hypertree, afterMs = 0) : void {
     if (running instanceof ContinuousZoom) running.stopAt = performance.now() + Math.max(0, afterMs)
 }
 
-/** Hypertree.animateTo (documented there). */
+/**
+ * Hypertree.animateTo (documented there). newP is where the root is shown at the end: the
+ * root's view position goes there on a straight line, the root the origin while it runs
+ * (the view is then P itself).
+ */
 export function animateTo(ht:Hypertree, resolve, reject, newP:C, newλ:number) : void {
     const state = ht.state.transformation.state
-    const initTS = clone(state)
-    const way = CsubC(initTS.P, newP)
+    const initP = rootView(ht), initλ = state.λ
+    const way = CsubC(initP, newP)
     const zoom = newλ !== null && newλ !== undefined
     const targetλ = zoom ? ht.clampλ(newλ) : undefined
-    const wayλ = zoom ? initTS.λ - targetλ : 0
+    const wayλ = zoom ? initλ - targetλ : 0
     new Animation({
         name: 'animateTo',
         resolve: resolve,
@@ -199,16 +202,52 @@ export function animateTo(ht:Hypertree, resolve, reject, newP:C, newλ:number) :
         frame: (progress01)=> {
             const waydone01 = 1-ht.args.interaction.animation.easing(progress01)
             console.assert(waydone01 >= 0 && waydone01 <= 1)
-            if (zoom) {
-                // as animateToλ: the layout depends on λ. updateLayoutPath_ also
-                // recenters the center node, so the translation is set afterwards.
-                state.λ = targetλ + wayλ * waydone01
-                ht.updateLayoutPath_(ht.state.transformation.cache.centerNode)
-            }
-            const waydone = CmulR(way, waydone01)
-            const animP = CaddC(newP, waydone)
-            state.P = { re: state.P.re, im: state.P.im }   // updateLayoutPath_ may have replaced it
-            CassignC(state.P, animP)
+            // (the layout depends on λ: the frame's walk places what it shows)
+            if (zoom) state.λ = targetλ + wayλ * waydone01
+            showNode(ht, ht.data, CaddC(newP, CmulR(way, waydone01)))
+            ht.frames.request('transform')
+        }
+    })
+}
+
+// A node shown within this radius of the disk goes to the middle by itself (animateToNode)
+const NEAR_RADIUS = .99
+// the root's view position is exact enough for an animation in the root's coordinates up to here
+const ROOT_REACH = 1 - 1e-6
+
+/**
+ * api.gotoNode: animates n to the middle of the disk.
+ *
+ * A node in view (within NEAR_RADIUS) goes there on a straight line, at a constant
+ * hyperbolic speed (the tree passes the middle evenly), and is the layout's origin while it
+ * runs: exact however deep it is. A node far away is reached as animateTo does it, through
+ * where the root is shown when n is in the middle, as long as the root is within reach at
+ * both ends; else by the node's own way as well, from where the layout's bound puts it.
+ */
+export function animateToNode(ht:Hypertree, resolve, reject, n:N) : void {
+    const t = ht.state.transformation, λ = t.state.λ
+    ht.layoutChain(n, λ)
+    const v0 = t.transformPoint(n.layout.z), r0 = Math.hypot(v0.re, v0.im)
+    const own = originMoves(ht) && isFinite(r0)
+    if (!own || r0 >= NEAR_RADIUS) {
+        const P0 = rootView(ht), P1 = rootViewWith(ht, n, λ)
+        if (!own || (Math.hypot(P0.re, P0.im) < ROOT_REACH && Math.hypot(P1.re, P1.im) < ROOT_REACH)) {
+            animateTo(ht, resolve, reject, P1, null)
+            return
+        }
+    }
+    const way = Math.atanh(Math.min(r0, 1 - 1e-12))          // half its hyperbolic distance from the middle
+    new Animation({
+        name: 'animateToNode',
+        resolve: resolve,
+        reject: reject,
+        done: ()=> ht.detailFrameAfterAnimation(),
+        hypertree: ht,
+        duration: ht.args.interaction.animation.duration,
+        frame: (progress01)=> {
+            const waydone01 = 1-ht.args.interaction.animation.easing(progress01)
+            const f = r0 > 0 ? Math.tanh(way * waydone01) / r0 : 0
+            showNode(ht, n, { re: v0.re * f, im: v0.im * f })
             ht.frames.request('transform')
         }
     })

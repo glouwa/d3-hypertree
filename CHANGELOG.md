@@ -14,6 +14,12 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- Trees of any depth, zoomed in as far as one likes: the view is kept relative to a node near
+  its middle, the origin (`ht.origin`), no longer to the root. Until now a tree was drawn
+  wrong beyond about 20 link lengths from the root (at the zoom .3 some 30 levels).
+  `navigation.origin`: `'center'` (default: the origin follows the middle of the view),
+  `'root'` (it stays the root, as before), or a function `(center, origin)=> node`. The
+  picture is the same with every origin.
 - Node members `n.isCenterNode` (the node nearest to the middle of the view) and
   `n.underMouse` (the node under the mouse, also when the highlight follows the center), for
   drawing functions that depend on them.
@@ -40,6 +46,15 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- `ht.state.transformation.state.P` and `θ` are relative to `ht.origin`: P is where the origin
+  is shown. Where the root is shown, what P was: `ht.stats().P`. `api.goto(P, λ)`,
+  `ht.startView()`, `api.overview()` and `navigation.start` `view` take and give that as
+  before. Code that writes `state.P` itself sets `navigation.origin: 'root'`. A node's
+  `n.layout.z` is in the origin's coordinates, and current only for the nodes a frame showed.
+- `api.gotoNode(n)`: a node in view goes to the middle on a straight line at an even pace,
+  at any depth. (Before, the root's place moved on a straight line: how fast the node
+  approached depended on where the root was. A node far out of view is still reached that
+  way. With `navigation.origin: 'root'` as before.)
 - The labels' halo (the stroke behind the letters) is relative to the label's font: the theme's
   `.2em`, and `draw.label.strokeWidth` in em (before: disk units, so the halo was thinner on a
   small disk and thicker on a large one than the same labels' letters). The offset of the
@@ -105,7 +120,13 @@ to one, and one word per thing:
 - `filter.focus: null` no longer throws.
 - `filter.culling.minAngle`: two siblings closer than the angle both stayed when their
   links pointed to the left of the view; they compete like all others now.
+- `layout.rootWedge.angle` of the whole circle (2π) put every node on one line; the tree
+  spreads over the whole circle now.
+
+### Removed
+
+- `n.layoutReference` (a copy of every node's layout at loading, used by nothing).
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-05
+Created 2026-12-04 · Last edit 2026-12-07
