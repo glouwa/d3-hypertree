@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
 // The layout types' own members (layout/layout-types.ts, their defaults: layouts.ts
-// BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS, data/fan-weight.ts FAN_DEFAULTS):
+// BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS, data/fan-weight.ts FAN_DEFAULTS; Bergé's
+// typed members fan and squeeze: layout-types.ts fanTypes, squeezeTypes):
 // each one changes what it says; the defaults give the picture as before.
 
 // in the page: the hyperbolic distance of two disk points, positions at a λ
@@ -39,7 +40,7 @@ test('Bergé rootLinkLength and linkDecay: the root\'s children and the deeper l
     expectNoErrors(errors)
 })
 
-test('Bergé fanMin, fanRunDivisor, fanStep: the staircase of many leaf children', async ({ page }) => {
+test('Bergé fan (typed): multirow min, runDivisor, step shape the staircase; null one row', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=star&n=250')
     const r = await page.evaluate(() => {
@@ -49,17 +50,168 @@ test('Bergé fanMin, fanRunDivisor, fanStep: the staircase of many leaf children
             const rs = ht.data.children.map(c => Math.hypot(c.layout.z.re, c.layout.z.im))
             return { run: ht.data.precalc.fanRun, spread: Math.max(...rs) - Math.min(...rs) }
         }
+        const own = hyt.BergeLayout.defaults.fan, core = hyt.coreDefaults().layout.fan
+        const defaults = JSON.parse(JSON.stringify(ht.args.layout.fan))
         const base = read()
-        ht.configure({ layout: { fanRunDivisor: 4 } }); const divided = read()
-        ht.configure({ layout: { fanRunDivisor: 2, fanStep: .3 } }); const stepped = read()
-        ht.configure({ layout: { fanStep: .15, fanMin: 1000 } }); const none = read()
-        return { base, divided, stepped, none }
+        ht.configure({ layout: { fan: { runDivisor: 4 } } }); const divided = read()
+        ht.configure({ layout: { fan: { runDivisor: 2, step: .3 } } }); const stepped = read()
+        ht.configure({ layout: { fan: { step: .15, min: 1000 } } }); const few = read()
+        ht.configure({ layout: { fan: null } }); const off = read()
+        ht.configure({ layout: { fan: 'multirow' } }); const back = read(), backArgs = JSON.parse(JSON.stringify(ht.args.layout.fan))
+        return { own, core, defaults, base, divided, stepped, few, off, back, backArgs }
     })
+    expect(r.own).toBeNull()                                         // Bergé's own default: one row
+    expect(r.core).toEqual({ type: 'multirow', min: 3, step: .15, runDivisor: 2 })   // the default configuration turns it on, its members visible
+    expect(r.defaults).toEqual({ type: 'multirow', min: 3, step: .15, runDivisor: 2 })
     expect(r.base.run).toBe(Math.ceil(249 / Math.log(249) / 2))     // the default: k / ln k / 2
     expect(r.divided.run).toBe(Math.ceil(249 / Math.log(249) / 4))
     expect(r.stepped.spread).toBeGreaterThan(r.base.spread * 1.5)    // rows further apart
-    expect(r.none.run).toBeUndefined()                               // below fanMin: one row
-    expect(r.none.spread).toBeLessThan(r.base.spread)
+    expect(r.few.run).toBeUndefined()                                // below min: one row
+    expect(r.few.spread).toBeLessThan(r.base.spread)
+    expect(r.off.run).toBe(1)                                        // null: one row, every leaf its own angle
+    expect(r.off.spread).toBeLessThan(1e-9)
+    expect(r.back.run).toBe(r.base.run)                              // a name alone: { type: name }, the defaults
+    expect(r.backArgs).toEqual(r.defaults)
+    expectNoErrors(errors)
+})
+
+test('Bergé squeeze (typed): null by default, a type alone gets the base members\' defaults', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=fan&n=12&depth=3')
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        const w = c => c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight
+        const proportional = () => { let dev = 0; ht.data.each(n => { const cl = n.children; if (!cl) return; const s = cl.reduce((a, c) => a + w(c), 0); for (const c of cl) dev = Math.max(dev, Math.abs(c.precalc.angleShare - w(c) / s)) }); return dev }
+        const off = { args: ht.args.layout.squeeze, dev: proportional() }
+        ht.configure({ layout: { squeeze: 'link' } })
+        const link = JSON.parse(JSON.stringify(ht.args.layout.squeeze))
+        ht.configure({ layout: { squeeze: { type: 'angle', exponent: .5 } } })
+        const angle = { args: JSON.parse(JSON.stringify(ht.args.layout.squeeze)), dev: proportional() }
+        ht.configure({ layout: { squeeze: null } })
+        return { off, link, angle, back: proportional() }
+    })
+    expect(r.off.args).toBeNull()
+    expect(r.off.dev).toBeLessThan(1e-9)                     // null: the parts in proportion
+    expect(r.link).toEqual({ type: 'link', at: 'all', exponent: .75 })
+    expect(r.angle.args).toEqual({ type: 'angle', at: 'all', exponent: .5 })
+    expect(r.angle.dev).toBeGreaterThan(.01)
+    expect(r.back).toBeLessThan(1e-9)
+    expectNoErrors(errors)
+})
+
+test('Bergé squeeze exponent: the wedge parts by the angle weight to a power', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=fan&n=12&depth=3')
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        const w = c => c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight
+        // the largest deviation of every node's share from w^e over its siblings' sum (the leaf
+        // children together one such child, split among them by weight)
+        // the fan (fan-weight.ts fanChildren): leaves, and inner children below 1 % of the
+        // heaviest when there are at least 5 of them
+        const fanOf = cl => {
+            const max = Math.max(...cl.map(w)), light = cl.filter(c => c.children && c.children.length && w(c) < max * .01)
+            return new Set([...cl.filter(c => !c.children || !c.children.length), ...(light.length >= 5 ? light : [])])
+        }
+        let fanSet = new Set()
+        const inner = c => !fanSet.has(c)
+        const check = e => {
+            let dev = 0, minShare = 1
+            ht.data.each(n => {
+                if (!n.children || n.children.length < 2) return
+                fanSet = fanOf(n.children)
+                const leafSum = n.children.filter(c => !inner(c)).reduce((s, c) => s + w(c), 0)
+                const fan = leafSum ? Math.pow(leafSum, e) : 0
+                const own = c => inner(c) ? Math.pow(w(c), e) : fan * w(c) / leafSum
+                const sum = n.children.filter(inner).reduce((s, c) => s + Math.pow(w(c), e), 0) + fan
+                for (const c of n.children) {
+                    dev = Math.max(dev, Math.abs(c.precalc.angleShare - own(c) / sum))
+                    if (inner(c)) minShare = Math.min(minShare, c.precalc.angleShare)
+                }
+            })
+            return { dev, minShare }
+        }
+        const one = check(1)
+        ht.configure({ layout: { squeeze: { type: 'angle', exponent: .5 } } }); const half = check(.5)
+        ht.configure({ layout: { squeeze: null } })
+        return { one, half }
+    })
+    expect(r.one.dev).toBeLessThan(1e-9)
+    expect(r.half.dev).toBeLessThan(1e-9)
+    expect(r.half.minShare).toBeGreaterThanOrEqual(r.one.minShare)   // the smallest part grows
+    expectNoErrors(errors)
+})
+
+test('Bergé squeeze at dominant: the exponent only beside one dominant child', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=fan&n=12&depth=3')
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        const w = c => c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight
+        ht.configure({ layout: { squeeze: { type: 'angle', exponent: .5, at: 'dominant' } } })
+        let dev = 0, dominant = 0, plain = 0
+        ht.data.each(n => {
+            const cl = n.children
+            if (!cl || cl.length < 2) return
+            const sum = cl.reduce((s, c) => s + w(c), 0)
+            const top = cl.reduce((a, c) => w(c) > w(a) ? c : a, cl[0]), rest = sum - w(top)
+            const dom = rest > 0 && w(top) > rest
+            const a = Math.sqrt(w(top)), b = Math.sqrt(rest)
+            for (const c of cl) {
+                const want = !dom ? w(c) / sum : c === top ? a / (a + b) : b / (a + b) * w(c) / rest
+                dev = Math.max(dev, Math.abs(c.precalc.angleShare - want))
+            }
+            dom ? dominant++ : plain++
+        })
+        ht.configure({ layout: { squeeze: null } })
+        return { dev, dominant, plain }
+    })
+    expect(r.dev).toBeLessThan(1e-9)
+    expect(r.dominant).toBeGreaterThan(0)       // the generated fans have both kinds of nodes
+    expect(r.plain).toBeGreaterThan(0)
+    expectNoErrors(errors)
+})
+
+test('Bergé squeeze type link: the angles in proportion, a longer link of the same gain', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=fan&n=12&depth=3')
+    const r = await page.evaluate(() => {
+        const ht = harness.ht, λ = .3
+        const w = c => c.precalc.angleWeight !== undefined ? c.precalc.angleWeight : c.precalc.layoutWeight
+        const inner = c => !!(c.children && c.children.length)
+        // the parts with the compensation by angle: the gain the link must give
+        ht.configure({ layout: { squeeze: { type: 'angle', exponent: .5 } } })
+        const byAngle = new Map(ht.data.descendants().map(c => [c, c.precalc.angleShare]))
+        const plain = new Map(ht.data.descendants().filter(c => c.parent).map(c => [c, ht.layout.linkRadius(c, λ)]))
+        ht.configure({ layout: { squeeze: { type: 'link' } } })        // (the type switched, the exponent stays: a base member)
+        let shareDev = 0, stretchDev = 0, radiusDev = 0, stretched = 0
+        ht.data.each(n => {
+            const cl = n.children
+            if (!cl || !cl.length) return
+            const sum = cl.reduce((s, c) => s + w(c), 0)
+            for (const c of cl) {
+                const own = sum ? w(c) / sum : 1 / cl.length
+                shareDev = Math.max(shareDev, Math.abs(c.precalc.angleShare - own))
+                const gain = byAngle.get(c) / own
+                const want = inner(c) && gain > 1 ? Math.log(gain) : 0
+                stretchDev = Math.max(stretchDev, Math.abs(c.precalc.linkStretch - want))
+                if (c.precalc.linkStretch > 0) {
+                    stretched++
+                    // the child's own wedge grows by (1 + r) / (1 − r): by e^stretch more
+                    const r0 = plain.get(c), r1 = ht.layout.linkRadius(c, λ)
+                    if (r1 < .999) radiusDev = Math.max(radiusDev, Math.abs((1 + r1) / (1 - r1) / ((1 + r0) / (1 - r0)) - Math.exp(c.precalc.linkStretch)))
+                }
+            }
+        })
+        ht.configure({ layout: { squeeze: null } })
+        const back = ht.data.descendants().every(c => c.precalc.linkStretch === 0)
+        return { shareDev, stretchDev, radiusDev, stretched, back }
+    })
+    expect(r.shareDev).toBeLessThan(1e-9)       // the angles as without compensation
+    expect(r.stretchDev).toBeLessThan(1e-9)     // the link's gain is the angle's gain
+    expect(r.radiusDev).toBeLessThan(1e-6)
+    expect(r.stretched).toBeGreaterThan(0)
+    expect(r.back).toBe(true)
     expectNoErrors(errors)
 })
 

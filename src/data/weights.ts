@@ -23,7 +23,7 @@ function sumUp(root:N, value:(n:N)=> number, target:string) {
 export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : void {
     sumUp(root, model.layout.weight, 'layoutWeight')
     // what the layout type reads from the nodes, set anew (another type: none of the old)
-    root.each((n:N)=> { n.precalc.angleWeight = undefined; n.precalc.fanRun = undefined; n.precalc.linkFactor = undefined })
+    root.each((n:N)=> { n.precalc.angleWeight = undefined; n.precalc.fanRun = undefined; n.precalc.linkFactor = undefined; n.precalc.linkStretch = 0 })
     layout.prepare(root)
     // the filters' subtree weight, always (until 2026-12-05 every node weighed 1 with the
     // count filter off, and the labels' fallback and the angle culling lost their weights)

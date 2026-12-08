@@ -5,7 +5,7 @@
 //   node            'mousehover' | 'center' | 'none'   where it comes from
 //   update          'live' | 'settled'                 when it is set
 //   delay           ms                                 rest before 'settled' sets it
-//   labelFallback   'none' | 'ancestor'                a node without a label
+//   labelFallback   'none' | 'ancestor' | (n, a)=> text   a node without a label
 //
 // The sources offer a node: the mouse on every move (interaction-layer.ts), the center
 // node on every change, from inside the frame that found it (Hypertree.update.centernode).
@@ -16,6 +16,7 @@ import { N, nodeFlags }   from '../data/n'
 import { HypertreeArgs }  from '../config/schema'
 import { HypertreeState } from './model-state'
 import * as selection     from './selection'
+import { labelWidth }     from '../layers/label-measure'
 import { FrameScheduler } from '../view/frame-scheduler'
 
 /** What the highlight needs of the hypertree. */
@@ -142,16 +143,22 @@ export class Highlight
             this.lent.n.flags = nodeFlags(this.lent.n)        // (its label is its own again)
             this.lent = null
         }
-        if (!n || !n.precalc || n.precalc.label || this.ht.args.interaction.highlight.labelFallback !== 'ancestor') return
+        const fallback = this.ht.args.interaction.highlight.labelFallback
+        if (!n || !n.precalc || n.precalc.label || !fallback || fallback === 'none') return
         let a = n.parent
         while (a && !(a.precalc && a.precalc.label)) a = a.parent
         if (!a) return
+        // a function gives the text (measured here); 'ancestor' the ancestor's with its widths
+        const text = typeof fallback === 'function' ? fallback(n, a) : a.precalc.label
+        if (!text) return
+        const own = text === a.precalc.label ? undefined : labelWidth(this.ht, text)
         const widths = Object.keys(a.precalc).filter(k=> k.endsWith('len') && k !== 'emojislen')
         const saved:{ [key:string]: any } = {}
         for (const k of ['label', 'labelOnHover', ...widths]) saved[k] = n.precalc[k]
-        n.precalc.label = a.precalc.label
+        n.precalc.label = text
         n.precalc.labelOnHover = true
-        for (const k of widths) n.precalc[k] = a.precalc[k]
+        // (only the layers that measured the ancestor's label)
+        for (const k of widths) n.precalc[k] = own !== undefined && a.precalc[k] != null ? own : a.precalc[k]
         n.flags = nodeFlags(n)                              // (it has a label now, labelOnHover)
         this.lent = { n, saved }
     }

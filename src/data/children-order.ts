@@ -1,4 +1,5 @@
 import { N } from './n'
+import { fanChildren } from './fan-weight'
 
 // layout.childOrder 'balanced': the children of every node ordered so that the tree
 // looks like a spruce.
@@ -36,7 +37,7 @@ const dataOrder = new WeakMap<N, N[]>()
  * branches then alternate from level to level). Called after data.initBFS and when the
  * option changes.
  */
-export function orderChildren(root:N, mode:'data' | 'balanced' | 'alternating') {
+export function orderChildren(root:N, mode:'data' | 'balanced' | 'balanced-leaves-outside' | 'balanced-leaves-inside' | 'alternating') {
     root.each((n:N)=> {
         if (!n.children || n.children.length < 2) return
         let order = dataOrder.get(n)
@@ -45,6 +46,8 @@ export function orderChildren(root:N, mode:'data' | 'balanced' | 'alternating') 
         n.children.splice(0, n.children.length, ...next)
     })
     if (mode === 'balanced') balanceChildren(root)
+    if (mode === 'balanced-leaves-outside') balanceChildren(root, 'outside')
+    if (mode === 'balanced-leaves-inside') balanceChildren(root, 'inside')
 }
 
 /** n's children in the order the data gave (after data.initBFS), whatever layout.childOrder made of them. */
@@ -76,14 +79,14 @@ const weight = (c:N)=> (c.precalc.angleWeight !== undefined ? c.precalc.angleWei
 
 /** Orders the children of every node of the tree (weights: precalc.angleWeight, the
  *  part of the wedge; precalc.layoutWeight without it). */
-export function balanceChildren(root:N) {
+export function balanceChildren(root:N, leaves:'outside' | 'inside' | null = null) {
     const lean = new Map<N, number>()
     const todo:N[] = [root]
     while (todo.length) {
         const n = todo.pop()
         if (!n.children || !n.children.length) continue
         if (n.children.length > 1) {
-            const s = balancedSides(n.children, n.depth % 2 === 0)
+            const s = balancedSides(n.children, n.depth % 2 === 0, leaves)
             const before = lean.get(n) || 0
             const turn = (l:N[], r:N[])=> (l.reduce((a, c)=> a + weight(c), 0) - r.reduce((a, c)=> a + weight(c), 0)) / s.total
             // this order would lean the trunk further: the sides swapped
@@ -104,15 +107,51 @@ export function balanced(children:N[], firstLeft:boolean) : N[] {
     return [...[...s.left].reverse(), s.heaviest, ...s.right]
 }
 
-/** The heaviest child and the others on its sides, each side from the middle out. */
-function balancedSides(children:N[], firstLeft:boolean) {
+/**
+ * The heaviest child and the others on its sides, each side from the middle out.
+ * leaves: where the fan goes (fan-weight.ts fanChildren: the leaf children, and many tiny
+ * subtrees), the other children balanced as above:
+ *   'outside' ('balanced-leaves-outside'): on the outer ends, half on each side (the
+ *             lighter side first)
+ *   'inside'  ('balanced-leaves-inside'): between the heaviest and the second heaviest
+ *             other child, so the two biggest branches flank the fan; with only one, half
+ *             on each side of it
+ * so a fan does not push the branches to one side.
+ */
+function balancedSides(children:N[], firstLeft:boolean, leaves:'outside' | 'inside' | null = null) {
     // heaviest first; equal weights keep their order
     const sorted = children.map((c, i)=> ({ c, i })).sort((a, b)=> (weight(b.c) - weight(a.c)) || (a.i - b.i)).map(x=> x.c)
+    const fanSet = leaves ? fanChildren(sorted, weight) : new Set<N>()
+    const inner = leaves ? sorted.filter(c=> !fanSet.has(c)) : sorted
+    const fan = leaves ? sorted.filter(c=> fanSet.has(c)) : []
+    const heaviest = inner.length ? inner[0] : fan.shift()
     const left:N[] = [], right:N[] = []
     let wl = 0, wr = 0
-    for (const c of sorted.slice(1)) {
+    for (const c of (inner.length ? inner.slice(1) : [])) {
         if (wl < wr || (wl === wr && firstLeft)) { left.push(c); wl += weight(c) }
         else { right.push(c); wr += weight(c) }
     }
-    return { heaviest: sorted[0], left, right, total: wl + wr + weight(sorted[0]) }
+    if (leaves === 'inside' && fan.length && inner.length >= 2) {
+        // next to the heaviest on the side of the second heaviest (its first element)
+        const second = inner[1]
+        const side = right[0] === second ? right : left
+        side.unshift(...fan)
+        const w = fan.reduce((a, c)=> a + weight(c), 0)
+        if (side === left) wl += w; else wr += w
+    }
+    else if (leaves === 'inside' && fan.length) {
+        // one branch only: the fan half on each side of it, next to it
+        const l:N[] = [], r:N[] = []
+        fan.forEach((c, i)=> (i % 2 === (firstLeft ? 0 : 1) ? l : r).push(c))
+        left.unshift(...l); right.unshift(...r)
+        wl += l.reduce((a, c)=> a + weight(c), 0); wr += r.reduce((a, c)=> a + weight(c), 0)
+    }
+    else if (leaves === 'outside') {
+        let toLeft = wl < wr || (wl === wr && firstLeft)
+        for (const c of fan) {
+            if (toLeft) { left.push(c); wl += weight(c) } else { right.push(c); wr += weight(c) }
+            toLeft = !toLeft
+        }
+    }
+    return { heaviest, left, right, total: wl + wr + weight(heaviest) }
 }

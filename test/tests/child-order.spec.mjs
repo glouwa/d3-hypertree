@@ -79,6 +79,67 @@ test('balanced: the heaviest child is in the middle, the sides weigh about the s
     expectNoErrors(errors)
 })
 
+test('balanced-leaves-outside: the leaf children on the outer ends, half on each side', async ({ page }) => {
+    const errors = collectErrors(page)
+    await open(page, 'balanced-leaves-outside')
+    await waitForStable(page)
+    const r = await page.evaluate(() => {
+        let checked = 0, bad = 0
+        harness.ht.data.each(n => {
+            const c = n.children
+            if (!c || c.length < 3) return
+            const w = x => x.precalc.angleWeight !== undefined ? x.precalc.angleWeight : x.precalc.layoutWeight
+            // the fan (fan-weight.ts fanChildren): leaves, and many inner children below 1 % of the heaviest
+            const max = Math.max(...c.map(w)), light = c.filter(x => x.children && x.children.length && w(x) < max * .01)
+            const fanSet = new Set([...c.filter(x => !x.children || !x.children.length), ...(light.length >= 5 ? light : [])])
+            const leaf = x => fanSet.has(x)
+            const inner = c.filter(x => !leaf(x)).length, leaves = c.length - inner
+            if (!inner || leaves < 2) return
+            checked++
+            // the inner children form one block in the middle, the leaves outside it, split evenly
+            const first = c.findIndex(x => !leaf(x)), last = c.length - 1 - [...c].reverse().findIndex(x => !leaf(x))
+            const block = c.slice(first, last + 1).every(x => !leaf(x))
+            if (!block || Math.abs(first - (c.length - 1 - last)) > 1) bad++
+        })
+        return { checked, bad }
+    })
+    expect(r.checked).toBeGreaterThan(5)
+    expect(r.bad).toBe(0)
+    expectNoErrors(errors)
+})
+
+test('balanced-leaves-inside: the leaf children between the two heaviest inner children', async ({ page }) => {
+    const errors = collectErrors(page)
+    await open(page, 'balanced-leaves-inside')
+    await waitForStable(page)
+    const r = await page.evaluate(() => {
+        let checked = 0, bad = 0
+        harness.ht.data.each(n => {
+            const c = n.children
+            if (!c || c.length < 3) return
+            const w = x => x.precalc.angleWeight !== undefined ? x.precalc.angleWeight : x.precalc.layoutWeight
+            // the fan (fan-weight.ts fanChildren): leaves, and many inner children below 1 % of the heaviest
+            const max = Math.max(...c.map(w)), light = c.filter(x => x.children && x.children.length && w(x) < max * .01)
+            const fanSet = new Set([...c.filter(x => !x.children || !x.children.length), ...(light.length >= 5 ? light : [])])
+            const leaf = x => fanSet.has(x)
+            const inner = c.filter(x => !leaf(x))
+            if (inner.length < 2 || inner.length === c.length) return
+            checked++
+            // the leaves one block, the two heaviest inner children right before and after it
+            const first = c.findIndex(leaf), last = c.length - 1 - [...c].reverse().findIndex(leaf)
+            const block = c.slice(first, last + 1).every(leaf)
+            // (by weight: of equally heavy children any may flank)
+            const top = inner.map(w).sort((a, b) => b - a).slice(0, 2)
+            const flank = [c[first - 1], c[last + 1]].map(x => x && !leaf(x) ? w(x) : -1).sort((a, b) => b - a)
+            if (!block || flank[0] !== top[0] || flank[1] !== top[1]) bad++
+        })
+        return { checked, bad }
+    })
+    expect(r.checked).toBeGreaterThan(5)
+    expect(r.bad).toBe(0)
+    expectNoErrors(errors)
+})
+
 test('balanced: the heaviest child goes on much straighter than with the data order', async ({ page }) => {
     // without the filter every node is laid out (culled nodes keep old positions)
     const openAll = childOrder => openTree(page, `${tree}&${S.FILTER_OFF}${childOrder ? `&${S.layout({ childOrder })}` : ''}`)

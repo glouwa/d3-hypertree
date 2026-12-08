@@ -4,7 +4,8 @@
 // layout.* is the instance's options; ht.layout the instance (created again when a
 // layout option changes, so the per-node layout cache, culling.ts layoutNode, renews).
 //
-//   layout: { type: 'berge', multirow: true, rootLinkLength: .5, rootLinkRamp: false, weight, childOrder, rootWedge }
+//   layout: { type: 'berge', fan: null, squeeze: null, rootLinkLength: .5, weight, childOrder, rootWedge }
+//           (the core defaults set fan: { type: 'multirow' })
 //   layout: { type: 'buchheim' }                 the other members kept in layout.inactive.berge
 //   layout: { type: (n, λ, single)=> { ... } }   an own layout as a bare function (no members)
 //   registerLayout(MyLayout)                     an own class: then layout: { type: 'mine', ... }
@@ -86,9 +87,11 @@ export class BergeLayout extends Layout {
     readonly spreadsInWedges = true
     readonly relative = true
     static defaults = {
-        // the leaf children of a node with many of them in several rows (a staircase), the
-        // node the angle of its columns (true); false: one row, every leaf its own angle
-        multirow:       true,
+        // the leaf children of a node with many of them (a fan), a typed entry (fanTypes
+        // below): 'multirow' in several rows (a staircase), the node the angle of its
+        // columns; null: one row, every leaf its own angle (the core defaults,
+        // config/schema.ts, turn 'multirow' on)
+        fan:            null,
         // the link length of the root's children in λ (until 2026-11-29 rootChildLength; the
         // old rootLinkLength x is rootLinkLength x with rootLinkRamp)
         rootLinkLength: BERGE_DEFAULTS.rootLinkLength,
@@ -98,18 +101,18 @@ export class BergeLayout extends Layout {
         rootLinkRamp:   false,
         // the link length × linkDecay per level (1: every link λ)
         linkDecay:      BERGE_DEFAULTS.linkDecay,
-        // the staircase (multirow): every further row fanStep link lengths further out,
-        // from fanMin leaf children on, k / ln k / fanRunDivisor leaves per run
-        fanStep:        BERGE_DEFAULTS.fanStep,
-        fanMin:         FAN_DEFAULTS.min,
-        fanRunDivisor:  FAN_DEFAULTS.divisor,
+        // the squeeze compensation, a typed entry (squeezeTypes below): in proportion a big
+        // child takes nearly all of the wedge and its small siblings are squeezed into
+        // slivers; null: so, in proportion
+        squeeze:        null,
     }
     prepare(root:N) {
         // the angle per node and the rows of the leaf children (data/fan-weight.ts)
-        angleWeights(root, this.options.weight, this.options.multirow !== false,
-                     { min: this.options.fanMin, divisor: this.options.fanRunDivisor })
+        const f = this.options.fan
+        angleWeights(root, this.options.weight, f && f.type === 'multirow' ? f : null)
         // the children's parts of their parent's wedge (precalc.angleShare): place() reads them
-        root.each((n:N)=> angleShares(n))
+        const s = this.options.squeeze && this.options.squeeze.type ? this.options.squeeze : null
+        root.each((n:N)=> angleShares(n, s))
         // the link lengths with rootLinkRamp: from rootLinkLength at the root's children to
         // 1 at the leaves (without: layoutBergé gives the root's children rootLinkLength)
         if (!this.options.rootLinkRamp) return
@@ -239,4 +242,44 @@ registerTypedFamily('layout', {
     base:        ['weight', 'childOrder', 'rootWedge'],
     types:       ()=> Object.fromEntries(Object.entries(layoutTypes).map(([k, C])=> [k, C.defaults])),
     isTypeValue: v=> typeof v === 'string' || typeof v === 'function',
+})
+
+/**
+ * Bergé's fan (layout.fan), a typed entry inside the layout's members: the types with the
+ * defaults of their own members; min, from how many leaf children on a node has a fan, is
+ * a base member. 'multirow': a staircase, every further row step link lengths further out,
+ * k / ln k / runDivisor leaves per run (data/fan-weight.ts).
+ */
+export const fanTypes : { [type:string]: { [member:string]: any } } = {
+    multirow: { step: FAN_DEFAULTS.step, runDivisor: FAN_DEFAULTS.runDivisor },
+}
+// (registered after 'layout': the resolver completes the layout's members first)
+registerTypedFamily('layout.fan', {
+    base:         ['min'],
+    types:        ()=> fanTypes,
+    isTypeValue:  v=> typeof v === 'string',
+    baseDefaults: { min: FAN_DEFAULTS.min },
+})
+
+/**
+ * Bergé's squeeze compensation (layout.squeeze), a typed entry inside the layout's members;
+ * the type is with what the small children get their room. Base members: at, where
+ * ('all': every node, each child, the fan as one child; 'dominant': only at a node where
+ * one child outweighs all its siblings together, that child against the others as one
+ * group, inside the group in proportion; (n)=> boolean: the nodes for the 'all' rule), and
+ * exponent, how much (the parts by angle weight to this power; 1 none, .5 the square root).
+ *   'angle': a wider part of the wedge
+ *   'link':  the parts stay in proportion and the child's link grows by ln(gain)
+ *            hyperbolic units instead, which widens the child's own wedge by the same gain
+ *            (precalc.linkStretch)
+ */
+export const squeezeTypes : { [type:string]: { [member:string]: any } } = {
+    angle: {},
+    link:  {},
+}
+registerTypedFamily('layout.squeeze', {
+    base:         ['at', 'exponent'],
+    types:        ()=> squeezeTypes,
+    isTypeValue:  v=> typeof v === 'string',
+    baseDefaults: { at: 'all', exponent: .75 },
 })

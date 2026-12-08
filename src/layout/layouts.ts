@@ -6,6 +6,8 @@ import { Clog, Cpow }          from '../geometry/hyperbolic-math'
 import { h2e }                 from '../geometry/hyperbolic-math'
 import { πify, dfs, dfsFlat }  from '../geometry/hyperbolic-math'
 import { maxR }                from '../geometry/hyperbolic-math'
+import { fanChildren }         from '../data/fan-weight'
+import type { SqueezeAt, SqueezeType } from '../config/schema'
 
 
 const π = Math.PI
@@ -229,31 +231,91 @@ export function rootLayout(orientation:number, angle:number) : NodeLayout {
  *   rootLinkLength:  the link length of the root's children in λ (with layout.rootLinkRamp
  *                    the ramp's start: precalc.linkFactor, layout-types.ts)
  *   linkDecay:       the link length × linkDecay per level (1: every link λ)
- *   fanStep:         the rows of a staircase of leaf children (layout.multirow): every
- *                    further row this many link lengths further out
+ *   fan:             the fan of leaf children (layout.fan, a typed entry): with type
+ *                    'multirow' a staircase, every further row step link lengths further
+ *                    out; null: one row
  */
-export interface BergeOptions { rootLinkLength:number, linkDecay:number, fanStep:number }
-export const BERGE_DEFAULTS : BergeOptions = { rootLinkLength: .5, linkDecay: 1, fanStep: .15 }
+export interface BergeOptions { rootLinkLength:number, linkDecay:number, fan:{ type:string, step?:number } | null }
+export const BERGE_DEFAULTS : BergeOptions = { rootLinkLength: .5, linkDecay: 1, fan: null }
 
 /**
  * The children's parts of their parent's wedge: precalc.angleShare, the child's angle
- * weight (precalc.angleWeight, layout.multirow; else its layoutWeight) over the sum of
+ * weight (precalc.angleWeight, layout.fan; else its layoutWeight) over the sum of
  * its siblings' (all equal when the sum is 0). They depend on the tree and the weights
- * only: computed once (layout-types.ts BergeLayout.prepare), not per placed parent (until
- * 2026-12-05 the sum and the quotient per parent and placement: with every λ change two
- * calls per child, 7 ms of a phone's pinch frame on the Tree of Life).
+ * only: computed once (layout-types.ts BergeLayout.prepare), not per placed parent.
+ * squeeze (layout.squeeze, a typed entry): null in proportion; else the parts with its
+ * exponent where its at applies, given to the small children as more angle (type 'angle')
+ * or as a longer link (type 'link').
  */
-export function angleShares(n:N) : void {
+export function angleShares(n:N, squeeze:{ type:SqueezeType, at:SqueezeAt, exponent:number } | null = null) : void {
     const cl = n.children
     if (!cl || !cl.length) return
+    for (let i = 0; i < cl.length; i++) cl[i].precalc.linkStretch = 0
+    const exponent = squeeze ? squeeze.exponent : 1
+    squeezedShares(n, exponent, squeeze ? squeeze.at : 'all')
+    if (!squeeze || squeeze.type !== 'link' || exponent === 1) return
+    // layout.squeeze type 'link': the parts in proportion, and a child whose part
+    // the exponent widened by the gain g gets a link longer by ln g (hyperbolic units):
+    // bergéRule widens a child's own wedge by (1 + r) / (1 − r) = e^d, so its children get
+    // the same room (only children with children: a leaf has nothing to spread)
+    const raw = (p:any)=> p.angleWeight !== undefined ? p.angleWeight : p.layoutWeight
     let sum = 0
+    for (let i = 0; i < cl.length; i++) sum += raw(cl[i].precalc) || 0
     for (let i = 0; i < cl.length; i++) {
-        const p = cl[i].precalc
-        sum += p.angleWeight !== undefined ? p.angleWeight : p.layoutWeight
+        const p = cl[i].precalc, own = sum ? (raw(p) || 0) / sum : 1 / cl.length
+        const c = cl[i]
+        if (c.children && c.children.length && own > 0 && p.angleShare > own) p.linkStretch = Math.log(p.angleShare / own)
+        p.angleShare = own
     }
+}
+
+// the parts of the wedge with layout.squeeze's exponent where layout.squeeze.at applies
+function squeezedShares(n:N, exponent:number, at:SqueezeAt) : void {
+    const cl = n.children
+    const raw = (p:any)=> p.angleWeight !== undefined ? p.angleWeight : p.layoutWeight
+    if (exponent !== 1 && at === 'dominant') {
+        // layout.squeeze.at 'dominant': only at a node where one child weighs more than
+        // all its siblings together; that child and the group of the others share the wedge
+        // by their weights to the power, inside the group in proportion. Elsewhere in proportion.
+        let sum = 0, top = 0, ti = -1
+        for (let i = 0; i < cl.length; i++) {
+            const x = raw(cl[i].precalc) || 0
+            sum += x
+            if (x > top) { top = x; ti = i }
+        }
+        const rest = sum - top
+        if (cl.length > 1 && rest > 0 && top > rest) {
+            const a = Math.pow(top, exponent), b = Math.pow(rest, exponent)
+            for (let i = 0; i < cl.length; i++)
+                cl[i].precalc.angleShare = i === ti ? a / (a + b) : b / (a + b) * (raw(cl[i].precalc) || 0) / rest
+            return
+        }
+        exponent = 1
+    }
+    else if (exponent !== 1 && typeof at === 'function' && !at(n)) exponent = 1
+    if (exponent === 1) {
+        let sum = 0
+        for (let i = 0; i < cl.length; i++) sum += raw(cl[i].precalc)
+        for (let i = 0; i < cl.length; i++) cl[i].precalc.angleShare = sum ? raw(cl[i].precalc) / sum : 1 / cl.length
+        return
+    }
+    // layout.squeeze.exponent below 1: each child weighs its weight to this power (the small
+    // siblings of a big child get more than their size); the fan (fan-weight.ts
+    // fanChildren: the leaves, and many tiny subtrees) counts together as one such child,
+    // else it would grow with every member; its part split among them by their weights
+    const fanSet = fanChildren(cl, (c:N)=> raw(c.precalc) || 0)
+    let others = 0, fanSum = 0
     for (let i = 0; i < cl.length; i++) {
-        const p = cl[i].precalc
-        p.angleShare = sum ? (p.angleWeight !== undefined ? p.angleWeight : p.layoutWeight) / sum : 1 / cl.length
+        const c = cl[i], x = raw(c.precalc) || 0
+        if (fanSet.has(c)) fanSum += x
+        else others += Math.pow(x, exponent)
+    }
+    const fan = fanSum ? Math.pow(fanSum, exponent) : 0
+    const sum = others + fan
+    for (let i = 0; i < cl.length; i++) {
+        const c = cl[i], x = raw(c.precalc) || 0
+        const w = fanSet.has(c) ? (fanSum ? fan * x / fanSum : 0) : Math.pow(x, exponent)
+        c.precalc.angleShare = sum ? w / sum : 1 / cl.length
     }
 }
 
@@ -269,7 +331,11 @@ export function bergéLinkRadius(n:N, L:number, λ:number, o:BergeOptions) : num
     let deflen = n.precalc.linkFactor !== undefined ? n.precalc.linkFactor : 1
     if (n.precalc.linkFactor === undefined && !n.parent.parent) deflen = o.rootLinkLength
     const decay = o.linkDecay === 1 ? 1 : Math.pow(o.linkDecay, n.depth - 1)
-    return Math.min(.999, λ*decay*(deflen+L||1))
+    const r = Math.min(.999, λ*decay*(deflen+L||1))
+    // layout.squeeze type 'link': the link longer by precalc.linkStretch hyperbolic
+    // units (added to the length, not a factor on λ: the gain stays the same at every zoom)
+    const s = n.precalc.linkStretch
+    return s ? Math.min(.999, Math.tanh(Math.atanh(r) + s / 2)) : r
 }
 
 /**
@@ -302,7 +368,7 @@ function placeFrom(L:any, B:any, sre:number, sim:number) : void {
  */
 function bergéRule(n:N, λ:number, o:BergeOptions) : void
 {
-    const FAN_STEP = o.fanStep
+    const FAN_STEP = o.fan && o.fan.step !== undefined ? o.fan.step : 0
     const L = <any>n.layout, slice = L.wedge
     const inner = !!(n.children && n.children.length)
     // the node's own wedge in its own coordinates: from the angle a0, aw wide

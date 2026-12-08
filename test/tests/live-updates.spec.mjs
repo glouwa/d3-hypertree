@@ -9,13 +9,13 @@ import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.m
 test('effectsOf: an effect with everything it implies, in the order they are applied', async ({ page }) => {
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => Object.fromEntries([
-        'layout.multirow', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
+        'layout.fan', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
         'filter.culling.count', 'filter.culling.count.visibleNodes', 'filter.culling.terms.subtree', 'filter.culling.terms.relatedness',
         'filter.labels.terms.subtree', 'filter.labels.terms.centerDistance', 'navigation.start', 'navigation.zoom.minFill',
-        'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.multirow',
+        'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.fan',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
-        'layout.multirow':                        'layout bounds start frame',   // a new layout reaches elsewhere: the zoom bounds
+        'layout.fan':                             'layout bounds start frame',   // a new layout reaches elsewhere: the zoom bounds
         'layout.type':                            'layout bounds start frame',
         'layout.rootWedge.angle':                 'tree layers start frame',     // no loading, the projection takes the wedge
         'data.initBFS':                           'tree layers start frame',
@@ -32,7 +32,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'navigation.zoom.minFill':                'bounds frame',
         'draw.label.fontSize':                      'none',
         'view.projection':                        'layers frame',
-        'layout.inactive.berge.multirow':         'none',
+        'layout.inactive.berge.fan':              'none',
     })
 })
 

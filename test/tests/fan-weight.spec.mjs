@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// layout.multirow, Bergé (src/data/fan-weight.ts): the leaf children of a
+// layout.fan { type: 'multirow' }, Bergé (src/data/fan-weight.ts): the leaf children of a
 // node with many of them in several rows (a staircase, fanRun(k) leaves per run); the
-// node needs the angle of its runs (columns), not of its leaves. Default true; false:
+// node needs the angle of its runs (columns), not of its leaves. The default; null:
 // one row, every leaf its own angle.
 // Tree: root with "fan" (100 leaf children: 11 per run, 10 runs) and "binary" (8 leaves).
 
@@ -17,7 +17,7 @@ const state = page => page.evaluate(() => {
         binaryL: binary.children.map(c => c.layout.wedge.L),
     }
 })
-const off = `${S.layout({ multirow: false })}`
+const off = `${S.layout({ fan: null })}`
 
 test('multirow (default): a fan weighs its columns, the leaf weights stay', async ({ page }) => {
     const errors = collectErrors(page)
@@ -41,7 +41,7 @@ test('multirow: the first row at the link length, every further row .15 link len
     s.binaryL.forEach(L => expect(L).toBe(0))
 })
 
-test('multirowHighDegreeNodes false: one row, every leaf its own angle', async ({ page }) => {
+test('fan null: one row, every leaf its own angle', async ({ page }) => {
     await openTree(page, `gen=fan&n=100&depth=3&${S.FILTER_OFF}&${off}`)
     const s = await state(page)
     expect(s.fan.angle).toBe(100)

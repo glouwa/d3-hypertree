@@ -11,19 +11,38 @@ test('every core default has a descriptor, every core descriptor an option', asy
     const r = await page.evaluate(() => {
         const defaults = hyt.coreDefaults()
         const paths = hyt.pathsOf(defaults)
-        const undescribed = paths.filter(p => !hytMeta.optionInfo(p))
+        // (a typed entry inside a type's members set in the core defaults, layout.fan: described
+        // under its catalog name, below)
+        const nested = p => Object.keys(hyt.typedFamilies).find(f => catalogName(f) !== f && (p === f || p.startsWith(f + '.')))
+        const undescribed = paths.filter(p => !hytMeta.optionInfo(p) && !(nested(p) && hytMeta.options[catalogName(nested(p))]))
         // a described path must exist in the defaults (or be an option that is undefined by default)
         const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o)
         const undefinedByDefault = ['lang.map', 'data.icons', 'data.loader']
         const has = (o, p) => { const keys = p.split('.'); const parent = keys.length > 1 ? get(o, keys.slice(0, -1).join('.')) : o; return parent != null && typeof parent === 'object' && keys[keys.length - 1] in parent }
         // typed options (config/typed.ts): the own members of every type described as
-        // path@type.member, and every such descriptor a member of its type
-        const typedMembers = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
-            Object.entries(f.types()).flatMap(([t, d]) => Object.keys(d).map(m => `${path}@${t}.${m}`)))
+        // path@type.member, and every such descriptor a member of its type. A typed entry
+        // that is a member of a type (Bergé's fan, the family layout.fan) is described as
+        // layout@berge.fan, its base members below that name (layout@berge.fan.min), its
+        // types' members as layout@berge.fan@multirow.step
+        const families = hyt.typedFamilies
+        function catalogName(path) {
+            const i = path.lastIndexOf('.')
+            const parent = i < 0 ? null : path.slice(0, i), f = parent && hyt.typedFamilies[parent], m = path.slice(i + 1)
+            const t = f && Object.entries(f.types()).find(([, d]) => m in d)
+            return t ? `${catalogName(parent)}@${t[0]}.${m}` : path
+        }
+        const typedMembers = Object.entries(families).flatMap(([path, f]) => {
+            const name = catalogName(path)
+            // (the base members of a top-level entry are core options, in the defaults)
+            const base = name !== path ? f.base.map(m => `${name}.${m}`) : []
+            return [...base, ...Object.entries(f.types()).flatMap(([t, d]) => Object.keys(d).map(m => `${name}@${t}.${m}`))]
+        })
         const undescribedTyped = typedMembers.filter(p => !hytMeta.options[p])
-        const typedDescribed = Object.keys(hyt.typedFamilies).filter(p => hytMeta.options[p] && hytMeta.options[p].kind === 'typed')
-        const typeDocs = Object.entries(hyt.typedFamilies).flatMap(([path, f]) =>
-            Object.keys(f.types()).filter(t => !(hytMeta.options[path] && hytMeta.options[path].types && hytMeta.options[path].types[t])).map(t => `${path}: ${t}`))
+        const typedDescribed = Object.keys(families).filter(p => hytMeta.options[catalogName(p)] && hytMeta.options[catalogName(p)].kind === 'typed')
+        const typeDocs = Object.entries(families).flatMap(([path, f]) => {
+            const info = hytMeta.options[catalogName(path)]
+            return Object.keys(f.types()).filter(t => !(info && info.types && info.types[t])).map(t => `${path}: ${t}`)
+        })
         const stale = Object.keys(hytMeta.options).filter(p => !undefinedByDefault.includes(p)
             && (p.includes('@') ? !typedMembers.includes(p) : !has(defaults, p)))
         return { undescribed, undescribedTyped, typedDescribed, typeDocs, stale, described: Object.keys(hytMeta.options).length }
@@ -31,7 +50,7 @@ test('every core default has a descriptor, every core descriptor an option', asy
     expect(r.undescribed).toEqual([])
     expect(r.undescribedTyped).toEqual([])
     expect(r.typeDocs).toEqual([])
-    expect(r.typedDescribed.sort()).toEqual(['interaction.click.action', 'layout', 'navigation.start', 'navigation.transformation', 'view.projection'])
+    expect(r.typedDescribed.sort()).toEqual(['interaction.click.action', 'layout', 'layout.fan', 'layout.squeeze', 'navigation.start', 'navigation.transformation', 'view.projection'])
     expect(r.stale).toEqual([])
     expect(r.described).toBeGreaterThan(50)
 })

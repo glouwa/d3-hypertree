@@ -32,6 +32,38 @@ test('api.setLanguage: another label loader, the tree and the view stay; resolve
     expect(r.loaderKept).toBe('function')
 })
 
+test('data.progress: the initialization in steps on later tasks, then done; a language change reports labels', async ({ page }) => {
+    await open(page, 'gen=data&labels=name')
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, steps = []
+        let returned = false
+        const progress = (step, i, n) => steps.push([step, i, n, returned])
+        // the labels arrive while the tree is still being initialized (after its step 'labels')
+        let lang
+        const langLoader = ok => { lang = ok }
+        const init = ht.api.setModel({
+            data: { loader: hyt.generators.nTree(4, 3), progress },
+            lang: { loader: langLoader, initBFS: (ht, n) => { n.precalc.label = (ht.langMap && ht.langMap[n.data.name]) || 'none' } },
+        })
+        returned = true
+        await new Promise(ok => { const wait = () => steps.some(s => s[0] === 'zoom') ? ok() : setTimeout(wait, 5); wait() })
+        lang({ [ht.data.name]: 'Root' })
+        await init
+        const rootLabel = ht.data.precalc.label
+        const before = steps.length
+        await ht.api.setLanguage(ok => setTimeout(() => ok({ [ht.data.name]: 'Wurzel' }), 10))
+        return { steps: steps.slice(0, before), lang: steps.slice(before), rootLabel, label: ht.data.precalc.label }
+    })
+    expect(r.steps.map(s => s[0])).toEqual(['tree', 'weights', 'nodes', 'labels', 'zoom', 'done'])
+    expect(r.steps.map(s => s[1])).toEqual([0, 1, 2, 3, 4, 5])
+    expect(r.steps.every(s => s[2] === 5)).toBe(true)
+    // the steps after the first ran on later tasks (the browser could paint between them)
+    expect(r.steps.slice(1).every(s => s[3])).toBe(true)
+    expect(r.rootLabel).toBe('Root')                      // the late language map made the labels again
+    expect(r.lang.map(s => s[0])).toEqual(['labels', 'done'])
+    expect(r.label).toBe('Wurzel')
+})
+
 test('generators: each returns a loader for the tree its name says', async ({ page }) => {
     await open(page, 'gen=data')
     const r = await page.evaluate(() => {

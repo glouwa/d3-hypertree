@@ -12,6 +12,7 @@ import { N }                   from '../data/n'
 import { LoaderFunction }      from '../data/loaders'
 import { LayoutFunction }      from '../layout/layout-types'
 import { registerTypedFamily } from './typed'
+import { FAN_DEFAULTS }        from '../data/fan-weight'
 import { C, sigmoid01 }        from '../geometry/hyperbolic-math'
 import { TransformationFactory } from '../navigation/transformation'
 export type { TransformationFactory }
@@ -29,14 +30,23 @@ import type { ScaleSpec }    from './scale'
 // The choices of the options, each a named type (an enum, as C# would declare it): the
 // tools list them by name (build/ts-types.mjs → src/meta/ts-types.ts, the playground's
 // type filter). Their meanings are at the options below.
-export type ChildOrder       = 'data' | 'balanced' | 'alternating'      // layout.childOrder
+// layout.squeeze.at: where the squeeze compensation applies ('all': at every node, each
+// child; 'dominant': only where one child outweighs all its siblings together, that child
+// against the others as one group; a function: at the nodes it returns true for, as 'all')
+export type SqueezeAt        = 'all' | 'dominant' | ((n:any)=> boolean)
+// layout.squeeze.type: with what the small children get their room ('angle': a wider part
+// of the wedge; 'link': the parts in proportion, a longer link instead, which widens the
+// child's own wedge by the same factor)
+export type SqueezeType      = 'angle' | 'link'
+export type FanType          = 'multirow'                               // layout.fan.type
+export type ChildOrder       ='data' | 'balanced' | 'balanced-leaves-outside' | 'balanced-leaves-inside' | 'alternating'      // layout.childOrder
 export type Renderer         = 'svg' | 'webgl'                          // view.renderer
 export type WebGLNodes       = 'filtered' | 'all'                       // view.webgl.nodes
 export type RelatednessReference = 'center' | 'middle' | 'majority'     // filter.weights.relatedness.reference
 export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.label.shrinkAtRim
 export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
 export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
-export type LabelFallback    = 'none' | 'ancestor'                      // interaction.highlight.labelFallback
+export type LabelFallback    = 'none' | 'ancestor' | ((n:N, ancestor:N)=> string)   // interaction.highlight.labelFallback
 export type SelectionMode    = 'none' | 'single' | 'multi'              // interaction.selection.mode
 
 /** A layer of the stack: its type (layerTypes), name, cache channel and options. */
@@ -53,7 +63,20 @@ export interface DataOptions {
     loader?:        LoaderFunction
     initBFS:        (ht, n:N)=> void                  // per node after loading: emoji, imageHref, clickable, cell
     icons?:       {} | null                         // node name (or id) -> emoji, applied once at initialization
+    /**
+     * The initialization of a loaded tree, step by step: called before each step starts with
+     * its name ('tree', 'weights', 'nodes', 'labels', 'zoom'), its index and the number of
+     * steps, and once more with 'done' when the tree is ready. A language change reports its
+     * one step 'labels'. With a function the tree yields to the browser before every step (the
+     * steps run on later tasks), so a loading screen can draw its progress; null: one
+     * synchronous run (the default).
+     */
+    progress?:    InitProgress | null
 }
+
+/** data.progress: a step of the initialization starts (step 'done': the tree is ready). */
+export type InitProgress = (step:InitStep, index:number, count:number)=> void
+export type InitStep = 'tree' | 'weights' | 'nodes' | 'labels' | 'zoom' | 'done'
 
 /** The labels' language: the language map and what each node gets from it. */
 export interface LangOptions {
@@ -120,7 +143,9 @@ export interface LayoutBase {
     weight:         (n:N)=> number                   // the layout weight, summed over the subtree: the share of the wedge
     // order of the children in their wedge: 'data' (as given) or 'balanced' (the
     // heaviest child in the middle, the others on the lighter side: the heaviest path
-    // runs straight, like a spruce; children-order.ts)
+    // runs straight, like a spruce; children-order.ts); 'balanced-leaves-outside' the
+    // same with the leaf children on the outer ends, half on each side;
+    // 'balanced-leaves-inside' with them between the two heaviest inner children
     childOrder:     ChildOrder
     rootWedge:      RootWedge
     // the members of the other types, kept when the type was switched (no effect)
@@ -137,18 +162,44 @@ export interface RootWedge {
 /** The Bergé layout (layout-types.ts BergeLayout, its defaults there; data/fan-weight.ts). */
 export interface BergeLayoutOptions extends LayoutBase {
     type:           'berge'
-    // the leaf children of a node with many of them in several rows (a staircase), the
-    // node the angle of its columns (true); false: one row, every leaf its own angle
-    multirow:       boolean
+    // the leaf children of a node with many of them (a fan): a typed entry; null: one row,
+    // every leaf its own angle
+    fan:            BergeFan | null
     rootLinkLength: number                           // the root's children's link length in λ (e.g. .5)
     // false: all other links whole; true: shorter links near the root, growing linearly
     // from rootLinkLength at the root's children to whole ones at the leaves (by the place
     // between root and leaves)
     rootLinkRamp:   boolean
     linkDecay:      number                           // the link length × this per level (1: every link λ)
-    fanStep:        number                           // the staircase: every further row this many link lengths out
-    fanMin:         number                           // a staircase from this many leaf children on
-    fanRunDivisor:  number                           // k / ln k / fanRunDivisor leaves per run of k leaf children
+    // the room of small children beside big siblings: a typed entry; null: none, the parts
+    // of the wedge in proportion to the angle weights
+    squeeze:        BergeSqueeze | null
+}
+
+/**
+ * The fan of a Bergé node, a typed entry (layout.fan; its defaults: layout-types.ts fanTypes,
+ * fanBaseDefaults). 'multirow': the leaf children in several rows (a staircase), the node
+ * needs the angle of its columns only.
+ */
+export interface BergeFan {
+    type:           FanType
+    min:            number                           // a fan from this many leaf children on (fewer: one row)
+    step?:          number                           // 'multirow': every further row this many link lengths out
+    runDivisor?:    number                           // 'multirow': k / ln k / runDivisor leaves per run of k leaf children
+    inactive?:      { [type:string]: { [member:string]: any } }
+}
+
+/**
+ * The squeeze compensation of the Bergé layout, a typed entry (layout.squeeze; its defaults:
+ * layout-types.ts squeezeTypes, squeezeBaseDefaults): a child much lighter than its siblings
+ * gets a thin part of the wedge; this gives it more room. The type is with what: 'angle' a
+ * wider part of the wedge, 'link' a longer link.
+ */
+export interface BergeSqueeze {
+    type:           SqueezeType
+    at:             SqueezeAt                        // where (default 'all')
+    exponent:       number                           // how much: the gain of the parts by angle weight to this power (1: none, .5: square root)
+    inactive?:      { [type:string]: { [member:string]: any } }
 }
 
 /** The tidy tree (layout-types.ts BuchheimLayout, its defaults there). */
@@ -528,7 +579,8 @@ export interface HighlightOptions {
     update:         HighlightUpdate
     delay:          number
     // a highlighted node without a label: 'ancestor' shows its nearest ancestor's label
-    // (only as the highlight label), 'none' no label
+    // (only as the highlight label), 'none' no label; a function (n, ancestor)=> text
+    // gives the text itself (measured like the labels; '' none)
     labelFallback:  LabelFallback
     // the highlighted node changed (mouse or center; undefined when leaving the tree)
     onChange:       (n:N)=> void
@@ -624,6 +676,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             n.precalc.clickable = true
             n.precalc.cell = true
         },
+        progress: null,
     },
     lang: {
         loader:  ok=> ok(),
@@ -634,6 +687,16 @@ export const coreDefaults = () : HypertreeArgs => ({
     },
     layout: {
         type:               'berge',                 // its own members' defaults: layout-types.ts
+        // Bergé's fan on in the default configuration (Bergé's own default: null, one row),
+        // its members written out (their values: data/fan-weight.ts FAN_DEFAULTS, as the
+        // type's own defaults, layout-types.ts fanTypes); a type switch keeps it in
+        // layout.inactive.berge
+        fan: {
+            type:           'multirow',
+            min:            FAN_DEFAULTS.min,
+            step:           FAN_DEFAULTS.step,
+            runDivisor:     FAN_DEFAULTS.runDivisor,
+        },
         weight:             (n:N)=> (isLeaf(n) ? 1 : 0),
         childOrder:         'data',
         rootWedge: {

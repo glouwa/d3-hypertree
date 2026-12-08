@@ -124,10 +124,20 @@ export function completeTyped(model:any, prov?:Provenance) : string[] {
         const k = typeKey(e.type)
         const defaults = k !== null ? family.types()[k] : {}
         if (defaults === undefined) { reports.push(`${path}.type: unknown type '${k}' (known: ${Object.keys(family.types()).join(', ')})`); continue }
-        for (const m of Object.keys(defaults)) if (e[m] === undefined) {
-            e[m] = cloneDefault(defaults[m])
-            if (prov) prov[`${path}.${m}`] = 'defaults'
+        const all = { ...(family.baseDefaults || {}), ...defaults }
+        for (const m of Object.keys(all)) {
+            if (e[m] === undefined) {
+                e[m] = cloneDefault(all[m])
+                if (prov) prov[`${path}.${m}`] = 'defaults'
+            }
+            // a typed entry inside this one (e.g. Bergé's fan) set without a type: the type
+            // of its default (an overlay may give only a member of it)
+            else if (typedFamilies[`${path}.${m}`] && isPlain(e[m]) && e[m].type === undefined && isPlain(all[m]) && all[m].type !== undefined) {
+                e[m].type = all[m].type
+                if (prov) prov[`${path}.${m}.type`] = 'defaults'
+            }
         }
+        if (e.type === undefined) reports.push(`${path}.type: not set (the entry has no effect)`)
         const known = new Set(['type', 'inactive', ...family.base, ...membersOf(family, e.type)])
         for (const m of Object.keys(e)) if (!known.has(m))
             reports.push(`${path}.${m}: not a member of the ${k !== null ? `type '${k}'` : 'own type'} (it has no effect)`)

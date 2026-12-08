@@ -18,6 +18,9 @@ export interface TypedFamily {
     types:       ()=> { [name:string]: { [member:string]: any } }
     /** a value that stands for its type alone (a name, an own function or object): { type: v } */
     isTypeValue: (v:any)=> boolean
+    /** the defaults of the base members, where the model has none of its own for them (a
+     *  family inside another entry, e.g. a Bergé layout's squeeze; else the core schema) */
+    baseDefaults?: { [member:string]: any }
 }
 
 // filled by the modules that own the types (registerTypedFamily), read by the resolver

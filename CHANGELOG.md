@@ -14,6 +14,25 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `layout.squeeze` (Bergé), a typed entry: more room for the small children of a node beside
+  a big sibling, which in proportion to their size are squeezed into thin slivers. Default
+  `null`: none, as before. The type says with what: `'angle'` gives them a wider part of the
+  wedge, `'link'` keeps the angles in proportion and gives them a longer link. `exponent`:
+  their room as if the children shared the wedge by their weight to this power (default
+  `.75`). `at`: where (`'all'`, `'dominant'`: only where one child outweighs all its siblings
+  together, or a function of the node).
+- `layout.fan` (Bergé), a typed entry for the leaf children of a node with many of them:
+  `{ type: 'multirow', min, step, runDivisor }` lays them out as a staircase (on in the
+  default configuration), `null` in one row (Bergé's own default). It replaces `multirow`, `fanMin`, `fanStep` and `fanRunDivisor`.
+- `layout.childOrder: 'balanced-leaves-outside'`: balanced, with the leaf children of a node
+  on the outer ends, half on each side, so a large fan does not push the branches aside;
+  `'balanced-leaves-inside'`: the leaf children between the two heaviest branches.
+- `data.progress`: the initialization of a loaded tree reported step by step (`tree`,
+  `weights`, `nodes`, `labels`, `zoom`, `done`; a language change: `labels`). With it set the
+  tree yields to the browser between the steps, so a loading screen can show the progress.
+- `interaction.highlight.labelFallback` also takes a function `(n, ancestor)=> text`: the
+  highlight label of a node without a label of its own, e.g. its ancestor's name with a value
+  of the node itself.
 - Trees of any depth, zoomed in as far as one likes: the view is kept relative to a node near
   its middle, the origin (`ht.origin`), no longer to the root. Until now a tree was drawn
   wrong beyond about 20 link lengths from the root (at the zoom .3 some 30 levels).

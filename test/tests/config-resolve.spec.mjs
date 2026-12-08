@@ -76,28 +76,30 @@ test('typed options: a type switch keeps the values in inactive, switching back 
         try {
             const a = run({ layout: { rootLinkLength: .1, childOrder: 'balanced' } }, { layout: { type: 'buchheim' } })
             const b = run({ layout: { rootLinkLength: .1 } }, { layout: 'buchheim' }, { layout: { type: 'berge' } })
-            const c = run({ layout: { type: 'buchheim', inactive: { berge: { multirow: false } } } })
+            const c = run({ layout: { type: 'buchheim', inactive: { berge: { fan: null } } } })
             const e = run({ layout: { type: 'buchheim', turns: 3, inactive: { nope: { x: 1 }, berge: { gone: 1 } } } })
             const f = run({ navigation: { start: 'overview' } }, { navigation: { start: { type: 'view', λ: .2 } } })
             const g = run({ interaction: { click: { action: 'link' } } })
             return {
                 switched: { type: a.model.layout.type, rootLinkLength: a.model.layout.rootLinkLength, childOrder: a.model.layout.childOrder,
                             inactive: a.model.layout.inactive, from: a.provenance['layout.inactive.berge.rootLinkLength'] },
-                back:     { type: b.model.layout.type, rootLinkLength: b.model.layout.rootLinkLength, multirow: b.model.layout.multirow,
+                back:     { type: b.model.layout.type, rootLinkLength: b.model.layout.rootLinkLength, fan: b.model.layout.fan,
                             inactive: b.model.layout.inactive, from: b.provenance['layout.rootLinkLength'] },
                 kept:     c.model.layout.inactive,
                 pruned:   e.model.layout.inactive,
                 start:    { type: f.model.navigation.start.type, P: f.model.navigation.start.P, λ: f.model.navigation.start.λ, size: f.model.navigation.start.size },
                 link:     g.model.interaction.click.action,
                 reports,
-                effect:   [hyt.effectOf('layout.inactive.berge.multirow'), hyt.effectOf('layout.multirow')],
+                effect:   [hyt.effectOf('layout.inactive.berge.fan'), hyt.effectOf('layout.fan')],
             }
         } finally { console.warn = warn }
     })
-    expect(r.switched).toEqual({ type: 'buchheim', rootLinkLength: undefined, childOrder: 'balanced', inactive: { berge: { rootLinkLength: .1 } }, from: 'o0' })   // only what was set: no defaults kept
-    expect(r.back).toEqual({ type: 'berge', rootLinkLength: .1, multirow: true, inactive: undefined, from: 'o0' })
-    expect(r.kept).toEqual({ berge: { multirow: false } })
-    expect(r.pruned).toBeUndefined()
+    // only what was set: no type defaults kept (the core defaults' fan is set, so it is kept:
+    // a switch back to Bergé brings the staircase back)
+    expect(r.switched).toEqual({ type: 'buchheim', rootLinkLength: undefined, childOrder: 'balanced', inactive: { berge: { fan: { type: 'multirow', min: 3, step: .15, runDivisor: 2 }, rootLinkLength: .1 } }, from: 'o0' })
+    expect(r.back).toEqual({ type: 'berge', rootLinkLength: .1, fan: { type: 'multirow', min: 3, step: .15, runDivisor: 2 }, inactive: undefined, from: 'o0' })
+    expect(r.kept).toEqual({ berge: { fan: null } })
+    expect(r.pruned).toEqual({ berge: { fan: { type: 'multirow', min: 3, step: .15, runDivisor: 2 } } })   // nope and gone dropped, the core defaults' fan kept
     expect(r.start).toEqual({ type: 'view', P: { re: 0, im: 0 }, λ: .2, size: undefined })   // overview had no members; view's defaults
     expect(r.link).toEqual({ type: 'link', field: 'href', newWindow: false })
     expect(r.reports.some(s => s.includes('layout.turns') && s.includes('buchheim'))).toBe(true)

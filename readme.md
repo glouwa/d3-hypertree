@@ -349,6 +349,7 @@ new hyt.Hypertree(
             loader?:            (ok:(root:N, t0:number, dl:number)=>void, err:(err)=>void)=> void
             initBFS:            (ht:Hypertree, n:N)=> void
             icons:            { [name:string]: string }  // emojis by node name (or id), applied once
+            progress:           null | ((step:'tree' | 'weights' | 'nodes' | 'labels' | 'zoom' | 'done', index:number, count:number)=> void)   // the initialization step by step, for a loading screen: with a function the tree yields to the browser before every step (default null: one synchronous run)
         }
         lang: {
             loader?:            (ok:(langMap)=> void)=> void
@@ -360,16 +361,25 @@ new hyt.Hypertree(
         layout: {
             type:               'berge' | 'buchheim' | 'spiral' | 'unitLines' | 'unitVectors' | string | (n:N, λ:number, single:boolean)=> void
             weight:             (n:N)=> number             // every type: the layout weight, summed over the subtree
-            childOrder:         'data' | 'balanced' | 'alternating'
+            childOrder:         'data' | 'balanced' | 'balanced-leaves-outside' | 'balanced-leaves-inside' | 'alternating'
             rootWedge: {
                 orientation:    number
                 angle:          number
             }
-            multirow:           boolean                    // berge: many leaf children in rows (default true)
+            fan: {                                         // berge: many leaf children of a node; null (Bergé's own default): one row
+                type:         'multirow'                   // in rows, a staircase (on in the default configuration)
+                min:          number                       // from this many leaf children on (default 3)
+                step:         number                       // multirow: every further row this many links out (default .15)
+                runDivisor:   number                       // multirow: k / ln k / runDivisor leaves per column (default 2)
+            } | null
             rootLinkLength:     number                     // berge: the root's children's link length in λ (default .5)
             rootLinkRamp:       boolean                    // berge: the links growing from rootLinkLength to whole ones at the leaves (default false)
             linkDecay:          number                     // berge: the link length × this per level (default 1)
-            fanStep, fanMin, fanRunDivisor: number         // berge: the staircase of many leaf children (defaults .15, 3, 2)
+            squeeze: {                                     // berge: more room for small children beside big siblings; null (default): none
+                type:         'angle' | 'link'             // with what: a wider angle, or a longer link (the angles in proportion)
+                at:           'all' | 'dominant' | (n)=> boolean  // where (default 'all'; 'dominant': only beside one big child)
+                exponent:     number                       // how much: room as by weight to this power (default .75; 1: none; .5: square root)
+            } | null
             cousinSeparation:   number                     // buchheim: the gap of subtrees of different parents (default 2)
             depthDivides:       boolean                    // buchheim: the gaps divided by the depth (default true)
             nodesPerTurn:       number                     // spiral: nodes per turn (default 24)
@@ -521,7 +531,7 @@ new hyt.Hypertree(
                 node:           'mousehover' | 'center' | 'none'
                 update:         'live' | 'settled'           // default 'live'; 'settled': when the view stands still
                 delay:          number                       // 'settled': ms of rest before it is set (default 0)
-                labelFallback:  'none' | 'ancestor'          // a node without a label: its nearest ancestor's (highlight label only)
+                labelFallback:  'none' | 'ancestor' | (n, ancestor)=> text   // a node without a label: its nearest ancestor's, or a text of its own (highlight label only)
                 onChange:       (n:N)=> void                 // highlighted node changed (mouse or center); undefined when leaving
             }
             selection: {

@@ -3,11 +3,12 @@ import { Path } from '../state/path';
 
 export interface NodePrecalulations {
     layoutWeight:       number
-    angleWeight?:       number      // the part of the parent's wedge (layout.multirow (Bergé), fan-weight.ts)
+    angleWeight?:       number      // the part of the parent's wedge (layout.fan (Bergé), fan-weight.ts)
     angleShare?:        number      // its angle weight over the sum of its siblings' (Bergé, layout-types.ts prepare: once per tree)
     labelBase?:         number      // the labels' subtree term of cullingWeight (filter.labels.terms.subtree; data/weights.ts)
-    fanRun?:            number      // leaves per run of the staircase of the leaf children (multirowHighDegreeNodes; 1: one row)
+    fanRun?:            number      // leaves per run of the staircase of the leaf children (layout.fan 'multirow' (Bergé); 1: one row)
     linkFactor?:        number      // the length of the link to the parent in λ (layout.rootLinkRamp (Bergé))
+    linkStretch:        number      // hyperbolic units added to that link (layout.squeeze type 'link' (Bergé)); 0: none
     cullingWeight:      number      // filter.weights.subtree summed over the subtree (data/weights.ts)
     importanceMax?:     number      // the largest filter.weights.importance in the subtree (the culling's importance term); undefined without an importance
     // the static part of the culling's weight: the subtree term of cullingWeight times the
@@ -94,7 +95,7 @@ export interface NodeTransformation {
  */
 export function newPrecalc() : NodePrecalulations {
     return <any>{
-        layoutWeight: 0, angleWeight: undefined, angleShare: undefined, fanRun: undefined, linkFactor: undefined,
+        layoutWeight: 0, angleWeight: undefined, angleShare: undefined, fanRun: undefined, linkFactor: undefined, linkStretch: 0,
         cullingWeight: 0, importanceMax: undefined, cullBase: 1, labelBase: 1,
         weight: undefined, weightScale: 0,
         label: undefined, labelOnHover: undefined, labellen: undefined,

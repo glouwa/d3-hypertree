@@ -14,6 +14,19 @@ export interface MeasureHost {
 
 const canvases = new WeakMap<object, CanvasRenderingContext2D>()
 const waiting = new WeakSet<object>()
+// per tree the canvas font and the factor to label units of the last measuring (labelWidth)
+const scales = new WeakMap<object, { font:string, factor:number }>()
+
+/**
+ * The width of a text as a label of this tree (label units, the longest line), measured
+ * like measureLabels did the labels; undefined before the first measuring.
+ */
+export function labelWidth(ht:object, text:string) : number | undefined {
+    const context = canvases.get(ht), s = scales.get(ht)
+    if (!context || !s) return undefined
+    context.font = s.font
+    return Math.max(...String(text).split('\n').map(l=> context.measureText(l).width)) * s.factor
+}
 
 /**
  * The canvas font and the factor from canvas pixels to the units of the SVG labels,
@@ -82,6 +95,7 @@ export function measureLabels(ht:MeasureHost) : void {
     const font = metrics ? metrics.font : `100px ${ht.args.draw.label.fontFamily}`
     const factor = metrics ? metrics.factor : ht.state.labelHeight / ht.args.draw.label.lineHeight / 100
     context.font = font
+    scales.set(ht, { font, factor })
     // the web font (e.g. Roboto) not loaded yet: measured with a fallback; loaded now
     // (the canvas does not request it, the SVG text may not have yet) and measured
     // again when it is there. Before, a page measured with Roboto or the fallback,

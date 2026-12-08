@@ -215,6 +215,25 @@ test('highlightLabelFallback "ancestor": a node without a label shows its ancest
     expect(r.otherOwn).toBe(true)
 })
 
+test('highlightLabelFallback as a function: its own text, measured, and the label given back', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&labels=1`)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        ht.configure({ interaction: { highlight: { labelFallback: (n, a)=> `${a.precalc.label} / ${n.children ? n.children.length : 0} more and more` } } })
+        const leaf = ht.data.leaves()[3], parent = leaf.parent, other = ht.data.leaves()[20]
+        leaf.precalc.label = ''
+        // (the label layers' measured widths; a key no layer measured stays empty)
+        const lenKeys = Object.keys(parent.precalc).filter(k => k.endsWith('len') && k !== 'emojislen' && parent.precalc[k] != null)
+        ht.highlighting.set(leaf)
+        const lent = { label: leaf.precalc.label, onHover: leaf.precalc.labelOnHover,
+                       wider: lenKeys.length > 0 && lenKeys.every(k => leaf.precalc[k] > parent.precalc[k]) }
+        ht.highlighting.set(other)
+        return { parent: parent.precalc.label, lent, back: leaf.precalc.label }
+    })
+    expect(r.lent).toEqual({ label: `${r.parent} / 0 more and more`, onHover: true, wider: true })
+    expect(r.back).toBe('')
+})
+
 test.describe('layer highlight-marker', () => {
     const openMarker = (page, interaction = {}) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`
         + `&${S.interaction(interaction)}`
