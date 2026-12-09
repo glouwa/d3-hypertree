@@ -6,7 +6,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, styles }           from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
-import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen } from './label-geometry'
+import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, labelScorer, keptInView } from '../filter/labels'
@@ -214,7 +214,7 @@ export class LabelPlacementLayer implements ILayer
     private attach() {
         const lookOf = (d:N)=> this.look(d)
         const transform = (d:N)=> {
-            const b = this.boxes.get(d), k = this.size(d) * this.transitions.growth(d)
+            const b = this.boxes.get(d), k = textScale(this.size(d) * this.transitions.growth(d))
             const w = (shownLabelLen(d, this.name + 'len') || 0) * k
             return b ? ` translate(${b.x - w / 2} ${b.y}) scale(${k})` : ` translate(${d.cache.re} ${d.cache.im})`
         }

@@ -314,6 +314,8 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
             const m = /scale\(([^)]+)\)/.exec(t.getAttribute('transform') || '')
             return { s: m ? +m[1] : 1, k: t.__data__.distScale, damped: t.__data__.dampedDistScale, root: !t.__data__.parent }
         }), [layer, force])
+    // a text's scale is drawn in steps of 1/64 (layers/label-geometry.ts textScale), an emoji's as it is
+    const drawn = (title, k) => title === 'emojis' ? k : Math.round(k * 64) / 64
     const open = (page, query, draw, layers) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${query}`
         + (draw ? `&${S.draw(draw)}` : '')
         + `&${S.layers(layers)}`)
@@ -327,7 +329,7 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
                 await open(page, query, mode && { label: { shrinkAtRim: mode } }, base)
                 const list = await scales(page, layer)
                 expect(list.length).toBeGreaterThan(5)
-                for (const t of list) expect(t.s).toBeCloseTo(expected(t) * factor, 6)
+                for (const t of list) expect(t.s).toBeCloseTo(drawn(title, expected(t) * factor), 6)
                 expectNoErrors(errors)
             })
         }
@@ -345,7 +347,7 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
             await waitForStable(page)
             const list = (await scales(page, layer)).filter(t => !t.root)
             expect(list.length).toBeGreaterThan(5)
-            for (const t of list) expect(t.s).toBeCloseTo(t.k * 1.5 * factor, 6)
+            for (const t of list) expect(t.s).toBeCloseTo(drawn(title, t.k * 1.5 * factor), 6)
         })
     }
 })

@@ -100,6 +100,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- Text labels are scaled in steps of 1/64 of their size (a fraction of a pixel), so a moving
+  label keeps its size over many frames and the browser lays its text out less often.
 - `ht.state.transformation.state.P` and `θ` are relative to `ht.origin`: P is where the origin
   is shown. Where the root is shown, what P was: `ht.stats().P`. `api.goto(P, λ)`,
   `ht.startView()`, `api.overview()` and `navigation.start` `view` take and give that as

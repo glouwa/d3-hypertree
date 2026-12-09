@@ -2,10 +2,10 @@ import { N }               from '../data/n'
 import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
 import { LabelLayerBaseArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setStyle, attrs, styles }           from '../view/dom-write'
+import { setStyle, setAttr, attrs }          from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
-import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen } from './label-geometry'
+import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, keptInView } from '../filter/labels'
@@ -134,7 +134,7 @@ export class LabelForceLayer implements ILayer
         return s !== undefined ? s : this.sizeOf(n)
     }
     private sizeOf(n:N) : number {
-        return (this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n)) * this.growth(n)
+        return textScale((this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n)) * this.growth(n))
     }
     // the box's width (with the padding) and height at the label's size
     private dimsOf(n:N) : { w:number, h:number } {
@@ -283,14 +283,19 @@ export class LabelForceLayer implements ILayer
             elementType:       'line',
             create:            s=> {},
             updateColor:       s=> {},
-            updateTransform:   s=> {
-                                    styles(s, 'display',  d=> this.showsLine(d) ? null : 'none')
-                                    styles(s, 'opacity',  d=> { const g = this.growth(d); return g < 1 ? g : null })
-                                    attrs(s,  'x1',       d=> d.forcepoints ? lineEnd(d).x : d.cache.re)
-                                    attrs(s,  'y1',       d=> d.forcepoints ? lineEnd(d).y : d.cache.im)
-                                    attrs(s,  'x2',       d=> d.cache.re)
-                                    return attrs(s, 'y2', d=> d.cache.im)
-                                }
+            // (a hidden line keeps its old ends: they are written when it shows)
+            updateTransform:   s=> s.each(function(d:N) {
+                                    const shows = T.showsLine(d)
+                                    setStyle(this, 'display', shows ? null : 'none')
+                                    if (!shows) return
+                                    const g = T.growth(d)
+                                    setStyle(this, 'opacity', g < 1 ? g : null)
+                                    const e = d.forcepoints ? lineEnd(d) : { x: d.cache.re, y: d.cache.im }
+                                    setAttr(this, 'x1', e.x)
+                                    setAttr(this, 'y1', e.y)
+                                    setAttr(this, 'x2', d.cache.re)
+                                    setAttr(this, 'y2', d.cache.im)
+                                })
         })
     }
 }

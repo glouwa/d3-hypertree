@@ -1,7 +1,7 @@
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { rimScale }        from './label-geometry'
-import { setStyle }        from '../view/dom-write'
+import { setStyle, setAttr } from '../view/dom-write'
 import { layoutNode }      from '../filter/culling'
 
 export interface HighlightMarkerLayerArgs extends ILayerArgs
@@ -231,10 +231,10 @@ export class HighlightMarkerLayer implements ILayer
         if (!sa || !sb) { setStyle(c, 'display', 'none'); return }
         const x = sa.x + (sb.x - sa.x) * at.f, y = sa.y + (sb.y - sa.y) * at.f
         const k = sa.k + (sb.k - sa.k) * at.f
-        c.setAttribute('cx', String(x))
-        c.setAttribute('cy', String(y))
+        setAttr(c, 'cx', x)
+        setAttr(c, 'cy', y)
         const r = typeof this.args.r === 'function' ? this.args.r(this.view) : this.args.r
-        c.setAttribute('r', String(r * k))
+        setAttr(c, 'r', r * k)
         setStyle(c, 'fill', this.args.fill(this.target))
         setStyle(c, 'stroke', this.args.stroke(this.target))
         setStyle(c, 'display', null)

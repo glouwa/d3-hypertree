@@ -5,7 +5,7 @@ import { LabelLayerBaseArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, setAttr } from '../view/dom-write'
 import { chooseLabels, keptInView } from '../filter/labels'
-import { labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, labelHeight, placeRootLabel, shownLabel, shownLabelLen } from './label-geometry'
+import { labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, labelHeight, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { captionFactor }   from './caption-px'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
 import { GLContext }       from '../webgl/draw'
@@ -104,7 +104,7 @@ export class LabelLayer implements ILayer
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
         const delta = this.args.offset(d, i, v)
         const f = offsetFactor(this.view, d) * captionFactor(<any>this.view.hypertree, d)
-        const k = this.look(d).fullSize ? labelFullSize(this.view, d) : labelSizeAt(this.view, d)
+        const k = textScale(this.look(d).fullSize ? labelFullSize(this.view, d) : labelSizeAt(this.view, d))
         const p = { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
         if (keptInView(this.view.cache, d)) {
             const w = (shownLabelLen(d, this.name + 'len') || 0) * k, h = labelHeight(this.view) * k

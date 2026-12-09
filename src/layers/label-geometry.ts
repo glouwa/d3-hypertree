@@ -60,6 +60,14 @@ export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undef
 export function labelSizeAt(ctx:LayerContext, d:N) : number {
     return rimScale(ctx, d) * captionFactor(<any>ctx.hypertree, d)
 }
+/**
+ * A text's scale as drawn, in steps of 1/64 (under 2 % of the size, a fraction of a pixel of
+ * the glyphs): each new scale is a new font size for the browser, which lays the text out
+ * again; with steps a moving label keeps its scale over many frames.
+ */
+export function textScale(k:number) : number {
+    return Math.round(k * 64) / 64
+}
 /** A text label's size at full size (the label style's fullSize): without the rim factor, only the tree's growth. */
 export function labelFullSize(ctx:LayerContext, d:N) : number {
     return captionFactor(<any>ctx.hypertree, d) * (ctx.hypertree ? ctx.hypertree.growth : 1)

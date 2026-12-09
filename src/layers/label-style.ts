@@ -1,6 +1,6 @@
 import { N }               from '../data/n'
 import { LayerContext }    from '../view/layer'
-import { setClass, setStyle } from '../view/dom-write'
+import { setClass, setStyle, setAttr } from '../view/dom-write'
 import { captionBox, labelWidth } from './label-measure'
 import { shownLabel, shownLabelLen } from './label-geometry'
 
@@ -129,26 +129,22 @@ function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, 
     if (background && !background.classList.contains('caption-background')) background = null
     if (background) {
         for (const a of ['x', 'y', 'width', 'height', 'rx', 'ry'])
-            rect.setAttribute(a, background.getAttribute(a) || '0')
+            setAttr(rect, a, background.getAttribute(a) || '0')
     }
     else {
         // the text's box in its own coordinates, from the widths measured at the
         // initialization (boxOf)
         const b = boxOf(text, layer)
-        if (!b) { rect.setAttribute('width', '0'); return }
-        if (rect.dataset.box !== b.key) {
-            const pad = b.height * .25
-            rect.setAttribute('x', String(b.x - pad))
-            rect.setAttribute('y', String(b.y - pad * .5))
-            rect.setAttribute('width', String(b.width + 2 * pad))
-            rect.setAttribute('height', String(b.height + pad))
-            rect.setAttribute('rx', String(pad))
-            rect.removeAttribute('ry')
-            rect.dataset.box = b.key
-        }
+        if (!b) { setAttr(rect, 'width', 0); return }
+        const pad = b.height * .25
+        setAttr(rect, 'x', b.x - pad)
+        setAttr(rect, 'y', b.y - pad * .5)
+        setAttr(rect, 'width', b.width + 2 * pad)
+        setAttr(rect, 'height', b.height + pad)
+        setAttr(rect, 'rx', pad)
+        setAttr(rect, 'ry', null)
     }
-    const t = text.getAttribute('transform')
-    if (t) rect.setAttribute('transform', t); else rect.removeAttribute('transform')
+    setAttr(rect, 'transform', text.getAttribute('transform') || null)
 }
 
 // The box of a label's text in its own coordinates (the text starts at x 0 on the
@@ -174,7 +170,7 @@ function boxOf(text:SVGTextElement, layer?:{ name:string, view:LayerContext }) {
         const lines = text.childElementCount || 1
         const height = m.height + (lines - 1) * m.line
         const x = text.getAttribute('text-anchor') === 'middle' ? -w / 2 : 0
-        return { key: `${w}\0${lines}\0${m.center}\0${m.height}`, x, y: m.center - m.height / 2, width: w, height }
+        return { x, y: m.center - m.height / 2, width: w, height }
     }
     const svg = text.ownerSVGElement
     const key = `${text.textContent}\0${text.getAttribute('class')}\0${svg ? svg.style.fontSize : ''}`
