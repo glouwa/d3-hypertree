@@ -22,7 +22,7 @@ import { collectErrors, expectNoErrors, openTree, expectScene, expectPlausibleSc
 // A wide tree with labels gives the filter something to cut.
 
 const base = 'gen=nTree&depth=5&childs=4&labels=1'   // 1,365 nodes
-// a filter option, or { layers } for the label layers' own limit (maxLabels)
+// a filter option, or { layers } for a label layer's own option
 const withFilter = opt => opt.layers
     ? `${base}&${S.layers(opt.layers)}`
     : `${base}&${S.filter(opt)}`
@@ -80,8 +80,8 @@ const cases = [
     ['focusExtension-1', { focus: { extension: 1 } }, () => {}],
     ['focusExtension-2.5', { focus: { extension: 2.5 } }, () => {}],
     ['maxFocusRadius-0.5', { focus: { maxRadius: 0.5 } }, () => {}],
-    ['maxlabels-3', { layers: { labels: { maxLabels: 3 } } }, s => expect(s.labels).toBeLessThanOrEqual(3)],
-    ['maxlabels-60', { layers: { labels: { maxLabels: 60 } } }, (s, d) => expect(s.labels).toBeGreaterThanOrEqual(d.labels)],
+    ['labels-3', { labels: { quotas: { root: { max: 0 }, pinned: { max: 0 }, areas: { max: [3] } } } }, s => expect(s.labels).toBeLessThanOrEqual(3)],
+    ['labels-60', { labels: { quotas: { areas: { max: [60] } } } }, (s, d) => expect(s.labels).toBeGreaterThanOrEqual(d.labels)],
 ]
 
 for (const [name, opt, check] of cases) {

@@ -60,6 +60,23 @@ export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undef
 export function labelSizeAt(ctx:LayerContext, d:N) : number {
     return rimScale(ctx, d) * captionFactor(<any>ctx.hypertree, d)
 }
+/** A text label's size at full size (the label style's fullSize): without the rim factor, only the tree's growth. */
+export function labelFullSize(ctx:LayerContext, d:N) : number {
+    return captionFactor(<any>ctx.hypertree, d) * (ctx.hypertree ? ctx.hypertree.growth : 1)
+}
+/**
+ * The root's label while the filter left the root out of the frame (the label choice gives
+ * it with the root quota's show 'evenIfNotVisible'): the root's position in this frame. The
+ * root is laid out in every frame, so it is one transformation of one node; no other node
+ * that is not drawn gets a position.
+ */
+export function placeRootLabel(ctx:LayerContext, labels:N[]) : void {
+    const frameNo = ctx.cache.frameNo
+    for (const n of labels) if (!n.parent && n.shownAt !== frameNo) {
+        n.cache = ctx.projection.toView(ctx.unitdisk.args.transformation.transformPoint(n.layout.z)) as any
+        return
+    }
+}
 // offsets (delta) are measured at the damped scale: factor for the actual rim scale
 export const offsetFactor = (ctx:LayerContext, d:N)=> rimScale(ctx, d) / dampedDiskScale(d)
 

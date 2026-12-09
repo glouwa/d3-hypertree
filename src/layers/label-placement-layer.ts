@@ -1,26 +1,24 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
-import { LabelChoiceLayerArgs, LeaderLines } from './layer-args'
+import { LabelLayerBaseArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, styles }           from '../view/dom-write'
-import { setLabelText, markHoveredLabel, captionHalo } from './label-layer'
-import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt } from './label-geometry'
+import { setLabelText, captionHalo } from './label-layer'
+import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
+import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
-import { labelsWithHover, labelPriority, DEFAULT_MAX_LABELS } from '../filter/labels'
+import { chooseLabels, labelScorer, keptInView } from '../filter/labels'
 
-export interface LabelPlacementLayerArgs extends LabelChoiceLayerArgs
+export interface LabelPlacementLayerArgs extends LabelLayerBaseArgs
 {
-    className?:  string,
-    text?:       (n:N)=> string,
-    // (the size: draw.label.fontSize, a CSS size or a function of the node; until 2026-11-29
-    // also an option scale here)
+    // (the size: draw.label.fontSize, a CSS size or a function of the node)
     // a line from a label to its node: 'auto' for labels placed away from their node,
     // 'always', 'never'
     leaderLines?: LeaderLines,
     // ms: a label that appears grows from size 0, one that disappears shrinks to 0, a
-    // label that changes its place glides there (0: no animation)
+    // label that changes its place glides there (0: no animation); for every label
     transition?:  number,
 }
 
@@ -44,17 +42,14 @@ export class LabelPlacementLayer implements ILayer
 {
     static type : LayerType<LabelPlacementLayerArgs> = {
         defaults: (ctx)=> ({
-            hidden:   true,
+            type:        'labels-placed',
+            hidden:   false,
             hideOnDrag:  false,
             className:   'caption caption-label',
-            data:        (layer:LabelPlacementLayer)=> labelsWithHover(ctx.unitdisk, layer.args),
+            data:        ()=> chooseLabels(ctx.unitdisk),
             text:        (d:N)=> d.precalc.label,
             background:  false,
-            maxLabels:   DEFAULT_MAX_LABELS,
-            highlightLabel:  false,
-            highlightPathLabels: false,
-            highlightPathMax: null,
-            rootLabel:   false,
+            style:       defaultLabelStyle(),
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
         }),
@@ -86,10 +81,8 @@ export class LabelPlacementLayer implements ILayer
         parent:         ()=> this.attach(),
         data:           ()=> { if (!this.args.hidden) this.place(); this.redraw(true) },
         transformation: ()=> { if (this.args.hidden) return; if (this.place()) this.redraw(true); else this.redraw(false) },
-        style:          ()=> {
-            if (this.args.highlightLabel || this.args.highlightPathLabels) { this.update.data(); return }
-            this.d3updatePattern.update.style(); this.d3updatePattern2.update.style()
-        }
+        // the highlight or a selection changed: the label choice and the looks follow them
+        style:          ()=> this.update.data()
     }
 
     constructor(view:LayerContext, name:string, args:LabelPlacementLayerArgs) {
@@ -98,7 +91,14 @@ export class LabelPlacementLayer implements ILayer
         this.name = name
     }
 
-    private size(n:N) { return labelSizeAt(this.view, n) }
+    // the looks of the labels of the last placement (option style for the node)
+    private looks = new Map<N, LabelLook>()
+    private look(n:N) : LabelLook {
+        let l = this.looks.get(n)
+        if (!l) this.looks.set(n, l = labelLook(this.args.style, n))
+        return l
+    }
+    private size(n:N) { return this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n) }
     private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
     // the drawn box: centered on the drawn position, scaled by the growth
@@ -107,11 +107,11 @@ export class LabelPlacementLayer implements ILayer
         return b && { x: b.x, y: b.y, w: b.w * g, h: b.h * g }
     }
 
-    private priority(n:N) : number {
+    private priority(n:N, score:(n:N)=> number) : number {
         if (n.highlighted) return 3e15
         if (n.pathes && n.pathes.isPartOfAnyHighlightPath) return 2e15 + (1e3 - n.depth)
         if (!n.parent) return 1e15
-        return labelPriority(this.view.unitdisk, n)     // the choice's score (filter.labels.centerDistance)
+        return score(n)                                 // the choice's score (filter.labels.filters)
     }
 
     // candidate box centers with ids: the rest position, 8 directions next to the
@@ -136,7 +136,13 @@ export class LabelPlacementLayer implements ILayer
 
     /** Places the labels; returns true if the set of drawn labels changed. */
     private place() : boolean {
-        const labels = this.data().slice().sort((a, b)=> this.priority(b) - this.priority(a))
+        const score = labelScorer(this.view.unitdisk)
+        const data = this.data()
+        placeRootLabel(this.view, data)
+        const prio = new Map<N, number>()
+        for (const n of data) prio.set(n, this.priority(n, score))
+        const labels = data.slice().sort((a, b)=> prio.get(b) - prio.get(a))
+        this.looks.clear()
         const labelHeight = captionHeightOf(this.view)
         const margin = MARGIN * labelFont(this.view)
         const boxes:Box[] = []
@@ -150,8 +156,10 @@ export class LabelPlacementLayer implements ILayer
             const cands = this.candidates(n, W, h)
             const prev = this.last.get(n)
             if (prev) { const i = cands.findIndex(c=> c.id === prev); if (i > 0) cands.unshift(cands.splice(i, 1)[0]) }
+            const keep = keptInView(this.view.cache, n)
             for (const cand of cands) {
                 const b = { x: cand.c.re, y: cand.c.im, w: W, h }
+                if (keep) intoView(this.view, b, W, h)      // a kept label: every candidate inside the view
                 if (boxes.some(o=> overlapping(o, b, margin))) continue
                 boxes.push(b)
                 placed.push(n)
@@ -165,7 +173,7 @@ export class LabelPlacementLayer implements ILayer
 
         // drawn: the placed labels (growing, gliding to their place) and the shrinking ones
         const visible = new Set<N>(this.view.cache.unculledNodes || [])
-        const drawn = this.transitions.advance(placed, n=> visible.has(n) && !n.outOfView)
+        const drawn = this.transitions.advance(placed, n=> (visible.has(n) && !n.outOfView) || keptInView(this.view.cache, n))
         const isPlaced = new Set(placed)
         const drawnBoxes = new Map<N, Box>()
         for (const n of drawn) {
@@ -205,6 +213,7 @@ export class LabelPlacementLayer implements ILayer
     }
 
     private attach() {
+        const lookOf = (d:N)=> this.look(d)
         const transform = (d:N)=> {
             const b = this.boxes.get(d), k = this.size(d) * this.transitions.growth(d)
             const w = (d.precalc[this.name + 'len'] || 0) * k
@@ -217,21 +226,16 @@ export class LabelPlacementLayer implements ILayer
             name:              this.name,
             className:         this.args.className,
             elementType:       'text',
-            create:            s=> s.style("fill", d=> d.pathes && d.pathes.labelcolor)
-                                    .style("stroke-width", d=> captionHalo(this.view, d))
-                                    .call(s=> setLabelText(s, this.args.text)),
+            create:            s=> s.call(s=> setLabelText(s, this.args.text)),
             // (written only when changed, dom-write.ts)
             updateColor:       s=> {
                                     const view = this.view
-                                    return s.each(function(d) {
-                                        setStyle(this, 'fill', d.pathes && d.pathes.labelcolor)
-                                        setStyle(this, 'stroke-width', captionHalo(view, d))
-                                    })
-                                    .call(markHoveredLabel, this)
+                                    return s.each(function(d) { setStyle(this, 'stroke-width', captionHalo(view, d)) })
+                                    .call(styleLabels, this, lookOf)
                                 },
             updateTransform:   s=> attrs(s, "transform", transform)
                                     .call(s=> setLabelText(s, this.args.text))
-                                    .call(markHoveredLabel, this)
+                                    .call(styleLabels, this, lookOf)
         })
         const lineEnd = (d:N)=> {
             const b = this.drawnBox(d)

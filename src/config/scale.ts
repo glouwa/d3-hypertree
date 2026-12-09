@@ -197,8 +197,9 @@ export function compileScales(model:any) : void {
     const walk = (o:any, depth:number)=> {
         if (depth > 12) return
         for (const k of Object.keys(o)) {
-            // (the filters' terms are scales of a value, not of a node: filter/terms.ts builds them)
-            if (k === 'inactive' || k === 'terms') continue
+            // (the filters' terms and the label filters' scales are scales of a value, not of a
+            // node: filter/terms.ts builds them)
+            if (k === 'inactive' || k === 'terms' || k === 'filters') continue
             const v = o[k]
             if (isScaleSpec(v)) o[k] = scaleFunction(v)
             else if (v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype) walk(v, depth + 1)

@@ -438,16 +438,24 @@ new hyt.Hypertree(
                 extension:      number
                 maxRadius:      number
             }
-            labels: {                                      // which nodes get a label
-                terms: {                                   // the label priority: the product of the terms that are on (a Term as in culling.terms)
-                    subtree:        Term                   // of precalc.cullingWeight (default { scale: 'pow', exponent: 1 })
-                    importance:     Term                   // of weights.importance(n, reference) (default null)
-                    relatedness:    Term                   // of ρ over its largest value (default null)
-                    centerDistance: Term                   // of distScale = √(1 − r²), r the node's distance from the center of the disk (0 center, 1 rim): how the distance from the view's center lowers the priority (default { scale: 'pow', exponent: 2 }; null: more labels at the rim); no effect without a hyperbolic transformation
+            labels: {                                      // which nodes get a label, for every type of the label layer
+                filters: {                                 // the score: each filter that is on gives a value 0 … 1
+                    subtree:        { on, weight, scale }  // precalc.cullingWeight through scale (default on, 1, { scale: 'pow', exponent: 1 })
+                    importance:     { on, weight, scale }  // weights.importance(n, reference) through scale (default off); undefined for a node: left out
+                    relatedness:    { on, weight }         // ρ over its largest value (default off)
+                    centerDistance: { on, weight }         // distScale = √(1 − r²), r the node's distance from the center of the disk (default on, 2: the middle first; off: more labels at the rim)
                 }
-                rings:          null | { bounds:number[], max:number[] }   // experimental: the highlight path's labels at most max[i] per ring of r (bounds e.g. [.5, .75, .9], max [∞, ∞, 2, 1]), the most important first; default null
-                spacing:        null | number                // experimental: the least distance between labels (em of the labels' font): a dense part of the tree gets a few, the rest of the limit goes around; default null
-                pinned:         null | ((candidates:N[], reference?:N, center?:N)=> N[])  // the nodes that always get a label (like the root, they count in maxLabels), e.g. the strongest fork in view; candidates: the visible labeled nodes, the root first, then the best first; center: the node in the center (its ancestors: the stem); default null
+                combine:        'product' | ((n, values, weights)=> number)   // 'product' (default): the values to the power of their weights, multiplied; a function gets the plain values and the weights
+                spacing:        { on:boolean, em:number }  // experimental: the least distance between labels in em of the labels' font (default off, 2): a dense part of the tree gets a few, the places go around
+                quotas: {                                  // where labels are and how many: served from top to bottom, a node counts in the first quota it belongs to; their sum is the most labels a frame shows
+                    root:           { max, show }          // the root (default 1)
+                    highlighted:    { max, show }          // the highlighted node (default 0)
+                    selected:       { max, show }          // the selected nodes, the oldest first (default 0)
+                    pinned:         { max, show, nodes }   // nodes(candidates, reference, center) => N[]: the nodes the application always labels, e.g. the strongest fork in view (default 5, nodes null)
+                    path:           { max, show }          // the highlight path, nearest first (default 0)
+                    focus:          { max, r }             // the best scored nodes within r of the center (default 0, .35)
+                    areas:          null | { type: 'rings' | 'sectors' | string, bounds, max:number[], unusedTo }  // the rest by score, at most max[i] in area i: rings of the radius (bounds e.g. [.5, .8]), sectors of the direction in degrees (0 right, 90 down); unusedTo: the area that takes the places the others leave; own types: registerLabelAreas (default rings, one area of 24)
+                }                                          // max 0: the quota is off; show 'ifVisible' (default) | 'evenIfNotVisible': the label stays inside the view (root, highlighted, selected, pinned, path)
             }
         }
         view: {                                            // how the plane is shown
@@ -505,19 +513,26 @@ new hyt.Hypertree(
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
                 },
-                labels: {                                        
-                    rootLabel:         boolean                   // the root's label always (also labels-force, labels-placed; default false)
-                    rootLabelHighlight: boolean                  // labels-force, with rootLabel: like the highlighted label, full size, kept in the view (default false)
-                    offset:            (n:N)=> C
-                    fill:              (n:N)=> color
-                    background:        (n:N)=> (undefined | color)
-                    backgroundHeight:  number                    
+                labels: {                                        // the one label layer; which nodes: filter.labels
+                    type:              'labels-fixed' | 'labels-force' | 'labels-placed'   // how the labels are placed: beside their node (default), kept apart by a force layout, placed without overlap
+                    text:              (n:N)=> string            // default precalc.label; '\n' gives several lines
+                    background:        (n:N)=> (boolean | color)
+                    style: {                                     // each member a constant or (n:N)=> value; the node says what it is (n.highlighted, n.selected, !n.parent)
+                        fill:          color                     // the text's color (default: a selection's color)
+                        box:           boolean | color           // an opaque box with a border (rect.caption-hover; default: the highlighted node)
+                        boxStroke:     color                     // the box's border (default: a selection's color)
+                        fullSize:      boolean                   // no shrinking toward the rim (default false)
+                        className:     string                    // one more CSS class on the text
+                    }
+                    offset:            (n:N)=> C                 // labels-fixed
+                    leaderLines:       'auto' | 'always' | 'never'   // labels-force, labels-placed
+                    transition:        number                    // ms, labels-force, labels-placed
                 },
                 /*
                 'cells',
                 'culling-r', 'mouse-r', 'focus-r', 'λ', 'zerozero-circle',
-                'center-node', 'path-arcs', 'stem-arc', 'nodes', 'symbols', 'images', 'emojis',  
-                'labels', 'labels-force', 
+                'center-node', 'path-arcs', 'stem-arc', 'nodes', 'symbols', 'images', 'emojis',
+                'labels',
                 'traces',
                 */
             }

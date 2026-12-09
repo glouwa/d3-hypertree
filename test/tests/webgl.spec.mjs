@@ -32,13 +32,13 @@ const svgCounts = page => page.evaluate(() => ({
     cells: document.querySelectorAll('[id="cells"] polygon').length,
     emojis: document.querySelectorAll('[id="emojis"] image').length,
     background: document.querySelectorAll('.background-circle, .background-rectangle').length,
-    labels: document.querySelectorAll('[id="labels-force"] text').length,
+    labels: document.querySelectorAll('[id="labels"] text').length,
     canvases: document.querySelectorAll('canvas.hypertree-webgl').length,
 }))
 
 test('webgl: the geometric layers on one canvas, nothing of them in the svg; the labels stay svg', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels-force': { hidden: false } })}`)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { hidden: false } })}`)
     const n = await svgCounts(page)
     expect(n).toEqual({ links: 0, nodes: 0, cells: 0, emojis: 0, background: 0, labels: n.labels, canvases: 1 })
     expect(n.labels).toBeGreaterThan(0)
@@ -254,7 +254,7 @@ const markMask = (page, key) => page.evaluate(key => {
 test('webgl nodes all: the radial projections (the ball: equal-area) and stretch on the GPU too, where the filtered nodes are', async ({ page }) => {
     const errors = collectErrors(page)
     // only links and nodes (no background, cells, labels, emojis)
-    const layers = S.layers({ 'labels-force': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
+    const layers = S.layers({ 'labels': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
     const TYPES = ['equal-area', 'klein', 'equidistant', 'gans', 'stretch']
     const compare = async (type) => {
         await page.evaluate(type => harness.ht.configure({ view: { projection: { type }, webgl: { nodes: 'filtered' } } }), type)
@@ -292,7 +292,7 @@ test('webgl nodes all: the radial projections (the ball: equal-area) and stretch
 // origin places the whole tree in the new coordinates first.
 test('webgl nodes all: another origin of the layout, the same picture on the GPU', async ({ page }) => {
     const errors = collectErrors(page)
-    const layers = S.layers({ 'labels-force': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
+    const layers = S.layers({ 'labels': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
     await openTree(page, `gen=nTree&depth=6&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'all' } })}&${layers}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht, c = document.querySelector('canvas.hypertree-webgl'), gl = c.getContext('webgl2')

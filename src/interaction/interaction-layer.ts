@@ -769,8 +769,8 @@ export class InteractionLayer2 implements ILayer
         return Math.hypot(a.re - b.re, a.im - b.im) * scale
     }
 
-    // The node of the drawn label at a view position (labels, labels-force,
-    // labels-placed; the text box on the screen, a few pixels larger). Labels have
+    // The node of the drawn label at a view position (the layer labels, whatever its
+    // type; the text box on the screen, a few pixels larger). Labels have
     // pointer-events: none, this layer gets the events, so the hit is computed. The
     // label drawn last (on top) wins.
     private labelNodeAt(v:C) : N | undefined {
@@ -782,7 +782,7 @@ export class InteractionLayer2 implements ILayer
         const y = ctm.b * v.re + ctm.d * v.im + ctm.f
         const PAD = 2
         let hit:N = undefined
-        const texts = stack.querySelectorAll('[id="labels"] text, [id="labels-force"] text, [id="labels-placed"] text')
+        const texts = stack.querySelectorAll('[id="labels"] text')
         for (let i = 0; i < texts.length; i++) {
             const t:any = texts[i]
             if (!t.__data__) continue

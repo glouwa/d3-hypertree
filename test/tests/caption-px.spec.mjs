@@ -117,9 +117,9 @@ test('on Linux and Android a text label keeps its font when its node has an emoj
     const errors = collectErrors(page)
     // Android reports 'Linux …' as its platform
     await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }))
-    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1&icons=1&' + S.layers({ 'labels-force': { hidden: false } }))
+    await openTree(page, 'gen=nTree&depth=4&childs=3&labels=1&icons=1&' + S.layers({ 'labels': { type: 'labels-force', hidden: false } }))
     const r = await page.evaluate(() => {
-        const texts = [...document.querySelectorAll('[id="labels-force"] text')].filter(t => t.__data__ && t.__data__.precalc.icon)
+        const texts = [...document.querySelectorAll('[id="labels"] text')].filter(t => t.__data__ && t.__data__.precalc.icon)
         return { withIcon: texts.length, emojiFont: texts.filter(t => t.classList.contains('caption-icon')).length }
     })
     // (until 2026-12-01 these labels had the class caption-icon: the emoji font first, its

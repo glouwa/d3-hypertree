@@ -34,7 +34,7 @@ for (const kind of KINDS) for (const growth of GROWTHS) {
             const pt = new DOMPoint(n.cache.re, n.cache.im).matrixTransform(m)
             // the text stays upright: the plane's group is not rotated (the positions are),
             // a label's screen matrix has no rotation; the gap's screen side matches the view's
-            const label = document.querySelector('[id="labels"] text, [id="labels-force"] text')
+            const label = document.querySelector('[id="labels"] text')
             const lm = label && label.getScreenCTM()
             const g0 = new DOMPoint(center.re, center.im).matrixTransform(m), g1 = new DOMPoint(gap.re, gap.im).matrixTransform(m)
             return { kind: p.kind, growth: ht.args.view.growth, minDet: Math.min(...dets.filter(isFinite)),

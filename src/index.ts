@@ -39,17 +39,21 @@ export { HyperbolicTransformation, transformationTypes, registerTransformation, 
 export type { Transformation, TransformationFactory } from './navigation/transformation'
 
 // --- extending: layers ------------------------------------------------------------------
-export { layerTypes, defaultLayers } from './layers'
+export { layerTypes, defaultLayers, layerTypeName } from './layers'
 export { layerData }                 from './view/layer'
 export type { LayerContext, ILayer, ILayerArgs, LayerType } from './view/layer'
-export type { LabelChoiceLayerArgs, StateLayerArgs } from './layers/layer-args'
+export type { LabelLayerBaseArgs, StateLayerArgs } from './layers/layer-args'
 export type { IUnitDisk }            from './view/unitdisk'
 // the d3 join the layers draw with, the cells' layout, and the label helpers (which
 // nodes get a label, where it stands, how large it is)
 export { D3UpdatePattern }           from './view/d3-join'
 export type { D3UpdatePatternArgs }  from './view/d3-join'
 export { voronoiLayout }             from './filter/voronoi'
-export { labelsWithHover, labelsFor, labelWeight, labelPriority, DEFAULT_MAX_LABELS } from './filter/labels'
+export { chooseLabels, labelScore, labelScorer, keptInView } from './filter/labels'
+export { registerLabelAreas }        from './filter/label-areas'
+export type { LabelAreaType }        from './filter/label-areas'
+export { defaultLabelStyle }         from './layers/label-style'
+export type { LabelStyle }           from './layers/label-style'
 export { bboxCenter, bboxOval, labelOffset, labelFont, sizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
 
 import * as cell from './layers/cell-layer'

@@ -11,7 +11,6 @@
   "culling-r": 0,
   "mouse-r": 0,
   "focus-r": 0,
-  "labels-r-𝐖": 0,
   "λ": 0,
   "(0,0)": 0,
   "center-node": 0,
@@ -24,9 +23,7 @@
   "images": 0,
   "emoji-backgrounds": 0,
   "emojis": 0,
-  "labels": 0,
-  "labels-force": 50,
-  "labels-placed": 0,
+  "labels": 50,
   "interaction": 0,
   "traces": 0
  },

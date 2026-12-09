@@ -145,7 +145,7 @@
                     const g = document.getElementById(name)
                     layers[name] = g ? g.querySelectorAll('*').length : 0
                 }
-                const labels = [...document.querySelectorAll('#labels text, #labels2 text, #labels-force text')]
+                const labels = [...document.querySelectorAll('#labels text, #labels2 text')]
                     .map(t => t.textContent).filter(Boolean).sort()
                 const linkColors = {}
                 document.querySelectorAll('#link-arcs path').forEach(p => {

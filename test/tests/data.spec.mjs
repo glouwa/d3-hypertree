@@ -86,7 +86,7 @@ test('iconPercent: only that share of the nodes gets an icon, evenly spread', as
 })
 
 // Multi-line labels: a '\n' in precalc.label gives one tspan per line; the measured
-// width is the longest line; the background (labels-force) covers all lines.
+// width is the longest line; the background (the labels layer) covers all lines.
 test('labels with \n render on several lines', async ({ page }) => {
     const errors = collectErrors(page)
     await page.goto(`harness.html?gen=nTree&depth=3&childs=2&${S.FILTER_OFF}`)

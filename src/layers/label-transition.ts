@@ -1,7 +1,8 @@
 import { N } from '../data/n'
 
 // Appearing, disappearing and moving labels, for the label layers that place labels
-// away from their node (labels-force, labels-placed; layer option transition):
+// away from their node (the label layer's types labels-force and labels-placed; layer
+// option transition):
 //   - every label has a growth g, 0..1: a label that is shown grows from 0, a label no
 //     longer shown shrinks and is drawn until it reaches 0
 //   - the drawn offset of a label from its node follows the computed one smoothly
@@ -46,8 +47,8 @@ export class LabelTransitions
      *           the hypertree draws every frame anyway, no frames of our own (they ran
      *           the relaxation and the join a second time per frame, and after the
      *           interaction's end the hypertree draws a frame that continues here)
-     * instant:  labels without animation (e.g. the highlighted node's, layer option
-     *           highlightTransition false): full size and in place at once, gone at once
+     * instant:  labels without animation (a function of the node; the label layers animate
+     *           every label): full size and in place at once, gone at once
      * font:     the labels' font in disk units (label-geometry.ts labelFont): the speed and
      *           the snap are relative to it, the same on every disk size
      */

@@ -203,7 +203,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         // a loader that counts its calls: the tree must not be loaded again
         let loads = 0
         const loader = ok => { loads++; hyt.generators.nTree(5, 3)(ok) }
-        const base = { layers: { options: { 'labels-force': { hidden: false } } }, data: { loader: loader } }
+        const base = { layers: { options: { 'labels': { hidden: false } } }, data: { loader: loader } }
         const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'emojis': { scale: 1.5 } } }, navigation: { zoom: { max: .75 } } }
         await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
         await new Promise(ok => setTimeout(ok, 300))
@@ -231,7 +231,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
                      max: ht.zoomBounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
                      // the center node where it was in the disk (λ clamped, the layout changed)
                      anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
-                     layersFrom: hyt.whence(ht.provenance, 'layers.options.labels-force.hidden') },
+                     layersFrom: hyt.whence(ht.provenance, 'layers.options.labels.hidden') },
             drawn: document.querySelectorAll('#tree #link-arcs path').length,
         }
     })

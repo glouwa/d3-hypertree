@@ -44,13 +44,23 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
         n.precalc.importanceMax = m === -Infinity ? undefined : m
     })
     // the static part of the terms' products, once per node (filter/culling.ts eff,
-    // filter/labels.ts labelWeight): what depends on the tree and the configuration only is
+    // filter/labels.ts labelScorer): what depends on the tree and the configuration only is
     // not computed per frame, however elaborate a term's scale is
-    const tl = termFunction(model.filter.labels.terms.subtree)
+    // the labels' subtree filter (filter.labels.filters.subtree): its scale of the subtree
+    // weight over the root's (the largest: 0 … 1), to the power of its weight; with an own
+    // combine function the value alone (the function gets the weights)
+    const sub = model.filter.labels.filters.subtree
+    const tl = sub.on ? termFunction(sub.scale) : null
+    const top = tl ? tl(root.precalc.cullingWeight || 1) : 1
+    const w = typeof model.filter.labels.combine === 'function' ? 1 : sub.weight
     root.each((n:N)=> {
         const p = n.precalc
         p.cullBase = (ts ? ts(p.cullingWeight) : 1) * (ti ? ti(p.importanceMax === undefined ? 1 : p.importanceMax) : 1)
-        p.labelBase = tl ? tl(p.cullingWeight || 1) : 1
+        if (!tl) p.labelBase = 1
+        else {
+            const s = tl(p.cullingWeight || 1) / top
+            p.labelBase = w === 1 ? s : Math.pow(s, w)
+        }
     })
 
     // for arc width and node radius in some cases, not flexible enough (until 2026-12-05 a

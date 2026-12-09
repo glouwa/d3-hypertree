@@ -1,14 +1,13 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
-import { LabelChoiceLayerArgs } from './layer-args'
+import { LabelLayerBaseArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
-import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
-import { labelsWithHover } from '../filter/labels'
-import { DEFAULT_MAX_LABELS } from '../filter/labels'
-import { sizeAt, labelSizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom } from './label-geometry'
+import { setStyle, attrs, setAttr } from '../view/dom-write'
+import { chooseLabels, keptInView } from '../filter/labels'
+import { sizeAt, labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, labelHeight, placeRootLabel } from './label-geometry'
 import { captionFactor }   from './caption-px'
-import { captionBox }      from './label-measure'
+import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
 import { GLContext }       from '../webgl/draw'
 
 /**
@@ -17,13 +16,11 @@ import { GLContext }       from '../webgl/draw'
  */
 export type LabelKind = 'text' | 'emoji'
 
-export interface LabelLayerArgs extends LabelChoiceLayerArgs
+export interface LabelLayerArgs extends LabelLayerBaseArgs
 {
-    className?:  string,
     kind?:       LabelKind,
-    text?:       (d:N)=> string,
     offset?:      (d:N, i?, v?)=> C,    // the offset from the node (measured at the damped scale)
-    fill?:      (d:N)=> any,
+    fill?:      (d:N)=> any,            // kind 'emoji' only: the color of an emoji drawn as text (a text label's: style.fill)
     // kind 'emoji' only: the emoji's size (twice the label font) times this, a constant or
     // a function of the node (bound to the data; default 1), times draw.label.shrinkAtRim.
     // A text label's size is draw.label.fontSize (a CSS size or a function of the node;
@@ -44,26 +41,23 @@ export function captionHalo(view:LayerContext, d:N) : string | undefined {
     return v === null || v === undefined ? undefined : v + 'em'
 }
 
-// Labels at their node (option kind 'text') or emojis (kind 'emoji'), without placement
-// against each other; the layers labels-force and labels-placed place labels apart.
+// Labels at their node (option kind 'text': the label layer's type 'labels-fixed') or
+// emojis (kind 'emoji'), without placement against each other; the label layer's types
+// labels-force and labels-placed place labels apart.
 export class LabelLayer implements ILayer
 {
     static text : LayerType<LabelLayerArgs> = {
         defaults: (ctx)=> ({
+            type:       'labels-fixed',
             hidden:  false,
             hideOnDrag: false,
             className:  'caption',
             kind:       'text',
-            data:       (layer:LabelLayer)=> labelsWithHover(ctx.unitdisk, layer.args),
+            data:       ()=> chooseLabels(ctx.unitdisk),
             text:       (d:N)=> d.precalc.label,
             offset:      (d:N)=> labelOffset(ctx, d, 'labelslen'),
-            fill:      ()=> undefined,
             background: false,
-            maxLabels:  DEFAULT_MAX_LABELS,
-            highlightLabel: false,
-            highlightPathLabels: false,
-            highlightPathMax: null,
-            rootLabel:  false,
+            style:      defaultLabelStyle(),
             asImage:    false,
         }),
         create: (ctx, name, args)=> new LabelLayer(ctx, name, args),
@@ -107,7 +101,7 @@ export class LabelLayer implements ILayer
                     this.args.background)
         },
         transformation: ()=> this.d3updatePattern.update.transformation(),
-        // the labels change with the hover state (highlightLabel, highlightPathLabels): their data
+        // the highlight or a selection changed: the label choice and the looks follow them
         style:          ()=> this.update.data()
     }
 
@@ -146,13 +140,28 @@ export class LabelLayer implements ILayer
         return [...hrefs]
     }
 
+    // a text label's look (option style); an emoji drawn as text: its option fill, a box while highlighted
+    private look(d:N) : LabelLook {
+        return this.args.kind === 'emoji' ? emojiLook(this, d) : labelLook(this.args.style, d)
+    }
     // the size: draw.label.shrinkAtRim times a text label's draw.label.fontSize
-    // (labelSizeAt; the offset follows it), or an emoji's scale, twice as large (sizeAt)
+    // (labelSizeAt; the offset follows it; the style's fullSize: without the rim factor),
+    // or an emoji's scale, twice as large (sizeAt). A text label the label choice keeps in
+    // view is moved inside it (its box from the measured width, the text on its baseline).
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
         const emoji = this.args.kind === 'emoji', delta = this.args.offset(d, i, v)
         const f = offsetFactor(this.view, d) * (emoji ? 1 : captionFactor(<any>this.view.hypertree, d))
-        const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2 : labelSizeAt(this.view, d)
-        return { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
+        const k = emoji ? sizeAt(this.view, this.args.scale, d) * 2
+                : this.look(d).fullSize ? labelFullSize(this.view, d) : labelSizeAt(this.view, d)
+        const p = { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
+        if (!emoji && keptInView(this.view.cache, d)) {
+            const w = (d.precalc[this.name + 'len'] || 0) * k, h = labelHeight(this.view) * k
+            const c = { x: p.x + w / 2, y: p.y - h * .3 }
+            intoView(this.view, c, w, h)
+            p.x = c.x - w / 2
+            p.y = c.y + h * .3
+        }
+        return p
     }
     private transform(d:N, i?, v?) : string {
         const p = this.place(d, i, v)
@@ -182,6 +191,10 @@ export class LabelLayer implements ILayer
         const $this = this
         const offset = (d, i, v)=> this.transform(d, i, v)
         const data = ()=> this.items()
+        const text = this.args.kind === 'text'
+        const lookOf = (d:N)=> this.look(d)
+        // (a text label of the root while the root is not drawn: its position this frame)
+        const items = !text ? data : ()=> { const list = this.items(); placeRootLabel(this.view, list); return list }
 
         // option asImage: every text as a cached bitmap (see textImage)
         if (this.args.asImage) {
@@ -219,32 +232,36 @@ export class LabelLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            data,
+            data:              items,
             name:              this.name,
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
                                     // (caption-icon: the emoji font for the emojis on Linux and Android; never for a text
-                                    // label: its space came from the emoji font, twice as wide, 2026-12-01)
-                                    .classed("caption-icon", d=> this.args.kind === 'emoji' && d.precalc.icon && navigator.platform.includes('inux'))
+                                    // label: its space would come from the emoji font, twice as wide)
+                                    .classed("caption-icon", d=> !text && d.precalc.icon && navigator.platform.includes('inux'))
                                     // emojis as text: centered on the node
-                                    .attr("text-anchor",       this.args.kind === 'emoji' ? 'middle' : null)
-                                    .attr("dominant-baseline", this.args.kind === 'emoji' ? 'central' : null)
-                                    .style("stroke",         d=> d.pathes && d.pathes.labelcolor)
-                                    .style("fill",           d=> this.args.fill(d) )
-                                    .style("stroke-width",   d=> this.args.kind === 'text' ? captionHalo(this.view, d) : undefined)
+                                    .attr("text-anchor",       text ? null : 'middle')
+                                    .attr("dominant-baseline", text ? null : 'central')
                                     .call(s=> setLabelText(s, this.args.text)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
+            // a text label's color, classes and box: its look (styleLabels); an emoji's
+            // color: the option fill
             updateColor:       s=> s.each(function(d) {
-                                        setStyle(this, 'stroke', d.pathes && d.pathes.labelcolor)
-                                        setStyle(this, 'fill', $this.args.fill(d))
-                                        if ($this.args.kind === 'text') setStyle(this, 'stroke-width', captionHalo($this.view, d))
+                                        if (text) setStyle(this, 'stroke-width', captionHalo($this.view, d))
                                     })
-                                    .call(markHoveredLabel, this),
+                                    .call(styleLabels, this, lookOf),
             updateTransform:   s=> attrs(s, "transform", offset)
-                                    .call(markHoveredLabel, this)
+                                    .call(styleLabels, this, lookOf)
         })
     }
+}
+
+// an emoji drawn as text: its color from the layer's option fill, a box while its node is highlighted
+const EMOJI:LabelLook = {}, EMOJI_HIGHLIGHTED:LabelLook = { box: true }
+function emojiLook(layer:LabelLayer, d:N) : LabelLook {
+    const fill = layer.args.fill ? layer.args.fill(d) : undefined
+    return fill ? { fill, box: d.highlighted ? true : undefined } : d.highlighted ? EMOJI_HIGHLIGHTED : EMOJI
 }
 
 /**
@@ -448,99 +465,3 @@ export function setLabelText(s, text:(d)=> string) {
     })
 }
 
-/**
- * The label of the highlighted node stands out (all label layers): class caption-highlighted
- * on its text (an opaque halo, CSS) and an opaque box with a border behind it
- * (rect.caption-hover, in the label's group just before the text, with the text's
- * transform). Called with the layer's text elements on every style and transform
- * update; a label can be highlighted by pointing at the label itself
- * (interaction-layer-2.ts: labelNodeAt).
- *
- * layer: the label layer (its name: the measured width precalc.<name>len), for the box
- * without measuring in the DOM (hoveredBox).
- * marked: which labels are drawn so (default the highlighted node's; a layer can add more,
- * e.g. the root's with rootLabelHighlight); each gets its own box.
- */
-// stroke: the box's border color of a marked label (undefined: the theme's .caption-hover)
-export function markHoveredLabel(s, layer?:{ name:string, view:LayerContext }, marked:(d:N)=> boolean = d=> !!(d && d.highlighted), stroke?:(d:N)=> string | undefined) {
-    s.each(function(d) { setClass(this, 'caption-highlighted', !!d && marked(d)) })   // only when changed
-    const first = s.node()
-    const group = first && first.parentNode
-    if (!group) return
-    const texts:SVGTextElement[] = []
-    s.each(function(d) { if (d && marked(d)) texts.push(this) })
-    // the boxes of labels no longer marked (or gone) go
-    for (const r of [...group.querySelectorAll(':scope > rect.caption-hover')] as any[])
-        if (!texts.includes(r.__for)) r.remove()
-    for (const text of texts as any[]) {
-        let rect:SVGRectElement = text.__hoverRect
-        if (!rect || rect.parentNode !== group) {
-            rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect') as SVGRectElement
-            rect.setAttribute('class', 'caption-hover')
-            ;(rect as any).__for = text
-            text.__hoverRect = rect
-        }
-        if (rect.nextSibling !== text) group.insertBefore(rect, text)
-        boxFor(rect, text, layer)
-        setStyle(rect, 'stroke', stroke ? stroke(text.__data__) : undefined)
-    }
-}
-// the box behind a marked label
-function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, view:LayerContext }) {
-    // a label with a background (rect.caption-background just before it): the box
-    // takes its shape and covers it exactly (it lies between background and text)
-    let background = rect.previousElementSibling
-    if (background && !background.classList.contains('caption-background')) background = null
-    if (background) {
-        for (const a of ['x', 'y', 'width', 'height', 'rx', 'ry'])
-            rect.setAttribute(a, background.getAttribute(a) || '0')
-    }
-    else {
-        // the text's box in its own coordinates, from the widths measured at the
-        // initialization (hoveredBox)
-        const b = hoveredBox(text, layer)
-        if (!b) { rect.setAttribute('width', '0'); return }
-        if (rect.dataset.box !== b.key) {
-            const pad = b.height * .25
-            rect.setAttribute('x', String(b.x - pad))
-            rect.setAttribute('y', String(b.y - pad * .5))
-            rect.setAttribute('width', String(b.width + 2 * pad))
-            rect.setAttribute('height', String(b.height + pad))
-            rect.setAttribute('rx', String(pad))
-            rect.removeAttribute('ry')
-            rect.dataset.box = b.key
-        }
-    }
-    const t = text.getAttribute('transform')
-    if (t) rect.setAttribute('transform', t); else rect.removeAttribute('transform')
-}
-
-// The box of a label's text in its own coordinates (the text starts at x 0 on the
-// baseline; its transform places and scales it, so draw.label.shrinkAtRim and the
-// size bound to the data are in the transform, the box is the same for 'none', 'damped' and
-// 'full'). Computed from what the initialization measured (label-measure.ts): the
-// width precalc.<layer>len and the line box (captionBox: its middle and height, the
-// distance of the lines), with no measuring in the DOM: getBBox forced a layout for
-// every newly highlighted label (with highlight.node 'center' on every change of the
-// center node while dragging). Not measured (another text, no SVG yet): getBBox, once
-// per text, class and font size.
-const boxes = new WeakMap<SVGTextElement, { key:string, x:number, y:number, width:number, height:number }>()
-function hoveredBox(text:SVGTextElement, layer?:{ name:string, view:LayerContext }) {
-    const d = (text as any).__data__ as N
-    const w = layer && d && d.precalc && d.precalc[layer.name + 'len']
-    const m = layer && captionBox(layer.view.hypertree)
-    if (w && m && (text as any).__labelText === d.precalc.label) {
-        const lines = text.childElementCount || 1
-        const height = m.height + (lines - 1) * m.line
-        const x = text.getAttribute('text-anchor') === 'middle' ? -w / 2 : 0
-        return { key: `${w}\0${lines}\0${m.center}\0${m.height}`, x, y: m.center - m.height / 2, width: w, height }
-    }
-    const svg = text.ownerSVGElement
-    const key = `${text.textContent}\0${text.getAttribute('class')}\0${svg ? svg.style.fontSize : ''}`
-    const known = boxes.get(text)
-    if (known && known.key === key) return known.width ? known : null
-    const b = text.getBBox()
-    const box = { key, x: b.x, y: b.y, width: b.width, height: b.height }
-    boxes.set(text, box)
-    return box.width ? box : null
-}

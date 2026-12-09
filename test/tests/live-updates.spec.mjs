@@ -11,7 +11,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.fan', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
         'filter.culling.count', 'filter.culling.count.visibleNodes', 'filter.culling.terms.subtree', 'filter.culling.terms.relatedness',
-        'filter.labels.terms.subtree', 'filter.labels.terms.centerDistance', 'navigation.start', 'navigation.zoom.minFill',
+        'filter.labels.filters.subtree', 'filter.labels.filters.centerDistance', 'filter.labels.combine', 'filter.labels.quotas.areas', 'navigation.start', 'navigation.zoom.minFill',
         'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.fan',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
@@ -26,8 +26,10 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         // the terms of the tree's static values are applied with the weights, once per node (2026-12-05)
         'filter.culling.terms.subtree':           'layout bounds start frame',
         'filter.culling.terms.relatedness':       'frame',
-        'filter.labels.terms.subtree':            'layout bounds start frame',
-        'filter.labels.terms.centerDistance':     'frame',
+        'filter.labels.filters.subtree':          'layout bounds start frame',
+        'filter.labels.filters.centerDistance':   'frame',
+        'filter.labels.combine':                  'layout bounds start frame',
+        'filter.labels.quotas.areas':             'frame',
         'navigation.start':                       'start',
         'navigation.zoom.minFill':                'bounds frame',
         'draw.label.fontSize':                      'none',

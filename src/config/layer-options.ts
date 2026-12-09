@@ -15,7 +15,7 @@
 import { HypertreeArgs, LayerSpec }  from './schema'
 import { Provenance }                from './resolve'
 import { LayerContext }              from '../view/layer'
-import { layerTypes, defaultLayers } from '../layers'
+import { layerTypes, defaultLayers, layerTypeName } from '../layers'
 
 const isPlain = (v:any)=> v !== null && typeof v === 'object' && !Array.isArray(v)
     && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
@@ -55,9 +55,10 @@ export function completeLayerOptions(model:HypertreeArgs, prov:Provenance, ctx:L
         if (typeof spec === 'string') { const name = spec; spec = defaultLayers().find(s=> s.name === name)! }
         if (!spec || typeof spec === 'function') continue        // (an own layer made by a function has no declared options)
         const s = spec as LayerSpec
-        const type = layerTypes[s.type]
-        if (!type) continue
         const name = s.name || s.type
+        // (the layer's option type over the spec's: layers/index.ts layerTypeName)
+        const type = layerTypes[layerTypeName(s, isPlain(layers.options[name]) ? layers.options[name] : undefined)]
+        if (!type) continue
         const fresh:any = Object.assign({}, type.defaults(ctx))
         if (s.data !== undefined) fresh.data = s.data
         for (const [k, v] of Object.entries(s.options || {})) if (v !== undefined) fresh[k] = isPlain(v) && isPlain(fresh[k]) ? Object.assign(copy(fresh[k]), copy(v)) : v
@@ -66,6 +67,10 @@ export function completeLayerOptions(model:HypertreeArgs, prov:Provenance, ctx:L
             if (layers.options[name] !== undefined) continue
             layers.options[name] = {}
         }
-        fill(layers.options[name], fresh, `layers.options.${name}`)
+        // the layer's type changed (its option type): the defaults only the type before had go
+        const target = layers.options[name], path = `layers.options.${name}`
+        for (const k of Object.keys(target))
+            if (!(k in fresh) && prov[`${path}.${k}`] === DEFAULTS) { delete target[k]; delete prov[`${path}.${k}`] }
+        fill(target, fresh, path)
     }
 }

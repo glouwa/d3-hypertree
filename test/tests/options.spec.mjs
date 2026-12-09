@@ -50,7 +50,7 @@ test('every core default has a descriptor, every core descriptor an option', asy
     expect(r.undescribed).toEqual([])
     expect(r.undescribedTyped).toEqual([])
     expect(r.typeDocs).toEqual([])
-    expect(r.typedDescribed.sort()).toEqual(['interaction.click.action', 'layout', 'layout.fan', 'layout.squeeze', 'navigation.start', 'navigation.transformation', 'view.projection'])
+    expect(r.typedDescribed.sort()).toEqual(['filter.labels.quotas.areas', 'interaction.click.action', 'layout', 'layout.fan', 'layout.squeeze', 'navigation.start', 'navigation.transformation', 'view.projection'])
     expect(r.stale).toEqual([])
     expect(r.described).toBeGreaterThan(50)
 })
@@ -90,7 +90,7 @@ test('resolveNamed: a constant and a named value become functions; a scale stays
                 options: {
                     'nodes': { fill: '@by depth', show: 'all', highlight: 'none' },
                     'cells': { fill: { scale: 'sequential', input: 'value', interpolator: 'Turbo', opacity: .5 }, highlight: false },
-                    'labels': { background: true, maxLabels: 7, fill: '#ff0000' },
+                    'labels': { type: 'labels-force', background: true, style: { fill: '#ff0000' } },
                     'stem-arc': { strokeWidth: .01 },
                 },
                 stack: ['background', { type: 'nodes', name: 'big', options: { r: .05, fill: '@by depth' } }],
@@ -111,7 +111,7 @@ test('resolveNamed: a constant and a named value become functions; a scale stays
             widthSpec: hyt.isScaleSpec(o.draw.link.strokeWidth), widthRoot: hyt.scaleFunction(o.draw.link.strokeWidth)(root), widthLeaf: hyt.scaleFunction(o.draw.link.strokeWidth)(leaf),
             fill: typeof o.layers.options.nodes.fill(leaf), show: o.layers.options.nodes.show, highlight: o.layers.options.nodes.highlight,
             cellFill: hyt.scaleFunction(o.layers.options.cells.fill)({ data: leaf }), cellHover: o.layers.options.cells.highlight,
-            background: o.layers.options.labels.background, maxLabels: o.layers.options.labels.maxLabels, labelFill: o.layers.options.labels.fill(leaf),
+            background: o.layers.options.labels.background, labelType: o.layers.options.labels.type, labelFill: typeof o.layers.options.labels.style.fill === 'function' ? o.layers.options.labels.style.fill(leaf) : o.layers.options.labels.style.fill,
             stem: o.layers.options['stem-arc'].strokeWidth(leaf),
             layers: [o.layers.stack[0], typeof o.layers.stack[1].options.r, o.layers.stack[1].options.r(leaf), typeof o.layers.stack[1].options.fill],
         }
@@ -129,7 +129,7 @@ test('resolveNamed: a constant and a named value become functions; a scale stays
     expect(r.cellFill).toMatch(/^rgba\(/)           // opacity .5
     expect(r.cellHover).toBe(false)
     expect(r.background).toBe(true)
-    expect(r.maxLabels).toBe(7)
+    expect(r.labelType).toBe('labels-force')
     expect(r.labelFill).toBe('#ff0000')
     expect(r.stem).toBe(.01)
     expect(r.layers).toEqual(['background', 'function', .05, 'function'])

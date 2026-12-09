@@ -110,12 +110,15 @@ function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = 
         return out
     }
     const resolveLayerOptions = (opts, type, path) => {
+        // (the layer's option type over the type given: the label layer's placement)
+        const t = type ? hyt.layerTypeName(<any>{ type }, opts) : type
+        // an object with described members (the labels' style): each member by its descriptor
+        const resolve = (v, info, p) =>
+            (info && info.kind === 'function') || isScaleSpec(v) || (!info && typeof v === 'string' && (v.startsWith('@') || isSource(v))) ? resolveValue(p, v, info, compile)
+            : info && info.kind === 'object' && info.members && isPlain(v) ? Object.fromEntries(Object.entries(v).map(([m, x]) => [m, resolve(x, info.members[m], `${p}.${m}`)]))
+            : v
         const out:any = {}
-        for (const [k, v] of Object.entries(opts)) {
-            const info = layerOptionInfo(type, k)
-            out[k] = (info && info.kind === 'function') || isScaleSpec(v) || (!info && typeof v === 'string' && (v.startsWith('@') || isSource(v)))
-                ? resolveValue(`${path}.${k}`, v, info, compile) : v
-        }
+        for (const [k, v] of Object.entries(opts)) out[k] = resolve(v, layerOptionInfo(t, k), `${path}.${k}`)
         return out
     }
     const resolveSpec = spec => typeof spec === 'string' || !isPlain(spec) ? spec

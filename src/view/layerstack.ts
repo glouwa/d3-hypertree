@@ -2,7 +2,7 @@ import { IUnitDisk }   from './unitdisk'
 import { ILayer, LayerContext, FrameReason } from './layer'
 import { LayerSpec }   from '../config/schema'
 import { mergeInto }   from '../config/resolve'
-import { layerTypes, defaultLayers } from '../layers'
+import { layerTypes, defaultLayers, layerTypeName } from '../layers'
 import { planes, planeOf, compositedPlanes, compositing } from './planes'
 import { WebGLRenderer, ClipShapeCache, ClipShape } from '../webgl/renderer'
 import { GPUTree, gpuProjection } from '../webgl/gpu-tree'
@@ -74,9 +74,10 @@ export class LayerStack
             return layer
         }
         const name = spec.name || spec.type
-        const type = layerTypes[spec.type]
-        if (!type) { console.warn(`d3-hypertree: unknown layer type ${spec.type} (layer ${name})`); return undefined }
         const options = layerOptions[name]
+        // (the layer's option type over the spec's: layers/index.ts layerTypeName)
+        const type = layerTypes[layerTypeName(spec, options)]
+        if (!type) { console.warn(`d3-hypertree: unknown layer type ${spec.type} (layer ${name})`); return undefined }
         if (spec.removed || (options && options.removed)) return undefined
         const args = mergeInto({}, type.defaults(ctx))
         if (spec.data !== undefined) args.data = spec.data

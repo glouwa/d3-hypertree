@@ -5,7 +5,7 @@ export interface NodePrecalulations {
     layoutWeight:       number
     angleWeight?:       number      // the part of the parent's wedge (layout.fan (Bergé), fan-weight.ts)
     angleShare?:        number      // its angle weight over the sum of its siblings' (Bergé, layout-types.ts prepare: once per tree)
-    labelBase?:         number      // the labels' subtree term of cullingWeight (filter.labels.terms.subtree; data/weights.ts)
+    labelBase?:         number      // the labels' subtree term of cullingWeight (filter.labels.filters.subtree; data/weights.ts)
     fanRun?:            number      // leaves per run of the staircase of the leaf children (layout.fan 'multirow' (Bergé); 1: one row)
     linkFactor?:        number      // the length of the link to the parent in λ (layout.rootLinkRamp (Bergé))
     linkStretch:        number      // hyperbolic units added to that link (layout.squeeze type 'link' (Bergé)); 0: none
@@ -19,7 +19,7 @@ export interface NodePrecalulations {
     weight:             number
     weightScale:        number    
     label:              string
-    labelOnHover?:      boolean     // the label only shows for the highlighted node / its path (highlightLabel, highlightPathLabels)
+    labelOnHover?:      boolean     // no candidate of the label quotas pinned, focus and areas: its label only as the root's, the highlighted or a selected node's, or on the highlight path (filter.labels.quotas)
     labellen:           number
     
     icon:               string  
@@ -100,7 +100,7 @@ export function newPrecalc() : NodePrecalulations {
         weight: undefined, weightScale: 0,
         label: undefined, labelOnHover: undefined, labellen: undefined,
         icon: undefined, imageHref: undefined, clickable: false, cell: false,
-        'labels-forcelen': undefined, labelslen: undefined, 'labels-placedlen': undefined, emojislen: undefined,
+        labelslen: undefined, emojislen: undefined,
     }
 }
 

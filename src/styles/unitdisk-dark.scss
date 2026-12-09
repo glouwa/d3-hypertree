@@ -68,7 +68,9 @@ $nodeStroke:    #90caf9;
             fill: rgba(#111111, .4);
             stroke: #b5b5b5;
         }
-        .caption.caption-highlighted {
+        // the highlighted node's label and every label with a box
+        .caption.caption-highlighted,
+        .caption.caption-boxed {
             fill: #fff;
         }
 

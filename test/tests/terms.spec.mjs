@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // The filters' terms (2026-12-05, docs/dev/filter/FILTER-CONCEPT.md §4): filter.weights defines the
-// values, filter.culling.terms and filter.labels.terms the scale each enters with; the product
+// values, filter.culling.terms and filter.labels.filters the scale or weight each enters with; the product
 // of the terms is the weight the culling compares and the priority the labels are ranked by.
 const COUNT = { visibleNodes: { min: 80, max: 160 } }
 const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ culling: { count: COUNT }, focus: { extension: 0, maxRadius: 0 } })}`
@@ -25,14 +25,15 @@ test('the terms stay scale descriptions in ht.args (not functions of the node); 
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const f = harness.ht.args.filter
-        return { culling: f.culling.terms, labels: f.labels.terms, subtreeType: typeof f.culling.terms.subtree,
+        return { culling: f.culling.terms, labels: f.labels.filters, subtreeType: typeof f.culling.terms.subtree,
                  weightsType: typeof f.weights.subtree, importance: f.weights.importance, relatedness: f.weights.relatedness,
                  // with the defaults the culling's weight of a node is its subtree weight
                  same: harness.ht.unitdisk.cache.unculledNodes.every(n => n.eff === n.precalc.cullingWeight) }
     })
     expect(r.subtreeType).toBe('object')
     expect(r.culling).toEqual({ subtree: { scale: 'pow', exponent: 1 }, importance: null, relatedness: null })
-    expect(r.labels).toEqual({ subtree: { scale: 'pow', exponent: 1 }, importance: null, relatedness: null, centerDistance: { scale: 'pow', exponent: 2 } })
+    expect(r.labels).toEqual({ subtree: { on: true, weight: 1, scale: { scale: 'pow', exponent: 1 } }, importance: { on: false, weight: 1, scale: { scale: 'pow', exponent: 1 } },
+                               relatedness: { on: false, weight: 1 }, centerDistance: { on: true, weight: 2 } })
     expect(r.weightsType).toBe('function')
     expect(r.importance).toBeNull()
     expect(r.relatedness).toBeNull()
@@ -106,7 +107,7 @@ test('weights.importance with culling.terms.importance: the subtree with the mos
     expectNoErrors(errors)
 })
 
-test('labels.terms.centerDistance null: labels farther from the center than with the default', async ({ page }) => {
+test('filter.labels.filters.centerDistance off: labels farther from the center than with the default', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
@@ -115,7 +116,7 @@ test('labels.terms.centerDistance null: labels farther from the center than with
         return labels.reduce((s, n) => s + n.distScale, 0) / labels.length
     })
     const near = await meanDist()
-    await configure(page, { labels: { terms: { centerDistance: null } } })
+    await configure(page, { labels: { filters: { centerDistance: { on: false } } } })
     const far = await meanDist()
     expect(far).toBeLessThan(near)                        // a lower display scale: farther out
     expectNoErrors(errors)

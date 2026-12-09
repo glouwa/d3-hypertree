@@ -96,7 +96,7 @@ export interface HypertreeArgs
     navigation:             NavigationOptions
     // which nodes are drawn and which get a label (filter/, docs/dev/filter/FILTER-CONCEPT.md): the
     // weights the terms read, the culling (its gates and its terms), the focus circle, the
-    // label choice (its terms, quotas and fixed slots)
+    // label choice (its score and its quotas)
     filter: {
         weights:            WeightsOptions
         culling:            CullingOptions
@@ -367,18 +367,36 @@ export interface CullingTerms {
     relatedness:    Term                             // of ρ (default null)
 }
 
-/** The label choice's terms: the product of the ones that are on ranks the candidates. */
-export interface LabelTerms {
-    subtree:        Term                             // of precalc.cullingWeight (default pow 1)
-    importance:     Term                             // of weights.importance(n, reference) (default null)
-    relatedness:    Term                             // of ρ / its largest value (default null)
-    // of distScale = √(1 − r²), r the node's distance from the center of the disk (0 center,
-    // 1 rim; times the projection's local scale): how the distance from the center of the
-    // view lowers the label priority. Default pow 2: heavy nodes near the center first; null:
-    // as many labels at the rim as there are heavy nodes there. No effect with the
-    // Euclidean transformation (distScale 1).
-    centerDistance: Term
+/**
+ * A filter of the label score: its value in 0 … 1, to the power of weight in the product.
+ * on and weight are separate: a filter switched off keeps its weight.
+ */
+export interface LabelFilter {
+    on:             boolean
+    weight:         number                           // the exponent of the filter's value in the score (0: no influence)
 }
+/** A label filter that reads a value of the tree through a scale (config/scale.ts) or a function of the value. */
+export interface ScaledLabelFilter extends LabelFilter {
+    scale:          ScaleSpec | ((value:number)=> number)
+}
+
+/** The label score's filters: the product of the ones that are on ranks the candidates. */
+export interface LabelFilters {
+    subtree:        ScaledLabelFilter                // of precalc.cullingWeight over the root's (default on, pow 1)
+    importance:     ScaledLabelFilter                // of weights.importance(n, reference), expected in 0 … 1 (default off)
+    relatedness:    LabelFilter                      // ρ over its largest value (default off)
+    // distScale = √(1 − r²), r the node's distance from the center of the disk (0 center,
+    // 1 rim; times the projection's local scale): how the distance from the center of the
+    // view lowers the score. Default on with weight 2: heavy nodes near the center first.
+    // No effect with the Euclidean transformation (distScale 1).
+    centerDistance: LabelFilter
+}
+
+/** A number per label filter: the values or the weights an own combine function gets. */
+export interface LabelFilterValues { subtree:number, importance:number, relatedness:number, centerDistance:number }
+
+/** filter.labels.combine as a function: the score of a node from the filters' values (1 for a filter that is off) and weights. */
+export type LabelCombine = (n:N, values:LabelFilterValues, weights:LabelFilterValues)=> number
 
 /** What is culled (filter/culling.ts): beyond a radius, by weight (the terms) and by angle. */
 export interface CullingOptions {
@@ -425,39 +443,86 @@ export interface FocusOptions {
     maxRadius:      number
 }
 
-/** Which nodes get a label (filter/labels.ts): the product of the terms ranks the candidates. */
-export interface LabelChoiceOptions {
-    // the label priority of a node: the product of these terms (the label layers take their
-    // maxLabels best). The center of the view (centerDistance) is a point of the picture,
-    // not the center node, not a distance in the tree.
-    terms:          LabelTerms
-    // experimental: the highlight path's labels at most max[i] in ring i of the distance from
-    // the center of the view (r in the disk: ring 0 r < bounds[0], …, the last r >=
-    // bounds[last]), the path nodes with the highest score first; the path keeps its
-    // place before the other labels. null: no limit (docs/dev/filter/WEIGHTS-CONCEPT.md)
-    rings:          LabelRings | null
-    // the least distance between two labels chosen by priority (em of the labels' font,
-    // between their nodes: the same on every disk size): taken in the order of the ranking, a candidate nearer
-    // to one already taken is left out and its place goes on to the next one. A dense part
-    // of the tree (many children in the middle) gets a few labels, the rest of the limit
-    // goes around it (2026-12-05). null: none (the ranking alone). The selected nodes, the
-    // root and the highlighted node always have their label; the pinned nodes keep the
-    // distance from each other (the application's first one always stays); the highlight path
-    // (nearest first) and then the others keep it from every label placed before them.
-    spacing:        number | null
-    // the nodes that always get a label (like the root and the highlighted node; they count in
-    // maxLabels): chosen by the application from the candidates of the frame (the visible
-    // nodes with a label, the root first, then by label priority, the best first; since
-    // 2026-12-02, before in the walk's order), e.g. the strongest fork in view. reference:
-    // as for score; center: the node in the center of the view (its ancestors: the stem).
-    // null: none
-    pinned:         ((candidates:N[], reference?:N, center?:N)=> N[]) | null
+/** filter.labels.quotas.*.show: whether a quota's node needs to be drawn to get its label. */
+export type LabelShow = 'ifVisible' | 'evenIfNotVisible'
+
+/**
+ * A quota of the label choice that follows a rule (the root, the highlighted node, the
+ * selected nodes, the pinned ones, the highlight path): how many labels it gives at most
+ * and whether a node that is not drawn in the frame gets its label too.
+ */
+export interface LabelQuota {
+    max:            number                           // at most this many labels; 0: the quota is off
+    // 'ifVisible': only while the node is visible, the label at its node;
+    // 'evenIfNotVisible': the label is kept inside the view, also while the node is not
+    // visible, as far as the frame has the node's position (the root always; a node the
+    // filter keeps, e.g. a selected one): no position is computed for a label
+    show:           LabelShow
+}
+/** The quota of the nodes an application always labels. */
+export interface PinnedQuota extends LabelQuota {
+    // chosen from the frame's candidates (the drawn nodes with a permanent label that have
+    // none yet, the best score first), e.g. the strongest fork in view. reference: as for
+    // weights.importance; center: the node in the center of the view (its ancestors: the
+    // stem). null: none
+    nodes:          ((candidates:N[], reference?:N, center?:N)=> N[]) | null
+}
+/** The quota of the middle of the view: the candidates within r of the disk's center. */
+export interface FocusQuota {
+    max:            number                           // 0: the middle is no area of its own
+    r:              number                           // disk units, 0 … 1
+}
+/**
+ * The quotas of the rest of the view by area, a typed option (config/typed.ts; the types
+ * and the defaults of their members: filter/label-areas.ts areaTypes). Every type has
+ *   max:      the labels per area
+ *   unusedTo: the index of the area that also gets the places the middle (focus) and the
+ *             other areas leave unused; null: unused places stay unused
+ */
+export type LabelAreas = { inactive?: { [type:string]: { [member:string]: any } } } & (
+    // rings of the distance from the center of the disk: n bounds (radii, ascending) give
+    // n + 1 rings, the innermost first
+    | { type: 'rings',   bounds: number[], max: number[], unusedTo: number | null }
+    // sectors seen from the center of the disk: n bounds (degrees, ascending in 0 … 360;
+    // 0 is right, 90 down, 270 up, as layout.rootWedge.orientation) give n sectors, sector
+    // i from bounds[i] to the next bound, the last one around to bounds[0]
+    | { type: 'sectors', bounds: number[], max: number[], unusedTo: number | null }
+)
+
+/**
+ * The label quotas: where labels are and how many. Served from top to bottom; a label
+ * counts in exactly one quota, the first its node belongs to, and the quotas' sum is the
+ * most labels a frame shows. root … path follow a rule; focus and areas share out the other
+ * candidates by their place in the view, the best score first.
+ */
+export interface LabelQuotas {
+    root:           LabelQuota                       // the root
+    highlighted:    LabelQuota                       // the highlighted node (interaction.highlight.node)
+    selected:       LabelQuota                       // the selected nodes, the oldest first
+    pinned:         PinnedQuota                      // the nodes the application always labels
+    path:           LabelQuota                       // the path from the highlighted node to the root, nearest first
+    focus:          FocusQuota                       // the middle of the view
+    areas:          LabelAreas | null                // the rest of the view; null: no labels by score there
 }
 
-/** Rings of the distance from the center of the view with a label quota each. */
-export interface LabelRings {
-    bounds:         number[]                         // ascending, in 0..1 (e.g. [.5, .75, .9])
-    max:            number[]                         // one more than bounds (e.g. [Infinity, Infinity, 2, 1])
+/**
+ * Which nodes get a label (filter/labels.ts), after the nodes are filtered: the quotas say
+ * where and how many, the score (the filters, combined) which ones within a quota.
+ */
+export interface LabelChoiceOptions {
+    // the score of a candidate: each filter that is on gives a value in 0 … 1. The center of
+    // the view (centerDistance) is a point of the picture, not the center node.
+    filters:        LabelFilters
+    // how the filters' values become the score: 'product', the product of value ^ weight;
+    // or an own function of the node, the values and the weights
+    combine:        'product' | LabelCombine
+    // the least distance between two labels (em of the labels' font, between their nodes:
+    // the same on every disk size): a candidate nearer to a label already taken is left out
+    // and its place goes on to the next one. The root's, the highlighted and the selected
+    // nodes' labels are always there; the pinned ones keep the distance from each other
+    // (the first always stays); the path's and the areas' from every label taken before.
+    spacing:        { on: boolean, em: number }
+    quotas:         LabelQuotas
 }
 
 /**
@@ -745,15 +810,24 @@ export const coreDefaults = () : HypertreeArgs => ({
             maxRadius:      .85,
         },
         labels: {
-            terms: {
-                subtree:        { scale: 'pow', exponent: 1 },
-                importance:     null,
-                relatedness:    null,
-                centerDistance: { scale: 'pow', exponent: 2 },
+            filters: {
+                subtree:        { on: true,  weight: 1, scale: { scale: 'pow', exponent: 1 } },
+                importance:     { on: false, weight: 1, scale: { scale: 'pow', exponent: 1 } },
+                relatedness:    { on: false, weight: 1 },
+                centerDistance: { on: true,  weight: 2 },
             },
-            rings:          null,
-            spacing:        null,
-            pinned:         null,
+            combine:        'product',
+            spacing:        { on: false, em: 2 },
+            quotas: {
+                root:           { max: 1,  show: 'ifVisible' },
+                highlighted:    { max: 0,  show: 'ifVisible' },
+                selected:       { max: 0,  show: 'ifVisible' },
+                pinned:         { max: 5,  show: 'ifVisible', nodes: null },
+                path:           { max: 0,  show: 'ifVisible' },
+                focus:          { max: 0,  r: .35 },
+                // one ring, the whole view (the members' defaults: label-areas.ts areaTypes)
+                areas:          { type: 'rings' } as LabelAreas,
+            },
         },
     },
     view: {
@@ -895,7 +969,8 @@ export const affects : { [pathPrefix:string]: Effect } = {
     // weights (precalc.cullBase, labelBase: data/weights.ts); the other terms per frame
     'filter.culling.terms':             'layout',
     'filter.culling.terms.relatedness': 'frame',
-    'filter.labels.terms.subtree':      'layout',
+    'filter.labels.filters.subtree':    'layout',
+    'filter.labels.combine':            'layout',     // (an own function gets the subtree filter's plain value: precalc.labelBase again)
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'layers':                     'layers',
     'draw':                       'frame',

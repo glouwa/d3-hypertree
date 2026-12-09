@@ -73,8 +73,9 @@
             stroke: none;
         }
 
-        // the label of the highlighted node (markHoveredLabel): an opaque box with a border
-        // of always one screen pixel (whatever the zoom and the label's scale)
+        // a label with a box (the label layer's style.box; by default the highlighted
+        // node's): an opaque box with a border of always one screen pixel (whatever the
+        // zoom and the label's scale)
         .caption-hover {
             pointer-events: none;
             stroke-width: 1px;

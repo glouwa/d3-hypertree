@@ -1,4 +1,4 @@
-// The terms of the culling and the label choice (filter.culling.terms, filter.labels.terms;
+// The terms of the culling and the scales of the label filters (filter.culling.terms, filter.labels.filters;
 // config/schema.ts Term, docs/dev/filter/FILTER-CONCEPT.md §4): a term is a scale description of
 // the slot's value, a function of the value, or null (off). The product of the terms that
 // are on is the weight the culling compares with its threshold (the subtree weight, the

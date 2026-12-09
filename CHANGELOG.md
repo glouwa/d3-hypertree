@@ -61,10 +61,30 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - Layer `highlight-marker` option `update`: `'settled'` hides the marker while the view
   moves; when it rests the marker moves on to the highlighted node (cheaper on phones);
   default `'live'`.
-- `filter.labels.spacing` (experimental): a least distance between labels in em of their font,
-  so a dense part of the tree does not take all of them.
-- Layer `labels-force` option `selectionLabels`: the selected nodes' labels first in
-  `maxLabels`, drawn like the highlighted label, in the selection's color.
+- `filter.labels.spacing` (experimental, `{ on, em }`): a least distance between labels in em
+  of their font, so a dense part of the tree does not take all of them.
+- **One label choice for every label layer**, `filter.labels`:
+  - `quotas` say where labels are and how many: `root`, `highlighted`, `selected`, `pinned`
+    (with `nodes`, the application's function), `path` (the highlight path), `focus` (the
+    middle of the view) and `areas` (the rest by score: `rings` of the radius or `sectors` of
+    the direction, each with its own max; `unusedTo` gives the places one area leaves to
+    another; `registerLabelAreas` adds geometries). Their sum is the most labels a frame
+    shows; `max: 0` switches a quota off; `show: 'evenIfNotVisible'` keeps the label inside
+    the view.
+  - `filters` (`subtree`, `importance`, `relatedness`, `centerDistance`, each `{ on, weight }`)
+    and `combine` (`'product'` or a function) give the score.
+  - Replaces the label layers' `maxLabels`, `rootLabel`, `rootLabelHighlight`,
+    `highlightLabel`, `highlightPathLabels`, `highlightPathMax`, `selectionLabels` and
+    `filter.labels.terms`, `rings`, `pinned`.
+- **One label layer** `labels`; its option `type` chooses the placement: `'labels-fixed'`
+  (beside the node, default), `'labels-force'` or `'labels-placed'`. The default stack has no
+  layers `labels-force` and `labels-placed` any more.
+- The label layer's option `style` (`fill`, `box`, `boxStroke`, `fullSize`, `className`),
+  each a constant or a function of the node: e.g. a box behind the root's and the selected
+  nodes' labels. Boxed labels get the class `caption-boxed` and are drawn above the others.
+- Exports `chooseLabels`, `labelScore`, `labelScorer`, `keptInView`, `registerLabelAreas`,
+  `defaultLabelStyle`, `layerTypeName`; `labelsFor`, `labelsWithHover`, `labelWeight`,
+  `labelPriority`, `DEFAULT_MAX_LABELS` are gone.
 - `interaction.inertia` (experimental) and the preset `inertia`: a fast drag or pinch goes on
   after the release and brakes softly, as on a map; a press stops it. The wheel is unchanged.
 - `filter.culling.minAngle`: siblings at a smaller angle from their parent than this
@@ -93,14 +113,14 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   so are the placed labels' distance from their node, the free space between them and the speed
   at which a label glides to another place (`labels-force`, `labels-placed`).
 - The filters' weights are **terms**: `filter.weights` defines the values (`subtree`,
-  `importance`, `relatedness`), `filter.culling.terms` and `filter.labels.terms` say with
+  `importance`, `relatedness`), `filter.culling.terms` and `filter.labels.filters` say with
   which scale each one enters (a scale description such as `{ scale: 'pow', exponent: 2 }`
   or `{ scale: 'symlog' }`, a function, or `null`); the product of the terms is the weight
   the culling compares and the priority the labels are ranked by. Replaces
   `filter.culling.weightFilter.weight` (now `weights.subtree`), `filter.labels.score` (now
-  `weights.importance` with the term `labels.terms.importance`), `filter.labels.centerDistance`
-  (now the term `labels.terms.centerDistance`) and `filter.relatedness` (now
-  `weights.relatedness` with the terms `relatedness` of the culling and the labels).
+  `weights.importance` with the filter `labels.filters.importance`), `filter.labels.centerDistance`
+  (now the filter `labels.filters.centerDistance`) and `filter.relatedness` (now
+  `weights.relatedness` with the term and filter `relatedness` of the culling and the labels).
 - `filter.culling.count` (was `weightFilter`) holds only the count controller
   (`visibleNodes`, `alpha`); `null` switches the culling by weight off while the weights
   stay (the labels, the angle culling and the link widths keep them).
@@ -113,7 +133,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   - Fields of your own in `n.precalc` are set by name, the same ones in the same order for
     every node.
   - A change of `filter.culling.terms.subtree` / `importance` or
-    `filter.labels.terms.subtree` at runtime lays the tree out again.
+    `filter.labels.filters.subtree` / `combine` at runtime lays the tree out again.
   - `cache.angleCulled` counts the siblings `filter.culling.minAngle` hid, no longer the
     nodes of their subtrees.
   - `n.layout.zp` is gone (use `n.layout.z`), and in the disk view `n.cachep.θ` is not
@@ -138,8 +158,8 @@ to one, and one word per thing:
   `data.iconmap` → `icons`; `highlight-marker.duration` → `transition`
 - every layer's `invisible` → `hidden`
 - *hover* → *highlight*: the node state `n.highlighted` (was `hovered`), the CSS classes
-  `.highlighted` and `.highlighted-path`, the layer options `highlight` (was `hover`),
-  `highlightLabel`, `highlightPathLabels`, `highlightPathMax`, `highlightTransition`; the
+  `.highlighted` and `.highlighted-path`, the layer option `highlight` (was `hover`; the
+  label options of the highlighted node are now `filter.labels.quotas`); the
   highlighted node may come from the center, not only from the mouse
 - the default layer `interaction-2` → `interaction`
 - `view.growth`: `'auto'` instead of `null` for the projection's own direction

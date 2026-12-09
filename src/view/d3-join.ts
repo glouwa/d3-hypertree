@@ -132,8 +132,8 @@ export class D3UpdatePattern
                 setAttr(rect, 'height', H)
                 setAttr(rect, 'transform', it.text.getAttribute('transform'))
                 setStyle(rect, 'fill', typeof it.b === 'string' ? it.b : null)
-                // before the text, and before the box of the highlighted label (rect.caption-hover,
-                // markHoveredLabel), which covers the background
+                // before the text, and before the label's box (rect.caption-hover,
+                // layers/label-style.ts styleLabels), which covers the background
                 const prev = it.text.previousElementSibling
                 const before = prev && prev.classList.contains('caption-hover') ? prev : it.text
                 if (rect.nextSibling !== before) before.parentNode.insertBefore(rect, before)

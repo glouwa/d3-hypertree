@@ -82,7 +82,7 @@ export const GROUPS = [
 ]
 
 // the layers reported (in this order); others are added when they cost something
-export const LAYERS = ['cells', 'link-arcs', 'nodes', 'labels-force', 'labels-placed', 'labels', 'emojis', 'emoji-backgrounds', 'highlight-marker', 'path-arcs', 'symbols']
+export const LAYERS = ['cells', 'link-arcs', 'nodes', 'labels', 'emojis', 'emoji-backgrounds', 'highlight-marker', 'path-arcs', 'symbols']
 
 // the stack of the harness (test/config.js) as a URL parameter: own entries, presets
 const stack = (...entries) => 'stack=' + encodeURIComponent(JSON.stringify(entries))
@@ -105,9 +105,9 @@ export const FEATURES = {
     colors:           { query: stack(own('colors', { layers: { options: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })) },
     noCells:          { layers: { options: { cells: { hidden: true } } } },
     cellsHideOnDrag:  { layers: { options: { cells: { hideOnDrag: true } } } },
-    noLabels:         { layers: { options: { 'labels-force': { hidden: true }, 'labels-placed': { hidden: true }, labels: { hidden: true } } } },
-    labelsPlaced:     { layers: { options: { 'labels-force': { hidden: true }, 'labels-placed': { hidden: false, hideOnDrag: false } } } },
-    labelsPlain:      { layers: { options: { 'labels-force': { hidden: true }, labels: { hidden: false, hideOnDrag: false } } } },
+    noLabels:         { layers: { options: { labels: { hidden: true } } } },
+    labelsPlaced:     { layers: { options: { labels: { type: 'labels-placed' } } } },
+    labelsPlain:      { layers: { options: { labels: { type: 'labels-fixed' } } } },
     noHighlight:      { interaction: { highlight: { node: 'none' } } },
     noMarker:         { layers: { options: { 'highlight-marker': { hidden: true } } } },
     noKeepInView:     { navigation: { bounds: { keepTreeInView: false } } },

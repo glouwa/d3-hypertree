@@ -81,8 +81,8 @@ function captionMetrics(ht:MeasureHost, context:CanvasRenderingContext2D) : { fo
 }
 
 /**
- * Measures every label and emoji of the tree (precalc.labelslen, labels-forcelen,
- * labels-placedlen, emojislen). When the web font is not loaded yet, it is loaded and
+ * Measures every label and emoji of the tree (precalc.labelslen for the layer labels,
+ * emojislen for the layer emojis). When the web font is not loaded yet, it is loaded and
  * the labels are measured again and redrawn when it is there.
  */
 export function measureLabels(ht:MeasureHost) : void {
@@ -131,8 +131,6 @@ export function measureLabels(ht:MeasureHost) : void {
                 n.precalc[lenprop] = undefined
         })
     }
-    measure('label', 'labels-forcelen')
     measure('label', 'labelslen')
-    measure('label', 'labels-placedlen')
     measure('icon', 'emojislen')
 }

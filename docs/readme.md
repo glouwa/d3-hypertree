@@ -370,24 +370,24 @@ animating, for the frame rate).
 | `symbols`, `images` | ✓ | a symbol or `n.precalc.imageHref`, for the nodes that have one |
 | `emojis` | ✓ | `n.precalc.icon` |
 | `emoji-backgrounds` | | a background behind each emoji |
-| `labels` | ✓ | a label beside each node that gets one (`filter.labels`) |
-| `labels-force` | | labels kept apart by a force layout |
-| `labels-placed` | | labels placed without overlap |
+| `labels` | ✓ | a label for each node that gets one (`filter.labels`); its option `type`: `labels-fixed` beside the node (default), `labels-force` kept apart by a force layout, `labels-placed` placed without overlap |
 | `highlight-marker` | | a marker on the highlighted node |
 | `λ`, `(0,0)` | ✓ | the zoom circle and the center point |
 | `culling-r`, `mouse-r`, `focus-r`, `center-node` | | indicators of the filter and the view, for development |
 | `traces` | | the touches as polylines |
 
-A layer that is off by default is switched on with `hidden: false`. Use one label
-layer at a time:
+A layer that is off by default is switched on with `hidden: false`. Which nodes get a
+label is `filter.labels`; the layer only draws them, in the place its `type` chooses,
+looking as its `style` says (each member a constant or a function of the node):
 
 ```js
 layers: { options: {
     cells:          { hidden: false, fill: n=> n.data.color },
     'link-arcs':    { stroke: n=> n.selected ? 'orange' : undefined },
-    labels:         { hidden: true },
-    'labels-force': { hidden: false, hideOnDrag: true },
-} }
+    labels:         { type: 'labels-force', hideOnDrag: true,
+                      style: { box: n=> n.highlighted || !n.parent, fullSize: n=> !n.parent } },
+} },
+filter: { labels: { quotas: { highlighted: { max: 1 }, path: { max: 3 }, areas: { max: [20] } } } }
 ```
 
 `layers.stack` replaces the stack itself: a list of `{ type, name, options }`;
@@ -452,8 +452,8 @@ scale)` build such functions for single options.
 | layouts | `layoutTypes`, `registerLayout`, `createLayout`, the classes `Layout`, `BergeLayout`, `BuchheimLayout`, `SpiralLayout`, `UnitLinesLayout`, `UnitVectorsLayout`, `FunctionLayout` |
 | projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
-| layers | `layerTypes`, `defaultLayers`, `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
-| labels | `labelsFor`, `labelsWithHover`, `labelWeight`, `labelPriority`, `DEFAULT_MAX_LABELS`, `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
+| layers | `layerTypes`, `defaultLayers`, `layerTypeName(spec, options)` (the type a layer is made of: its option `type` over the stack's), `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
+| labels | `chooseLabels(ud)` (the labels of a frame, by `filter.labels.quotas`), `labelScore(ud, n)`, `labelScorer(ud)` (the score function of a frame), `keptInView(cache, n)`, `registerLabelAreas(name, type)` (an own geometry of `quotas.areas`; the type `LabelAreaType`), `defaultLabelStyle()` (the type `LabelStyle`), `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
 | types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction`, `TreeView` (`api.view()`), `ViewTarget` (what `api.goto` takes), `StartView` (`ht.startView()`) |
 
 This list is the whole public API: `src/index.ts` exports these names and nothing

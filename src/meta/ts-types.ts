@@ -33,12 +33,27 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "filter.culling.terms.relatedness": "Term",
         "filter.focus": "FocusOptions | null",
         "filter.labels": "LabelChoiceOptions",
-        "filter.labels.terms": "LabelTerms",
-        "filter.labels.terms.subtree": "Term",
-        "filter.labels.terms.importance": "Term",
-        "filter.labels.terms.relatedness": "Term",
-        "filter.labels.terms.centerDistance": "Term",
-        "filter.labels.rings": "LabelRings | null",
+        "filter.labels.filters": "LabelFilters",
+        "filter.labels.filters.subtree": "ScaledLabelFilter",
+        "filter.labels.filters.subtree.scale": "ScaleSpec | ((value:number)=> number)",
+        "filter.labels.filters.importance": "ScaledLabelFilter",
+        "filter.labels.filters.importance.scale": "ScaleSpec | ((value:number)=> number)",
+        "filter.labels.filters.relatedness": "LabelFilter",
+        "filter.labels.filters.centerDistance": "LabelFilter",
+        "filter.labels.combine": "'product' | LabelCombine",
+        "filter.labels.quotas": "LabelQuotas",
+        "filter.labels.quotas.root": "LabelQuota",
+        "filter.labels.quotas.root.show": "LabelShow",
+        "filter.labels.quotas.highlighted": "LabelQuota",
+        "filter.labels.quotas.highlighted.show": "LabelShow",
+        "filter.labels.quotas.selected": "LabelQuota",
+        "filter.labels.quotas.selected.show": "LabelShow",
+        "filter.labels.quotas.pinned": "PinnedQuota",
+        "filter.labels.quotas.pinned.show": "LabelShow",
+        "filter.labels.quotas.path": "LabelQuota",
+        "filter.labels.quotas.path.show": "LabelShow",
+        "filter.labels.quotas.focus": "FocusQuota",
+        "filter.labels.quotas.areas": "LabelAreas | null",
         "view": "ViewOptions",
         "view.projection.type": "ProjectionName | Projection",
         "view.growth": "Growth | 'auto'",
@@ -79,9 +94,9 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "stem": "StemLayerArgs",
         "symbols": "SymbolLayerArgs",
         "images": "ImageLayerArgs",
-        "labels": "LabelLayerArgs",
         "emojis": "LabelLayerArgs",
         "emoji-backgrounds": "EmojiBackgroundLayerArgs",
+        "labels-fixed": "LabelLayerArgs",
         "labels-force": "LabelForceLayerArgs",
         "labels-placed": "LabelPlacementLayerArgs",
         "traces": "TraceLayerArgs",
@@ -138,28 +153,32 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "plane": "Plane",
             "data": "LayerData"
         },
-        "labels": {
-            "plane": "Plane",
-            "data": "LayerData",
-            "kind": "LabelKind"
-        },
         "emojis": {
             "plane": "Plane",
             "data": "LayerData",
+            "style": "LabelStyle",
             "kind": "LabelKind"
         },
         "emoji-backgrounds": {
             "plane": "Plane",
             "data": "LayerData"
         },
+        "labels-fixed": {
+            "plane": "Plane",
+            "data": "LayerData",
+            "style": "LabelStyle",
+            "kind": "LabelKind"
+        },
         "labels-force": {
             "plane": "Plane",
             "data": "LayerData",
+            "style": "LabelStyle",
             "leaderLines": "LeaderLines"
         },
         "labels-placed": {
             "plane": "Plane",
             "data": "LayerData",
+            "style": "LabelStyle",
             "leaderLines": "LeaderLines"
         },
         "traces": {

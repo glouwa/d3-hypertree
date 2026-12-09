@@ -33,14 +33,25 @@ export const layerTypes : { [type:string]: LayerType } = {
     'stem':           StemLayer.type,
     'symbols':        SymbolLayer.type,
     'images':         ImageLayer.type,
-    'labels':         LabelLayer.text,
     'emojis':         LabelLayer.emoji,
     'emoji-backgrounds': EmojiBackgroundLayer.type,
+    // the label layer's types: how the labels are placed (the layer option type chooses one)
+    'labels-fixed':   LabelLayer.text,
     'labels-force':   LabelForceLayer.type,
     'labels-placed':  LabelPlacementLayer.type,
     'interaction':    InteractionLayer2.type,
     'traces':         TraceLayer.type,
     'highlight-marker': HighlightMarkerLayer.type,
+}
+
+/**
+ * The type that draws a layer: the option type of the layer (layers.options[name].type)
+ * when it names a layer type, else the type of its spec in the stack. So an overlay
+ * chooses a layer's type without replacing the stack (the label layer: its placement).
+ */
+export function layerTypeName(spec:LayerSpec, options:any) : string {
+    const t = options && options.type
+    return typeof t === 'string' && layerTypes[t] ? t : spec.type
 }
 
 /** The default layer stack, in drawing order (a fresh list on every call). */
@@ -69,9 +80,9 @@ export const defaultLayers = () : LayerSpec[] => [
     // a disk under every emoji (off by default)
     { type: 'emoji-backgrounds', name: 'emoji-backgrounds' },
     { type: 'emojis',     name: 'emojis' },
-    { type: 'labels',     name: 'labels' },
-    { type: 'labels-force',  name: 'labels-force' },
-    { type: 'labels-placed', name: 'labels-placed' },
+    // the labels the label choice gives (filter.labels); its option type: the placement
+    // ('labels-fixed' beside the node, 'labels-force', 'labels-placed')
+    { type: 'labels-fixed', name: 'labels' },
     // mouse, touch and wheel; a click calls interaction.click.action and onNodeClick
     { type: 'interaction', name: 'interaction' },
     { type: 'traces',     name: 'traces' },

@@ -50,11 +50,10 @@ export class TransformationCache
     spezialNodes:   N[]
     paths:          N[]
     weights:        N[]
-    // the labels (labels.ts): computed when a label layer asks, once per frame and limit
-    // (since 2026-12-02; before, `labels` was sorted on every frame)
-    labelRanking?:  LabelRanking             // the frame's candidates, the root apart, the others ranked once
-    labels?:        N[]                      // the labels of the default limit (DEFAULT_MAX_LABELS)
-    labelsByMax?:   { [max:number]: N[] }   // labels of layers with their own maxLabels
+    // the labels (labels.ts): computed when a label layer asks
+    labelRanking?:  LabelRanking             // the frame's candidates, ranked once when the choice needs the order
+    labels?:        N[]                      // the labels of the last choice (chooseLabels; undefined: none asked in this frame)
+    labelsInView?:  Set<N>                   // of those the ones the label layer keeps inside the view (a quota's show 'evenIfNotVisible'; undefined: none)
     emojis:         N[]
     images:         N[]
     // the kept nodes by what they are (n.flags), filled as the filter accepts them (culling.ts
