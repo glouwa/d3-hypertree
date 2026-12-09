@@ -207,8 +207,8 @@ const ht = new hyt.Hypertree({ parent }, model)
 ht.api.startAfter(ht.initPromise.then(() => ht.api.prepareImages()).then(() => hideLoadingScreen()))
 ```
 
-`ht.api.prepareImages(onProgress)` makes the bitmaps the emojis are drawn with (layers
-with `asImage`) for every node, before they come into view; `onProgress(f)` with f from
+`ht.api.prepareImages(onProgress)` makes the bitmaps the emojis are drawn with (and
+a text label layer with `asImage`) for every node, before they come into view; `onProgress(f)` with f from
 0 to 1, the promise resolves when they are there. Without it each bitmap is made the
 first time its emoji shows up, inside a frame (on a slow phone a stop of up to 100 ms
 while dragging). With `view.renderer: 'webgl'` it also makes their textures (decoded and
@@ -380,7 +380,7 @@ animating, for the frame rate).
 | `stem-arc` | ✓ | the root's stem to the rim |
 | `nodes` | ✓ | a disk per node (`show`: which nodes) |
 | `symbols`, `images` | ✓ | a symbol or `n.precalc.imageHref`, for the nodes that have one |
-| `emojis` | ✓ | `n.precalc.icon` |
+| `emojis` | ✓ | `n.precalc.icon`, centered on the node, each emoji drawn once as a bitmap |
 | `emoji-backgrounds` | | a background behind each emoji |
 | `labels` | ✓ | a label for each node that gets one (`filter.labels`); its option `type`: `labels-fixed` beside the node (default), `labels-force` kept apart by a force layout, `labels-placed` placed without overlap |
 | `highlight-marker` | | a marker on the highlighted node |

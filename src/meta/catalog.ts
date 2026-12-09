@@ -362,8 +362,6 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
     },
     // the label layer's types (LABELS below: what they share)
     'labels-fixed': {
-        kind:       { kind: 'enum', values: ['text', 'emoji'], internal: true, doc: 'What the layer draws.',
-                      valueDocs: { text: 'the labels beside their node', emoji: 'the emojis centered on it' } },
         offset:     { kind: 'function', returns: 'point', doc: 'The offset of the text from its node, in disk units at full size (default: beside the node, on the side away from the center).' },
         asImage:    { kind: 'boolean', doc: 'Every distinct text drawn once as a cached bitmap and reused: much faster with many labels (the browser does not lay out text in every frame), a little blurry when the browser zooms in.' },
     },
@@ -416,10 +414,10 @@ const LABELS : { [option:string]: OptionInfo } = {
                       className: { kind: 'function', returns: 'string', nullable: true, params: ['n: N'], doc: 'One more CSS class on the label\'s text.' } } },
 }
 for (const t of LABEL_TYPES) layerOptions[t] = Object.assign({}, LABELS, layerOptions[t])
-// the emojis: a layer of the fixed labels' class with kind 'emoji' (every icon is drawn: no label choice, no style)
-layerOptions.emojis = Object.fromEntries(['kind', 'offset', 'background', 'asImage'].map(k => [k, layerOptions['labels-fixed'][k]]))
-layerOptions.emojis.fill = { kind: 'function', returns: 'color', doc: 'The color of an emoji drawn as text (`undefined`: the theme\'s).' }
-// (only the emojis: a text label's size is draw.label.fontSize; until 2026-11-29 every label layer had a scale)
+// the emojis: their own layer class (emoji-layer.ts): every icon is drawn, no label choice, no style
+layerOptions.emojis = {
+    offset:     { kind: 'function', returns: 'point', doc: 'The offset of the emoji\'s middle from its node, in disk units at full size (default: none, centered on the node).' },
+}
 layerOptions.emojis.scale = { kind: 'function', returns: 'number', min: .2, max: 3, step: .05, doc: 'The emojis\' size (twice the label font) times this: a constant or a function of the node, bound to the data (default `1`; `infovis.emoji` by a value), times `draw.label.shrinkAtRim`.\n\nText labels have no factor of their own: their size is `draw.label.fontSize`, a CSS size or a function of the node.' }
 
 // the options of the node that also take a scale (docs/dev/config/SCALES.md), by what their output is

@@ -327,7 +327,7 @@ export class Hypertree
             return new Promise((ok, err)=> this.animateTo(ok, err, v.P, v.λ))
         },
         /**
-         * Makes the bitmaps the layers draw texts with (the emojis: option asImage) for
+         * Makes the bitmaps the layers draw texts with (the emojis; a text label layer with option asImage) for
          * every node of the tree, before they come into view. Made in a frame instead,
          * the first time a node shows up, one takes 100 to 400 ms on a slow phone and stops
          * a drag. E.g. behind a loading screen:

@@ -93,7 +93,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "stem": "StemLayerArgs",
         "symbols": "SymbolLayerArgs",
         "images": "ImageLayerArgs",
-        "emojis": "LabelLayerArgs",
+        "emojis": "EmojiLayerArgs",
         "emoji-backgrounds": "EmojiBackgroundLayerArgs",
         "labels-fixed": "LabelLayerArgs",
         "labels-force": "LabelForceLayerArgs",
@@ -154,9 +154,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         },
         "emojis": {
             "plane": "Plane",
-            "data": "LayerData",
-            "style": "LabelStyle",
-            "kind": "LabelKind"
+            "data": "LayerData"
         },
         "emoji-backgrounds": {
             "plane": "Plane",
@@ -165,8 +163,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "labels-fixed": {
             "plane": "Plane",
             "data": "LayerData",
-            "style": "LabelStyle",
-            "kind": "LabelKind"
+            "style": "LabelStyle"
         },
         "labels-force": {
             "plane": "Plane",

@@ -62,6 +62,7 @@ import * as node from './layers/node-layer'
 import * as img  from './layers/image-layer'
 import * as sym  from './layers/symbol-layer'
 import * as text from './layers/label-layer'
+import * as emo  from './layers/emoji-layer'
 import * as textf from './layers/label-force-layer'
 import * as textp from './layers/label-placement-layer'
 import * as bg   from './layers/background-layer'
@@ -83,6 +84,8 @@ export namespace layers
     export type SymbolLayerArgs      = sym.SymbolLayerArgs
     export const LabelLayer = text.LabelLayer
     export type LabelLayerArgs       = text.LabelLayerArgs
+    export const EmojiLayer = emo.EmojiLayer
+    export type EmojiLayerArgs       = emo.EmojiLayerArgs
     export const LabelForceLayer = textf.LabelForceLayer
     export type LabelForceLayerArgs  = textf.LabelForceLayerArgs
     export const LabelPlacementLayer = textp.LabelPlacementLayer

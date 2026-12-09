@@ -18,6 +18,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `lang.initBFS`), shown instead of the label while the node is highlighted (e.g. more lines,
   or for a node without a label its ancestor's name). It replaces
   `interaction.highlight.labelFallback`; the label layers no longer have an option `text`.
+- The `emojis` layer is a layer class of its own, `hyt.layers.EmojiLayer` (options
+  `EmojiLayerArgs`: `scale`, `offset`), always drawn as bitmaps: its options `asImage`,
+  `fill` and `background` are gone (no emojis as svg text). The label layer draws text only
+  and no longer has the option `kind`.
 - `layout.squeeze` (Bergé), a typed entry: more room for the small children of a node beside
   a big sibling, which in proportion to their size are squeezed into thin slivers. Default
   `null`: none, as before. The type says with what: `'angle'` gives them a wider part of the

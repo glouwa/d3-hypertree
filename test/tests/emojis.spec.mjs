@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
 
-// The emojis sit with their middle exactly on their node (as bitmaps and as text), and
+// The emojis (always bitmaps) sit with their middle exactly on their node, and
 // the layer emoji-backgrounds puts a disk with a border under each, centered the same
 // way and as large as the emoji.
 
@@ -15,20 +15,16 @@ const measure = (page, selector) => page.evaluate(sel => [...document.querySelec
     return { dx: r.x + r.width / 2 - node.x, dy: r.y + r.height / 2 - node.y, w: r.width, h: r.height, id: d.mergeId }
 }), selector)
 
-for (const asImage of [true, false]) {
-    test(`emojis ${asImage ? 'as bitmaps' : 'as text'}: the middle of each emoji on its node`, async ({ page }) => {
-        const errors = collectErrors(page)
-        const layers = S.layers({ emojis: { asImage } })
-        await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
-        const e = await measure(page, `[id="emojis"] > ${asImage ? 'image' : 'text'}`)
-        expect(e.length).toBeGreaterThan(20)
-        // text: the glyph's box is the font's, a little off the ink; the bitmap is the ink
-        const tol = asImage ? 1 : 2.5
-        const worst = e.reduce((a, b) => Math.hypot(b.dx, b.dy) > Math.hypot(a.dx, a.dy) ? b : a)
-        expect(Math.hypot(worst.dx, worst.dy), JSON.stringify(worst)).toBeLessThan(tol)
-        expectNoErrors(errors)
-    })
-}
+test('emojis: bitmaps, the middle of each emoji on its node', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}`)
+    const e = await measure(page, '[id="emojis"] > image')
+    expect(e.length).toBeGreaterThan(20)
+    expect(await page.locator('[id="emojis"] > text').count()).toBe(0)
+    const worst = e.reduce((a, b) => Math.hypot(b.dx, b.dy) > Math.hypot(a.dx, a.dy) ? b : a)
+    expect(Math.hypot(worst.dx, worst.dy), JSON.stringify(worst)).toBeLessThan(1)
+    expectNoErrors(errors)
+})
 
 test('emoji-backgrounds: a disk under each emoji, centered, a little larger than the emoji', async ({ page }) => {
     const errors = collectErrors(page)

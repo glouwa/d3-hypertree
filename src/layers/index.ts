@@ -16,6 +16,7 @@ import { StemLayer }            from './stem-layer'
 import { SymbolLayer }          from './symbol-layer'
 import { ImageLayer }           from './image-layer'
 import { LabelLayer }           from './label-layer'
+import { EmojiLayer }           from './emoji-layer'
 import { LabelForceLayer }      from './label-force-layer'
 import { LabelPlacementLayer }  from './label-placement-layer'
 import { EmojiBackgroundLayer } from './emoji-background-layer'
@@ -33,7 +34,7 @@ export const layerTypes : { [type:string]: LayerType } = {
     'stem':           StemLayer.type,
     'symbols':        SymbolLayer.type,
     'images':         ImageLayer.type,
-    'emojis':         LabelLayer.emoji,
+    'emojis':         EmojiLayer.type,
     'emoji-backgrounds': EmojiBackgroundLayer.type,
     // the label layer's types: how the labels are placed (the layer option type chooses one)
     'labels-fixed':   LabelLayer.text,

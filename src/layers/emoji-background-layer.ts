@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { sizeAt }          from './label-geometry'
-import { textImage, fontKey, TextImages, LINUX } from './label-layer'
+import { textImage, fontKey, TextImages, LINUX } from './text-image'
 import { attrs, setAttr } from '../view/dom-write'
 import { GLContext, widthOf } from '../webgl/draw'
 
