@@ -2,6 +2,7 @@ import { N }               from '../data/n'
 import { LayerContext }    from '../view/layer'
 import { setClass, setStyle } from '../view/dom-write'
 import { captionBox, labelWidth } from './label-measure'
+import { shownLabel, shownLabelLen } from './label-geometry'
 
 // How labels look (the label layers' option style): every member a constant or a function
 // of the node. The node says what it is (n.highlighted, n.selected, !n.parent for the
@@ -163,11 +164,11 @@ const boxes = new WeakMap<SVGTextElement, { key:string, x:number, y:number, widt
 function boxOf(text:SVGTextElement, layer?:{ name:string, view:LayerContext }) {
     const d = (text as any).__data__ as N
     const m = layer && captionBox(layer.view.hypertree)
-    // the width: the measured one of precalc.label, or another text (the layer's option text)
-    // measured on the canvas the same way (labelWidth)
+    // the width: the measured one of the text shownLabel gives (precalc.label or labelDetail),
+    // or another text measured on the canvas the same way (labelWidth)
     const own = (text as any).__labelText
     const w = !layer || !d || !d.precalc ? undefined
-        : own === d.precalc.label ? d.precalc[layer.name + 'len']
+        : own === shownLabel(d) ? shownLabelLen(d, layer.name + 'len')
         : typeof own === 'string' && own ? labelWidth(layer.view.hypertree, own) : undefined
     if (w && m) {
         const lines = text.childElementCount || 1

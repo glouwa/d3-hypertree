@@ -133,4 +133,10 @@ export function measureLabels(ht:MeasureHost) : void {
     }
     measure('label', 'labelslen')
     measure('icon', 'emojislen')
+    // a detail's width: measured when its node is highlighted (state/highlight.ts measureDetail),
+    // the highlighted one again now (another font, other texts)
+    ht.data.each(n=> {
+        const p = n.precalc
+        p.labelDetaillen = n.highlighted && p.labelDetail ? labelWidth(ht, p.labelDetail) : undefined
+    })
 }

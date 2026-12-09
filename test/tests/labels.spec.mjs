@@ -162,6 +162,32 @@ test('precalc.labelOnHover: only shown for the highlighted node and its path', a
     await expect.poll(async () => { const ids = await shown(page); return path.every(id => ids.includes(id)) }).toBe(true)
 })
 
+// precalc.labelDetail: the text the label layers draw while the node is highlighted; the
+// other labels, and the node once it is no longer highlighted, show precalc.label
+for (const type of ['labels-fixed', 'labels-force', 'labels-placed'])
+test(`precalc.labelDetail: drawn while the node is highlighted (${type})`, async ({ page }) => {
+    const filter = areas(50, { highlighted: { max: 1 } })
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(layerOpts(type))}&${S.filter(filter)}`)
+    await waitForStable(page)
+    const t = await screenOf(page, 'n.depth === 3')
+    await page.evaluate(id => {
+        harness.ht.data.each(n => { if (n.mergeId === id) n.precalc.labelDetail = n.precalc.label + '\nsecond line' })
+    }, t.id)
+    const textOf = id => page.evaluate(id => {
+        const e = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && e.__data__.mergeId === id)
+        return e ? e.textContent : null
+    }, id)
+    const label = await page.evaluate(id => { let l; harness.ht.data.each(n => { if (n.mergeId === id) l = n.precalc.label }); return l }, t.id)
+    await hover(page, t)
+    // two lines (tspans): the text content joins them
+    await expect.poll(() => textOf(t.id)).toBe(label + 'second line')
+    expect(await page.evaluate(id => [...document.querySelectorAll('[id="labels"] text')]
+        .find(e => e.__data__ && e.__data__.mergeId === id).childElementCount, t.id)).toBe(2)
+    // the mouse elsewhere: the node is no longer highlighted, its label (if drawn) is precalc.label
+    await page.mouse.move(5, 5)
+    await expect.poll(async () => { const s = await textOf(t.id); return s === null || s === label }).toBe(true)
+})
+
 // quotas.root: the root's label on top of the others, also with labelOnHover and a full path
 test('quotas.root: the root has its label on top of the other quotas', async ({ page }) => {
     const filter = areas(0, { root: { max: 0 }, highlighted: { max: 1 }, path: { max: 1 } })

@@ -60,7 +60,7 @@ export class EmojiBackgroundLayer implements ILayer
     // the radius before the scale: half the larger side of the emoji's bitmap (the
     // emoji layer's, measured once per emoji), times padding
     private radius(group:Element, d:N, e = this.emojiArgs(), images?:TextImages) : number {
-        const text = e.text ? e.text(d) : d.precalc.icon
+        const text = d.precalc.icon
         const className = (e.className || 'caption') + (LINUX ? ' caption-icon' : '')
         const image = !text ? undefined : images ? images.get(group, className, text, true) : textImage(group, className, text, true)
         const half = image ? Math.max(image.w, image.h) / 2 : .025

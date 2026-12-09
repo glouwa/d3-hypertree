@@ -73,7 +73,6 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "interaction.highlight": "HighlightOptions",
         "interaction.highlight.node": "HighlightNode",
         "interaction.highlight.update": "HighlightUpdate",
-        "interaction.highlight.labelFallback": "LabelFallback",
         "interaction.selection": "SelectionOptions",
         "interaction.selection.mode": "SelectionMode",
         "interaction.hold": "HoldOptions",

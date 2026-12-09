@@ -197,41 +197,46 @@ test.describe('highlightUpdate "settled"', () => {
     })
 })
 
-test('highlightLabelFallback "ancestor": a node without a label shows its ancestor\'s, and gets its own back', async ({ page }) => {
-    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&labels=1&${S.interaction({ highlight: { labelFallback: 'ancestor' } })}`)
-    const r = await page.evaluate(() => {
-        const ht = harness.ht
-        const leaf = ht.data.leaves()[3], other = ht.data.leaves()[20]
-        const parent = leaf.parent
-        leaf.precalc.label = ''
-        const lenKeys = Object.keys(parent.precalc).filter(k => k.endsWith('len') && k !== 'emojislen')
-        ht.highlighting.set(leaf)
-        const lent = { label: leaf.precalc.label, onHover: leaf.precalc.labelOnHover, widths: lenKeys.every(k => leaf.precalc[k] === parent.precalc[k]) }
-        ht.highlighting.set(other)
-        return { parent: parent.precalc.label, lent, back: leaf.precalc.label, otherOwn: other.precalc.label !== parent.precalc.label }
-    })
-    expect(r.lent).toEqual({ label: r.parent, onHover: true, widths: true })
-    expect(r.back).toBe('')
-    expect(r.otherOwn).toBe(true)
-})
-
-test('highlightLabelFallback as a function: its own text, measured, and the label given back', async ({ page }) => {
+// precalc.labelDetail: a node without a label of its own shows its detail (here its parent's
+// label) while it is highlighted, with the detail's width measured once; its label stays
+// empty, and it is no label candidate otherwise
+test('precalc.labelDetail: a node without a label shows its detail while highlighted, measured, label untouched', async ({ page }) => {
     await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&labels=1`)
     const r = await page.evaluate(() => {
         const ht = harness.ht
-        ht.configure({ interaction: { highlight: { labelFallback: (n, a)=> `${a.precalc.label} / ${n.children ? n.children.length : 0} more and more` } } })
         const leaf = ht.data.leaves()[3], parent = leaf.parent, other = ht.data.leaves()[20]
         leaf.precalc.label = ''
-        // (the label layers' measured widths; a key no layer measured stays empty)
-        const lenKeys = Object.keys(parent.precalc).filter(k => k.endsWith('len') && k !== 'emojislen' && parent.precalc[k] != null)
+        leaf.precalc.labelDetail = parent.precalc.label + ' / more and more'
+        ht.api.refreshNodeFlags(leaf)
         ht.highlighting.set(leaf)
-        const lent = { label: leaf.precalc.label, onHover: leaf.precalc.labelOnHover,
-                       wider: lenKeys.length > 0 && lenKeys.every(k => leaf.precalc[k] > parent.precalc[k]) }
+        const on = { label: leaf.precalc.label, width: leaf.precalc.labelDetaillen, parentWidth: parent.precalc.labelslen }
         ht.highlighting.set(other)
-        return { parent: parent.precalc.label, lent, back: leaf.precalc.label }
+        return { parent: parent.precalc.label, on, after: leaf.precalc.label, widthKept: leaf.precalc.labelDetaillen === on.width }
     })
-    expect(r.lent).toEqual({ label: `${r.parent} / 0 more and more`, onHover: true, wider: true })
-    expect(r.back).toBe('')
+    expect(r.on.label).toBe('')
+    expect(r.on.width).toBeGreaterThan(r.on.parentWidth)           // the longer text, measured
+    expect(r.after).toBe('')
+    expect(r.widthKept).toBe(true)                                 // measured once
+})
+
+// drawn: the highlighted node's detail is the label the layer shows; another node highlighted, none
+test('precalc.labelDetail: drawn for the highlighted node without a label, not for the others', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&labels=1&${S.layers({ labels: { type: 'labels-fixed', hidden: false } })}&${S.filter({ labels: { quotas: { highlighted: { max: 1 } } } })}`)
+    const drawn = id => page.evaluate(id => {
+        const e = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && e.__data__.mergeId === id)
+        return e ? e.textContent : null
+    }, id)
+    const ids = await page.evaluate(() => {
+        const ht = harness.ht, leaf = ht.data.leaves()[3], other = ht.data.leaves()[20]
+        leaf.precalc.label = ''
+        leaf.precalc.labelDetail = 'the detail'
+        ht.api.refreshNodeFlags(leaf)
+        ht.highlighting.set(leaf)
+        return { leaf: leaf.mergeId, other: other.mergeId }
+    })
+    await expect.poll(() => drawn(ids.leaf)).toBe('the detail')
+    await page.evaluate(id => { const ht = harness.ht; ht.highlighting.set(ht.data.leaves()[20]) })
+    await expect.poll(() => drawn(ids.leaf)).toBe(null)
 })
 
 test.describe('layer highlight-marker', () => {

@@ -1,3 +1,4 @@
+import { shownLabelLen } from '../layers/label-geometry'
 import { compositing } from './planes'
 import { N } from '../data/n'
 import { ILayer } from './layer'
@@ -112,7 +113,7 @@ export class D3UpdatePattern
         const box = captionBox(hypertree) || { center: -pad.tb / 2, line: 0 }
         const items:{ d:N, text:SVGTextElement, b:any, w:number }[] = []
         svgRootHere.selectAll('text').each(function(d:N) {
-            const w = d.precalc[layername + 'len'] || 0
+            const w = shownLabelLen(d, layername + 'len') || 0
             const b = typeof background === 'function' ? background(d) : background
             if (w && b) items.push({ d, text: <SVGTextElement><unknown>this, b, w })
         })

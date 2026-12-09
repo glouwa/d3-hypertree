@@ -94,9 +94,9 @@ export const labelFont = (ctx:LayerContext) : number => labelHeight(ctx) / ctx.m
  * labels' font in disk units (labelFont); without it a fixed one (.04).
  */
 export var bboxCenter = (d:N, cacheId = 'labelslen', font?:number)=> {
-    var w = d.precalc[cacheId]
+    var w = shownLabelLen(d, cacheId)
     var h = BOX_H * (font || NO_FONT)
-    console.assert(w)
+    console.assert(!!w)
     return { re:-w/2, im:h/3 }
 }
 
@@ -105,10 +105,10 @@ export var bboxCenter = (d:N, cacheId = 'labelslen', font?:number)=> {
  * font: the labels' font in disk units (labelFont); without it a fixed one (.04).
  */
 export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined, font?:number)=> {
-    var w = d.precalc[cacheId]
+    var w = shownLabelLen(d, cacheId)
     const em = font || NO_FONT
     var h = BOX_H * em
-    console.assert(w)
+    console.assert(!!w)
     // (the angle of the node in the view from its position: n.cachep has no θ in the disk since 2026-12-05)
     const θ = θn ? θn.θ : Math.atan2(d.cache.im, d.cache.re)
     const result = {
@@ -140,10 +140,27 @@ export function rimness(n:N, projection:Projection) : number {
     return smoothstep(.3, .85, projection.rim(n.cache))
 }
 
+/**
+ * The text a label layer draws for n: precalc.labelDetail while n is highlighted (if set),
+ * else precalc.label. Both are set on the node; the layers only read them.
+ */
+export function shownLabel(n:N) : string {
+    const p = n.precalc
+    return n.highlighted && p.labelDetail ? p.labelDetail : p.label
+}
+/**
+ * The width of the text shownLabel gives: labelDetaillen for the detail, else the layer's
+ * measured width of precalc.label (lenKey: the layer's name + 'len').
+ */
+export function shownLabelLen(n:N, lenKey:string) : number {
+    const p = n.precalc
+    return n.highlighted && p.labelDetail ? p.labelDetaillen : p[lenKey]
+}
+
 /** The box of a label: width from the measured text, height from the caption height. */
 export function labelSize(n:N, lenprop:string, labelHeight:number, k:number) : { w:number, h:number } {
-    const lines = String(n.precalc.label || '').split('\n').length
-    return { w: (n.precalc[lenprop] || 0) * k, h: labelHeight * lines * k }
+    const lines = String(shownLabel(n) || '').split('\n').length
+    return { w: (shownLabelLen(n, lenprop) || 0) * k, h: labelHeight * lines * k }
 }
 
 /** The center of a box at distance `gap` from the node in direction u (box edge to node). */

@@ -5,7 +5,7 @@ import { LabelLayerBaseArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, setAttr } from '../view/dom-write'
 import { chooseLabels, keptInView } from '../filter/labels'
-import { sizeAt, labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, labelHeight, placeRootLabel } from './label-geometry'
+import { sizeAt, labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, labelHeight, placeRootLabel, shownLabel, shownLabelLen } from './label-geometry'
 import { captionFactor }   from './caption-px'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
 import { GLContext }       from '../webgl/draw'
@@ -54,7 +54,6 @@ export class LabelLayer implements ILayer
             className:  'caption',
             kind:       'text',
             data:       ()=> chooseLabels(ctx.unitdisk),
-            text:       (d:N)=> d.precalc.label,
             offset:      (d:N)=> labelOffset(ctx, d, 'labelslen'),
             background: false,
             style:      defaultLabelStyle(),
@@ -71,7 +70,6 @@ export class LabelLayer implements ILayer
             className:  'caption',
             kind:       'emoji',
             data:       'emojis',
-            text:       (d:N)=> d.precalc.icon,
             // the middle of the emoji on the node (the bitmap and the text are centered;
             // until v2 the box offset bboxCenter, which missed the emoji's double size)
             offset:      ()=> ({ re: 0, im: 0 }),
@@ -122,7 +120,7 @@ export class LabelLayer implements ILayer
         // the class as the layer draws it (setImage: caption-icon for an emoji on Linux)
         const linux = navigator.platform.includes('inux'), byClass = new Map<string, string[]>()
         for (const d of nodes) {
-            const text = this.args.text(d)
+            const text = this.textOf(d)
             if (!text) continue
             const c = this.args.className + (linux && this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : '')
             if (!byClass.has(c)) byClass.set(c, [])
@@ -140,6 +138,10 @@ export class LabelLayer implements ILayer
         return [...hrefs]
     }
 
+    // the text of d: the emoji (precalc.icon) or the label (precalc.label, precalc.labelDetail
+    // while highlighted: shownLabel); both set on the node
+    private textOf(d:N) : string { return this.args.kind === 'emoji' ? d.precalc.icon : shownLabel(d) }
+
     // a text label's look (option style); an emoji drawn as text: its option fill, a box while highlighted
     private look(d:N) : LabelLook {
         return this.args.kind === 'emoji' ? emojiLook(this, d) : labelLook(this.args.style, d)
@@ -155,7 +157,7 @@ export class LabelLayer implements ILayer
                 : this.look(d).fullSize ? labelFullSize(this.view, d) : labelSizeAt(this.view, d)
         const p = { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
         if (!emoji && keptInView(this.view.cache, d)) {
-            const w = (d.precalc[this.name + 'len'] || 0) * k, h = labelHeight(this.view) * k
+            const w = (shownLabelLen(d, this.name + 'len') || 0) * k, h = labelHeight(this.view) * k
             const c = { x: p.x + w / 2, y: p.y - h * .3 }
             intoView(this.view, c, w, h)
             p.x = c.x - w / 2
@@ -179,7 +181,7 @@ export class LabelLayer implements ILayer
         const images = this.images
         images.begin(g)
         this.items().forEach((d:N, i:number, v:N[])=> {
-            const image = images.get(g, d.precalc.icon ? iconClass : className, this.args.text(d), emoji)
+            const image = images.get(g, d.precalc.icon ? iconClass : className, this.textOf(d), emoji)
             if (!image) return
             const p = this.place(d, i, v)
             b.sprite(image.href, p.x + p.k * image.x, p.y + p.k * image.y, p.k * image.w, p.k * image.h)
@@ -202,7 +204,7 @@ export class LabelLayer implements ILayer
             const linux = navigator.platform.includes('inux')
             // the bitmap and its size for the svg's font now (fontKey); again when it changed
             const setImage = (el:any, d:N, font:string)=> {
-                const image = textImage(el.parentNode, className + (linux && $this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : ''), $this.args.text(d), $this.args.kind === 'emoji')
+                const image = textImage(el.parentNode, className + (linux && $this.args.kind === 'emoji' && d.precalc.icon ? ' caption-icon' : ''), $this.textOf(d), $this.args.kind === 'emoji')
                 if (!image) return
                 el.__font = font
                 setAttr(el, 'href', image.href)
@@ -243,7 +245,7 @@ export class LabelLayer implements ILayer
                                     // emojis as text: centered on the node
                                     .attr("text-anchor",       text ? null : 'middle')
                                     .attr("dominant-baseline", text ? null : 'central')
-                                    .call(s=> setLabelText(s, this.args.text)),
+                                    .call(s=> setLabelText(s, d=> this.textOf(d))),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             // a text label's color, classes and box: its look (styleLabels); an emoji's
             // color: the option fill
@@ -252,6 +254,7 @@ export class LabelLayer implements ILayer
                                     })
                                     .call(styleLabels, this, lookOf),
             updateTransform:   s=> attrs(s, "transform", offset)
+                                    .call(s=> setLabelText(s, d=> this.textOf(d)))
                                     .call(styleLabels, this, lookOf)
         })
     }

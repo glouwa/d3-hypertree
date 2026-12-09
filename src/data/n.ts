@@ -19,6 +19,13 @@ export interface NodePrecalulations {
     weight:             number
     weightScale:        number    
     label:              string
+    // a second text of the node, shown instead of label while the node is highlighted (e.g.
+    // more lines, or a node without a label of its own: its ancestor's name). Set like label by
+    // the application (lang.initBFS), constant for the tree and the language; the label layers
+    // draw it (layers/label-geometry.ts shownLabel). labelDetaillen: its width, measured once
+    // when the node is highlighted (state/highlight.ts), reset when the labels are measured.
+    labelDetail?:       string
+    labelDetaillen?:    number
     labelOnHover?:      boolean     // no candidate of the label quotas pinned, focus and areas: its label only as the root's, the highlighted or a selected node's, or on the highlight path (filter.labels.quotas)
     labellen:           number
     
@@ -98,7 +105,7 @@ export function newPrecalc() : NodePrecalulations {
         layoutWeight: 0, angleWeight: undefined, angleShare: undefined, fanRun: undefined, linkFactor: undefined, linkStretch: 0,
         cullingWeight: 0, importanceMax: undefined, cullBase: 1, labelBase: 1,
         weight: undefined, weightScale: 0,
-        label: undefined, labelOnHover: undefined, labellen: undefined,
+        label: undefined, labelDetail: undefined, labelDetaillen: undefined, labelOnHover: undefined, labellen: undefined,
         icon: undefined, imageHref: undefined, clickable: false, cell: false,
         labelslen: undefined, emojislen: undefined,
     }

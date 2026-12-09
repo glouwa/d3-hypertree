@@ -5,7 +5,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, styles }           from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
-import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel } from './label-geometry'
+import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, keptInView } from '../filter/labels'
@@ -52,7 +52,6 @@ export class LabelForceLayer implements ILayer
             hideOnDrag:  true,
             className:   'caption caption-label',
             data:        ()=> chooseLabels(ctx.unitdisk),
-            text:        (d:N)=> d.precalc.label,
             background:  (n:N)=> !n.parent,
             style:       defaultLabelStyle(),
             leaderLines: 'auto',
@@ -228,7 +227,7 @@ export class LabelForceLayer implements ILayer
 
     private labellen(d)
     {
-        return d.precalc[this.lenKey]||0
+        return shownLabelLen(d, this.lenKey)||0
     }
 
     // leaderLines 'auto': when the label is farther from its node than at its rest place
@@ -259,12 +258,12 @@ export class LabelForceLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
-                                    .call(s=> setLabelText(s, this.args.text)),
+                                    .call(s=> setLabelText(s, shownLabel)),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) { setStyle(this, 'stroke-width', captionHalo(T.view, d)) })
                                     .call(styleLabels, T, lookOf),
             updateTransform:   s=> attrs(s, "transform", calctransform)
-                                    .call(s=> setLabelText(s, this.args.text))
+                                    .call(s=> setLabelText(s, shownLabel))
                                     .call(styleLabels, T, lookOf)
         })
 

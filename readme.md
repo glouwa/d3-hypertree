@@ -515,7 +515,6 @@ new hyt.Hypertree(
                 },
                 labels: {                                        // the one label layer; which nodes: filter.labels
                     type:              'labels-fixed' | 'labels-force' | 'labels-placed'   // how the labels are placed: beside their node (default), kept apart by a force layout, placed without overlap
-                    text:              (n:N)=> string            // default precalc.label; '\n' gives several lines
                     background:        (n:N)=> (boolean | color)
                     style: {                                     // each member a constant or (n:N)=> value; the node says what it is (n.highlighted, n.selected, !n.parent)
                         fill:          color                     // the text's color (default: a selection's color)
@@ -546,7 +545,6 @@ new hyt.Hypertree(
                 node:           'mousehover' | 'center' | 'none'
                 update:         'live' | 'settled'           // default 'live'; 'settled': when the view stands still
                 delay:          number                       // 'settled': ms of rest before it is set (default 0)
-                labelFallback:  'none' | 'ancestor' | (n, ancestor)=> text   // a node without a label: its nearest ancestor's, or a text of its own (highlight label only)
                 onChange:       (n:N)=> void                 // highlighted node changed (mouse or center); undefined when leaving
             }
             selection: {

@@ -115,6 +115,18 @@ lang: { initBFS: (ht, n)=> { n.precalc.label = n.data.name } },             // a
 `data.icons` (`{ name: emoji }`) and `lang.map` (`{ name: label }`) do the common
 cases without code.
 
+The label layers draw `n.precalc.label` (`\n` gives several lines). A node that should show
+another text while it is highlighted gets it in `n.precalc.labelDetail`, set in the same
+callback, e.g. for a node without a label of its own its ancestor's name (breadth first: the
+parent is done before its children):
+
+```js
+lang: { initBFS: (ht, n)=> {
+    n.precalc.label = n.data.name
+    n.precalc.labelDetail = n.data.name ? undefined : n.parent && (n.parent.precalc.label || n.parent.precalc.labelDetail)
+} },
+```
+
 ## <a name="configuration"></a> Configuration
 
 The configuration is a tree of options in nine groups: `data`, `lang`, `layout`,

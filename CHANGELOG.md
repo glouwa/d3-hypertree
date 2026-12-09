@@ -14,6 +14,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `n.precalc.labelDetail`: a second text of a node, set like `n.precalc.label` (in
+  `lang.initBFS`), shown instead of the label while the node is highlighted (e.g. more lines,
+  or for a node without a label its ancestor's name). It replaces
+  `interaction.highlight.labelFallback`; the label layers no longer have an option `text`.
 - `layout.squeeze` (Bergé), a typed entry: more room for the small children of a node beside
   a big sibling, which in proportion to their size are squeezed into thin slivers. Default
   `null`: none, as before. The type says with what: `'angle'` gives them a wider part of the
@@ -30,9 +34,6 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - `data.progress`: the initialization of a loaded tree reported step by step (`tree`,
   `weights`, `nodes`, `labels`, `zoom`, `done`; a language change: `labels`). With it set the
   tree yields to the browser between the steps, so a loading screen can show the progress.
-- `interaction.highlight.labelFallback` also takes a function `(n, ancestor)=> text`: the
-  highlight label of a node without a label of its own, e.g. its ancestor's name with a value
-  of the node itself.
 - Trees of any depth, zoomed in as far as one likes: the view is kept relative to a node near
   its middle, the origin (`ht.origin`), no longer to the root. Until now a tree was drawn
   wrong beyond about 20 link lengths from the root (at the zoom .3 some 30 levels).

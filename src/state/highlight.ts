@@ -5,14 +5,13 @@
 //   node            'mousehover' | 'center' | 'none'   where it comes from
 //   update          'live' | 'settled'                 when it is set
 //   delay           ms                                 rest before 'settled' sets it
-//   labelFallback   'none' | 'ancestor' | (n, a)=> text   a node without a label
 //
 // The sources offer a node: the mouse on every move (interaction-layer.ts), the center
 // node on every change, from inside the frame that found it (Hypertree.update.centernode).
 // 'live' sets it at once; 'settled' when the view stands still (no drag, pinch, wheel or
 // animation) and the offers have rested for highlight.delay ms.
 
-import { N, nodeFlags }   from '../data/n'
+import { N }              from '../data/n'
 import { HypertreeArgs }  from '../config/schema'
 import { HypertreeState } from './model-state'
 import * as selection     from './selection'
@@ -37,8 +36,6 @@ export class Highlight
     private candidate : N | undefined = undefined
     private candidateAt = 0
     private settling = false
-    // the node that shows its ancestor's label (highlight.labelFallback) and its own values
-    private lent : { n:N, saved:{ [key:string]: any } } | null = null
 
     constructor(private ht:HighlightHost) {}
 
@@ -87,14 +84,14 @@ export class Highlight
     }
 
     /**
-     * Highlights n: when it changes the label fallback and the callback
+     * Highlights n: when it changes the width of its detail (precalc.labelDetail) and the callback
      * highlight.onChange, then the highlight path (n.highlighted). redraw: a style frame.
      */
     set(n:N | undefined, redraw = true) {
         const h = this.ht.args.interaction.highlight
         if (n !== this.node) {
             this.node = n
-            this.lendLabel(n)
+            measureDetail(this.ht, n)
             if (h.onChange) h.onChange(n)
         }
         // unchanged: only if the highlight path went away (selectQuery clears the paths)
@@ -133,33 +130,12 @@ export class Highlight
         requestAnimationFrame(tick)
     }
 
-    // highlight.labelFallback 'ancestor': a highlighted node without a label shows the
-    // label of its nearest ancestor with one, with its measured widths (precalc.*len:
-    // the same text), and gives it back when the highlight moves on. It counts as a
-    // labelOnHover label: never a permanent one, only as the highlight label.
-    private lendLabel(n:N | undefined) {
-        if (this.lent) {
-            Object.assign(this.lent.n.precalc, this.lent.saved)
-            this.lent.n.flags = nodeFlags(this.lent.n)        // (its label is its own again)
-            this.lent = null
-        }
-        const fallback = this.ht.args.interaction.highlight.labelFallback
-        if (!n || !n.precalc || n.precalc.label || !fallback || fallback === 'none') return
-        let a = n.parent
-        while (a && !(a.precalc && a.precalc.label)) a = a.parent
-        if (!a) return
-        // a function gives the text (measured here); 'ancestor' the ancestor's with its widths
-        const text = typeof fallback === 'function' ? fallback(n, a) : a.precalc.label
-        if (!text) return
-        const own = text === a.precalc.label ? undefined : labelWidth(this.ht, text)
-        const widths = Object.keys(a.precalc).filter(k=> k.endsWith('len') && k !== 'emojislen')
-        const saved:{ [key:string]: any } = {}
-        for (const k of ['label', 'labelOnHover', ...widths]) saved[k] = n.precalc[k]
-        n.precalc.label = text
-        n.precalc.labelOnHover = true
-        // (only the layers that measured the ancestor's label)
-        for (const k of widths) n.precalc[k] = own !== undefined && a.precalc[k] != null ? own : a.precalc[k]
-        n.flags = nodeFlags(n)                              // (it has a label now, labelOnHover)
-        this.lent = { n, saved }
-    }
+
+}
+
+// the width of the node's detail (precalc.labelDetail) when it is highlighted: measured once,
+// until the labels are measured again (layers/label-measure.ts measureLabels resets it)
+function measureDetail(ht:HighlightHost, n:N | undefined) {
+    const p = n && n.precalc
+    if (p && p.labelDetail && p.labelDetaillen === undefined) p.labelDetaillen = labelWidth(<any>ht, p.labelDetail)
 }

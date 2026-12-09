@@ -6,7 +6,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, styles }           from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
-import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel } from './label-geometry'
+import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, labelScorer, keptInView } from '../filter/labels'
@@ -47,7 +47,6 @@ export class LabelPlacementLayer implements ILayer
             hideOnDrag:  false,
             className:   'caption caption-label',
             data:        ()=> chooseLabels(ctx.unitdisk),
-            text:        (d:N)=> d.precalc.label,
             background:  false,
             style:       defaultLabelStyle(),
             leaderLines: 'auto',
@@ -216,7 +215,7 @@ export class LabelPlacementLayer implements ILayer
         const lookOf = (d:N)=> this.look(d)
         const transform = (d:N)=> {
             const b = this.boxes.get(d), k = this.size(d) * this.transitions.growth(d)
-            const w = (d.precalc[this.name + 'len'] || 0) * k
+            const w = (shownLabelLen(d, this.name + 'len') || 0) * k
             return b ? ` translate(${b.x - w / 2} ${b.y}) scale(${k})` : ` translate(${d.cache.re} ${d.cache.im})`
         }
         this.d3updatePattern = new D3UpdatePattern({
@@ -226,7 +225,7 @@ export class LabelPlacementLayer implements ILayer
             name:              this.name,
             className:         this.args.className,
             elementType:       'text',
-            create:            s=> s.call(s=> setLabelText(s, this.args.text)),
+            create:            s=> s.call(s=> setLabelText(s, shownLabel)),
             // (written only when changed, dom-write.ts)
             updateColor:       s=> {
                                     const view = this.view
@@ -234,7 +233,7 @@ export class LabelPlacementLayer implements ILayer
                                     .call(styleLabels, this, lookOf)
                                 },
             updateTransform:   s=> attrs(s, "transform", transform)
-                                    .call(s=> setLabelText(s, this.args.text))
+                                    .call(s=> setLabelText(s, shownLabel))
                                     .call(styleLabels, this, lookOf)
         })
         const lineEnd = (d:N)=> {

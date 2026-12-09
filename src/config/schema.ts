@@ -46,7 +46,6 @@ export type RelatednessReference = 'center' | 'middle' | 'majority'     // filte
 export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.label.shrinkAtRim
 export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
 export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
-export type LabelFallback    = 'none' | 'ancestor' | ((n:N, ancestor:N)=> string)   // interaction.highlight.labelFallback
 export type SelectionMode    = 'none' | 'single' | 'multi'              // interaction.selection.mode
 
 /** A layer of the stack: its type (layerTypes), name, cache channel and options. */
@@ -646,7 +645,6 @@ export interface HighlightOptions {
     // a highlighted node without a label: 'ancestor' shows its nearest ancestor's label
     // (only as the highlight label), 'none' no label; a function (n, ancestor)=> text
     // gives the text itself (measured like the labels; '' none)
-    labelFallback:  LabelFallback
     // the highlighted node changed (mouse or center; undefined when leaving the tree)
     onChange:       (n:N)=> void
 }
@@ -877,7 +875,6 @@ export const coreDefaults = () : HypertreeArgs => ({
             node:           'mousehover',
             update:         'live',
             delay:          0,
-            labelFallback:  'none',
             onChange:       (n:N)=> {},
         },
         selection: {

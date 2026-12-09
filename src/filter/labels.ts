@@ -6,6 +6,7 @@ import { relatednessFactor }        from './culling'
 import { termFunction }             from './terms'
 import { areaTypes }                from './label-areas'
 import { diskPos }                  from '../geometry/cayley'
+import { shownLabel }               from '../layers/label-geometry'
 
 // The parts of the frame after the culling: the voronoi cells and the label choice.
 //
@@ -163,7 +164,7 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     const visible = (n:N)=> n.shownAt === frameNo && !n.outOfView
     const always = (line:LabelQuota)=> line.show === 'evenIfNotVisible'
     // (not visible but positioned by the frame: the root, or kept by the filter and out of view)
-    const eligible = (n:N, line:LabelQuota)=> !!n.precalc.label
+    const eligible = (n:N, line:LabelQuota)=> !!shownLabel(n)
         && (visible(n) || (always(line) && (!n.parent || n.shownAt === frameNo)))
     const taken = new Set<N>()
 

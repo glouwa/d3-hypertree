@@ -1,7 +1,6 @@
 // The options several layer types share, as base interfaces of their *LayerArgs: the
 // option paths stay the same (layers.options[name].<option>), the types and
 // their docs live once. The defaults stay with each layer class (static defaults).
-import { N }            from '../data/n'
 import { ILayerArgs }   from '../view/layer'
 import { StateDisplay } from './state-display'
 import type { LabelStyle } from './label-style'
@@ -18,7 +17,8 @@ export interface LabelLayerBaseArgs extends ILayerArgs
 {
     type?:            string    // the layer type that draws the layer, i.e. the placement: 'labels-fixed', 'labels-force' or 'labels-placed' (layers/index.ts layerTypeName)
     className?:       string
-    text?:            (d:N)=> string
+    // (the text: precalc.label, or precalc.labelDetail while highlighted, set on the node;
+    // label-geometry.ts shownLabel. No layer option.)
     background?:      any       // falsy, true (every label, CSS color) or a function of the node: falsy, true or a color
     // how the labels look (label-style.ts): the text's color, a box, its border, full size
     // at the rim, a class; each a constant or a function of the node
