@@ -6,8 +6,8 @@
 // compare.mjs) and markdown (for reading):
 //
 //   npm run perf                    -> last-run.md/.json     (2 iterations)
-//   npm run perf:commit             -> last-commit.md/.json  (3 iterations; clean working tree; the post-commit hook runs it)
-//   npm run perf:push               -> last-push.md/.json    (3 iterations; clean; the pre-push hook runs it)
+//   npm run perf:commit             -> last-commit.md/.json  (3 iterations; clean working tree; by hand)
+//   npm run perf:push               -> last-push.md/.json    (3 iterations; clean; by hand)
 //   npm run perf:longterm           -> longterm.md/.json     (10 iterations; clean; only on an explicit request:
 //                                      it replaces the long-term reference)
 //   --write longterm-compare        -> longterm-compare.md/.json (10 iterations; also a dirty tree): a long run
@@ -57,7 +57,7 @@ if (kind !== 'run' && kind !== 'longterm-compare' && dirty && !has('force')) {
     process.exit(1)
 }
 
-// --- one measurement at a time on this machine (both suites, the hooks): a shared lock
+// --- one measurement at a time on this machine (both suites): a shared lock
 const LOCK = tmpdir() + '/hypertree-perf.lock'
 const locked = ()=> { try { const pid = Number(readFileSync(LOCK, 'utf8')); process.kill(pid, 0); return pid !== process.pid } catch { try { unlinkSync(LOCK) } catch {} return false } }
 for (let waited = 0; locked(); waited += 10) {

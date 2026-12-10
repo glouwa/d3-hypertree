@@ -40,7 +40,6 @@
     "perf:longterm": "node test/perf/run.mjs --write longterm",
     "perf:longterm-compare": "node test/perf/run.mjs --write longterm-compare",
     "perf:scalability": "node test/perf/scalability.mjs",
-    "hooks": "git config core.hooksPath .githooks",
     "perf:compare": "node test/perf/compare.mjs"
   },
   "dependencies": {
