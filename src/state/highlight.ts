@@ -85,7 +85,8 @@ export class Highlight
 
     /**
      * Highlights n: when it changes the width of its detail (precalc.labelDetail) and the callback
-     * highlight.onChange, then the highlight path (n.highlighted). redraw: a style frame.
+     * highlight.onChange, then the highlight path (n.highlighted). redraw: a style frame at the
+     * next animation frame (the frame scheduler: several changes in one browser frame draw once).
      */
     set(n:N | undefined, redraw = true) {
         const h = this.ht.args.interaction.highlight
@@ -98,7 +99,7 @@ export class Highlight
         else if (!n || this.ht.state.pathes.some(p=> p.type === 'HighlightPath' && p.head === n))
             return
         selection.setPathHead(this.ht, undefined, n)
-        if (redraw) this.ht.update.pathes()
+        if (redraw) this.ht.frames.request('style')
     }
 
     // after a change from inside a frame: while the view moves the next frame comes
