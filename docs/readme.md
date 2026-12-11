@@ -219,6 +219,17 @@ first show. Behind a loading screen:
 ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoadingScreen())
 ```
 
+The tree follows the size of its element (the label size, and the view box of a projection
+that fills its box): at most one frame per browser frame. `ht.api.suspendResize()` holds
+that until `ht.api.resumeResize()`, which follows the size once if it changed meanwhile;
+the browser scales the picture in between. For a resize the application drives itself,
+such as a splitter:
+
+```js
+split.onDragStart = () => ht.api.suspendResize()
+split.onDragEnd   = () => ht.api.resumeResize()
+```
+
 `configure` and `reconfigure` return what they had to do: `'data'`, `'layout'`,
 `'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'` or `'none'` (the strongest).
 
@@ -523,4 +534,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-07
+Created 2017-11-01 · Last edit 2026-12-11

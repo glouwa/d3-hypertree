@@ -14,6 +14,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `ht.api.suspendResize()` / `ht.api.resumeResize()`: the tree stops following its element's
+  size (e.g. while a splitter is dragged) and follows it once at the end. A resize draws at
+  most one frame per browser frame.
 - `n.precalc.labelDetail`: a second text of a node, set like `n.precalc.label` (in
   `lang.initBFS`), shown instead of the label while the node is highlighted (e.g. more lines,
   or for a node without a label its ancestor's name). It replaces
@@ -191,4 +194,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-07
+Created 2026-12-04 · Last edit 2026-12-11

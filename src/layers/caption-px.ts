@@ -28,7 +28,10 @@ export interface CaptionHost {
     view_:     { parent:HTMLElement, html?:HTMLElement }
     args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } } }
     state:     { labelHeight:number }
-    remeasureLabels: ()=> void                 // the labels measured again and a frame
+    remeasureLabels: (later?:boolean)=> void   // the labels measured again and a frame (later: asked of the scheduler)
+    frames:    { beforeFrame(task:()=> void): void }
+    resizeHeld?:     ()=> boolean              // api.suspendResize: true while held (noted)
+    captionResized?: (()=> void) | null        // watchCaptionSize's report, for api.resumeResize
 }
 
 // per tree: the screen pixels of each CSS size met (resolved in the tree's element), the
@@ -107,9 +110,10 @@ export function captionFactor(ht:CaptionHost | undefined, n:N) : number {
  * Sizes the labels to draw.label.fontSize (nothing without an SVG yet). changed: the size
  * option itself changed (configure, reconfigure): the labels measured and drawn again even
  * when the base font stayed (a function with the same root size gives the other labels
- * new factors; until 2026-11-29 nothing was drawn then).
+ * new factors; until 2026-11-29 nothing was drawn then). later: the frame through the frame
+ * scheduler (watchCaptionSize, in an animation frame's task).
  */
-export function sizeCaptions(ht:CaptionHost, changed = false) : void {
+export function sizeCaptions(ht:CaptionHost, changed = false, later = false) : void {
     const html = ht.view_ && ht.view_.html
     const ud = html && <SVGGElement>html.querySelector('.unitDisc')
     const svg = ud && ud.ownerSVGElement
@@ -140,22 +144,21 @@ export function sizeCaptions(ht:CaptionHost, changed = false) : void {
     if (!changed && svg.style.fontSize === before && Math.abs(labelHeight - ht.state.labelHeight) < 1e-9) return
     // the label boxes follow (the labels are measured again, a frame)
     ht.state.labelHeight = labelHeight
-    ht.remeasureLabels()
+    ht.remeasureLabels(later)
 }
 
 /**
  * Sizes the labels again whenever the tree's element changes its size, or its lang,
  * class or style (a size in em, or a language whose labels the application sizes
- * otherwise); one per frame.
+ * otherwise); at most once per animation frame, through the frame scheduler: a frame the
+ * measuring draws covers the one a resize asked for. Held while api.suspendResize holds.
  */
 export function watchCaptionSize(ht:CaptionHost) : void {
     if (!ht.view_ || !ht.view_.parent) return
-    let pending = false
-    const again = ()=> {
-        if (pending) return
-        pending = true
-        requestAnimationFrame(()=> { pending = false; sizeCaptions(ht) })
-    }
+    const size = ()=> sizeCaptions(ht, false, true)
+    const report = ()=> ht.frames.beforeFrame(size)
+    const again = ()=> { if (!(ht.resizeHeld && ht.resizeHeld())) report() }
+    ht.captionResized = report
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(again).observe(ht.view_.parent)
     if (typeof MutationObserver !== 'undefined') new MutationObserver(again).observe(ht.view_.parent, { attributes: true, attributeFilter: ['lang', 'class', 'style'] })
 }

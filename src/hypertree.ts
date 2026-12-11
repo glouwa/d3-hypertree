@@ -347,7 +347,33 @@ export class Hypertree
             if (gl && hrefs.length) await gl.preload(hrefs, f=> { if (onProgress) onProgress(share + (1 - share) * f) })
             if (onProgress) onProgress(1)
         },
+        /**
+         * Holds the tree's following of its element's size (the viewBox, the label size, their
+         * frames) until resumeResize, e.g. while the application drags a splitter: the browser
+         * scales the picture meanwhile. Nothing is queued but the fact that a resize came.
+         */
+        suspendResize: ()=> { this.resizeSuspended = true },
+        /** Ends suspendResize: when the size changed meanwhile, the tree follows it once. */
+        resumeResize: ()=> {
+            if (!this.resizeSuspended) return
+            this.resizeSuspended = false
+            if (!this.resizePending) return
+            this.resizePending = false
+            // (the viewBox first, at once; the label size at the next animation frame reads it)
+            if (this.onResize) this.onResize()
+            if (this.captionResized) this.captionResized()
+        },
     }
+    // api.suspendResize: held, and whether a resize came meanwhile
+    private resizeSuspended = false
+    private resizePending = false
+    /** @internal a resize reported now: false, or true when it is held (and noted for resumeResize) */
+    public resizeHeld() : boolean {
+        if (this.resizeSuspended) this.resizePending = true
+        return this.resizeSuspended
+    }
+    /** @internal the label size watcher's report (layers/caption-px.ts watchCaptionSize) */
+    captionResized : (()=> void) | null = null
 
     /** @internal tree/configure.ts */
     public layerContext(model?:HypertreeArgs) : LayerContext { return configure.layerContext(this, model) }
@@ -397,10 +423,14 @@ export class Hypertree
 
     /**
      * The labels measured again and drawn (the effect 'labels'): after the label line
-     * height (ht.state.labelHeight) changed (layers/caption-px.ts sizeCaptions).
+     * height (ht.state.labelHeight) changed (layers/caption-px.ts sizeCaptions). later: the
+     * frame asked of the frame scheduler instead of drawn now (a resize: it may have asked
+     * for a transform frame in the same animation frame; one frame draws both).
      */
-    public remeasureLabels() : void {
-        this.applyEffects(['labels'])
+    public remeasureLabels(later = false) : void {
+        if (!later) { this.applyEffects(['labels']); return }
+        this.applyEffect('labels')
+        if (this.data) this.frames.request('data')
     }
 
     /**
@@ -506,13 +536,18 @@ export class Hypertree
         svg.setAttribute('viewBox', v.viewBox)
         if (this.projection.followsSize && !this.onResize) {
             this.onResize = ()=> {
-                if (!this.projection.followsSize || !this.view_.html) return
+                if (!this.projection.followsSize || !this.view_.html || this.resizeHeld()) return
                 const p = this.viewPosition()
                 const g = this.view_.html.querySelector('.unitdisk-nav > svg > .unitDisc')
                 if (g) g.setAttribute('transform', p)
+                // the canvas's matrix follows the viewBox (its own observer sees only a size
+                // change of the canvas, none when the resize was held)
+                const gl = this.unitdisk && this.unitdisk.layerStack && this.unitdisk.layerStack.gl
+                if (gl) gl.viewChanged()
                 // a projection whose map depends on the box (the rectangle's aspect
-                // ratio): the positions follow in a frame
-                if (this.data && !this.isInitializing) this.update.transformation()
+                // ratio): the positions follow in a frame, through the frame scheduler (the
+                // window and both observed boxes report the same resize: one frame)
+                if (this.data && !this.isInitializing) this.frames.request('transform')
             }
             window.addEventListener('resize', this.onResize)
             // the element changes size without the window too (a splitter: the tree

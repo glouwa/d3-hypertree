@@ -146,6 +146,35 @@ test('webgl: the rectangle (Schwarz–Christoffel) and a turned view draw too', 
     expectNoErrors(errors)
 })
 
+// api.suspendResize while the element grows: the canvas changes its size meanwhile, the
+// viewBox only at resumeResize; the canvas's matrix then follows the viewBox too
+test('webgl: after a held resize (suspendResize, larger) the canvas maps the plane as the svg does', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&size=500x600&${S.view({ renderer: 'webgl', projection: { type: 'schwarz-christoffel' } })}`)
+    await page.waitForTimeout(300)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, gl = ht.unitdisk.layerStack.gl, group = ht.unitdisk.layerStack.mainSvgGroup.node()
+        const svg = group.ownerSVGElement, e = document.getElementById('tree')
+        const frame = () => new Promise(ok => requestAnimationFrame(ok))
+        ht.api.suspendResize()
+        for (let w = 520; w <= 800; w += 40) { e.style.width = svg.style.width = `${w}px`; await frame() }
+        await new Promise(ok => setTimeout(ok, 100))
+        ht.api.resumeResize()
+        await new Promise(ok => setTimeout(ok, 300))
+        // a plane point in css px of the canvas: by the canvas's matrix, and by the svg
+        const c = gl.canvas.getBoundingClientRect(), m = gl.m, ctm = group.getScreenCTM()
+        const worst = Math.max(...[[0, 0], [.6, 0], [0, .6], [-.6, -.3]].map(([x, y]) => {
+            const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]
+            const p = new DOMPoint(x, y).matrixTransform(ctm)
+            return Math.hypot((cx + 1) / 2 * c.width - (p.x - c.left), (1 - cy) / 2 * c.height - (p.y - c.top))
+        }))
+        return { worst, width: c.width }
+    })
+    expect(r.width).toBeGreaterThan(750)
+    expect(r.worst).toBeLessThan(1)                     // css px
+    expectNoErrors(errors)
+})
+
 test('webgl: a half-transparent curve is drawn once along its length, its ends round (no overlapping joins: no beads)', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)

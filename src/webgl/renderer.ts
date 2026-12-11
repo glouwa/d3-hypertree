@@ -361,6 +361,12 @@ export class WebGLRenderer
     /** called when something arrived that needs a frame (an image loaded) */
     onNeedsFrame: ()=> void = ()=> {}
 
+    /**
+     * The svg's viewBox or transform changed without the canvas changing size (api.resumeResize
+     * after a held resize): the matrix from the plane to the canvas again in the next frame.
+     */
+    viewChanged() { this.sized = false }
+
     /** null when WebGL2 is not available (the caller uses the svg layers then). */
     static create(container:HTMLElement, before:Element) : WebGLRenderer | null {
         const canvas = document.createElement('canvas')

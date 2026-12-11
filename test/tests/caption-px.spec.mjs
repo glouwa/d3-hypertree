@@ -128,3 +128,50 @@ test('on Linux and Android a text label keeps its font when its node has an emoj
     expect(r.emojiFont).toBe(0)
     expectNoErrors(errors)
 })
+
+// a resize (the rectangle follows its box: viewBox, label size): at most one tree frame per
+// browser frame; api.suspendResize holds it all (no frame, the viewBox and the label size
+// stay), api.resumeResize follows the size once
+test('a resize draws at most one frame per browser frame; suspendResize holds it until resumeResize', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&size=1000x600&${S.view({ projection: 'schwarz-christoffel' })}&${S.draw({ label: { fontSize: '14px' } })}`)
+    await page.waitForTimeout(300)
+    // frames drawn per animation frame while the element changes its size over 20 frames
+    const resize = (suspend, from) => page.evaluate(async ([suspend, from]) => {
+        const ht = harness.ht, ud = ht.unitdisk, frame = ud.frame
+        let frames = 0, most = 0, inThis = 0
+        ud.frame = function (...a) { frames++; inThis++; return frame.apply(this, a) }
+        const svg = document.querySelector('.unitDisc').ownerSVGElement, e = document.getElementById('tree')
+        const viewBox = svg.getAttribute('viewBox'), labelHeight = ht.state.labelHeight
+        if (suspend) ht.api.suspendResize()
+        for (let i = 1; i <= 20; i++) {
+            const w = from - i * 20
+            e.style.width = svg.style.width = `${w}px`
+            await new Promise(ok => requestAnimationFrame(ok))
+            most = Math.max(most, inThis); inThis = 0
+        }
+        await new Promise(ok => setTimeout(ok, 100))
+        most = Math.max(most, inThis)
+        const held = { frames, viewBox: svg.getAttribute('viewBox') === viewBox, labelHeight: ht.state.labelHeight === labelHeight }
+        if (suspend) ht.api.resumeResize()
+        await new Promise(ok => setTimeout(ok, 200))
+        ud.frame = frame
+        return { held, most, after: frames - held.frames, viewBox: svg.getAttribute('viewBox') === viewBox, labelHeight: ht.state.labelHeight === labelHeight }
+    }, [suspend, from])
+
+    const free = await resize(false, 1000)          // 980 … 600 px
+    expect(free.held.frames).toBeGreaterThan(5)                 // it follows while it changes
+    expect(free.most).toBeLessThanOrEqual(1)                    // one frame per browser frame
+    expect(free.held.viewBox).toBe(false)
+
+    const held = await resize(true, 600)            // 580 … 200 px
+    expect(held.held.frames).toBe(0)                            // nothing while suspended
+    expect(held.held.viewBox).toBe(true)
+    expect(held.held.labelHeight).toBe(true)
+    expect(held.after).toBeGreaterThanOrEqual(1)                // resumeResize: once
+    expect(held.after).toBeLessThanOrEqual(2)
+    expect(held.viewBox).toBe(false)
+    expect(held.labelHeight).toBe(false)
+    expect(await probePx(page)).toBeCloseTo(14, 1)              // the labels' size followed
+    expectNoErrors(errors)
+})
