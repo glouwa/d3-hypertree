@@ -18,6 +18,9 @@ const sources = [
       doc: 'CSV, the classes as dot paths (the Flare hierarchy of the d3 examples)' },
     { value: 'file:../examples/data/filesystem.d3.json', group: 'File', label: 'filesystem.d3.json', nodes: 10000,
       doc: 'a made-up file system with sizes (data/gen-filesystem.mjs); preset infovis.files' },
+    { value: 'file:../examples/data/calltree.d3.json',   group: 'File', label: 'calltree.d3.json', nodes: 2995,
+      doc: 'the call tree of five user interactions of d3-hypertree: hover, click goto, pan, pinch, wheel (data/gen-calltree.mjs); preset calltree',
+      stack: [[{ name: 'calltree' }], [{ name: 'highlight.cell' }, { name: 'highlight.marker' }]] },
 ]
 
 const formatBytes = b => {
@@ -107,6 +110,14 @@ export default {
         'infovis.files': {
             doc:   'A **file system** tree: the size as cell color and node size, the number of files as link width and color, folders labeled with their size. Made for the `filesystem.d3.json` data source.',
             build: infovisFiles,
+        },
+        calltree: {
+            doc:   'A **call tree**: every node labeled with its name (the function), more visible nodes (150–750), a click moves the node to the center. Made for the `calltree.d3.json` data source.',
+            build: ()=> ({
+                lang:        { initBFS: (ht, n)=> { n.precalc.label = (n.data && n.data.name) || undefined } },
+                filter:      { culling: { count: { visibleNodes: { min: 150, max: 750 } } } },
+                interaction: { click: { action: 'goto' } },
+            }),
         },
     },
     namedValues,
