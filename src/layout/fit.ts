@@ -7,6 +7,7 @@ import { HypertreeState, MAGIC_START } from '../state/model-state'
 import { IUnitDisk }           from '../view/unitdisk'
 import { sigmoid }             from '../geometry/hyperbolic-math'
 import { cacheUpdate, settleMagic } from '../filter/culling'
+import { saveView, restoreView } from '../navigation/origin'
 
 /** What the fit needs of the hypertree. */
 export interface FitHost {
@@ -14,9 +15,11 @@ export interface FitHost {
     state:        HypertreeState
     data:         N
     unitdisk:     IUnitDisk
+    layout:       { relative:boolean, origin:N | null, setOrigin(n:N | null): void }
     findingInitλ: boolean
     updateLayoutPath_(n:N): void
     clampλ(λ:number): number
+    originChanged?(H:any): void
 }
 
 // the farthest visible node (the filter decides what is visible at λ, with the root
@@ -46,6 +49,9 @@ function reachAt(ht:FitHost, λ:number) : number {
  * L, staggered outward, and are not the measure: bounding those made the normal links
  * a third as long), so zoom.max is the longest normal link in the middle. (Until
  * 2026-11-29 also zoom.maxLinkLength, which only replaced the upper bound.)
+ * The view stays: the measuring shows the root in the middle, then the view goes back to
+ * where it was (until 2026-12-12 it was left there: a change of the layout, the filter
+ * weights or the zoom bounds at runtime put the root in the middle).
  */
 export function applyλBounds(ht:FitHost) : void {
     if (!ht.data) return
@@ -60,7 +66,7 @@ export function applyλBounds(ht:FitHost) : void {
         return
     }
     const max = configured[1]
-    const λstart = ht.state.transformation.state.λ
+    const λstart = ht.state.transformation.state.λ, view = saveView(ht)
     // the reach is measured with the weight filter's start factor, as when a tree is
     // loaded: the bounds then depend on the configuration and the tree only, not on how
     // the filter adapted since (a live change gives the bounds of a fresh tree)
@@ -83,7 +89,7 @@ export function applyλBounds(ht:FitHost) : void {
     ht.state.zoomBounds = [λ, max]
     ht.state.magic = magic
     ht.state.transformation.state.λ = λstart
-    ht.updateLayoutPath_(ht.data)
+    restoreView(ht, view)
 }
 
 /**

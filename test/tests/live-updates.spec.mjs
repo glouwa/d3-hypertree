@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, diskBox, S } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, diskBox, waitForStable, S } from './helpers.mjs'
 
 // Live updates (docs/dev/architecture/LIVE-UPDATES.md): every change goes into the running tree, the
 // tree is never created again. An effect implies others (config/schema.ts implies); after
@@ -98,6 +98,90 @@ for (const [name, change] of [
             return log
         }, change)
         expect(reasons.filter(r => r === 'data')).toEqual(['data'])
+        expectNoErrors(errors)
+    })
+}
+
+// away from the root by a drag, then at rest: the node in the middle is another
+const dragAway = async page => {
+    const box = await diskBox(page)
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx - box.width * .3, cy - box.height * .2, { steps: 15 })
+    await page.mouse.up()
+    await waitForStable(page)
+}
+
+// navigation.zoom.minFill measures the zoom bounds with the root in the middle of the view;
+// then the view goes back to where it was. Until 2026-12-12 it stayed there: a change of
+// the zoom bounds, the layout or the filter weights at runtime put the root in the middle
+// (the tree jumped). The bounds computed again leave the view exactly as it was (its
+// translation, its turn, its origin), also without configure, which keeps the node in the
+// middle in any case (below).
+test('zoom.minFill: computing the zoom bounds again leaves the view as it is', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&labels=1&${S.model({ navigation: { zoom: { minFill: .9 } } })}`)
+    await dragAway(page)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht, t = ht.state.transformation
+        const view = () => ({ P: { ...t.state.P }, θ: { ...t.state.θ }, λ: t.state.λ, origin: ht.origin.mergeId, center: t.cache.centerNode.mergeId })
+        const before = view()
+        ht.updateBounds()
+        return { before, after: view(), root: ht.data.mergeId }
+    })
+    expect(r.before.origin).not.toBe(r.root)
+    expect(r.after).toEqual(r.before)
+    expectNoErrors(errors)
+})
+for (const [name, change] of [
+    ['the zoom bounds (effect bounds)', { navigation: { zoom: { minFill: .8 } } }],
+    ['a culling term (effect layout, implies bounds)', { filter: { culling: { terms: { subtree: { scale: 'pow', exponent: 1.2 } } } } }],
+]) {
+    test(`configure keeps the view with zoom.minFill: ${name}`, async ({ page }) => {
+        const errors = collectErrors(page)
+        await openTree(page, `${TREE}&labels=1&${S.model({ navigation: { zoom: { minFill: .9 } } })}`)
+        await dragAway(page)
+        // the node in the middle and where it is shown, the zoom
+        const view = () => page.evaluate(() => {
+            const ht = harness.ht, n = ht.state.transformation.cache.centerNode
+            return { center: n.mergeId, root: ht.data.mergeId, at: { re: n.cache.re, im: n.cache.im }, λ: ht.state.transformation.state.λ }
+        })
+        const before = await view()
+        expect(before.center).not.toBe(before.root)
+        const effect = await page.evaluate(c => harness.ht.configure(c), change)
+        expect(['bounds', 'layout']).toContain(effect)
+        const after = await view()
+        expect(after.λ).toBe(before.λ)                                  // (within the new bounds)
+        expect(after.center).toBe(before.center)
+        expect(Math.hypot(after.at.re - before.at.re, after.at.im - before.at.im)).toBeLessThan(1e-9)
+        expectNoErrors(errors)
+    })
+}
+
+// configure keeps the node in the middle of the view at its place, as reconfigure does (the
+// user's choice, 2026-12-12). Before, a layout change by configure moved it: Bergé's
+// rootLinkLength .2 by 0.083 of the disk radius, the layout type buchheim put another node
+// in the middle.
+for (const [name, change] of [
+    ['Bergé rootLinkLength', { layout: { rootLinkLength: .2 } }],
+    ['the layout type', { layout: { type: 'buchheim' } }],
+]) {
+    test(`configure keeps the node in the middle at its place: ${name}`, async ({ page }) => {
+        const errors = collectErrors(page)
+        await openTree(page, `${TREE}&labels=1`)
+        await dragAway(page)
+        const before = await page.evaluate(() => {
+            const ht = harness.ht, n = ht.state.transformation.cache.centerNode
+            return { id: n.mergeId, root: ht.data.mergeId, at: { re: n.cache.re, im: n.cache.im } }
+        })
+        expect(before.id).not.toBe(before.root)
+        const after = await page.evaluate(([c, id]) => {
+            harness.ht.configure(c)
+            const n = harness.ht.data.descendants().find(n => n.mergeId === id)
+            return { re: n.cache.re, im: n.cache.im }
+        }, [change, before.id])
+        expect(Math.hypot(after.re - before.at.re, after.im - before.at.im)).toBeLessThan(1e-9)
         expectNoErrors(errors)
     })
 }

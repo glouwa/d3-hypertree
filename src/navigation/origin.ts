@@ -17,6 +17,8 @@
 //   showNode(n, at)    the node n shown at the disk position at; n becomes the origin
 //   showAt(g, to)      the layout point g (the origin's coordinates) shown at to
 //   setOrigin(n)       another origin, the picture stays as it is
+// and back to a view saved before (saveView, restoreView), after a computation that moved
+// the view to measure something (layout/fit.ts).
 import { N }                        from '../data/n'
 import { C, T, translationTo }      from '../geometry/hyperbolic-math'
 import { IDENTITY, alongPath, mobAt0, treePath } from './tree-path'
@@ -176,6 +178,33 @@ export function setOrigin(ht:OriginHost, n:N | null) : boolean {
     s.P = P
     s.θ = θ
     return true
+}
+
+/** A view as it was: its translation and turn, the origin they are relative to, the turn at the root, the center node. */
+export interface SavedView { P:C, θ:C, origin:N | null, rotation:C, centerNode:N }
+
+/** The view as it is, to go back to with restoreView. */
+export function saveView(ht:Pick<OriginHost, 'layout' | 'state'>) : SavedView {
+    const t = ht.state.transformation, s = t.state, u = ht.state.rotation
+    return { P: { re: s.P.re, im: s.P.im }, θ: { re: s.θ.re, im: s.θ.im }, origin: ht.layout ? ht.layout.origin : null,
+             rotation: { re: u.re, im: u.im }, centerNode: t.cache.centerNode }
+}
+
+/**
+ * Back to a view saved by saveView, at the zoom it was saved at: its origin again (the
+ * positions are placed again when they are asked for), its translation and turn, and the
+ * center node the next frame's search starts at.
+ */
+export function restoreView(ht:Pick<OriginHost, 'layout' | 'state' | 'originChanged'>, v:SavedView) : void {
+    const layout = ht.layout, t = ht.state.transformation
+    if (layout && layout.origin !== v.origin) {
+        layout.setOrigin(v.origin)
+        if (ht.originChanged) ht.originChanged(null)
+    }
+    t.state.P = { re: v.P.re, im: v.P.im }
+    t.state.θ = { re: v.θ.re, im: v.θ.im }
+    ht.state.rotation = { re: v.rotation.re, im: v.rotation.im }
+    t.cache.centerNode = v.centerNode
 }
 
 // the view v applied to the layout point w: T(P)(θ·w)

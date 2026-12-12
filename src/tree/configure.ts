@@ -86,8 +86,18 @@ export function defaultArgs(ht:Hypertree) : HypertreeArgs {
     return model
 }
 
+// the node in the center and where it is in the disk: put back there after an update (a new
+// λ, a new layout, another projection; keepAt), as the wheel keeps the node under the pointer
+function anchorOf(ht:Hypertree) : { n:N, at:C } | null {
+    const n:N = ht.data && ht.state.transformation.cache.centerNode
+    const p = n && diskPos(n)
+    return p ? { n, at: { re: p.re, im: p.im } } : null
+}
+
 /** Hypertree.configure (documented there). */
 export function configure(ht:Hypertree, overlay:ModelOverlay) : Effect {
+    // (as reconfigure; until 2026-12-12 configure kept none: a layout change moved the view)
+    const anchor = anchorOf(ht)
     mergeInto(ht.args, overlay, 'configure', ht.provenance)
     completeTyped(ht.args, ht.provenance)          // a switched type: its defaults
     // the layers' defaults again (one may follow a changed option, e.g. the arcs' curvature)
@@ -96,6 +106,7 @@ export function configure(ht:Hypertree, overlay:ModelOverlay) : Effect {
     const paths = pathsOf(overlay)
     const effect = ht.applyEffects(paths.map(effectOf))
     ht.settleFilter(paths, effect)
+    if (anchor && effect !== 'data') ht.keepAt(anchor.n, anchor.at)
     // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
     if (ht.data && paths.some(p=> p === 'draw.label.fontSize' || p === 'draw.label.lineHeight')) sizeCaptions(ht, true)
     if (effect !== 'data') ht.validateView(paths)
@@ -112,11 +123,7 @@ export function reconfigure(ht:Hypertree, model:ModelOverlay | NamedOverlay[]) :
     // (the state, ht.state, stays as it is: the view, the selections, the weight
     // filter's magic; the zoom bounds are computed again by the effect)
     const paths = changedPaths(old, next)
-    // the node in the center and where it is in the disk: put back there after the
-    // update (a new λ, a new layout, another projection), as the wheel keeps the
-    // node under the pointer
-    const anchor:N = ht.data && ht.state.transformation.cache.centerNode
-    const anchorAt:C = anchor && diskPos(anchor) ? { re: diskPos(anchor).re, im: diskPos(anchor).im } : null
+    const anchor = anchorOf(ht)
     // in place: the unit disk and the layers hold this object
     for (const key of Object.keys(old)) delete (old as any)[key]
     Object.assign(old, next)
@@ -125,7 +132,7 @@ export function reconfigure(ht:Hypertree, model:ModelOverlay | NamedOverlay[]) :
     completeLayerOptions(ht.args, ht.provenance, ht.layerContext())
     const effect = ht.applyEffects(paths.map(effectOf))
     ht.settleFilter(paths, effect)
-    if (anchor && anchorAt && effect !== 'data') ht.keepAt(anchor, anchorAt)
+    if (anchor && effect !== 'data') ht.keepAt(anchor.n, anchor.at)
     // the labels in screen pixels: the line height (ht.state.labelHeight) follows
     // caption.size and caption.ratio of the new model (layers/caption-px.ts)
     if (ht.data) sizeCaptions(ht, paths.some(p=> p === 'draw.label.fontSize' || p === 'draw.label.lineHeight'))

@@ -184,7 +184,7 @@ ahead in `initBFS`.
 
 | Call | What |
 |---|---|
-| `ht.configure(overlay)` | Merges an overlay into the current configuration and updates only what it affects. |
+| `ht.configure(overlay)` | Merges an overlay into the current configuration and updates only what it affects. Keeps the data, the view and the selection. |
 | `ht.reconfigure(overlay or stack)` | Replaces the configuration: resolved again from the defaults, so options the old one set and the new one does not return to their default. Keeps the data, the view and the selection. |
 | `ht.api.setModel(overlay or stack)` | A new tree: loads the data again, the view starts anew. Returns a promise. |
 

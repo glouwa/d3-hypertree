@@ -18,21 +18,27 @@ test('startView { P, λ }: the tree zooms up and moves there at the start (start
 })
 
 // (until 2026-11-29 the root's wedge had the effect 'data': the data loaded again; now
-// 'tree': the loaded tree initialized again, the same data)
-test('configure of layout.rootWedge (effect tree) keeps the view and the data: the tree no longer stays a point', async ({ page }) => {
+// 'tree': the loaded tree initialized again, the same data). The view stays as configure
+// keeps it, the same anchor as reconfigure (since 2026-12-12): the node in the middle at its
+// place, λ as it was. Until then configure kept P, the root at its place: the tree turned
+// around the root.
+test('configure of layout.rootWedge (effect tree) keeps the node in the middle and the data: the tree no longer stays a point', async ({ page }) => {
     const errors = collectErrors(page)
     await open(page, { start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })
     await page.evaluate(() => harness.ht.startPromise)
-    const before = await view(page)
     const r = await page.evaluate(() => {
-        const ht = harness.ht, data = ht.data
-        return { effect: ht.configure({ layout: { rootWedge: { orientation: 4.9 } } }), growth: ht.growth, sameData: ht.data === data,
-                 wedge: ht.data.layout.wedge.α }
+        const ht = harness.ht, data = ht.data, n = ht.state.transformation.cache.centerNode
+        const now = () => ({ at: { re: n.cache.re, im: n.cache.im }, λ: ht.state.transformation.state.λ })
+        const before = now()
+        const effect = ht.configure({ layout: { rootWedge: { orientation: 4.9 } } })
+        return { effect, growth: ht.growth, sameData: ht.data === data, center: n !== ht.data, before, after: now() }
     })
     expect(r.effect).toBe('tree')
     expect(r.sameData).toBe(true)
     expect(r.growth).toBe(1)
-    expect(close(await view(page), before)).toBe(true)
+    expect(r.center).toBe(true)                                     // (another node than the root)
+    expect(r.after.λ).toBe(r.before.λ)
+    expect(Math.hypot(r.after.at.re - r.before.at.re, r.after.at.im - r.before.at.im)).toBeLessThan(1e-9)
     expectNoErrors(errors)
 })
 

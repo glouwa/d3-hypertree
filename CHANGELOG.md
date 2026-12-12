@@ -110,6 +110,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   around it give way; one that disappears keeps its place until it is gone; where a label
   takes the place of another, the two cross-fade. Leader lines do not fade: they are on or
   off with their label, and not drawn while the view moves.
+- `ht.configure` keeps the node in the middle of the view at its place, as `ht.reconfigure`
+  does (before, a change of the layout moved it).
 - Text labels are scaled in steps of 1/64 of their size (a fraction of a pixel), so a moving
   label keeps its size over many frames and the browser lays its text out less often.
 - `ht.state.transformation.state.P` and `θ` are relative to `ht.origin`: P is where the origin
@@ -183,6 +185,8 @@ to one, and one word per thing:
 
 ### Fixed
 
+- With `navigation.zoom.minFill`, a change of the zoom bounds, the layout or the filter weights
+  by `ht.configure` keeps the view where it is (before, it put the root in the middle).
 - With the WebGL renderer, the tree is drawn again after the browser lost the WebGL context
   (a phone may take it from a page in the background): when the browser gives it back, or,
   for a browser that never does, when the page is visible again. Before, the canvas stayed

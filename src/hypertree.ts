@@ -417,7 +417,8 @@ export class Hypertree
      * Changes options at runtime: the overlay is merged into the model and what the
      * changed options affect is updated (config/schema.ts
      * affects: the data, the layout, the label measures, the layer stack, a frame, the
-     * styles). Returns the effect applied.
+     * styles). The node in the middle of the view stays at its place, as with reconfigure().
+     * Returns the effect applied.
      */
     public configure(overlay:ModelOverlay) : Effect { return configure.configure(this, overlay) }
 
