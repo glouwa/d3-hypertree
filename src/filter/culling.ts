@@ -1,10 +1,10 @@
 import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../data/n'
 import { IUnitDisk }                from '../view/unitdisk'
 import { TransformationCache }      from './frame-cache'
-import { CassignC }                 from '../geometry/hyperbolic-math'
+import { C, CassignC }              from '../geometry/hyperbolic-math'
 import { RelatednessOptions }       from '../config/schema'
 import { diskArc }                  from '../projection/bend'
-import { termFunction }             from './terms'
+import { filterFunction }           from './terms'
 
 import { doVoronoiStuff }           from './labels'
 import { doLabelStuff }             from './labels'
@@ -59,7 +59,7 @@ const differs = (a:number, learned:number|undefined)=> !!learned && Math.abs(a -
 const magicLimits = new WeakMap<object, MagicLimits>()
 
 function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
-    const filter = ud.args.model.filter.culling.count
+    const filter = ud.args.model.filter.nodes.count
     if (filter === null || !cache.unculledNodes)   // no weight culling / nothing drawn yet
         return
     // magic is state (ht.state.magic); its learned limits per filter configuration
@@ -312,9 +312,9 @@ function acceptInto(cache:TransformationCache, n:N) {
 function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 {
     const normλ =     ud.args.transformation.state.λ
-    // (filter.focus null: no focus circle, radius 0: no node lies in it; until 2026-12-05
+    // (filter.nodes.focus null: no focus circle, radius 0: no node lies in it; until 2026-12-05
     // the documented null threw here)
-    const focus =     ud.args.model.filter.focus
+    const focus =     ud.args.model.filter.nodes.focus
     cache.focusR = focus ? Math.min(normλ * focus.extension, focus.maxRadius) : 0
 
     adjustMagic(ud, cache)
@@ -352,20 +352,28 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // (the labels' importance term gets it: filter.weights.importance(n, reference), labels.ts labelWeight)
     cache.relReference = relRef
     relFrame++
-    // the culling's weight of a node (n.eff): the product of filter.culling.terms (terms.ts).
-    // Its static part, the subtree and the importance term, is precalc.cullBase (once per
-    // tree and configuration, data/weights.ts); per frame only the relatedness term of
+    // the culling's weight of a node (n.eff): the product of filter.nodes.filters (terms.ts).
+    // Its static part, the subtree and the importance filter, is precalc.cullBase (once per
+    // tree and configuration, data/weights.ts); per frame only the relatedness filter of
     // n.relatedness, set in the walk before it (setRelatedness). (Until 2026-12-05 the
     // whole product per visited node and frame through three getters: 4 ms of a phone's frame.)
-    const tr = rel ? termFunction(model.filter.culling.terms.relatedness) : null
-    const eff = tr ? (n:N)=> n.precalc.cullBase * tr((<any>n).relatedness === undefined ? 1 : (<any>n).relatedness)
-                   : (n:N)=> n.precalc.cullBase
+    const tr = rel ? filterFunction(model.filter.nodes.filters.relatedness) : null
+    const base = tr ? (n:N)=> n.precalc.cullBase * tr((<any>n).relatedness === undefined ? 1 : (<any>n).relatedness)
+                    : (n:N)=> n.precalc.cullBase
+    // The center distance filter (2026-12-13) of the node's distScale, the display scale at
+    // its drawn position (processNode stores it as n.distScale): a node weighs less the
+    // nearer the rim it is drawn. dsAt gives it for a transformed point, 1 without the filter
+    // (no square root per node then).
+    const td = filterFunction(model.filter.nodes.filters.centerDistance)
+    const dsAt:(p:C)=> number = td ? ud.args.transformation.transformDist : ()=> 1
+    const eff = td ? (n:N, ds:number)=> base(n) * td(ds) : (n:N, _ds:number)=> base(n)
     cache.eff = eff
-    const count = model.filter.culling.count
-    // the threshold's reference W: the start node's weight (its ρ is 1, it is on the path);
-    // the threshold is W / magic (adjustMagic). (No start node: no tree yet)
+    const count = model.filter.nodes.count
+    // the threshold's reference W: the start node's weight (its ρ is 1, it is on the path)
+    // without its position (the reference must not move with the start node); the
+    // threshold is W / magic (adjustMagic). (No start node: no tree yet)
     if (startNode) (<any>startNode).relatedness = 1
-    const W = startNode ? eff(startNode) : 1
+    const W = startNode ? base(startNode) : 1
 
     // The walk's pre-test (2026-12-02): a child of a node outside the focus circle that its
     // weight hides is drawn only when it lies inside the focus circle itself. How near to
@@ -387,7 +395,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // whenever λ changes (wheel, pinch, the start animation: every looked-at node was
     // placed anew, most of them only to be dropped).
     const EPS = 1e-9, RIM = 1 - 1e-12
-    const R99 = model.filter.culling.radius
+    const R99 = model.filter.nodes.radius
     const rSkip = Math.min(Math.max(cache.focusR, rel && rel.boostRadius ? rel.boostRadius : 0) + EPS, RIM)
     const rOut99 = Math.min(R99 + EPS, RIM), rIn99 = Math.min(Math.max(R99 - EPS, 0), RIM)
     const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
@@ -396,6 +404,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const minWeight = count === null ? 0 : W / ht.state.magic
     const focusR = cache.focusR, frameNo = cache.frameNo
     let visited = 0, skipped = 0
+    // the pre-test's position for the center distance term: the near side of the bound
+    // (the term does not grow toward the rim, so the weight there is at least the node's)
+    const probe:C = { re: 0, im: 0 }
 
     // whether the weight and the position keep n (false: n and its subtree are not drawn)
     function abortfilter(n) {
@@ -416,7 +427,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                 if (rMin >= rSkip && (out99 || in99) && (!center || rMin >= center.cachep.r)) {
                     // (ρ: at or beyond boostRadius the boost is 1, the position no longer counts)
                     if (rel) { setRelatedness(rel, n, relUps, 1); relDone = true }
-                    n.eff = eff(n)
+                    probe.re = rMin
+                    n.eff = eff(n, dsAt(probe))
                     if (n.eff <= minWeight) {
                         skipped++
                         n.seen = frameNo
@@ -434,7 +446,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         }
         processNodeTransformation(ud, cache, n)
         if (rel && !relDone) setRelatedness(rel, n, relUps)
-        n.eff = eff(n)                                     // the culling's weight: the terms' product
+        n.eff = eff(n, dsAt(n.cache))                      // the culling's weight: the filters' product
         processNode(ud, cache, n, focusR, minWeight, n.eff, R99)
         if (n !== startNode && !n.isOut99 && n.eff > 0 && n.isOut && n.isOutWeight) {   // hidden by its weight
             const at = W / n.eff
@@ -471,7 +483,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         const root = <any>ud.args.data
         root.relUp = root.relDown = undefined; root.relatedness = 1      // an ancestor of every node
         processNodeTransformation(ud, cache, ud.args.data)
-        root.eff = eff(root)
+        root.eff = eff(root, dsAt(root.cache))
         processNode(ud, cache, ud.args.data, cache.focusR, 0, root.eff)
         // root ist nicht in uncullednodes! (gut) Its emoji is drawn anyway; when it is the
         // start node, the walk below lists it (once: twice in the emoji layer's data, its
@@ -483,12 +495,12 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 
     // The walk from the start node: a node that stays is accepted, then all its children are
     // tested (abortfilter: weight and position), then the angle decides among those that
-    // passed (filter.culling.minAngle, siblingCuller), and only the survivors' subtrees are
+    // passed (filter.weights.angle.minAngle, siblingCuller), and only the survivors' subtrees are
     // walked. (Until 2026-12-05 the angle culling ran after the walk: the subtree of every
     // sibling it hid had been transformed for nothing, a quarter more nodes per frame on
     // the Tree of Life.) The order of unculledNodes stays the walk's: a parent before its
     // children, siblings in the order of the children.
-    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, W) : null
+    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, W, minWeight, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
     const pool:N[][] = []                    // the children that passed, one list per depth of the recursion
     let level = 0
     const visit = (n:N)=> {
@@ -528,7 +540,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     return t1
 }
 
-// filter.culling.minAngle: siblings whose links leave their parent in directions that differ by
+// filter.weights.angle.minAngle: siblings whose links leave their parent in directions that differ by
 // less than the angle look like one line; the lighter one (its culling weight n.eff) is hidden
 // with its subtree, its parent has hidden children. The nodes on the way to the center node
 // and the start node always stay. (An experiment, 2026-12-05: where two lines lay on each
@@ -538,9 +550,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 // Returns the decision for one parent (null: no angle culling): called by the walk with the
 // children of p that the weight and the position keep, in the order of p.children, before
 // any of their subtrees is walked; it sets isOut on the ones the angle hides (and
-// p.hasOutChildren). W: the start node's weight (the threshold's reference).
-function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:number) : ((p:N, list:N[])=> void) | null {
-    const opt = ud.args.model.filter.culling.minAngle
+// p.hasOutChildren). W: the start node's weight (the threshold's reference), minWeight the
+// weight filter's threshold of this pass, showAt takes the magic at which a loser the
+// threshold hid would show (as the walk's nextShowAt).
+function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:number, minWeight:number, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
+    const angle = ud.args.model.filter.weights.angle, opt = angle.minAngle
     cache.angleCulled = 0
     if (!opt || (typeof opt === 'number' && opt <= 0)) return null
     const angleOf = typeof opt === 'function' ? opt : ()=> opt
@@ -552,34 +566,19 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     // frame and loses to a sibling here is the center node all the same (processNode), its
     // path is marked after the walk, and the next frame keeps it: one frame late.
     const keeps = (n:N)=> n.onCenterPath || n === start || !n.isOutλ || (n.parent && !n.parent.isOutλ)
-    // filter.culling.angleKeep: a sibling the angle culling kept in the last frame (n.shownAt)
+    // filter.weights.angle.keep: a sibling the angle culling kept in the last frame (n.shownAt)
     // counts this much heavier against a newcomer, so the ones shown stay and a newcomer only
     // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
     // the whole chain of survivors: a fan showed a different set of children on every zoom
     // step at about the same count (the user, 2026-12-05)
-    // the weights compared: the culling's weight of this frame (n.eff, the terms' product;
+    // the weights compared: the culling's weight of this frame (n.eff, the filters' product;
     // every sibling here was processed by this pass)
     const effOf = (n:N)=> n.eff
-    const keep = ud.args.model.filter.culling.angleKeep, lastFrame = cache.frameNo - 1
+    const keep = angle.keep, lastFrame = cache.frameNo - 1
     const weightOf = (n:N)=> effOf(n) * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
-    // filter.culling.angleWeightRatio: two siblings whose weights are within the ratio both
-    // stay (the coarse structure of the tree: two heavy branches at a small angle), also
-    // against the center path
-    // Never for leaves (two leaves on one line are the case itself), and with angleRatioAbove
-    // only above the fine level: the heavier of the two weighs at least that many times the
-    // weight filter's threshold of this frame (the weight below which it hides nodes: the start
-    // node's weight / magic, abortfilter), so the finest visible twigs thin out by the angle
-    // alone, however alike they weigh (leaves all weigh the same)
-    const culling = ud.args.model.filter.culling
-    const ratio = culling.angleWeightRatio
-    const fine = culling.count !== null && culling.angleRatioAbove ? W / ud.view.hypertree.state.magic * culling.angleRatioAbove : 0
-    const alike = (a:N, b:N)=> {
-        if (!ratio || ratio <= 0) return false
-        if (!(a.children && a.children.length) || !(b.children && b.children.length)) return false
-        const wa = effOf(a), wb = effOf(b)
-        const max = Math.max(wa, wb)
-        return max >= fine && Math.min(wa, wb) * ratio >= max
-    }
+    // (Until 2026-12-13 two siblings whose weights were within a ratio, above a level of the
+    // threshold, both stayed, angleWeightRatio / angleRatioAbove: with the soft loser below the
+    // count decides, and the series without them differed by a few per cent.)
     // the direction in which the drawn link leaves p toward n: the tangent of its arc at p
     // (draw.link.curvature: 1 the geodesic; the straight line only for 0). (Until that evening
     // the straight line to the child: at the rim the arcs leave far from it, siblings 20° apart
@@ -601,7 +600,20 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     }
     type Sib = { n:N, a:number }
     const wasShown = (n:N)=> n.shownAt === lastFrame
-    const culled = { add: (n:N)=> { n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++ } }
+    // filter.weights.angle.loser: the loser keeps a part of its weight, by its gap (radians here,
+    // degrees for the function) to the sibling it lost to, and goes only under the weight
+    // filter's threshold (it counts as hidden by the angle: n.isOutWeight stays false; where
+    // it would show, as the walk's nextShowAt). null: it goes whatever its weight (the rule
+    // until 2026-12-13).
+    const loser = angle.loser
+    const hide = (n:N, gap:number, deg:number)=> {
+        if (loser) {
+            n.eff *= loser(gap * 180 / Math.PI, deg)
+            if (n.eff > minWeight) return
+            if (n.eff > 0) showAt(W / n.eff)
+        }
+        n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++
+    }
     return (p:N, list:N[])=> {
         if (list.length < 2) return
         const deg = angleOf(p)
@@ -641,7 +653,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
             for (let i = 0; i < at; i++) all[i].a += 2 * Math.PI
             all = all.slice(at).concat(all.slice(0, at))
         }
-        // Two passes with angleKeep: first the siblings shown in the last frame (and the ones
+        // Two passes with angle.keep: first the siblings shown in the last frame (and the ones
         // that always stay) among themselves along the angles, then the newcomers into the
         // gaps wide enough on both sides. With one pass over all of them, a shown sibling that
         // had to go (the ring's angle grew while zooming out) was followed by the next sibling
@@ -656,18 +668,19 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
         let last:Sib | null = null
         for (const c of all) {
             if (twoPasses && !wasShown(c.n) && !keeps(c.n)) continue
-            if (!last || c.a - last.a >= min || alike(c.n, last.n)) { kept.push(c); last = c; continue }
+            if (!last || c.a - last.a >= min) { kept.push(c); last = c; continue }
             const lighter = weightOf(c.n) > weightOf(last.n) ? last : c
             if (keeps(lighter.n)) { kept.push(c); last = c; continue }
-            culled.add(lighter.n)
+            hide(lighter.n, c.a - last.a, deg)
             if (lighter === last) { kept.pop(); kept.push(c); last = c }
         }
         // around the full circle: the last and the first survivor
         if (kept.length > 2) {
             const first = kept[0], end = kept[kept.length - 1]
-            if (first.a + 2 * Math.PI - end.a < min && !alike(first.n, end.n)) {
+            const around = first.a + 2 * Math.PI - end.a
+            if (around < min) {
                 const lighter = weightOf(end.n) > weightOf(first.n) ? first : end
-                if (!keeps(lighter.n)) { culled.add(lighter.n); kept.splice(kept.indexOf(lighter), 1) }
+                if (!keeps(lighter.n)) { hide(lighter.n, around, deg); kept.splice(kept.indexOf(lighter), 1) }
             }
         }
         if (!twoPasses) return
@@ -679,18 +692,18 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
             let i = 0
             while (i < kept.length && kept[i].a < c.a) i++
             const k = kept.length
-            const near:Sib[] = []
+            const near:Sib[] = [], gaps:number[] = []              // the survivors within min, and the gap to each
             if (k) {
                 const before = kept[(i + k - 1) % k], after = kept[i % k]
                 const dBefore = i > 0 ? c.a - before.a : c.a + 2 * Math.PI - before.a
                 const dAfter = i < k ? after.a - c.a : after.a + 2 * Math.PI - c.a
                 // (one survivor: before and after are the same node, seen from both sides)
-                if (dBefore < min && !alike(c.n, before.n)) near.push(before)
-                if (dAfter < min && !near.includes(after) && !alike(c.n, after.n)) near.push(after)
+                if (dBefore < min) { near.push(before); gaps.push(dBefore) }
+                if (dAfter < min && !near.includes(after)) { near.push(after); gaps.push(dAfter) }
             }
             const w = weightOf(c.n)
-            if (near.some(s=> keeps(s.n) || weightOf(s.n) >= w)) { culled.add(c.n); continue }
-            for (const s of near) { culled.add(s.n); kept.splice(kept.indexOf(s), 1); if (s.a < c.a) i-- }
+            if (near.some(s=> keeps(s.n) || weightOf(s.n) >= w)) { hide(c.n, Math.min(...gaps), deg); continue }
+            near.forEach((s, j)=> { hide(s.n, gaps[j], deg); kept.splice(kept.indexOf(s), 1); if (s.a < c.a) i-- })
             kept.splice(Math.max(0, Math.min(i, kept.length)), 0, c)
         }
     }
@@ -728,7 +741,7 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
         pathnodes.reverse().forEach(n=> {
             (<any>n).relatedness = 1                                     // drawn anyway (a selected path)
             processNodeTransformation(ud, cache, n)
-            n.eff = cache.eff ? cache.eff(n) : 1
+            n.eff = cache.eff ? cache.eff(n, ud.args.transformation.transformDist(n.cache)) : 1
             processNode(ud, cache, n, cache.focusR, 0, n.eff)
             n.pathSeen = cache.frameNo
             acceptInto(cache, n)
@@ -753,7 +766,7 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
  * Returns the number of steps.
  */
 export function settleMagic(ud:IUnitDisk, cache:TransformationCache, maxSteps = 1000) : number {
-    const filter = ud.args.model.filter.culling.count, st = ud.view.hypertree.state
+    const filter = ud.args.model.filter.nodes.count, st = ud.view.hypertree.state
     // the node count kept at loading (cache.N); descendants() would build an array of every node
     // at the end of each wheel burst and each configure
     const total = cache.N || (ud.args.data ? ud.args.data.descendants().length : 0)
@@ -827,7 +840,7 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
 
     // only for meta view
     ud.cacheMeta = {
-        minWeight: path.map(n=> ud.args.model.filter.culling.count
+        minWeight: path.map(n=> ud.args.model.filter.nodes.count
                                 ? (n.seen === cache.frameNo ? n.eff : n.precalc.cullBase) / ud.view.hypertree.state.magic : 0),
         Δ: [t1-t0, t2-t1, t3-t2, performance.now()-t3]
     }
@@ -851,7 +864,7 @@ const fullUpdates = new WeakMap<object, { sig:string, data:N | undefined }>()
 function updateSignature(ud:IUnitDisk) : string | null {
     if (ud.view.hypertree.isAnimationRunning()) return null
     const s = ud.args.transformation.state
-    const wf = ud.args.model.filter.culling.count
+    const wf = ud.args.model.filter.nodes.count
     const st = ud.view.hypertree.state
     const paths = st.pathes
         .filter(p=> p.type !== 'HighlightPath')
@@ -915,7 +928,7 @@ export function originChangedAfterFrame(ud:IUnitDisk, cache:TransformationCache)
  */
 function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
     if (!ud.args.data) return []
-    const R = ud.args.model.filter.culling.radius
+    const R = ud.args.model.filter.nodes.radius
     // the chain from the root down to n laid out and transformed, each node once (top-down:
     // the recursion places the parent first; until 2026-12-02 an ancestors() array per node)
     const placed = new Set<N>()
@@ -1015,12 +1028,12 @@ function processNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
 // (until 2026-12-02 also four strings per node and frame: strCache, transformStrCache,
 // transformStrCacheZ, scaleStrText; two were read by no one, the others only by the svg
 // node and symbol layers, which build them themselves now)
-// R99: filter.culling.radius (the walk hands it in, read once per pass)
-function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, eff = 1, R99:number = ud.args.model.filter.culling.radius) {
+// R99: filter.nodes.radius (the walk hands it in, read once per pass)
+function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, eff = 1, R99:number = ud.args.model.filter.nodes.radius) {
     n.seen =                       cache.frameNo
     n.isOutλ =                     n.cachep.r >= focusR
     n.isOut99 =                    n.cachep.r >= R99
-    n.isOutWeight =                eff <= minWeight                  // the culling's weight (the terms' product) under the threshold
+    n.isOutWeight =                eff <= minWeight                  // the culling's weight (the filters' product) under the threshold
     n.distScale =                  ud.args.transformation.transformDist(n.cache)
     n.dampedDistScale =            n.distScale * (.5 / n.distScale + .5)
     // the same before the projection changes them (labels and emojis shrink by the

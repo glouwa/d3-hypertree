@@ -69,7 +69,7 @@ function captionMetrics(ht:MeasureHost, context:CanvasRenderingContext2D) : { fo
         bb = text.getBBox(); width = bb.width
         const s = getComputedStyle(text)
         cs = { fontStyle: s.fontStyle, fontWeight: s.fontWeight, fontFamily: s.fontFamily, fontSize: s.fontSize }
-    } catch (e) { width = 0 }
+    } catch { width = 0 }
     parent.removeChild(text)
     if (!width || !cs || !cs.fontFamily) return null
     // label-layer setLabelText: the lines of a label 1.2em apart
@@ -103,14 +103,14 @@ export function measureLabels(ht:MeasureHost) : void {
     const fonts = document.fonts
     if (metrics && fonts && !waiting.has(ht)) {
         let missing = false
-        try { missing = !fonts.check(metrics.probe) } catch (e) { missing = false }
+        try { missing = !fonts.check(metrics.probe) } catch { missing = false }
         if (missing) {
             waiting.add(ht)
             fonts.load(metrics.probe).catch(()=> {}).then(()=> {
                 waiting.delete(ht)
                 if (!ht.data) return
                 let still = false
-                try { still = !fonts.check(metrics.probe) } catch (e) {}
+                try { still = !fonts.check(metrics.probe) } catch {}
                 if (still) return                  // not available: the fallback stays
                 measureLabels(ht)
                 ht.frames.request('data')

@@ -9,28 +9,28 @@ test('resolveModel: the defaults with the overlays applied, every value with its
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => {
         const { model, provenance } = hyt.resolveModel(hyt.defaults(), [
-            { name: 'preset', overlay: { filter: { culling: { radius: .5 } }, navigation: { zoom: { min: .1, max: .2 } } } },
-            { name: 'app',    overlay: { filter: { culling: { count: { visibleNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { max: .4 } } } },
+            { name: 'preset', overlay: { filter: { nodes: { radius: .5 } }, navigation: { zoom: { min: .1, max: .2 } } } },
+            { name: 'app',    overlay: { filter: { nodes: { count: { visibleNodes: { min: 7, max: 9 } } } }, navigation: { zoom: { max: .4 } } } },
         ])
         return {
-            alpha: model.filter.culling.count.alpha,
-            range: model.filter.culling.count.visibleNodes,
+            alpha: model.filter.nodes.count.alpha,
+            range: model.filter.nodes.count.visibleNodes,
             layers: model.layers.stack.length,
-            whence: ['filter.culling.radius', 'filter.culling.count.alpha', 'filter.culling.count.visibleNodes.min', 'navigation.zoom.min', 'navigation.zoom.max', 'layers.stack']
+            whence: ['filter.nodes.radius', 'filter.nodes.count.alpha', 'filter.nodes.count.visibleNodes.min', 'navigation.zoom.min', 'navigation.zoom.max', 'layers.stack']
                 .map(p => [p, hyt.whence(provenance, p)]),
             λbounds: [model.navigation.zoom.min, model.navigation.zoom.max],
-            culling: {
-                radius: model.filter.culling.radius,
+            nodes: {
+                radius: model.filter.nodes.radius,
             },
         }
     })
-    expect(r.culling.radius).toBe(.5)
+    expect(r.nodes.radius).toBe(.5)
     expect(r.alpha).toBe(1.05)                    // a default next to an overridden sibling stays
     expect(r.range).toEqual({ min: 7, max: 9 })
     expect(r.λbounds).toEqual([.1, .4])           // objects merge: the later overlay wins where it sets a member
     expect(r.layers).toBeGreaterThan(10)
     expect(r.whence).toEqual([
-        ['filter.culling.radius', 'preset'], ['filter.culling.count.alpha', 'defaults'], ['filter.culling.count.visibleNodes.min', 'app'],
+        ['filter.nodes.radius', 'preset'], ['filter.nodes.count.alpha', 'defaults'], ['filter.nodes.count.visibleNodes.min', 'app'],
         ['navigation.zoom.min', 'preset'], ['navigation.zoom.max', 'app'], ['layers.stack', 'defaults'],
     ])
 })
@@ -42,7 +42,7 @@ test('merge rules: null switches off, undefined is ignored, functions and class 
         class Own { constructor() { this.kind = 'own' } }
         const t = new Own()
         const { model } = hyt.resolveModel(d, [{ name: 'app', overlay: {
-            filter: { culling: { count: null, radius: undefined } },
+            filter: { nodes: { count: null, radius: undefined } },
             layout: { weight: n => 42 },
             view: {
                 projection: t,
@@ -51,14 +51,14 @@ test('merge rules: null switches off, undefined is ignored, functions and class 
         return {
         weight: model.layout.weight({}),
         sameTransformation: model.view.projection.type === t,      // a typed option: the instance stands for { type: it }
-        culling: {
-            count: model.filter.culling.count,
-            radius: model.filter.culling.radius,
+        nodes: {
+            count: model.filter.nodes.count,
+            radius: model.filter.nodes.radius,
         },
         }
     })
-    expect(r.culling.count).toBeNull()
-    expect(r.culling.radius).toBe(.99)
+    expect(r.nodes.count).toBeNull()
+    expect(r.nodes.radius).toBe(.99)
     expect(r.weight).toBe(42)
     expect(r.sameTransformation).toBe(true)
 })

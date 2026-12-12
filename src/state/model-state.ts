@@ -1,6 +1,6 @@
 // The state of a hypertree (ht.state), apart from its configuration (ht.args): what
 // the user and the filter change while the tree is shown. Until 2026-11-28 it lived
-// in the model (objects, navigation.transformation, filter.culling.count's magic), so
+// in the model (objects, navigation.transformation, filter.nodes.count's magic), so
 // configure / reconfigure had to carry it over and the playground showed it as
 // options. Created once per hypertree; a new tree (setModel, a data effect) resets
 // what belongs to the old tree (resetData).
@@ -16,7 +16,7 @@ export interface HypertreeState
     // dragging, pinching, the wheel and goto change) and the frame cache it holds. It maps
     // the layout's coordinates, whose center is the origin (a node: ht.layout.origin, the
     // root at the start): P is where the origin is shown (navigation/origin.ts)
-    transformation:  Transformation<N>
+    transformation:  Transformation
     // how the picture is turned at the root: no view turns it there (while the root is the
     // origin this is the view's own θ; navigation/origin.ts)
     rotation:        { re:number, im:number }
@@ -24,7 +24,7 @@ export interface HypertreeState
     pathes:          Path[]             // the hover and selection paths
     traces:          Trace[]            // touch traces (interaction-layer.ts)
     // the weight filter's factor (filter/culling.ts): set at initialization so the
-    // visible node count is within filter.culling.count.visibleNodes, then adapted per frame
+    // visible node count is within filter.nodes.count.visibleNodes, then adapted per frame
     magic:           number
     // the zoom bounds in effect: navigation.zoom.min / max with minFill
     // applied for the loaded tree (layout/fit.ts applyλBounds); null before a tree is

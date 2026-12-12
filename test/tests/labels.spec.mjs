@@ -777,7 +777,7 @@ test('weights.importance with filters.importance decides which nodes get a label
     const target = await page.evaluate(ids => {
         const n = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.precalc.label && !ids.includes(n.mergeId) && n.cachep.r < .9)
             .sort((a, b) => a.precalc.cullingWeight - b.precalc.cullingWeight)[0]
-        harness.ht.configure({ filter: { weights: { importance: x => x === n ? 1e9 : 1 }, labels: { filters: { importance: { on: true } } } } })
+        harness.ht.configure({ filter: { weights: { importance: x => x === n ? 1e9 : 1 }, labels: { filters: { importance: { weight: 1 } } } } })
         harness.ht.update.transformation()
         return n.mergeId
     }, before)
@@ -798,22 +798,22 @@ test('filters.centerDistance off: the weight alone decides, more labels toward t
         const ns = [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__)
         return { ids: ns.map(n => n.mergeId).sort(), meanScale: ns.reduce((s, n) => s + n.distScale, 0) / ns.length }
     })
-    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { importance: n => 1 + n.depth }, labels: { filters: { subtree: { on: false }, importance: { on: true } } } } }); harness.ht.update.transformation() })
+    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { importance: n => 1 + n.depth }, labels: { filters: { subtree: null, importance: { weight: 1 } } } } }); harness.ht.update.transformation() })
     await waitForStable(page)
     const near = await labelled()
-    expect(await page.evaluate(() => harness.ht.args.filter.labels.filters.centerDistance)).toEqual({ on: true, weight: 2 })
+    expect(await page.evaluate(() => harness.ht.args.filter.labels.filters.centerDistance)).toEqual({ weight: 2 })
     // the scores as the library computes them (exported labelScore)
     const pr = await page.evaluate(() => {
         const ud = harness.ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
         const w = 1 + n.depth
-        harness.ht.configure({ filter: { labels: { filters: { centerDistance: { on: false } } } } })
+        harness.ht.configure({ filter: { labels: { filters: { centerDistance: null } } } })
         const p0 = hyt.labelScore(ud, n)
-        harness.ht.configure({ filter: { labels: { filters: { centerDistance: { on: true } } } } })
+        harness.ht.configure({ filter: { labels: { filters: { centerDistance: { weight: 2 } } } } })
         return { w, p0, p2: hyt.labelScore(ud, n), d: n.distScale }
     })
     expect(pr.p0).toBeCloseTo(pr.w, 9)
     expect(pr.p2).toBeCloseTo(pr.w * pr.d * pr.d, 9)
-    await page.evaluate(() => harness.ht.configure({ filter: { labels: { filters: { centerDistance: { on: false } } } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { labels: { filters: { centerDistance: null } } } }))
     await waitForStable(page)
     const far = await labelled()
     expect(far.ids).not.toEqual(near.ids)

@@ -102,7 +102,7 @@ export default {
         playground: {
             doc:   'The playground\'s own settings: more visible nodes (150–750), no emojis (the slowest layer), a click moves the node to the center.',
             build: ()=> ({
-                filter:      { culling: { count: { visibleNodes: { min: 150, max: 750 } } } },
+                filter:      { nodes: { count: { visibleNodes: { min: 150, max: 750 } } } },
                 layers:      { options: { emojis: { hidden: true } } },
                 interaction: { click: { action: 'goto' } },
             }),
@@ -115,7 +115,7 @@ export default {
             doc:   'A **call tree**: every node labeled with its name (the function), more visible nodes (150–750), a click moves the node to the center. Made for the `calltree.d3.json` data source.',
             build: ()=> ({
                 lang:        { initBFS: (ht, n)=> { n.precalc.label = (n.data && n.data.name) || undefined } },
-                filter:      { culling: { count: { visibleNodes: { min: 150, max: 750 } } } },
+                filter:      { nodes: { count: { visibleNodes: { min: 150, max: 750 } } } },
                 interaction: { click: { action: 'goto' } },
             }),
         },

@@ -13,7 +13,7 @@ import { PinchOptions }       from '../../config/schema'
 /** What a pinch variant works with; the interaction layer gives it at the second finger's touch. */
 export interface PinchContext {
     hypertree:      Hypertree
-    transformation: Transformation<N>
+    transformation: Transformation
     unculledNodes:  N[]               // the visible nodes of the frame at the touch
     pointerRadius:  number            // navigation.bounds.pointerRadius: finger points are clamped to it
     options:        PinchOptions      // interaction.pinch

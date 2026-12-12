@@ -34,7 +34,7 @@
 // a third of all drag frames corrected, 36 jumps of the view in 9 600 slow drag frames).
 //
 // The visible nodes, not all nodes: near the center the filter shows every node
-// (filter.focus), so the hull's outline is exact where the center can meet it; of the
+// (filter.nodes.focus), so the hull's outline is exact where the center can meet it; of the
 // branches far away only their direction counts. A visible node whose children the filter
 // hides stands for the tree behind it: a point beyond it, in the direction from its parent
 // and as far as its subtree is high, is added (keepTreeInView). A hull over all leaves
@@ -190,7 +190,7 @@ export function keepTreeInView(ud:ViewBoundsHost, force = false) : boolean {
         // as long as the link to its parent, hyperbolic). Without it the hull would be the
         // visible part's, smaller than the tree and growing in steps as the center comes
         // near and the filter shows more: a wall that gives way. Where the center can meet
-        // the outline the filter shows every node (filter.focus), so there only real
+        // the outline the filter shows every node (filter.nodes.focus), so there only real
         // leaves bound the view.
         // On the line x = b + t·d (b the node, d from its parent to it) the rim is at t_u < −1
         // and t_v > 0, and e^(2·hyperbolic position) = (t − t_u) / (t_v − t)

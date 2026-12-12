@@ -8,7 +8,7 @@
 import { N }               from './n'
 import { HypertreeArgs }   from '../config/schema'
 import { Layout }          from '../layout/layout-types'
-import { termFunction }    from '../filter/terms'
+import { filterFunction, valueScale, power } from '../filter/terms'
 
 function sumUp(root:N, value:(n:N)=> number, target:string) {
     (<any>root).eachAfter((node:N)=> {
@@ -31,10 +31,10 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
     // the importance maximum over the subtree: the culling must not grow downward (a
     // subtree is as important as its most important node); a value that is not a number
     // counts as nothing
-    // (only when the culling's importance term reads it: the importance is the application's
-    // function, called once per node here; until 2026-12-05 also with the term off)
-    const terms = model.filter.culling.terms
-    const ts = termFunction(terms.subtree), ti = termFunction(terms.importance)
+    // (only when the culling's importance filter reads it: the importance is the application's
+    // function, called once per node here; until 2026-12-05 also with the filter off)
+    const filters = model.filter.nodes.filters
+    const ts = filterFunction(filters.subtree), ti = filterFunction(filters.importance)
     const importance = ti ? model.filter.weights.importance : null
     ;(<any>root).eachAfter((n:N)=> {
         if (!importance) { n.precalc.importanceMax = undefined; return }
@@ -43,23 +43,23 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
         if (n.children) for (const c of n.children) { const v = c.precalc.importanceMax; if (v !== undefined && v > m) m = v }
         n.precalc.importanceMax = m === -Infinity ? undefined : m
     })
-    // the static part of the terms' products, once per node (filter/culling.ts eff,
+    // the static part of the filters' products, once per node (filter/culling.ts eff,
     // filter/labels.ts labelScorer): what depends on the tree and the configuration only is
-    // not computed per frame, however elaborate a term's scale is
+    // not computed per frame, however elaborate a filter's scale is
     // the labels' subtree filter (filter.labels.filters.subtree): its scale of the subtree
     // weight over the root's (the largest: 0 … 1), to the power of its weight; with an own
     // combine function the value alone (the function gets the weights)
     const sub = model.filter.labels.filters.subtree
-    const tl = sub.on ? termFunction(sub.scale) : null
+    const tl = sub ? valueScale(sub.scale) : null
     const top = tl ? tl(root.precalc.cullingWeight || 1) : 1
-    const w = typeof model.filter.labels.combine === 'function' ? 1 : sub.weight
+    const pw = sub && typeof model.filter.labels.combine !== 'function' ? power(sub.weight) : null
     root.each((n:N)=> {
         const p = n.precalc
         p.cullBase = (ts ? ts(p.cullingWeight) : 1) * (ti ? ti(p.importanceMax === undefined ? 1 : p.importanceMax) : 1)
         if (!tl) p.labelBase = 1
         else {
             const s = tl(p.cullingWeight || 1) / top
-            p.labelBase = w === 1 ? s : Math.pow(s, w)
+            p.labelBase = pw ? pw(s) : s
         }
     })
 

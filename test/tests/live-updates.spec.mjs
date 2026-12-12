@@ -10,7 +10,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.fan', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
-        'filter.culling.count', 'filter.culling.count.visibleNodes', 'filter.culling.terms.subtree', 'filter.culling.terms.relatedness',
+        'filter.nodes.count', 'filter.nodes.count.visibleNodes', 'filter.nodes.filters.subtree', 'filter.nodes.filters.relatedness',
         'filter.labels.filters.subtree', 'filter.labels.filters.centerDistance', 'filter.labels.combine', 'filter.labels.quotas.areas', 'navigation.start', 'navigation.zoom.minFill',
         'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.fan',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
@@ -21,11 +21,11 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'data.initBFS':                           'tree layers start frame',
         'data.loader':                            'data',
         'lang.initBFS':                           'lang',
-        'filter.culling.count':                   'frame',                       // the weights are summed with or without it (since 2026-12-05)
-        'filter.culling.count.visibleNodes': 'frame',
+        'filter.nodes.count':                   'frame',                       // the weights are summed with or without it (since 2026-12-05)
+        'filter.nodes.count.visibleNodes': 'frame',
         // the terms of the tree's static values are applied with the weights, once per node (2026-12-05)
-        'filter.culling.terms.subtree':           'layout bounds start frame',
-        'filter.culling.terms.relatedness':       'frame',
+        'filter.nodes.filters.subtree':           'layout bounds start frame',
+        'filter.nodes.filters.relatedness':       'frame',
         'filter.labels.filters.subtree':          'layout bounds start frame',
         'filter.labels.filters.centerDistance':   'frame',
         'filter.labels.combine':                  'layout bounds start frame',
@@ -56,7 +56,7 @@ for (const [name, base, change] of [
     ['layout type (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { type: 'buchheim' } }],
     ['Bergé rootLinkLength with its ramp (zoom bounds by minFill)', { navigation: { zoom: { minFill: .9 } } }, { layout: { rootLinkLength: .2, rootLinkRamp: true } }],
     ['the root wedge (effect tree)', {}, { layout: { rootWedge: { angle: Math.PI } } }],
-    ['the count filter switched off', {}, { filter: { culling: { count: null } } }],
+    ['the count filter switched off', {}, { filter: { nodes: { count: null } } }],
     ['minFill off after on (the configured bounds again)', { navigation: { zoom: { minFill: .9 } } }, { navigation: { zoom: { minFill: null } } }],
 ]) {
     test(`configure equals a fresh tree: ${name}`, async ({ page }) => {
@@ -136,7 +136,7 @@ test('zoom.minFill: computing the zoom bounds again leaves the view as it is', a
 })
 for (const [name, change] of [
     ['the zoom bounds (effect bounds)', { navigation: { zoom: { minFill: .8 } } }],
-    ['a culling term (effect layout, implies bounds)', { filter: { culling: { terms: { subtree: { scale: 'pow', exponent: 1.2 } } } } }],
+    ['a culling filter (effect layout, implies bounds)', { filter: { nodes: { filters: { subtree: { weight: 1.2 } } } } }],
 ]) {
     test(`configure keeps the view with zoom.minFill: ${name}`, async ({ page }) => {
         const errors = collectErrors(page)

@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
-// The filters' terms (2026-12-05, docs/dev/filter/FILTER-CONCEPT.md §4): filter.weights defines the
-// values, filter.culling.terms and filter.labels.filters the scale or weight each enters with; the product
-// of the terms is the weight the culling compares and the priority the labels are ranked by.
+// The filters (2026-12-05, since 2026-12-13 { weight, scale? } | null, docs/dev/filter/FILTER-CONCEPT.md §4): filter.weights defines the
+// values, filter.nodes.filters and filter.labels.filters the weight and scale each enters with; the product
+// of the filters is the weight the culling compares and the priority the labels are ranked by.
 const COUNT = { visibleNodes: { min: 80, max: 160 } }
-const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ culling: { count: COUNT }, focus: { extension: 0, maxRadius: 0 } })}`
+const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: COUNT, focus: { extension: 0, maxRadius: 0 } } })}`
 
 const visible = page => page.evaluate(() => {
     const c = harness.ht.unitdisk.cache, nodes = c.unculledNodes
@@ -19,21 +19,20 @@ const configure = async (page, f) => {
     await waitForStable(page)
 }
 
-test('the terms stay scale descriptions in ht.args (not functions of the node); the defaults reproduce the weights of before', async ({ page }) => {
+test('the filters stay data in ht.args (not functions of the node); the defaults reproduce the weights of before', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const f = harness.ht.args.filter
-        return { culling: f.culling.terms, labels: f.labels.filters, subtreeType: typeof f.culling.terms.subtree,
+        return { nodes: f.nodes.filters, labels: f.labels.filters, subtreeType: typeof f.nodes.filters.subtree,
                  weightsType: typeof f.weights.subtree, importance: f.weights.importance, relatedness: f.weights.relatedness,
                  // with the defaults the culling's weight of a node is its subtree weight
                  same: harness.ht.unitdisk.cache.unculledNodes.every(n => n.eff === n.precalc.cullingWeight) }
     })
     expect(r.subtreeType).toBe('object')
-    expect(r.culling).toEqual({ subtree: { scale: 'pow', exponent: 1 }, importance: null, relatedness: null })
-    expect(r.labels).toEqual({ subtree: { on: true, weight: 1, scale: { scale: 'pow', exponent: 1 } }, importance: { on: false, weight: 1, scale: { scale: 'pow', exponent: 1 } },
-                               relatedness: { on: false, weight: 1 }, centerDistance: { on: true, weight: 2 } })
+    expect(r.nodes).toEqual({ subtree: { weight: 1 }, importance: null, relatedness: null, centerDistance: null })
+    expect(r.labels).toEqual({ subtree: { weight: 1 }, importance: null, relatedness: null, centerDistance: { weight: 2 } })
     expect(r.weightsType).toBe('function')
     expect(r.importance).toBeNull()
     expect(r.relatedness).toBeNull()
@@ -41,27 +40,30 @@ test('the terms stay scale descriptions in ht.args (not functions of the node); 
     expectNoErrors(errors)
 })
 
-test('a term that keeps the order of the weights (sqrt, symlog, a function) keeps the visible set; the count stays in range', async ({ page }) => {
+test('a filter that keeps the order of the weights (sqrt, symlog, a function) keeps the visible set; the count stays in range', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
     const base = await visible(page)
     expect(base.count).toBeGreaterThanOrEqual(COUNT.visibleNodes.min)
     expect(base.count).toBeLessThanOrEqual(COUNT.visibleNodes.max)
-    for (const term of [{ scale: 'sqrt' }, { scale: 'symlog' }, { scale: 'pow', exponent: 3 }]) {
-        await configure(page, { culling: { terms: { subtree: term } } })
+    for (const term of [{ weight: 1, scale: { scale: 'sqrt' } }, { scale: { scale: 'symlog' } }, { weight: 3 }]) {
+        await configure(page, { nodes: { filters: { subtree: term } } })
         const r = await visible(page)
         expect(r.ids, JSON.stringify(term)).toBe(base.ids)                 // the same nodes: only the strength changed
         expect(r.effs.every(e => e > 0 && isFinite(e)), JSON.stringify(term)).toBe(true)
+        // the changed term is in force (an overlay merges into the spec object in place; the
+        // built function must follow its content, not the object): the weights differ
+        expect(r.effs.join(), JSON.stringify(term)).not.toBe(base.effs.join())
     }
     // a function of the value
-    await page.evaluate(() => { harness.ht.configure({ filter: { culling: { terms: { subtree: x => Math.log(1 + x) } } } }); harness.ht.drawDetailFrame() })
+    await page.evaluate(() => { harness.ht.configure({ filter: { nodes: { filters: { subtree: { weight: 1, scale: x => Math.log(1 + x) } } } } }); harness.ht.drawDetailFrame() })
     await waitForStable(page)
     expect((await visible(page)).ids).toBe(base.ids)
     expectNoErrors(errors)
 })
 
-test('culling.terms.relatedness with a larger exponent keeps more of the center node\'s subtree; null switches it off', async ({ page }) => {
+test('nodes.filters.relatedness with a larger weight keeps more of the center node\'s subtree; null switches it off', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
@@ -69,11 +71,11 @@ test('culling.terms.relatedness with a larger exponent keeps more of the center 
     await page.evaluate(async () => { const n = harness.ht.data.descendants().filter(n => n.depth === 3)[11]; await harness.ht.api.gotoNode(n) })
     await waitForStable(page)
     const rel = { up: [1, .5, .25], beyond: .5, min: .01, below: [1] }
-    await configure(page, { weights: { relatedness: rel }, culling: { terms: { relatedness: null } } })
+    await configure(page, { weights: { relatedness: rel }, nodes: { filters: { relatedness: null } } })
     const off = await visible(page)
-    await configure(page, { culling: { terms: { relatedness: { scale: 'pow', exponent: 1 } } } })
+    await configure(page, { nodes: { filters: { relatedness: { weight: 1 } } } })
     const one = await visible(page)
-    await configure(page, { culling: { terms: { relatedness: { scale: 'pow', exponent: 3 } } } })
+    await configure(page, { nodes: { filters: { relatedness: { weight: 3 } } } })
     const three = await visible(page)
     expect(one.centerShare).toBeGreaterThan(off.centerShare)
     expect(three.centerShare).toBeGreaterThanOrEqual(one.centerShare)
@@ -85,7 +87,40 @@ test('culling.terms.relatedness with a larger exponent keeps more of the center 
     expectNoErrors(errors)
 })
 
-test('weights.importance with culling.terms.importance: the subtree with the most important node is kept', async ({ page }) => {
+// nodes.filters.centerDistance (2026-12-13): nodes near the rim weigh less, so the drawn
+// nodes lie more in the middle of the view (a larger share of them inside r .75; the
+// generated trees are symmetric, every node of a level weighs the same, so the term can
+// only take nodes from the rim here); the term enters n.eff (a drawn node at the rim: eff
+// below its subtree weight), the count stays in range, and null switches it off again
+test('nodes.filters.centerDistance: a larger share of the drawn nodes in the middle of the view; null switches it off', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    await waitForStable(page)
+    const middle = page => page.evaluate(() => {
+        const nodes = harness.ht.unitdisk.cache.unculledNodes
+        return { count: nodes.length, inner: nodes.filter(n => n.cachep.r < .75).length,
+                 innerFull: nodes.filter(n => n.cachep.r < .75).every(n => n.eff === n.precalc.cullingWeight),
+                 rimBelow: nodes.filter(n => n.cachep.r > .9).every(n => n.eff <= n.precalc.cullingWeight),
+                 rimUnder: nodes.filter(n => n.cachep.r > .9 && n.eff < n.precalc.cullingWeight).length }
+    })
+    const off = await middle(page)
+    await configure(page, { nodes: { filters: { centerDistance: { weight: 1, scale: { scale: 'linear', domain: [0, .66], range: [.2, 1], clamp: true } } } } })
+    const on = await middle(page)
+    expect(on.count).toBeGreaterThanOrEqual(COUNT.visibleNodes.min)
+    expect(on.count).toBeLessThanOrEqual(COUNT.visibleNodes.max)
+    expect(on.inner / on.count).toBeGreaterThan(off.inner / off.count)
+    expect(on.innerFull).toBe(true)
+    expect(on.rimBelow).toBe(true)
+    expect(on.rimUnder).toBeGreaterThan(0)
+    await configure(page, { nodes: { filters: { centerDistance: null } } })
+    const again = await middle(page)
+    expect(again.count).toBe(off.count)
+    expect(again.inner).toBe(off.inner)
+    expect(again.rimUnder).toBe(0)
+    expectNoErrors(errors)
+})
+
+test('weights.importance with nodes.filters.importance: the subtree with the most important node is kept', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
@@ -94,7 +129,7 @@ test('weights.importance with culling.terms.importance: the subtree with the mos
         // a deep leaf far from the root: the branch down to it is light and hidden
         const leaves = ht.data.leaves(), star = leaves[leaves.length - 1]
         const before = ht.unitdisk.cache.unculledNodes.includes(star.parent)
-        ht.configure({ filter: { weights: { importance: n => n === star ? 1e6 : 1 }, culling: { terms: { importance: { scale: 'pow', exponent: 1 } } } } })
+        ht.configure({ filter: { weights: { importance: n => n === star ? 1e6 : 1 }, nodes: { filters: { importance: { weight: 1 } } } } })
         ht.drawDetailFrame()
         await new Promise(r => setTimeout(r, 400))
         const after = ht.unitdisk.cache.unculledNodes.includes(star.parent)
@@ -116,7 +151,7 @@ test('filter.labels.filters.centerDistance off: labels farther from the center t
         return labels.reduce((s, n) => s + n.distScale, 0) / labels.length
     })
     const near = await meanDist()
-    await configure(page, { labels: { filters: { centerDistance: { on: false } } } })
+    await configure(page, { labels: { filters: { centerDistance: null } } })
     const far = await meanDist()
     expect(far).toBeLessThan(near)                        // a lower display scale: farther out
     expectNoErrors(errors)

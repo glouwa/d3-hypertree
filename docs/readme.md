@@ -140,7 +140,7 @@ you change.
 
 - objects merge, member by member;
 - arrays and functions replace;
-- `null` switches an option off where it allows that (e.g. `filter.culling.count: null`);
+- `null` switches an option off where it allows that (e.g. `filter.nodes.count: null`);
 - `undefined` is ignored.
 
 ### A stack of overlays

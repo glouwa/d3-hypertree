@@ -14,40 +14,6 @@ export function dfsFlat(n, f?) {
     return r
 }
 
-/**
- * A depth-first walk from node: abortFilter(n, idx, highway) decides whether n and its
- * subtree are visited (false: not), preAction sees every visited node. highway: a path
- * from node downward; a child on it gets the path from itself on. (The recursion with
- * plain arguments since 2026-12-02: the object per visited node, built only to be
- * destructured, was one allocation per node and frame in the filter's walk.)
- */
-export function dfs2({ node, abortFilter, preAction, highway, idx=0 }) {
-    const walk = (n, i, hw)=> {
-        if (!n || !abortFilter(n, i, hw)) return
-        if (preAction) preAction(n, i, hw)
-        const cs = n.children
-        if (!cs) return
-        for (let k = 0; k < cs.length; k++)
-            walk(cs[k], k, hw.length > 1 && cs[k] === hw[1] ? hw.slice(1) : hw)
-    }
-    walk(node, idx, highway)
-}
-
-export function dfsFlat2(n, f?) {    
-    var r = []
-    dfs2({
-        node: n, 
-        abortFilter: f,
-        preAction: n=> r.push(n),
-        highway: []
-    })
-    return r
-}
-
-export function clone(o) {
-    return JSON.parse(JSON.stringify(o))
-}
-
 export function sigmoid(x) {
     return .5 + .5 * Math.tanh(x*6-3)
 }
@@ -272,7 +238,6 @@ export var Clog =        Cklog
 export var CdivR =       CkdivR
 
 export var ArrtoC =      (p:number[])=>     ({ re:p[0],                        im:p[1] })
-export function ArrAddR(p:[number, number], s:number) : [number,number] { return [ p[0] + s, p[1] + s ] }
 
         function CkdivCkImpl2(a:Ck, b:Ck)
         {
@@ -293,4 +258,3 @@ export function ArrAddR(p:[number, number], s:number) : [number,number] { return
         }
 
 
-export var CtoStr = (c:C)=> `${c.re} ${c.im}`

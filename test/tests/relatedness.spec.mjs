@@ -10,7 +10,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // (below boosts every level of this tree's center subtree: with the default [1, 3, 1.5]
 // its first levels are visible anyway, the leaves level shows or hides as a whole)
 const RELATEDNESS = { up: [1, .6, .3], beyond: .1, below: [1, 3, 3, 3, 3, 3] }
-const ON = { scale: 'pow', exponent: 1 }
+const ON = { weight: 1 }
 
 // the relation of every visible node to the center node: descendants, far relatives (the
 // branch leaves the path 3 or more levels above the center), labels in the center's subtree
@@ -26,13 +26,13 @@ const stats = page => page.evaluate(() => {
              labelsBelow: labels.filter(below).length }
 })
 
-test('weights.relatedness with the culling term and the label filter: more of the center node\'s subtree drawn and labeled, fewer far relatives; the count stays', async ({ page }) => {
+test('weights.relatedness with the culling filter and the label filter: more of the center node\'s subtree drawn and labeled, fewer far relatives; the count stays', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ nodes: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
     await page.evaluate(() => harness.ht.api.gotoNode(harness.ht.data.children[0].children[1].children[2]))
     await waitForStable(page)
     const off = await stats(page)
-    await page.evaluate(([r, on]) => harness.ht.configure({ filter: { weights: { relatedness: r }, culling: { terms: { relatedness: on } }, labels: { filters: { relatedness: { on: true } } } } }), [RELATEDNESS, ON])
+    await page.evaluate(([r, on]) => harness.ht.configure({ filter: { weights: { relatedness: r }, nodes: { filters: { relatedness: on } }, labels: { filters: { relatedness: { weight: 1 } } } } }), [RELATEDNESS, ON])
     await waitForStable(page)
     const on = await stats(page)
     expect(on.center).toBe(off.center)                     // the same center node
@@ -53,14 +53,14 @@ test('weights.relatedness with the culling term and the label filter: more of th
 // ancestor ('middle'); the label score gets it as its second argument
 test('weights.relatedness.reference majority: the deepest node over most of the middle; the score gets the reference', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ nodes: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
     await page.evaluate(() => harness.ht.api.gotoNode(harness.ht.data.children[0].children[1].children[2]))
     await waitForStable(page)
     const refOf = reference => page.evaluate(async reference => {
         const ht = harness.ht
         let seen
         ht.configure({ filter: { weights: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1], reference, middleRadius: .5 }, importance: (n, ref) => { seen = ref; return 1 } },
-                                 labels: { filters: { importance: { on: true }, relatedness: { on: true } } } } })
+                                 labels: { filters: { importance: { weight: 1 }, relatedness: { weight: 1 } } } } })
         // two frames: the reference uses the last frame's visible nodes
         for (let i = 0; i < 2; i++) { ht.frames.request('transform'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) }
         const cache = ht.unitdisk.cache
@@ -85,12 +85,12 @@ test('weights.relatedness.reference majority: the deepest node over most of the 
 // not give it one; it counts in the pinned quota, on top of the areas
 test('quotas.pinned: the pinned node labeled, the areas unchanged in number', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ culling: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ nodes: { count: { visibleNodes: { min: 120, max: 180 } } } })}`)
     const r = await page.evaluate(() => {
         const ht = harness.ht, ud = ht.unitdisk
         // the lowest scored visible labeled node (score: its depth backwards: deep nodes last)
         ht.configure({ filter: { weights: { importance: n => 1 / (1 + n.depth) },
-                                 labels: { filters: { subtree: { on: false }, importance: { on: true } }, quotas: { root: { max: 0 }, pinned: { max: 0, nodes: null }, areas: { max: [4] } } } } })
+                                 labels: { filters: { subtree: null, importance: { weight: 1 } }, quotas: { root: { max: 0 }, pinned: { max: 0, nodes: null }, areas: { max: [4] } } } } })
         const before = hyt.chooseLabels(ud)
         const cands = ud.cache.unculledNodes.filter(n => n.precalc.label && !n.outOfView)
         const low = cands.reduce((a, b) => (b.depth > a.depth ? b : a))
@@ -120,7 +120,7 @@ test('quotas.path: the highlight path at most that many labels; the highlighted 
         ht.highlighting.set(n, false)
         // (the path's nodes scored lowest: none of them gets a label by score, only by the quota)
         ht.configure({ filter: { weights: { importance: m => (m.pathes && m.pathes.isPartOfAnyHighlightPath ? 1e-9 : 1) },
-                                 labels: { filters: { subtree: { on: false }, importance: { on: true } }, quotas: { root: { max: 0 }, areas: { max: [10] } } } } })
+                                 labels: { filters: { subtree: null, importance: { weight: 1 } }, quotas: { root: { max: 0 }, areas: { max: [10] } } } } })
         const onPath = quotas => {
             ht.configure({ filter: { labels: { quotas } } })
             const labels = hyt.chooseLabels(ud)

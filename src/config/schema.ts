@@ -98,8 +98,7 @@ export interface HypertreeArgs
     // label choice (its score and its quotas)
     filter: {
         weights:            WeightsOptions
-        culling:            CullingOptions
-        focus:              FocusOptions | null       // null: no focus circle
+        nodes:              NodesOptions
         labels:             LabelChoiceOptions
     }
     view:                   ViewOptions
@@ -331,18 +330,31 @@ export interface BoundsOptions {
 }
 
 /**
- * A term of the culling or the label choice (filter/terms.ts): a scale of the slot's value
- * (the library's scale description, config/scale.ts, without an input: `{ scale: 'pow',
- * exponent: 2 }`, `{ scale: 'symlog' }`, with `domain`, `range`, `clamp`), or a function of
- * the value, or null: the term is off. A scale without a domain and range maps the value as
- * is (pow: value^exponent). The output must be positive and must not reverse the order of
- * its input (the culling compares with a threshold); the library keeps it above 1e-9.
+ * A filter of the culling's weight (filter.nodes.filters) or of the label score
+ * (filter.labels.filters; filter/terms.ts): its slot's value, to the power of weight, is a
+ * factor of the product. null: the filter is off (its factor is 1). Until 2026-12-13 the
+ * culling's filters were "terms", a scale or null, and the labels' filters had `on` beside
+ * the weight: now off is null for both, and a term's exponent is the weight.
  */
-export type Term = ScaleSpec | ((value:number)=> number) | null
+export interface Filter {
+    weight:         number                           // the exponent of the value in the product (1: the value as it is, 0: no influence)
+}
+/**
+ * A scale of a filter's value, before the weight: the library's scale description
+ * (config/scale.ts, without an input: `{ scale: 'symlog' }`, `{ scale: 'linear', domain,
+ * range, clamp }`) or a function of the value. A scale without a domain and range maps the
+ * value as is. The output must be positive and must not reverse the order of its input (the
+ * culling compares with a threshold); the library keeps it above 1e-9.
+ */
+export type ValueScale = ScaleSpec | ((value:number)=> number)
+/** A filter that may read its value through a scale first; without one the value as it is. */
+export interface ScaledFilter extends Filter {
+    scale?:         ValueScale
+}
 
 /**
- * The values the filters' terms read (filter/weights, docs/dev/filter/FILTER-CONCEPT.md §3):
- * defined once, used by the culling's and the labels' terms.
+ * The values the filters read (filter/weights, docs/dev/filter/FILTER-CONCEPT.md §3):
+ * defined once, used by the culling's and the labels' filters.
  */
 export interface WeightsOptions {
     // the own weight of a node, summed over the subtree once per tree: precalc.cullingWeight
@@ -357,38 +369,59 @@ export interface WeightsOptions {
     // experimental: the relation in the tree to the center node as a factor ρ per frame
     // (RelatednessOptions); null: ρ is 1
     relatedness:    RelatednessOptions | null
+    // the angle between siblings seen from their parent (AngleOptions): the lighter of two
+    // siblings closer than minAngle is hidden, or keeps a part of its weight (loser)
+    angle:          AngleOptions
 }
 
-/** The culling's terms: the product of the ones that are on decides against the threshold. */
-export interface CullingTerms {
-    subtree:        Term                             // of precalc.cullingWeight (default pow 1)
-    importance:     Term                             // of precalc.importanceMax (default null)
-    relatedness:    Term                             // of ρ (default null)
+/** The angle culling (filter/culling.ts siblingCuller): siblings whose links leave their parent too close together. */
+export interface AngleOptions {
+    // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
+    // differ by less than this angle (degrees) look like one line: the lighter one is hidden
+    // with its subtree (its parent then has hidden children). null: off. The nodes on the way
+    // to the center node always stay, and the nodes in the focus circle (filter.nodes.focus) and
+    // their children, as with the weight filter. A function of the parent decides per parent
+    // (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
+    minAngle:       number | ((parent:N)=> number | null) | null
+    // with minAngle: the siblings the angle culling kept in the last frame are placed first,
+    // then the newcomers into the gaps wide enough; within the angle of a kept sibling a
+    // newcomer displaces it only when heavier by this factor (1: no preference, one pass over
+    // all). So the children shown stay, one comes or one goes; without it a fan showed another
+    // set of its children on every zoom step
+    keep:           number
+    // with minAngle: the lighter sibling within the angle keeps a part of its culling weight
+    // instead of going: the factor this function gives for the gap to its neighbour (degrees,
+    // 0 … the angle) and the angle of that parent. It is hidden only where the weight filter's
+    // threshold says so (its weight × the factor ≤ the threshold), so the count decides how
+    // many crowded siblings are drawn; without the count filter nothing but a factor 0 hides.
+    // null (default): the lighter sibling is hidden whatever its weight.
+    loser:          ((gap:number, minAngle:number)=> number) | null
 }
 
-/**
- * A filter of the label score: its value in 0 … 1, to the power of weight in the product.
- * on and weight are separate: a filter switched off keeps its weight.
- */
-export interface LabelFilter {
-    on:             boolean
-    weight:         number                           // the exponent of the filter's value in the score (0: no influence)
-}
-/** A label filter that reads a value of the tree through a scale (config/scale.ts) or a function of the value. */
-export interface ScaledLabelFilter extends LabelFilter {
-    scale:          ScaleSpec | ((value:number)=> number)
+/** The culling's filters: the product of the ones that are on is the weight compared with the threshold. */
+export interface NodeFilters {
+    subtree:        ScaledFilter | null              // of precalc.cullingWeight (default { weight: 1 })
+    importance:     ScaledFilter | null              // of precalc.importanceMax (default null)
+    relatedness:    ScaledFilter | null              // of ρ (default null)
+    // of the node's distScale, the display scale at its drawn position (1 in the center of
+    // the view, 0 at the rim; the value the labels' filter centerDistance reads, set per
+    // frame): a node weighs less the nearer the rim it is drawn, so the count filter spends
+    // its nodes in the middle of the view instead of on heavy groups at the rim. The filter
+    // must not grow toward the rim (the walk's pre-test relies on it). The threshold's
+    // reference, the start node's weight, is taken without it. default null: off
+    centerDistance: ScaledFilter | null
 }
 
-/** The label score's filters: the product of the ones that are on ranks the candidates. */
+/** The label score's filters: the product of the ones that are on ranks the candidates. Each value is in 0 … 1. */
 export interface LabelFilters {
-    subtree:        ScaledLabelFilter                // of precalc.cullingWeight over the root's (default on, pow 1)
-    importance:     ScaledLabelFilter                // of weights.importance(n, reference), expected in 0 … 1 (default off)
-    relatedness:    LabelFilter                      // ρ over its largest value (default off)
+    subtree:        ScaledFilter | null              // of precalc.cullingWeight over the root's (default { weight: 1 })
+    importance:     ScaledFilter | null              // of weights.importance(n, reference), expected in 0 … 1 (default null)
+    relatedness:    Filter | null                    // ρ over its largest value (default null)
     // distScale = √(1 − r²), r the node's distance from the center of the disk (0 center,
     // 1 rim; times the projection's local scale): how the distance from the center of the
-    // view lowers the score. Default on with weight 2: heavy nodes near the center first.
-    // No effect with the Euclidean transformation (distScale 1).
-    centerDistance: LabelFilter
+    // view lowers the score. Default weight 2: heavy nodes near the center first. No effect
+    // with the Euclidean transformation (distScale 1).
+    centerDistance: Filter | null
 }
 
 /** A number per label filter: the values or the weights an own combine function gets. */
@@ -398,7 +431,7 @@ export interface LabelFilterValues { subtree:number, importance:number, relatedn
 export type LabelCombine = (n:N, values:LabelFilterValues, weights:LabelFilterValues)=> number
 
 /** What is culled (filter/culling.ts): beyond a radius, by weight (the terms) and by angle. */
-export interface CullingOptions {
+export interface NodesOptions {
     radius:         number                           // nodes beyond this radius are hidden
     // the weight threshold's controller: the number of visible nodes (visibleNodes) decides
     // how many are drawn, the terms which; null: no culling by weight, every node within
@@ -407,30 +440,9 @@ export interface CullingOptions {
         visibleNodes: { min:number, max:number }
         alpha:      number                           // how fast the threshold adapts per update
     } | null
-    terms:          CullingTerms                     // the weight the threshold compares: the product of the terms
-    // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
-    // differ by less than this angle (degrees) look like one line: the lighter one is hidden
-    // with its subtree (its parent then has hidden children). null: off. The nodes on the way
-    // to the center node always stay, and the nodes in the focus circle (filter.focus) and
-    // their children, as with the weight filter. A function of the parent decides per parent
-    // (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
-    minAngle:       number | ((parent:N)=> number | null) | null
-    // with minAngle: the lighter sibling is hidden only when its culling weight is less than
-    // the other's divided by this factor (3: less than a third); two heavy branches at a small
-    // angle both stay, whatever the angle. null: whatever the weights.
-    angleWeightRatio: number | null
-    // with angleWeightRatio: the ratio protects two siblings only above the fine level, when
-    // the heavier weighs at least this many times the weight filter's threshold of the frame
-    // (the weight below which it hides nodes); the finest visible twigs thin out by the angle
-    // alone. Leaves are never protected. null: the ratio holds at every weight (also without
-    // the weight filter).
-    angleRatioAbove: number | null
-    // with minAngle: the siblings the angle culling kept in the last frame are placed first,
-    // then the newcomers into the gaps wide enough; within the angle of a kept sibling a
-    // newcomer displaces it only when heavier by this factor (1: no preference, one pass over
-    // all). So the children shown stay, one comes or one goes; without it a fan showed another
-    // set of its children on every zoom step
-    angleKeep:      number
+    filters:        NodeFilters                      // the weight the threshold compares: the product of the filters that are on
+    // the focus circle (FocusOptions): inside it nothing is hidden by weight or angle. null: none
+    focus:          FocusOptions | null
 }
 
 /**
@@ -786,33 +798,35 @@ export const coreDefaults = () : HypertreeArgs => ({
             subtree:        (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
             importance:     null,
             relatedness:    null,
+            angle: {
+                minAngle:       null,
+                keep:           1.5,
+                loser:          null,
+            },
         },
-        culling: {
+        nodes: {
             radius:         .99,
             count: {
                 visibleNodes: { min:150, max:500 },
                 alpha:      1.05,
             },
-            terms: {
-                subtree:        { scale: 'pow', exponent: 1 },
+            filters: {
+                subtree:        { weight: 1 },
                 importance:     null,
                 relatedness:    null,
+                centerDistance: null,
             },
-            minAngle:       null,
-            angleWeightRatio: null,
-            angleRatioAbove: null,
-            angleKeep:      1.5,
-        },
-        focus: {
-            extension:      1.6,
-            maxRadius:      .85,
+            focus: {
+                extension:      1.6,
+                maxRadius:      .85,
+            },
         },
         labels: {
             filters: {
-                subtree:        { on: true,  weight: 1, scale: { scale: 'pow', exponent: 1 } },
-                importance:     { on: false, weight: 1, scale: { scale: 'pow', exponent: 1 } },
-                relatedness:    { on: false, weight: 1 },
-                centerDistance: { on: true,  weight: 2 },
+                subtree:        { weight: 1 },
+                importance:     null,
+                relatedness:    null,
+                centerDistance: { weight: 2 },
             },
             combine:        'product',
             spacing:        { on: false, em: 2 },
@@ -962,10 +976,11 @@ export const affects : { [pathPrefix:string]: Effect } = {
     // (data/weights.ts); the relatedness is per frame
     'filter.weights':             'layout',
     'filter.weights.relatedness': 'frame',
-    // the terms of the subtree weight and the importance are applied once per node, with the
-    // weights (precalc.cullBase, labelBase: data/weights.ts); the other terms per frame
-    'filter.culling.terms':             'layout',
-    'filter.culling.terms.relatedness': 'frame',
+    // the filters of the subtree weight and the importance are applied once per node, with
+    // the weights (precalc.cullBase, labelBase: data/weights.ts); the other filters per frame
+    'filter.nodes.filters':             'layout',
+    'filter.nodes.filters.relatedness': 'frame',
+    'filter.nodes.filters.centerDistance': 'frame',
     'filter.labels.filters.subtree':    'layout',
     'filter.labels.combine':            'layout',     // (an own function gets the subtree filter's plain value: precalc.labelBase again)
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again

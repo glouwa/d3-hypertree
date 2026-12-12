@@ -17,7 +17,7 @@ export interface UnitDiskView
 export interface UnitDiskArgs
 {
     data?:             N
-    transformation:    Transformation<N>
+    transformation:    Transformation
     transform:         (n:N)=> C             // the transformed disk position of a node
     model:             HypertreeArgs         // the resolved model
     projection:        Projection

@@ -147,7 +147,7 @@ export function reconfigure(ht:Hypertree, model:ModelOverlay | NamedOverlay[]) :
 // steps without drawing, as settleMagic after a wheel burst), then one frame shows it.
 // (A 'data' effect settles in its initialization.)
 export function settleFilter(ht:Hypertree, paths:string[], effect:Effect) {
-    if (!ht.data || !ht.unitdisk || effect === 'data' || !ht.args.filter.culling.count) return
+    if (!ht.data || !ht.unitdisk || effect === 'data' || !ht.args.filter.nodes.count) return
     if (!paths.some(p=> p === 'filter' || p.startsWith('filter.'))) return
     settleMagic(ht.unitdisk, ht.unitdisk.cache, 50)
     ht.update.transformation()

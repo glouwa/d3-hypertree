@@ -5,14 +5,13 @@
 // interaction layer's (interaction-layer.ts: it changes state.P and calls onDragλ);
 // where the pointer may act is navigation.bounds.pointerRadius
 // (docs/dev/config/CONFIG-TYPES.md).
-import { N }                                     from '../data/n'
 import { T, C }                                  from '../geometry/hyperbolic-math'
 import { h2e, h2eInto, lengthDilledation }       from '../geometry/hyperbolic-math'
 import { TransformationCache }                   from '../filter/frame-cache'
 export { TransformationCache }                   from '../filter/frame-cache'
 import { registerTypedFamily }                   from '../config/typed'
 
-export interface Transformation<OT>
+export interface Transformation
 {
     state:          T,                      // { P, θ, λ }: the view
     cache:          TransformationCache,    // the frame's center node and paths (filter/frame-cache.ts)
@@ -26,7 +25,7 @@ export interface Transformation<OT>
     onDragλ:        (l:number)=> void,      // a new zoom (the wheel, pinch, gotoλ)
 }
 
-export class HyperbolicTransformation implements Transformation<N>
+export class HyperbolicTransformation implements Transformation
 {
     cache: TransformationCache = new TransformationCache()
     state: T
@@ -44,15 +43,15 @@ export class HyperbolicTransformation implements Transformation<N>
 // (start)=> Transformation as the type. (Until 2026-11-29 also 'pan', an euclidean
 // panning and zooming of the plane: it fitted only the disk projections and none of the
 // rim's scaling; removed.)
-export type TransformationFactory = (start:T)=> Transformation<N>
-export const transformationTypes : { [name:string]: { new(start:T): Transformation<N> } } = {
+export type TransformationFactory = (start:T)=> Transformation
+export const transformationTypes : { [name:string]: { new(start:T): Transformation } } = {
     hyperbolic: HyperbolicTransformation,
 }
-export function registerTransformation(name:string, cls:{ new(start:T): Transformation<N> }) {
+export function registerTransformation(name:string, cls:{ new(start:T): Transformation }) {
     transformationTypes[name] = cls
 }
 /** The transformation of navigation.transformation's type, starting at start. */
-export function createTransformation(type:string | TransformationFactory, start:T) : Transformation<N> {
+export function createTransformation(type:string | TransformationFactory, start:T) : Transformation {
     if (typeof type === 'function') return type(start)
     return new (transformationTypes[type] || HyperbolicTransformation)(start)
 }

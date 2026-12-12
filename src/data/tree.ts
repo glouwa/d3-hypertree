@@ -126,7 +126,7 @@ function parseString(data: string, callback: (err: Error | null, result: any) =>
       try {
         JSON.parse(data);
         return this.json;
-      } catch (e) {
+      } catch {
         if (data.indexOf("skos") != -1) {
           return this.skos;
         }

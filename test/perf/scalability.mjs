@@ -374,7 +374,7 @@ async function measureTree(browser, seriesName, tree, modeName, renderer) {
         if (nodes >= 20000) heapPerNode.push(heap / nodes)
         // (the preflight is the wall's: only with the root as the origin; it places the whole tree)
         const pre = origin === 'root' ? await page.evaluate(PREFLIGHT) : null
-        const vis = await page.evaluate(() => harness.ht.args.filter.culling.count.visibleNodes)
+        const vis = await page.evaluate(() => harness.ht.args.filter.nodes.count.visibleNodes)
         if (!settings[treeKey]) settings[treeKey] = { zoomMax, zoomMin, λStart, nodes, depth: tree.depth, heapMB: +heap.toFixed(1), preflight: pre, visibleNodes: vis }
         add(`${treeKey}|${mr}|tree`, 'heapMB', heap)
         if (pre && pre.maxR > WALL) {

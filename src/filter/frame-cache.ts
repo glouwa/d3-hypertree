@@ -25,11 +25,11 @@ export class TransformationCache
     // ones its pre-test dropped without transforming them (culling.ts abortfilter)
     visited?:       number
     skipped?:       number
-    // the siblings filter.culling.minAngle hid in this frame (their subtrees are not walked; 0 or unset: none)
+    // the siblings filter.weights.angle.minAngle hid in this frame (their subtrees are not walked; 0 or unset: none)
     angleCulled?:   number
-    // the culling's weight of a node in this frame: the product of filter.culling.terms
+    // the culling's weight of a node in this frame: the product of filter.nodes.filters
     // (precalc.cullBase times the relatedness term), built per pass (collectNodesByWeight); n.eff holds its value
-    eff?:           (n:N)=> number
+    eff?:           (n:N, distScale:number)=> number
     // the weight filter's last selection (magic-filter.ts adjustMagic): the magic at
     // which the next visible node is hidden, the next hidden one shows (null: none)
     nextHideAt?:    number | null

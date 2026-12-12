@@ -12,7 +12,7 @@ export interface NodePrecalulations {
     cullingWeight:      number      // filter.weights.subtree summed over the subtree (data/weights.ts)
     importanceMax?:     number      // the largest filter.weights.importance in the subtree (the culling's importance term); undefined without an importance
     // the static part of the culling's weight: the subtree term of cullingWeight times the
-    // importance term of importanceMax (filter.culling.terms; data/weights.ts, once per tree
+    // importance filter of importanceMax (filter.nodes.filters; data/weights.ts, once per tree
     // and configuration: the filter multiplies only the relatedness term per frame)
     cullBase:           number
     
@@ -84,7 +84,7 @@ export interface NodeTransformation {
     // (culling.ts markCenterPath, set again only when the center node changes)
     isCenterNode?:        boolean,
     shownAt?:            number,    // the filter pass (cache.frameNo) that last kept the node: n.shownAt === cache.frameNo is "drawn in this frame" (culling.ts accept; angleKeep asks the pass before)
-    eff?:                 number,    // the culling's weight of the node in this frame: the product of its terms (filter.culling.terms; culling.ts)
+    eff?:                 number,    // the culling's weight of the node in this frame: the product of its filters (filter.nodes.filters; culling.ts)
     flags?:               number,    // what the node is, as bits (F_CLICKABLE, F_LABEL, …; nodeFlags below)
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
 

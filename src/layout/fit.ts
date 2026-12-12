@@ -136,6 +136,6 @@ export function findInitλ(ht:FitHost) : void {
         cacheUpdate(ht.unitdisk, ht.unitdisk.cache)
     }
     // the filter's magic settles now, so the first frame shows the final visible set
-    if (ht.args.filter.culling.count)
+    if (ht.args.filter.nodes.count)
         settleMagic(ht.unitdisk, ht.unitdisk.cache)
 }
