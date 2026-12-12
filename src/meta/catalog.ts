@@ -366,14 +366,14 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         asImage:    { kind: 'boolean', doc: 'Every distinct text drawn once as a cached bitmap and reused: much faster with many labels (the browser does not lay out text in every frame), a little blurry when the browser zooms in.' },
     },
     'labels-force': {
-        leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node, so a label pushed aside still points at its node.',
+        leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node, so a label pushed aside still points at its node. On or off with its label, without fading; none while the view moves (dragging, pinching, the wheel, an animation).',
                        valueDocs: { auto: 'when the label was pushed away from its node', always: 'always', never: 'never' } },
-        transition: { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', doc: 'Labels grow when they appear and shrink when they disappear, the others give way smoothly: no labels popping in and out while you navigate. For every label.\n\n`0`: off, labels appear and vanish at once.' },
+        transition: { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', doc: 'Labels fade in when they appear and fade out when they disappear, at their full size: no labels popping in and out while you navigate. A new label stands at its place from the start and the others give way smoothly; one that disappears keeps its place until it is gone; where a label takes the place of another, the two cross-fade. For every label.\n\n`0`: off, labels appear and vanish at once.' },
     },
     'labels-placed': {
-        leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node.',
+        leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node. On or off with its label, without fading; none while the view moves (dragging, pinching, the wheel, an animation).',
                        valueDocs: { auto: 'for labels placed away from their node', always: 'always', never: 'never' } },
-        transition: { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', doc: 'Labels grow and shrink; a label that changes its place glides there. For every label. `0`: off.' },
+        transition: { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', doc: 'Labels fade in and out at their full size; a label that changes its place glides there. For every label. `0`: off.' },
     },
     'emoji-backgrounds': {
         emojiLayer: { kind: 'string', doc: 'The emoji layer it lies under (default `emojis`): it takes that layer\'s scale and the size of its emojis.' },

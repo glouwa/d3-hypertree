@@ -3,14 +3,16 @@ import { N } from '../data/n'
 // Appearing, disappearing and moving labels, for the label layers that place labels
 // away from their node (the label layer's types labels-force and labels-placed; layer
 // option transition):
-//   - every label has a growth g, 0..1: a label that is shown grows from 0, a label no
-//     longer shown shrinks and is drawn until it reaches 0
+//   - every label has an opacity, 0..1: a label that is shown fades in from 0, a label no
+//     longer shown fades out and is drawn until it reaches 0; its size stays (until
+//     2026-12-12 a label grew from size 0 and shrank to 0 instead)
 //   - the drawn offset of a label from its node follows the computed one smoothly
 //     (relative to the node: while dragging, labels still follow their node)
-//   - while anything grows, shrinks or moves, the layer is redrawn on every animation
-//     frame (also without interaction)
+//   - while anything fades or moves, the layer is redrawn on every animation frame (also
+//     without interaction)
 
-export const DEFAULT_TRANSITION = 250
+// ms of fading in and out (the user's choice, 2026-12-12; until then 250)
+export const DEFAULT_TRANSITION = 500
 const FOLLOW = 70          // ms: time constant of the drawn offset following the computed one
 const MAX_SPEED = .0435    // em of the labels' font per ms: a label that changes its place glides there
 const MAX_DT = 50          // ms: a longer pause (no updates) ...
@@ -22,14 +24,14 @@ const SNAP = .022
 const NO_FONT = .023
 
 interface LabelState {
-    g:    number,               // growth 0..1
-    show: boolean,              // shown (grows) or not (shrinks)
+    a:    number,               // opacity 0..1, linear in time (opacity() eases it)
+    show: boolean,              // shown (fades in) or not (fades out)
     instant?: boolean,          // shown as instant (see instant below): it also goes at once
     tx:   number, ty: number,   // offset from the node: computed by the layer
     dx:   number, dy: number,   // offset from the node: drawn
 }
 
-const ease = (g:number)=> g * g * (3 - 2 * g)
+const ease = (a:number)=> a * a * (3 - 2 * a)
 
 export class LabelTransitions
 {
@@ -40,7 +42,7 @@ export class LabelTransitions
     private moving = false
 
     /**
-     * duration: ms of growing and shrinking (0: none)
+     * duration: ms of fading in and out (0: none)
      * redraw:   draws the layer (called on animation frames while anything moves)
      * active:   false while the layer is hidden: no frames
      * busy:     true while the view moves (dragging, pinching, the wheel, an animation):
@@ -48,7 +50,7 @@ export class LabelTransitions
      *           the relaxation and the join a second time per frame, and after the
      *           interaction's end the hypertree draws a frame that continues here)
      * instant:  labels without animation (a function of the node; the label layers animate
-     *           every label): full size and in place at once, gone at once
+     *           every label): opaque and in place at once, gone at once
      * font:     the labels' font in disk units (label-geometry.ts labelFont): the speed and
      *           the snap are relative to it, the same on every disk size
      */
@@ -59,10 +61,10 @@ export class LabelTransitions
     private get animated() { return this.duration() > 0 }
 
     /**
-     * Starts a frame: the shown labels grow, the others shrink. A shrinking label is
+     * Starts a frame: the shown labels fade in, the others fade out. A label fading out is
      * dropped when it reaches 0 or its node is no longer visible (its position is no
      * longer updated). Returns the labels to draw: the shown ones (their order), then
-     * the shrinking ones.
+     * the ones fading out.
      */
     advance(shown:N[], visible:(n:N)=> boolean) : N[] {
         const now = performance.now()
@@ -75,26 +77,42 @@ export class LabelTransitions
         for (const n of shown) {
             const instant = this.instant(n)
             const s = this.states.get(n)
-            if (s) { s.show = true; s.instant = instant; if (instant) s.g = 1 }
-            else this.states.set(n, { g: this.animated && !instant ? 0 : 1, show: true, instant, tx: NaN, ty: NaN, dx: NaN, dy: NaN })
+            if (s) { s.show = true; s.instant = instant; if (instant) s.a = 1 }
+            else this.states.set(n, { a: this.animated && !instant ? 0 : 1, show: true, instant, tx: NaN, ty: NaN, dx: NaN, dy: NaN })
         }
         const leaving:N[] = []
         for (const [n, s] of this.states) {
-            if (!isShown.has(n)) { s.show = false; if (s.instant) s.g = 0 }
-            s.g = Math.max(0, Math.min(1, s.g + (s.show ? step : -step)))
-            if (s.show ? s.g < 1 : s.g > 0) this.moving = true
+            if (!isShown.has(n)) { s.show = false; if (s.instant) s.a = 0 }
+            s.a = Math.max(0, Math.min(1, s.a + (s.show ? step : -step)))
+            if (s.show ? s.a < 1 : s.a > 0) this.moving = true
             if (!s.show) {
-                if (s.g <= 0 || !visible(n)) this.states.delete(n)
+                if (s.a <= 0 || !visible(n)) this.states.delete(n)
                 else leaving.push(n)
             }
         }
         return leaving.length ? shown.concat(leaving) : shown
     }
 
-    /** The growth of a label, eased: 0 (not visible) .. 1 (full size). */
-    growth(n:N) : number {
+    /** The opacity of a label, eased: 0 (not visible) .. 1 (opaque). */
+    opacity(n:N) : number {
         const s = this.states.get(n)
-        return s ? ease(s.g) : 1
+        return s ? ease(s.a) : 1
+    }
+
+    /**
+     * The opacity as the inline style of the label's text (its box and its background take it
+     * from the text; its leader line does not fade): null for an opaque label, no style
+     * written.
+     */
+    opacityStyle(n:N) : number | null {
+        const o = this.opacity(n)
+        return o < 1 ? o : null
+    }
+
+    /** Whether a label fades in ('in'), fades out ('out', no longer shown) or neither (null). */
+    fading(n:N) : 'in' | 'out' | null {
+        const s = this.states.get(n)
+        return !s ? null : !s.show ? 'out' : s.a < 1 ? 'in' : null
     }
 
     /** The offset computed in the last frame (undefined for a new label). */
@@ -105,7 +123,7 @@ export class LabelTransitions
 
     /**
      * Sets the computed offset of a label from its node (undefined: keep the last one,
-     * e.g. for a shrinking label) and returns the offset to draw, which follows it
+     * e.g. for a label fading out) and returns the offset to draw, which follows it
      * smoothly (a new label starts at its computed offset).
      */
     follow(n:N, tx?:number, ty?:number) : { dx:number, dy:number } {

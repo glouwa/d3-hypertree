@@ -524,8 +524,8 @@ new hyt.Hypertree(
                         className:     string                    // one more CSS class on the text
                     }
                     offset:            (n:N)=> C                 // labels-fixed
-                    leaderLines:       'auto' | 'always' | 'never'   // labels-force, labels-placed
-                    transition:        number                    // ms, labels-force, labels-placed
+                    leaderLines:       'auto' | 'always' | 'never'   // labels-force, labels-placed (on or off, none while the view moves)
+                    transition:        number                    // ms of fading in and out, labels-force, labels-placed (default 500)
                 },
                 /*
                 'cells',

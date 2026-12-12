@@ -65,7 +65,7 @@ const NO_LOOK:LabelLook = {}
  * classes caption-highlighted (the highlighted node's label) and caption-boxed (a label
  * with a box) for the theme's CSS, and for a label with a box an opaque rect with a border
  * behind it (rect.caption-hover, in the label's group just before the text, with the text's
- * transform).
+ * transform and opacity).
  *
  * layer: the label layer (its name: the measured width precalc.<name>len), for the box
  * without measuring in the DOM (boxOf).
@@ -145,6 +145,8 @@ function boxFor(rect:SVGRectElement, text:SVGTextElement, layer?:{ name:string, 
         setAttr(rect, 'ry', null)
     }
     setAttr(rect, 'transform', text.getAttribute('transform') || null)
+    // a label fading in or out (label-transition.ts): the box fades with its text
+    setStyle(rect, 'opacity', text.style.opacity || null)
 }
 
 // The box of a label's text in its own coordinates (the text starts at x 0 on the

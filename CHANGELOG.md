@@ -103,6 +103,13 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- The label layer's types `labels-force` and `labels-placed` (option `transition`): a label
+  that appears fades in and one that disappears fades out, at its full size, with its box
+  and its background (before: it grew from size 0 and shrank to 0), by default in 500 ms (before:
+  250). In `labels-force` a new label stands at its place from the start and only the labels
+  around it give way; one that disappears keeps its place until it is gone; where a label
+  takes the place of another, the two cross-fade. Leader lines do not fade: they are on or
+  off with their label, and not drawn while the view moves.
 - Text labels are scaled in steps of 1/64 of their size (a fraction of a pixel), so a moving
   label keeps its size over many frames and the browser lays its text out less often.
 - `ht.state.transformation.state.P` and `θ` are relative to `ht.origin`: P is where the origin

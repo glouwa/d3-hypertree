@@ -380,9 +380,10 @@ test('registerLabelAreas: an own area type, chosen by its name', async ({ page }
     expectNoErrors(errors)
 })
 
-// option transition (labels-force, labels-placed): a label that appears grows from 0,
-// one that disappears shrinks to 0 and is then removed; the other labels move smoothly
-// (labels-force: giving way, labels-placed: gliding to another place)
+// option transition (labels-force, labels-placed): a label that appears fades in, one that
+// disappears fades out and is then removed, both at their full size (until 2026-12-12
+// they grew from 0 and shrank to 0); the other labels move smoothly (labels-force: giving
+// way, labels-placed: gliding to another place)
 
 // offset of the drawn label center from its node, from the transform
 // translate(x y) scale(k): the text starts at x, its center is at x + len·k/2
@@ -399,7 +400,7 @@ const centerOffsets = `(() => {
 })()`
 
 for (const type of ['labels-force', 'labels-placed']) {
-    test(`${type}: labels grow when they appear and shrink when they disappear`, async ({ page }) => {
+    test(`${type}: labels fade in when they appear and fade out when they disappear, at their full size`, async ({ page }) => {
         const errors = collectErrors(page)
         await open(page, type, { filter: areas(10, { highlighted: { max: 1 } }) })
         await waitForStable(page)
@@ -411,22 +412,31 @@ for (const type of ['labels-force', 'labels-placed']) {
             const m = document.querySelector('.unitDisc').getScreenCTM()
             return { id: n.mergeId, x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f }
         })
-        // per animation frame: the scale of the label of node id (null: not drawn) and the
-        // largest move of another label relative to its node
+        // per animation frame: the label of node id (null: not drawn) with its scale, its
+        // opacity and its box's opacity (null: no box; the highlighted node's label has
+        // one, just before its text), and the largest move of another label relative to
+        // its node
         const record = (id, ms) => page.evaluate(([id, ms, offsets]) => new Promise(done => {
             const frames = [], t0 = performance.now()
             let prev = new Map(), last = t0
+            const opacity = e => e.style.opacity === '' ? 1 : +e.style.opacity
             const tick = () => {
-                let scale = null, move = 0
+                let label = null, move = 0
                 const now = eval(offsets), time = performance.now(), per16 = 16 / Math.max(8, time - last)
                 last = time
                 for (const [n, o] of now) {
-                    if (n.mergeId === id) { scale = o.k; continue }
+                    if (n.mergeId === id) {
+                        const text = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ === n)
+                        const before = text.previousElementSibling
+                        const box = before && before.classList.contains('caption-hover') ? before : null
+                        label = { scale: o.k, opacity: opacity(text), box: box ? opacity(box) : null }
+                        continue
+                    }
                     const p = prev.get(n)
                     if (p) move = Math.max(move, Math.hypot(o.x - p.x, o.y - p.y) * per16)   // per 16 ms frame
                 }
                 prev = now
-                frames.push({ scale, move })
+                frames.push({ label, move })
                 if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(frames)
             }
             requestAnimationFrame(tick)
@@ -436,17 +446,24 @@ for (const type of ['labels-force', 'labels-placed']) {
         const [appear] = await Promise.all([record(t.id, 600), page.mouse.move(t.x, t.y, { steps: 2 })])
         const highlighted = await page.evaluate(id => harness.ht.unitdisk.cache.unculledNodes.find(n => n.mergeId === id).highlighted, t.id)
         expect(highlighted).toBe(true)
-        const scales = appear.map(f => f.scale).filter(s => s !== null)
-        expect(scales.length).toBeGreaterThan(5)
-        expect(scales[0]).toBeLessThan(scales[scales.length - 1] * .5)          // starts small
-        for (let i = 1; i < scales.length; i++) expect(scales[i]).toBeGreaterThanOrEqual(scales[i - 1] - 1e-9)   // grows
+        const shown = appear.map(f => f.label).filter(l => l !== null)
+        expect(shown.length).toBeGreaterThan(5)
+        const full = shown[shown.length - 1].scale
+        for (const l of shown) expect(l.scale).toBe(full)                       // at its full size from the start
+        expect(shown[0].opacity).toBeLessThan(.5)                               // starts faint
+        for (let i = 1; i < shown.length; i++) expect(shown[i].opacity).toBeGreaterThanOrEqual(shown[i - 1].opacity - 1e-9)   // fades in
+        expect(shown[shown.length - 1].opacity).toBe(1)                         // then opaque, no style left
+        expect(shown.filter(l => l.box !== null).length).toBeGreaterThan(5)     // the highlighted label's box ...
+        for (const l of shown) if (l.box !== null) expect(l.box).toBeCloseTo(l.opacity, 5)   // ... fades with it
         expect(Math.max(...appear.map(f => f.move))).toBeLessThan(.05)         // the others: no jumps
 
         const [vanish] = await Promise.all([record(t.id, 600), page.mouse.move(5, 5)])
-        const shrinking = vanish.map(f => f.scale).filter(s => s !== null)
-        expect(shrinking.length).toBeGreaterThan(3)                             // still drawn a while
-        for (let i = 1; i < shrinking.length; i++) expect(shrinking[i]).toBeLessThanOrEqual(shrinking[i - 1] + 1e-9)
-        expect(vanish[vanish.length - 1].scale).toBeNull()                      // then removed
+        const fading = vanish.map(f => f.label).filter(l => l !== null)
+        expect(fading.length).toBeGreaterThan(3)                                // still drawn a while
+        for (const l of fading) expect(l.scale).toBe(full)                      // at its full size
+        for (let i = 1; i < fading.length; i++) expect(fading[i].opacity).toBeLessThanOrEqual(fading[i - 1].opacity + 1e-9)   // fades out
+        expect(fading[fading.length - 1].opacity).toBeLessThan(.25)             // nearly gone ...
+        expect(vanish[vanish.length - 1].label).toBeNull()                      // ... then removed
         expect(Math.max(...vanish.map(f => f.move))).toBeLessThan(.05)
         expectNoErrors(errors)
     })
@@ -489,6 +506,223 @@ for (const type of ['labels-force', 'labels-placed']) {
         const scales = await page.evaluate(() => [...document.querySelectorAll('[id="labels"] text')].map(e => +/scale\(([^)]+)\)/.exec(e.getAttribute('transform'))[1]))
         expect(scales.length).toBeGreaterThan(10)
         expect(scales.every(s => s > .3)).toBe(true)
+    })
+}
+
+// labels-force: a label takes its full place from its first frame on (the user's choice,
+// 2026-12-12): a new label stands where the relaxation puts it while it fades in, only the
+// labels around it give way; a label fading out keeps its place until it is gone, then they
+// glide back. Hovered: a node without a label whose label and a drawn one push each other
+// (the nodes nearest to a labeled node, tried one by one: either label moved). Measured
+// 2026-12-12 (px): the neighbour gave way 9.4 and glided back 9.4; the new label moved
+// 0.00003, the neighbour 0 while the label faded out. With the push by opacity instead (a
+// new label pushing gradually as it fades in) the test failed: in one run the new label
+// moved 4.9 and the neighbour 6.3 during the fade-out, in two others the new label moved
+// away itself and its neighbour gave way only 0.6 (the gradual push depends on the frame
+// times).
+test('labels-force: a new label stands at its place while it fades in, the others give way; one fading out keeps its place', async ({ page }) => {
+    const errors = collectErrors(page)
+    await page.setViewportSize({ width: 450, height: 450 })     // a small view: the labels crowd
+    await open(page, 'labels-force', { filter: areas(12, { highlighted: { max: 1 } }) })
+    await page.mouse.move(5, 5)
+    await waitForStable(page)
+    // the drawn labels' offsets from their nodes in px, by node; per animation frame for ms
+    const offsetsNow = `(() => {
+        const m = document.querySelector('.unitDisc').getScreenCTM(), px = Math.hypot(m.a, m.b), out = {}
+        for (const [n, o] of ${centerOffsets}) out[n.mergeId] = { x: o.x * px, y: o.y * px }
+        return out
+    })()`
+    const record = ms => page.evaluate(([ms, offsetsNow]) => new Promise(done => {
+        const frames = [], t0 = performance.now()
+        const tick = () => {
+            frames.push(eval(offsetsNow))
+            if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(frames)
+        }
+        requestAnimationFrame(tick)
+    }), [ms, offsetsNow])
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+    // the largest move of a label other than node id's from a to b (px; those drawn in both)
+    const moved = (a, b, id) => Math.max(0, ...Object.keys(a).filter(k => +k !== id && b[k]).map(k => dist(a[k], b[k])))
+
+    const candidates = await page.evaluate(() => {
+        const m = document.querySelector('.unitDisc').getScreenCTM()
+        const screen = n => ({ x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f })
+        const drawn = new Set([...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__))
+        const labeled = [...drawn].map(screen)
+        return harness.ht.unitdisk.cache.unculledNodes
+            .filter(n => n.precalc.label && !drawn.has(n) && n.cachep.r > .15 && n.cachep.r < .85)
+            .map(n => ({ id: n.mergeId, ...screen(n) }))
+            .map(p => ({ ...p, near: Math.min(...labeled.map(q => Math.hypot(p.x - q.x, p.y - q.y))) }))
+            .sort((a, b) => a.near - b.near).slice(0, 10)
+    })
+    // the label of node id as drawn per frame, and the largest move of either label
+    const labelOf = (frames, id) => frames.filter(f => f[id]).map(f => f[id])
+    const pushes = (frames, id) => Math.max(moved(frames[0], frames[frames.length - 1], id),
+                                            ...labelOf(frames, id).map(o => dist(o, labelOf(frames, id)[0])))
+    let t, appear
+    for (const c of candidates) {
+        appear = (await Promise.all([record(700), page.mouse.move(c.x, c.y)]))[0]
+        if (pushes(appear, c.id) > 4) { t = c; break }
+        await page.mouse.move(5, 5)
+        await waitForStable(page)
+    }
+    expect(t, 'a node whose label and a drawn one push each other').toBeTruthy()
+
+    const shown = labelOf(appear, t.id)
+    expect(shown.length).toBeGreaterThan(5)
+    const gaveWay = moved(appear[0], appear[appear.length - 1], t.id)
+    expect(gaveWay).toBeGreaterThan(4)                                          // the others gave way ...
+    expect(Math.max(...shown.map(o => dist(o, shown[0])))).toBeLessThan(.1 * gaveWay)   // ... the new label stood
+
+    const vanish = (await Promise.all([record(700), page.mouse.move(5, 5)]))[0]
+    const fading = vanish.filter(f => f[t.id])
+    expect(fading.length).toBeGreaterThan(3)                                    // still drawn a while
+    expect(vanish[vanish.length - 1][t.id]).toBeUndefined()                     // then removed
+    const back = moved(vanish[0], vanish[vanish.length - 1], t.id)
+    expect(back).toBeGreaterThan(4)                                             // the others glided back ...
+    expect(Math.max(...fading.map(f => moved(vanish[0], f, t.id)))).toBeLessThan(.1 * back)   // ... once it was gone
+    expectNoErrors(errors)
+})
+
+// labels-force: where a label takes the place of another (one fades in while the other fades
+// out), the two do not push each other: they cross-fade, each at its place, and the new one
+// does not move afterwards (the user's choice, 2026-12-12; before, the leaving label pushed
+// the new one, which glided to its place once the other was gone). The layer draws the labels
+// of a list (its option data): one node of a pair whose labels overlap, then the other.
+test('labels-force: a label taking the place of another cross-fades with it, neither moves', async ({ page }) => {
+    const errors = collectErrors(page)
+    await page.setViewportSize({ width: 450, height: 450 })
+    await open(page, 'labels-force')
+    await page.mouse.move(5, 5)
+    await page.evaluate(() => { window.__labels = []; harness.ht.configure({ layers: { options: { labels: { data: () => window.__labels } } } }) })
+    await waitForStable(page)
+    const show = ids => page.evaluate(ids => {
+        const all = harness.ht.data.descendants()
+        window.__labels = ids.map(id => all.find(n => n.mergeId === id))
+        harness.ht.update.data()
+    }, ids)
+    // the screen boxes of the drawn labels by node; per animation frame for ms
+    const boxesNow = `(() => {
+        const out = {}
+        for (const t of document.querySelectorAll('[id="labels"] text')) {
+            const b = t.getBoundingClientRect()
+            out[t.__data__.mergeId] = { l: b.left, t: b.top, r: b.right, b: b.bottom }
+        }
+        return out
+    })()`
+    const record = ms => page.evaluate(([ms, boxesNow]) => new Promise(done => {
+        const frames = [], t0 = performance.now()
+        const tick = () => {
+            frames.push(eval(boxesNow))
+            if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(frames)
+        }
+        requestAnimationFrame(tick)
+    }), [ms, boxesNow])
+    const overlap = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b
+    const moved = (a, b) => Math.hypot(a.l - b.l, a.t - b.t)
+    // pairs of nodes, nearest first (toward the rim they crowd; in the middle of this view
+    // only 6 nodes, far apart); the first whose labels overlap, each alone at its place
+    const pairs = await page.evaluate(() => {
+        const m = document.querySelector('.unitDisc').getScreenCTM()
+        const at = n => ({ x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f })
+        const ns = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.precalc.label && n.parent && n.cachep.r < .85)
+        const out = []
+        for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+            const a = at(ns[i]), b = at(ns[j])
+            out.push({ a: ns[i].mergeId, b: ns[j].mergeId, d: Math.hypot(a.x - b.x, a.y - b.y) })
+        }
+        return out.sort((p, q) => p.d - q.d).slice(0, 10)
+    })
+    let pair
+    for (const p of pairs) {
+        await show([p.a]); await waitForStable(page)
+        const a = (await page.evaluate(boxesNow))[p.a]
+        await show([p.b]); await waitForStable(page)
+        const b = (await page.evaluate(boxesNow))[p.b]
+        if (a && b && overlap(a, b)) { pair = p; break }
+    }
+    expect(pair, 'two nodes whose labels overlap').toBeTruthy()
+
+    await show([pair.a]); await waitForStable(page)
+    const frames = (await Promise.all([record(1200), show([pair.b])]))[0]
+    const a = frames.filter(f => f[pair.a]).map(f => f[pair.a]), b = frames.filter(f => f[pair.b]).map(f => f[pair.b])
+    expect(a.length).toBeGreaterThan(3)                                         // the old one fades out ...
+    expect(frames[frames.length - 1][pair.a]).toBeUndefined()                   // ... and goes
+    expect(b.length).toBeGreaterThan(10)
+    expect(frames.some(f => f[pair.a] && f[pair.b] && overlap(f[pair.a], f[pair.b]))).toBe(true)   // they cross-fade
+    expect(Math.max(...a.map(x => moved(x, a[0])))).toBeLessThan(.5)            // px: neither moves
+    expect(Math.max(...b.map(x => moved(x, b[0])))).toBeLessThan(.5)
+    expectNoErrors(errors)
+})
+
+// Leader lines: on or off with their label, without an opacity of their own (the theme's);
+// none for a label fading out and none while the view moves (the user, 2026-12-12: no
+// animation, on or off, not while dragging)
+for (const type of ['labels-force', 'labels-placed']) {
+    test(`${type}: leader lines on or off without fading, none while dragging`, async ({ page }) => {
+        const errors = collectErrors(page)
+        await open(page, type, { layer: { leaderLines: 'always' }, filter: areas(10, { highlighted: { max: 1 } }) })
+        await page.mouse.move(5, 5)
+        await waitForStable(page)
+        // per node with a drawn text: the text's opacity ('' none: opaque), its line shown,
+        // the line's own opacity ('' none)
+        const linesNow = `(() => {
+            const out = {}
+            for (const t of document.querySelectorAll('[id="labels"] text')) out[t.__data__.mergeId] = { text: t.style.opacity, line: false, opacity: '' }
+            for (const l of document.querySelectorAll('.unitDisc line.label-link')) {
+                const o = out[l.__data__.mergeId]
+                if (o && l.style.display !== 'none') { o.line = true; o.opacity = l.style.opacity }
+            }
+            return out
+        })()`
+        const record = ms => page.evaluate(([ms, linesNow]) => new Promise(done => {
+            const frames = [], t0 = performance.now()
+            const tick = () => {
+                frames.push(eval(linesNow))
+                if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(frames)
+            }
+            requestAnimationFrame(tick)
+        }), [ms, linesNow])
+        const rest = Object.values(await page.evaluate(linesNow))
+        expect(rest.length).toBeGreaterThan(5)
+        expect(rest.every(l => l.line && l.opacity === '')).toBe(true)
+        // a label appearing: its line from its first frame, at the theme's opacity
+        const t = await page.evaluate(() => {
+            const shown = new Set([...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__))
+            const n = harness.ht.unitdisk.cache.unculledNodes.filter(n => n.precalc.label && !shown.has(n) && n.cachep.r > .2 && n.cachep.r < .8)
+                .sort((a, b) => a.cachep.r - b.cachep.r)[0]
+            const m = document.querySelector('.unitDisc').getScreenCTM()
+            return { id: n.mergeId, x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f }
+        })
+        const appear = (await Promise.all([record(900), page.mouse.move(t.x, t.y)]))[0]
+        const drawn = appear.filter(f => f[t.id])
+        expect(drawn.filter(f => f[t.id].text !== '').length).toBeGreaterThan(5)   // fading in a while
+        expect(drawn.every(f => f[t.id].line && f[t.id].opacity === '')).toBe(true)
+        // the label going: no line while it fades out
+        const vanish = (await Promise.all([record(900), page.mouse.move(5, 5)]))[0]
+        const fading = vanish.filter(f => f[t.id] && f[t.id].text !== '')
+        expect(fading.length).toBeGreaterThan(3)
+        expect(fading.every(f => !f[t.id].line)).toBe(true)
+        expect(vanish[vanish.length - 1][t.id]).toBeUndefined()
+        // dragging: no line; afterwards all again
+        await waitForStable(page)
+        const box = await diskBox(page)
+        const cx = box.x + box.width / 2, cy = box.y + box.height / 2
+        await page.mouse.move(cx, cy)
+        await page.mouse.down()
+        let during = 0
+        for (let i = 1; i <= 8; i++) {
+            await page.mouse.move(cx + i * 4, cy + i * 3)
+            await page.waitForTimeout(30)
+            during = Math.max(during, Object.values(await page.evaluate(linesNow)).filter(l => l.line).length)
+        }
+        await page.mouse.up()
+        expect(during).toBe(0)
+        await waitForStable(page)
+        const after = Object.values(await page.evaluate(linesNow))
+        expect(after.length).toBeGreaterThan(5)
+        expect(after.every(l => l.line)).toBe(true)
+        expectNoErrors(errors)
     })
 }
 

@@ -15,10 +15,10 @@ export interface LabelPlacementLayerArgs extends LabelLayerBaseArgs
 {
     // (the size: draw.label.fontSize, a CSS size or a function of the node)
     // a line from a label to its node: 'auto' for labels placed away from their node,
-    // 'always', 'never'
+    // 'always', 'never'; on or off with its label (no fading), not while the view moves
     leaderLines?: LeaderLines,
-    // ms: a label that appears grows from size 0, one that disappears shrinks to 0, a
-    // label that changes its place glides there (0: no animation); for every label
+    // ms: a label that appears fades in, one that disappears fades out, a label that
+    // changes its place glides there (0: no animation); for every label
     transition?:  number,
 }
 
@@ -34,10 +34,10 @@ const GAP = .52            // from the node to its label's box, em of the label'
 // candidate is not drawn: the drawn labels never overlap. The candidate of the last
 // frame comes first while it is free, so labels don't jump between candidates.
 //
-// Option transition (label-transition.ts): a placed label grows from size 0, a label
-// that is no longer placed shrinks to 0, a label that changes its candidate glides
-// there. The placement uses the full size (full-grown labels never overlap); a
-// shrinking label no longer takes a place, so it may cross a growing one.
+// Option transition (label-transition.ts): a placed label fades in, a label that is no
+// longer placed fades out, both at their full size (until 2026-12-12 they grew from size 0
+// and shrank to 0), a label that changes its candidate glides there. A label fading out
+// no longer takes a place, so it may cross one fading in.
 export class LabelPlacementLayer implements ILayer
 {
     static type : LayerType<LabelPlacementLayerArgs> = {
@@ -62,7 +62,7 @@ export class LabelPlacementLayer implements ILayer
     name:            string
     needs = <const>['data', 'transform', 'style']
     placed:          N[] = []
-    private drawn:   N[] = []                // the placed labels and the shrinking ones
+    private drawn:   N[] = []                // the placed labels and the ones fading out
     private boxes = new Map<N, Box>()        // drawn box of each drawn label (center, full size)
     private last = new Map<N, string>()      // candidate id of the last frame
     private transitions = new LabelTransitions(
@@ -100,11 +100,6 @@ export class LabelPlacementLayer implements ILayer
     private size(n:N) { return this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n) }
     private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
-    // the drawn box: centered on the drawn position, scaled by the growth
-    private drawnBox(n:N) : Box | undefined {
-        const b = this.boxes.get(n), g = this.transitions.growth(n)
-        return b && { x: b.x, y: b.y, w: b.w * g, h: b.h * g }
-    }
 
     private priority(n:N, score:(n:N)=> number) : number {
         if (n.highlighted) return 3e15
@@ -170,7 +165,7 @@ export class LabelPlacementLayer implements ILayer
         this.last = last
         this.placed = placed
 
-        // drawn: the placed labels (growing, gliding to their place) and the shrinking ones
+        // drawn: the placed labels (fading in, gliding to their place) and the ones fading out
         const visible = new Set<N>(this.view.cache.unculledNodes || [])
         const drawn = this.transitions.advance(placed, n=> (visible.has(n) && !n.outOfView) || keptInView(this.view.cache, n))
         const isPlaced = new Set(placed)
@@ -203,10 +198,14 @@ export class LabelPlacementLayer implements ILayer
         }
     }
 
+    // leaderLines 'auto': for a label placed away from its node. No line while the view
+    // moves or for a label fading out (the user, 2026-12-12: no animation, on or off, not
+    // while dragging)
     private showsLine(d:N) : boolean {
         const mode = this.args.leaderLines
-        const b = this.drawnBox(d)
+        const b = this.boxes.get(d)
         if (mode === 'never' || !b) return false
+        if (this.view.hypertree.isAnimationRunning() || this.transitions.fading(d) === 'out') return false
         if (mode === 'always') return true
         return distanceToBox({ re: d.cache.re, im: d.cache.im }, b) > this.gap(d) * 1.8
     }
@@ -214,7 +213,7 @@ export class LabelPlacementLayer implements ILayer
     private attach() {
         const lookOf = (d:N)=> this.look(d)
         const transform = (d:N)=> {
-            const b = this.boxes.get(d), k = textScale(this.size(d) * this.transitions.growth(d))
+            const b = this.boxes.get(d), k = textScale(this.size(d))
             const w = (shownLabelLen(d, this.name + 'len') || 0) * k
             return b ? ` translate(${b.x - w / 2} ${b.y}) scale(${k})` : ` translate(${d.cache.re} ${d.cache.im})`
         }
@@ -232,12 +231,14 @@ export class LabelPlacementLayer implements ILayer
                                     return s.each(function(d) { setStyle(this, 'stroke-width', captionHalo(view, d)) })
                                     .call(styleLabels, this, lookOf)
                                 },
+            // (the opacity before styleLabels: the label's box takes it from the text)
             updateTransform:   s=> attrs(s, "transform", transform)
+                                    .call(s=> styles(s, 'opacity', (d:N)=> this.transitions.opacityStyle(d)))
                                     .call(s=> setLabelText(s, shownLabel))
                                     .call(styleLabels, this, lookOf)
         })
         const lineEnd = (d:N)=> {
-            const b = this.drawnBox(d)
+            const b = this.boxes.get(d)
             return { x: Math.max(b.x - b.w / 2, Math.min(b.x + b.w / 2, d.cache.re)),
                      y: Math.max(b.y - b.h / 2, Math.min(b.y + b.h / 2, d.cache.im)) }
         }
@@ -250,9 +251,9 @@ export class LabelPlacementLayer implements ILayer
             elementType:       'line',
             create:            s=> {},
             updateColor:       s=> {},
+            // (on or off, without an opacity of its own: the theme's)
             updateTransform:   s=> {
                                     styles(s, 'display', d=> this.showsLine(d) ? null : 'none')
-                                    styles(s, 'opacity', d=> { const g = this.transitions.growth(d); return g < 1 ? g : null })
                                     attrs(s, 'x1', d=> lineEnd(d).x); attrs(s, 'y1', d=> lineEnd(d).y)
                                     attrs(s, 'x2', d=> d.cache.re)
                                     return attrs(s, 'y2', d=> d.cache.im)

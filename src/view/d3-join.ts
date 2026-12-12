@@ -132,6 +132,8 @@ export class D3UpdatePattern
                 setAttr(rect, 'width', it.w + pad.lr)
                 setAttr(rect, 'height', H)
                 setAttr(rect, 'transform', it.text.getAttribute('transform'))
+                // a label fading in or out (layers/label-transition.ts): its background too
+                setStyle(rect, 'opacity', it.text.style.opacity || null)
                 setStyle(rect, 'fill', typeof it.b === 'string' ? it.b : null)
                 // before the text, and before the label's box (rect.caption-hover,
                 // layers/label-style.ts styleLabels), which covers the background
