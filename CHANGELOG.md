@@ -176,6 +176,10 @@ to one, and one word per thing:
 
 ### Fixed
 
+- With the WebGL renderer, the tree is drawn again after the browser lost the WebGL context
+  (a phone may take it from a page in the background): when the browser gives it back, or,
+  for a browser that never does, when the page is visible again. Before, the canvas stayed
+  empty until the page was loaded again.
 - Layer `highlight-marker` with `update: 'settled'`: after an animation to a far node the
   marker started at, and ran through, places of the picture before the animation. It now runs
   the tree path from the node it was at to the highlighted one as the resting picture shows

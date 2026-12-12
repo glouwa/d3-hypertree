@@ -360,6 +360,15 @@ export class WebGLRenderer
     private resize:ResizeObserver | null = null
     /** called when something arrived that needs a frame (an image loaded) */
     onNeedsFrame: ()=> void = ()=> {}
+    /**
+     * called when the renderer has to be built again, every WebGL object of it gone with a
+     * lost context: when the browser gave the context back (webglcontextrestored), and when
+     * the page is visible again with the context still lost (a browser that never gives it
+     * back). The caller builds a new renderer.
+     */
+    onNeedsRebuild: ()=> void = ()=> {}
+    // the page visible again (a phone unlocked, the tab shown) with the context still lost
+    private visible = ()=> { if (!this.destroyed && document.visibilityState === 'visible' && this.gl.isContextLost()) this.onNeedsRebuild() }
 
     /**
      * The svg's viewBox or transform changed without the canvas changing size (api.resumeResize
@@ -367,11 +376,11 @@ export class WebGLRenderer
      */
     viewChanged() { this.sized = false }
 
-    /** null when WebGL2 is not available (the caller uses the svg layers then). */
+    /** null when WebGL2 is not available or its context is lost from the start (the caller uses the svg layers then). */
     static create(container:HTMLElement, before:Element) : WebGLRenderer | null {
         const canvas = document.createElement('canvas')
         const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true, preserveDrawingBuffer: false })
-        if (!gl) return null
+        if (!gl || gl.isContextLost()) return null
         return new WebGLRenderer(container, before, canvas, gl)
     }
 
@@ -381,6 +390,14 @@ export class WebGLRenderer
         canvas.className = 'hypertree-webgl'
         Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none' })
         container.insertBefore(canvas, before)
+        // the context lost: a phone takes it from a page in the background when it needs the
+        // GPU's memory. The browser gives it back (webglcontextrestored) only when the loss's
+        // default is prevented; until 2026-12-11 it was not, and the tree stayed away until the
+        // page was loaded again. Not for the loss destroy() causes itself. A browser that never
+        // gives it back: built again when the page is visible again.
+        canvas.addEventListener('webglcontextlost', e=> { if (!this.destroyed) e.preventDefault() })
+        canvas.addEventListener('webglcontextrestored', ()=> { if (!this.destroyed) this.onNeedsRebuild() })
+        document.addEventListener('visibilitychange', this.visible)
         // the svg above the canvas (a positioned element paints over a static one)
         const svg = before as HTMLElement
         if (svg.style && !svg.style.position && getComputedStyle(svg).position === 'static') svg.style.position = 'relative'
@@ -426,7 +443,9 @@ export class WebGLRenderer
         this.destroyed = true
         this.themeObserver.disconnect()
         if (this.resize) this.resize.disconnect()
-        const lose = this.gl.getExtension('WEBGL_lose_context')
+        document.removeEventListener('visibilitychange', this.visible)
+        // (a context lost already, never given back: nothing to lose)
+        const lose = this.gl.isContextLost() ? null : this.gl.getExtension('WEBGL_lose_context')
         if (lose) lose.loseContext()
         this.canvas.remove()
     }

@@ -117,7 +117,9 @@ export class LayerStack
     /**
      * view.renderer 'webgl': one canvas under the svg, the layers that can draw themselves
      * there (ILayer.drawGL) drawn by it, the others stay in the svg above. Without WebGL2
-     * the svg draws everything (a warning).
+     * the svg draws everything (a warning). A lost context the browser gives back, or a page
+     * visible again with the context still lost: built here again, a new renderer with all
+     * its WebGL objects.
      */
     private setupGL() {
         const ud = this.args.unitdisk, svg = <SVGSVGElement>ud.view.parent, container = svg && svg.parentElement
@@ -131,6 +133,9 @@ export class LayerStack
         if (!gl) { console.warn('d3-hypertree: no WebGL2, view.renderer webgl falls back to svg'); return }
         ;(gl.canvas as any).__renderer = gl
         gl.onNeedsFrame = ()=> ud.view.hypertree.frames.request('style')
+        // (a data frame: when the new renderer cannot be made, the svg draws the layers the
+        // canvas drew and needs their elements)
+        gl.onNeedsRebuild = ()=> { this.setupGL(); ud.view.hypertree.frames.request('data') }
         this.gl = gl
         this.glLayers = Object.values(this.layers).filter(l=> typeof l.drawGL === 'function' && (!l.canDrawGL || l.canDrawGL()))
     }

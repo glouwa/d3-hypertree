@@ -122,6 +122,65 @@ test('webgl: switched on and off at runtime (configure), one canvas at a time, t
     expectNoErrors(errors)
 })
 
+// the context lost as a phone takes it from a page in the background: whether the page
+// prevented the loss's default (else the browser never gives it back)
+const loseContext = page => page.evaluate(() => new Promise(ok => {
+    const c = document.querySelector('canvas.hypertree-webgl')
+    window.__lose = c.getContext('webgl2').getExtension('WEBGL_lose_context')
+    c.addEventListener('webglcontextlost', e => ok(e.defaultPrevented), { once: true })
+    window.__lose.loseContext()
+}))
+const currentCanvas = page => page.evaluateHandle(() => document.querySelector('canvas.hypertree-webgl'))
+const isCurrent = (page, canvas) => page.evaluate(c => document.querySelector('canvas.hypertree-webgl') === c, canvas)
+// a new renderer: one canvas, its context there and the renderer's, the same pixels as before
+// (once its textures are loaded), and built once (the canvas stays)
+async function expectBuiltAgain(page, old, before) {
+    await waitForStable(page)
+    const canvas = await currentCanvas(page)
+    expect(await isCurrent(page, old)).toBe(false)
+    expect((await svgCounts(page)).canvases).toBe(1)
+    expect(await page.evaluate(c => !c.getContext('webgl2').isContextLost() && harness.ht.unitdisk.layerStack.gl.canvas === c, canvas)).toBe(true)
+    await expect.poll(async () => (await canvasPixels(page)).drawn).toBe(before.drawn)
+    await page.waitForTimeout(300)
+    expect(await isCurrent(page, canvas)).toBe(true)
+}
+
+for (const nodes of ['filtered', 'all']) {
+test(`webgl nodes ${nodes}: a lost context the browser gives back, the same picture again on a new canvas, built once`, async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl', webgl: { nodes } })}`)
+    const before = await canvasPixels(page), old = await currentCanvas(page)
+    expect(before.share).toBeGreaterThan(.2)
+    expect(await loseContext(page)).toBe(true)
+    await page.evaluate(() => new Promise(ok => {
+        document.querySelector('canvas.hypertree-webgl').addEventListener('webglcontextrestored', () => ok(), { once: true })
+        window.__lose.restoreContext()
+    }))
+    // (destroy() loses the old renderer's context itself: not given back)
+    await expectBuiltAgain(page, old, before)
+    expectNoErrors(errors)
+})
+
+test(`webgl nodes ${nodes}: a lost context the browser never gives back, built again when the page is visible again`, async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl', webgl: { nodes } })}`)
+    const before = await canvasPixels(page), old = await currentCanvas(page)
+    // visible again without a loss: nothing built again
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitForStable(page)
+    expect(await isCurrent(page, old)).toBe(true)
+    // lost, never given back: the canvas stays empty while the page stays as it is
+    expect(await loseContext(page)).toBe(true)
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(c => c.getContext('webgl2').isContextLost(), old)).toBe(true)
+    expect(await isCurrent(page, old)).toBe(true)
+    // the page visible again (a phone unlocked: visibilitychange with the page visible)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expectBuiltAgain(page, old, before)
+    expectNoErrors(errors)
+})
+}
+
 test('webgl: a drag moves the tree on the canvas, one frame per browser frame, labels follow', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
