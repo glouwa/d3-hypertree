@@ -148,19 +148,21 @@ export function settleFilter(ht:Hypertree, paths:string[], effect:Effect) {
 
 // the effects of changed options with everything they imply (config/schema.ts
 // implies), in effectOrder: 'data' initializes everything (asynchronously, the
-// loaders); the others compute, and one frame at the end draws what changed ('layers'
-// draws itself: the unit disk is built again). Returns the strongest of the given ones.
+// loaders); the others compute, and one data frame at the end draws what changed, also
+// the unit disk 'layers' built again (until 2026-12-11 it drew a frame of its own, before
+// the labels and the bounds were done, and the end a second one). 'lang' needs none: its
+// loader's callback draws (until 2026-12-11 the end drew one too, with an asynchronous
+// loader still with the old labels). Returns the strongest of the given ones.
 export function applyEffects(ht:Hypertree, effects:Effect[]) : Effect {
     const strongest = effectOrder.find(e=> effects.includes(e)) || 'none'
     const all = closeEffects(effects)
     if (all.includes('data')) { ht.applyEffect('data'); return 'data' }
-    let dirty = false, drew = false
+    let dirty = false
     for (const e of all) {
         if (e === 'none') continue
-        if (e === 'style') { if (!dirty && !drew) ht.applyEffect('style'); continue }
-        if (e === 'layers') { ht.applyEffect('layers'); dirty = false; drew = true; continue }
+        if (e === 'style') { if (!dirty) ht.applyEffect('style'); continue }
         ht.applyEffect(e)
-        if (e !== 'start') dirty = true
+        if (e !== 'start' && e !== 'lang') dirty = true
     }
     if (dirty && ht.data) ht.update.data()
     return strongest
@@ -258,11 +260,11 @@ export function applyEffect(ht:Hypertree, effect:Effect) {
             ht.startView_ = null
             break
         case 'layers':
+            // the unit disk built again (applyEffects draws it at the end)
             ht.useTransformation()
             ht.projection = createProjection(ht.args.view.projection.type, ht.args.layout.rootWedge, ht.args.view.growth)
             ht.update.view.unitdisk()
             ht.unitdisk.args.data = ht.data
-            ht.update.data()
             break
         case 'frame':
             break                                   // (applyEffects draws once at the end)

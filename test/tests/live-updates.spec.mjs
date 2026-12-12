@@ -77,6 +77,31 @@ for (const [name, base, change] of [
     })
 }
 
+// a change is drawn in one data frame: the unit disk built again (effect 'layers', implied by
+// 'tree') draws in the frame at the end of the effects, not in one of its own before it
+// (until 2026-12-11 two data frames, the first before the labels and the bounds were done).
+// The frames of the unit disk's class: a 'layers' change makes a new one.
+for (const [name, change] of [
+    ['the projection (effect layers)', { view: { projection: 'equal-area' } }],
+    ['the root wedge (effect tree, implies layers)', { layout: { rootWedge: { angle: Math.PI / 2 } } }],
+    ['the layout type (effect layout)', { layout: { type: 'buchheim' } }],
+    // (the language loader's callback draws; the harness's loader calls back at once)
+    ['the language map (effect lang)', { lang: { map: { a: 'b' } } }],
+]) {
+    test(`configure draws one data frame: ${name}`, async ({ page }) => {
+        const errors = collectErrors(page)
+        await openTree(page, TREE)
+        const reasons = await page.evaluate(c => {
+            const ht = harness.ht, UD = Object.getPrototypeOf(ht.unitdisk), frame = UD.frame, log = []
+            UD.frame = function (reason, ...a) { log.push(reason); return frame.call(this, reason, ...a) }
+            try { ht.configure(c) } finally { UD.frame = frame }
+            return log
+        }, change)
+        expect(reasons.filter(r => r === 'data')).toEqual(['data'])
+        expectNoErrors(errors)
+    })
+}
+
 // after a change the navigation works: the wheel zooms in and out, a drag moves the view
 // (reported 2026-11-29: after changing values one often could not navigate)
 for (const [name, change] of [
