@@ -1,0 +1,313 @@
+import { N }               from '../data/n'
+import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
+import { LabelLayerBaseArgs, LeaderLines } from './layer-args'
+import { D3UpdatePattern } from '../view/d3-join'
+import { setStyle, setAttr, attrs, styles }  from '../view/dom-write'
+import { setLabelText, captionHalo } from './label-layer'
+import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
+import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont } from './label-geometry'
+import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
+import { chooseLabels, keptInView } from '../filter/labels'
+
+export interface LabelForceLayerArgs extends LabelLayerBaseArgs
+{
+    // (the size: draw.label.fontSize, a CSS size or a function of the node)
+    // a line from a label to its node: 'auto' when the label was pushed away from its
+    // node, 'always', 'never'; on or off with its label (no fading), not while the view moves
+    leaderLines?: LeaderLines,
+    // ms: a label that appears fades in, one that disappears fades out, and the labels it
+    // pushes move smoothly (0: no animation); for every label
+    transition?:  number,
+}
+
+// Labels placed by a relaxation (force) layout:
+//   - each label is pulled toward its rest position (label-geometry.ts: above its node
+//     in the center, outward beyond its node toward the rim)
+//   - overlapping labels push each other apart along the axis of the smaller overlap,
+//     as rectangles of their real size; a push toward the center counts little, so
+//     labels give way outward
+//   - positions are kept between frames as an offset from the node (warm start): a few
+//     iterations per update during interaction, more when the view settles
+// Until v1 every update restarted from the node and ran 175 steps of a d3 force
+// simulation with circles of a fixed radius (jumping labels, overlaps of long ones).
+//
+// Appearing and disappearing (option transition, label-transition.ts): a new label fades
+// in, a label no longer in the data fades out, both at their full size. In the relaxation
+// a label takes its full place from its first frame on: a new label appears where the
+// relaxation puts it and stays there while it fades in, only its neighbours glide away; a
+// label fading out keeps its place until it is gone, then its neighbours glide back (the
+// user's choice, 2026-12-12; until then a label grew from size 0 and shrank to 0, and
+// pushed by its grown size, so a new one moved while it grew). A label fading in and one
+// fading out do not push each other: where one label takes the place of another, they
+// cross-fade, each at its place (the same day: the leaving label pushed the new one, which
+// glided to its place once the other was gone). The drawn offset follows the relaxed one
+// smoothly.
+const ITERATIONS_MOVING = 8
+const ITERATIONS_SETTLED = 40
+const PULL = .25           // share of the way to the rest position per iteration
+const INWARD = .25         // weight of a push toward the center (outward pushes: 1)
+const MARGIN = .174        // free space between labels, em of the labels' font
+const GAP = .52            // from the node to its label's box, em of the label's font
+
+export class LabelForceLayer implements ILayer
+{
+    static type : LayerType<LabelForceLayerArgs> = {
+        defaults: (ctx)=> ({
+            type:        'labels-force',
+            hidden:   false,
+            hideOnDrag:  true,
+            className:   'caption caption-label',
+            data:        ()=> chooseLabels(ctx.unitdisk),
+            background:  (n:N)=> !n.parent,
+            style:       defaultLabelStyle(),
+            leaderLines: 'auto',
+            transition:  DEFAULT_TRANSITION,
+        }),
+        create: (ctx, name, args)=> new LabelForceLayer(ctx, name, args),
+    }
+
+    view:            LayerContext
+    args:            LabelForceLayerArgs
+    d3updatePattern: D3UpdatePattern
+    d3updatePattern2: D3UpdatePattern
+    name:            string
+    private lenKey:  string           // the precalc key of this layer's label widths (name + 'len', built once)
+    needs = <const>['data', 'transform', 'style']
+    private drawn:N[] = []            // the labels drawn: the data and the ones fading out
+    private transitions = new LabelTransitions(
+        ()=> this.args.transition,
+        ()=> this.update.data(),
+        ()=> !!this.d3updatePattern && !this.args.hidden,
+        ()=> this.view.hypertree.isAnimationRunning(),
+        ()=> false,
+        ()=> labelFont(this.view))
+
+    update = {
+        parent:         ()=> this.attach(),
+        force:          ()=> {
+            if (this.args.hidden)
+                return
+            if (this.view.hypertree.isAnimationRunning() && this.args.hideOnDrag)
+                return
+            this.relax(this.view.hypertree.isAnimationRunning() ? ITERATIONS_MOVING : ITERATIONS_SETTLED)
+        },
+        data:           ()=> {
+            this.update.force()
+            this.d3updatePattern.update.data()
+            this.d3updatePattern2.update.data()
+
+            if (this.args.background)
+                this.d3updatePattern.addTextBackgroundRects(
+                    paddingLeftRight,
+                    paddingTopBottom,
+                    .05,
+                    this.name)
+        },
+        transformation: ()=> {
+            this.update.force()
+            this.d3updatePattern.update.transformation()
+            this.d3updatePattern2.update.transformation()
+        },
+        // the highlight or a selection changed: the label choice (filter.labels.quotas)
+        // and the looks (option style) follow them
+        style:          ()=> this.update.data()
+    }
+
+    constructor(view:LayerContext, name:string, args:LabelForceLayerArgs) {
+        this.view = view
+        this.args = args
+        this.name = name
+        this.lenKey = name + 'len'
+    }
+
+    // kept inside the view: the labels the choice says so for (their quota's show
+    // 'evenIfNotVisible', filter/labels.ts)
+    private keep(n:N) { return keptInView(this.view.cache, n) }
+    // the looks (option style for the node), sizes and box dimensions of the labels of the
+    // last relaxation (per frame: the relaxation sets them, the update and the leader
+    // lines read them)
+    private looks = new Map<N, LabelLook>()
+    private sizes = new Map<N, number>()
+    private dims = new Map<N, { w:number, h:number }>()
+    private look(n:N) : LabelLook {
+        return this.looks.get(n) || labelLook(this.args.style, n)
+    }
+    // the size of a label as drawn: its draw.label.fontSize times draw.label.shrinkAtRim;
+    // with the style fullSize no shrinking toward the rim
+    private size(n:N) : number {
+        const s = this.sizes.get(n)
+        return s !== undefined ? s : this.sizeOf(n)
+    }
+    private sizeOf(n:N) : number {
+        return textScale(this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n))
+    }
+    // the box's width (with the padding) and height at the label's size
+    private dimsOf(n:N) : { w:number, h:number } {
+        const k = this.size(n), ch = labelHeight(this.view)
+        const { w, h } = labelSize(n, this.lenKey, ch, k)
+        return { w: w + paddingsFor(ch).lr * k / 2, h }
+    }
+    // a kept label inside the view: moved toward the middle while a corner of its box is
+    // beyond the rim (label-style.ts intoView)
+    private keepInView(n:N) {
+        const { w, h } = this.box(n)
+        intoView(this.view, n.forcepoints, w, h)
+    }
+    private box(n:N) : Box {
+        const d = this.dims.get(n) || this.dimsOf(n)
+        const fp = n.forcepoints
+        return { x: fp.x, y: fp.y, w: d.w, h: d.h }
+    }
+    private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
+    private data() : N[] { return layerData(this.view, this.args.data, this) }
+
+    // the relaxation: labels in n.forcepoints = { x, y } (box center, view coordinates)
+    private relax(iterations:number) {
+        // drawn in this frame: stamped by the filter (culling.ts acceptInto; until 2026-12-05
+        // a Set of all visible nodes built per frame to ask for some 30 labels)
+        const frameNo = this.view.cache.frameNo
+        const visible = { has: (n:N)=> n.shownAt === frameNo }
+        const proj = this.view.projection
+        // the layer's labels, asked once per relaxation (the label choice runs once per frame)
+        const data = this.data()
+        placeRootLabel(this.view, data)
+        const labels = this.drawn = this.transitions.advance(data, n=> (visible.has(n) && !n.outOfView) || this.keep(n))
+        // the looks, sizes, boxes and outward directions of this frame, once per label
+        this.looks.clear(); this.sizes.clear(); this.dims.clear()
+        const rest:{ x:number, y:number }[] = [], ch = labelHeight(this.view)
+        for (const n of labels) this.looks.set(n, labelLook(this.args.style, n))
+        for (const n of labels) {
+            const k = this.sizeOf(n)
+            this.sizes.set(n, k)
+            this.dims.set(n, this.dimsOf(n))
+            const { w, h } = labelSize(n, this.lenKey, ch, k)
+            const r = restCenter(n, w, h, this.gap(n), proj)
+            rest.push({ x: r.re, y: r.im })
+            const t = this.transitions.target(n)
+            n.forcepoints = t ? { x: n.cache.re + t.dx, y: n.cache.im + t.dy } : { x: r.re, y: r.im }
+        }
+        const fading = labels.map(n=> this.transitions.fading(n))
+        const margin = MARGIN * labelFont(this.view)
+        const boxes = labels.map(n=> this.box(n))
+        const outs = labels.map(n=> outward(n, proj))
+        for (let it = 0; it < iterations; it++) {
+            // pull toward the rest position
+            for (let i = 0; i < labels.length; i++) {
+                const r = rest[i], fp = labels[i].forcepoints, b = boxes[i]
+                fp.x += (r.x - fp.x) * PULL
+                fp.y += (r.y - fp.y) * PULL
+                b.x = fp.x; b.y = fp.y
+            }
+            // separate overlapping labels (n is small: all pairs)
+            for (let i = 0; i < labels.length; i++)
+                for (let j = i + 1; j < labels.length; j++) {
+                    // one fading in, the other fading out: they cross-fade (see above)
+                    if (fading[i] && fading[j] && fading[i] !== fading[j]) continue
+                    const a = boxes[i], b = boxes[j]
+                    const o = overlap(a, b, margin)
+                    if (o.x <= 0 || o.y <= 0) continue
+                    // along the axis of the smaller overlap, away from each other (also a
+                    // label fading in or out: at its full place, see above)
+                    const alongX = o.x < o.y
+                    const s = alongX ? o.x : o.y
+                    const sign = alongX ? Math.sign(a.x - b.x || 1) : Math.sign(a.y - b.y || 1)
+                    const da = alongX ? { re: sign, im: 0 } : { re: 0, im: sign }
+                    // a push toward the center weighs little: labels give way outward
+                    const ua = outs[i], ub = outs[j]
+                    const wa = (da.re * ua.re + da.im * ua.im) < 0 ? INWARD : 1
+                    const wb = (-da.re * ub.re - da.im * ub.im) < 0 ? INWARD : 1
+                    const sa = s * wa / (wa + wb), sb = s * wb / (wa + wb)
+                    const fa = labels[i].forcepoints, fb = labels[j].forcepoints
+                    fa.x += da.re * sa; fa.y += da.im * sa
+                    fb.x -= da.re * sb; fb.y -= da.im * sb
+                    a.x = fa.x; a.y = fa.y; b.x = fb.x; b.y = fb.y
+                }
+        }
+
+        // keep the relaxed offsets; the drawn offsets follow them
+        for (const n of labels) {
+            const o = this.transitions.follow(n, n.forcepoints.x - n.cache.re, n.forcepoints.y - n.cache.im)
+            n.forcepoints = { x: n.cache.re + o.dx, y: n.cache.im + o.dy }
+            if (this.keep(n)) this.keepInView(n)
+        }
+        this.transitions.finish()
+    }
+
+    private labellen(d)
+    {
+        return shownLabelLen(d, this.lenKey)||0
+    }
+
+    // leaderLines 'auto': when the label is farther from its node than at its rest place.
+    // No line while the view moves (as hideOnDrag hides the labels) or for a label fading
+    // out (the user, 2026-12-12: no animation, on or off, not while dragging)
+    private showsLine(d:N) : boolean {
+        const mode = this.args.leaderLines
+        if (mode === 'never' || !d.forcepoints) return false
+        if (this.view.hypertree.isAnimationRunning() || this.transitions.fading(d) === 'out') return false
+        if (mode === 'always') return true
+        return distanceToBox({ re: d.cache.re, im: d.cache.im }, this.box(d)) > this.gap(d) * 1.8
+    }
+
+    private attach() {
+        const T = this
+        const lookOf = (d:N)=> this.look(d)
+        function calctransform(d, i, v) {
+            if (!d.forcepoints)
+                return ` translate(${d.cache.re} ${d.cache.im})`
+            // size of the label (draw.label.fontSize times draw.label.shrinkAtRim), centered
+            // on its force point
+            const k = T.size(d)
+            return ` translate(${(d.forcepoints.x||0)-T.labellen(d)/2*k} ${d.forcepoints.y||0}) scale(${k})`
+        }
+
+        this.d3updatePattern = new D3UpdatePattern({
+            parent:            this.view.parent,
+            layer:             this,
+            data:              ()=> this.drawn,
+            name:              this.name,
+            className:         this.args.className,
+            elementType:       'text',
+            create:            s=> s.classed("P",            d=> d.name == 'P')
+                                    .call(s=> setLabelText(s, shownLabel)),
+            // (on every frame while dragging: written only when changed, dom-write.ts)
+            updateColor:       s=> s.each(function(d) { setStyle(this, 'stroke-width', captionHalo(T.view, d)) })
+                                    .call(styleLabels, T, lookOf),
+            // (the opacity before styleLabels: the label's box takes it from the text)
+            updateTransform:   s=> attrs(s, "transform", calctransform)
+                                    .call(s=> styles(s, 'opacity', (d:N)=> T.transitions.opacityStyle(d)))
+                                    .call(s=> setLabelText(s, shownLabel))
+                                    .call(styleLabels, T, lookOf)
+        })
+
+        // leader lines from the label (nearest point of its box) to its node: on or off,
+        // without an opacity of their own (the theme's)
+        const lineEnd = (d:N)=> {
+            const b = this.box(d)
+            return { x: Math.max(b.x - b.w / 2, Math.min(b.x + b.w / 2, d.cache.re)),
+                     y: Math.max(b.y - b.h / 2, Math.min(b.y + b.h / 2, d.cache.im)) }
+        }
+        this.d3updatePattern2 = new D3UpdatePattern({
+            parent:            this.view.parent,
+            layer:             this,
+            data:              ()=> this.drawn,
+            name:              'label-link',
+            className:         'label-link',
+            elementType:       'line',
+            create:            s=> {},
+            updateColor:       s=> {},
+            // (a hidden line keeps its old ends: they are written when it shows)
+            updateTransform:   s=> s.each(function(d:N) {
+                                    const shows = T.showsLine(d)
+                                    setStyle(this, 'display', shows ? null : 'none')
+                                    if (!shows) return
+                                    const e =d.forcepoints ? lineEnd(d) : { x: d.cache.re, y: d.cache.im }
+                                    setAttr(this, 'x1', e.x)
+                                    setAttr(this, 'y1', e.y)
+                                    setAttr(this, 'x2', d.cache.re)
+                                    setAttr(this, 'y2', d.cache.im)
+                                })
+        })
+    }
+}

@@ -1,0 +1,1039 @@
+import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../data/n'
+import { IUnitDisk }                from '../view/unitdisk'
+import { TransformationCache }      from './frame-cache'
+import { CassignC }                 from '../geometry/hyperbolic-math'
+import { RelatednessOptions }       from '../config/schema'
+import { diskArc }                  from '../projection/bend'
+import { termFunction }             from './terms'
+
+import { doVoronoiStuff }           from './labels'
+import { doLabelStuff }             from './labels'
+
+// Bounds of the internal factor magic, only a safety net: magic must not grow without
+// end for a tree that never reaches visibleNodes.min (or shrink to 0). Wide enough that
+// visibleNodes alone decides the number of visible nodes (until v1 the option
+// weightFilter.rangeCullingWeight, default 4..500, stopped it early).
+const MAGIC_MIN = 1e-12
+const MAGIC_MAX = 1e12
+// the share of visibleNodes kept for the nodes magic decides on, however many the focus
+// circle holds (adjustMagic)
+const FOCUS_FLOOR = .25
+
+// One step of magic per update (× or ÷ alpha) toward visibleNodes.
+//
+// Many nodes can share one weight: then a single step shows or hides all of them, and
+// may jump over the whole range (below min -> above max). The next step went back, and
+// the visible set flipped on every update (the Metatheria branch of the Tree of Life
+// flickered). So a step that overshoots is remembered as a limit: the threshold it
+// crossed (lastAt: nextShowAt / nextHideAt, see below), no step crosses it again (the
+// magic it reached was the limit until steps could jump: a jump landed beside it and a
+// plain step slipped past, Mammalia stayed at 1303 of 750..1000); the filter then
+// stays at the state below the range: fewer nodes rather than too many. The limits hold while the view stays comparable: while the
+// number of visible nodes in the state where the filter stopped changes by less than
+// 10 % (stoppedAt: the count when it stopped, kept while it stays stopped), and each
+// limit only while the count and λ are within 10 % of the state it was learned in
+// (upN/upλ: before the overshooting step). stoppedAt used to follow the
+// count on every frame and the limits had no state of their own: a limit learned
+// zoomed in held after zooming out, the filter stopped far above max (zoomed fully in
+// and out, Mammalia showed up to 1699 nodes of 750..1000; zoomed in fast 389). Not
+// tied to the center node: dragging changes it often, which reset the limits and
+// brought the flicker back (dragging the Wombat on the Metatheria branch); dragging
+// keeps λ.
+//
+// Where a step can change something is known from the last selection. A node is hidden
+// when its weight <= W / magic (W: the weight of its branch point on the path to the
+// center, highway[0]), outside the focus circle, its parent too; so at magic <= W / w:
+//   - nextHideAt: the largest W / w of the visible nodes a smaller magic would hide
+//     (the first to go). None: every visible node is in the focus circle (a flat
+//     tree zoomed out, e.g. Coleoptera: 7669 nodes in the focus): no step down helps.
+//     magic used to sink toward 0 then; moved away from the center, nothing was drawn.
+//   - nextShowAt: the smallest W / w of the nodes hidden by their weight only. None:
+//     every node that can be visible is (a small tree, the culling.radius).
+// A step jumps to the magic where that node changes when a plain step would change
+// nothing: many nodes share a weight (all leaves 1), and zoomed fully in magic grew so
+// far that zoomed out it took a factor of 27 before the first node was hidden.
+type MagicLimits = { up:number, last:number, stoppedAt:number, lastN?:number,
+                     upN?:number, upλ?:number, lastAt?:number }
+// the state a limit was learned in: count n is not comparable to it
+const differs = (a:number, learned:number|undefined)=> !!learned && Math.abs(a - learned) > .1 * learned
+const magicLimits = new WeakMap<object, MagicLimits>()
+
+function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
+    const filter = ud.args.model.filter.culling.count
+    if (filter === null || !cache.unculledNodes)   // no weight culling / nothing drawn yet
+        return
+    // magic is state (ht.state.magic); its learned limits per filter configuration
+    const st = ud.view.hypertree.state
+
+    // Only the nodes magic decides on count against visibleNodes. The nodes in the focus
+    // circle and their children are drawn whatever their weight (cache.focusCount); a
+    // fan in the focus (zoomed out on a flat tree: Coleoptera, 780 of 808 nodes) filled
+    // the range alone, magic kept everything else hidden (W / magic 58755 of 226332), and
+    // dragging the fan out of the focus left 65 nodes, sometimes almost none, until magic
+    // had climbed back over many frames. Now the nodes magic decides on keep at least
+    // FOCUS_FLOOR of the range, beside the focus.
+    const focus = Math.min(cache.focusCount || 0, cache.unculledNodes.length)
+    const n = cache.unculledNodes.length - focus
+    const λ = ud.args.transformation.state.λ
+    const full = filter.visibleNodes
+    const range = { min: Math.max(full.min - focus, full.min * FOCUS_FLOOR),
+                    max: Math.max(full.max - focus, full.max * FOCUS_FLOOR) }
+    const alpha = filter.alpha
+    const fresh = ()=> ({ up: MAGIC_MAX, last: 0, stoppedAt: 0 })
+    let b = magicLimits.get(filter)
+    if (!b || (b.stoppedAt && Math.abs(n - b.stoppedAt) > .1 * b.stoppedAt))
+        magicLimits.set(filter, b = fresh())
+    const eps = 1e-9   // magic / alpha * alpha is not exactly magic
+    // while the start zoom is searched: plain steps, as until then (jumps changed it)
+    const plainOnly = ud.view.hypertree.findingInitλ
+
+    if (n > range.max) {
+        if (b.last > 0) { b.up = Math.min(b.up, b.lastAt || st.magic); b.upN = b.lastN; b.upλ = λ }   // the step up overshot
+        // a step; when it would hide nothing, half a step past nextHideAt (the first
+        // visible node to be hidden); none: nothing can be hidden. Always down, even
+        // when it overshoots below min: fewer rather than too many (a limit for steps
+        // down kept the filter above max: the limit up expired, the one down not)
+        const next = plainOnly ? undefined : cache.nextHideAt, plain = st.magic / alpha, at = next || 0
+        let m = next === null ? 0 : !at || plain <= at ? plain : at / Math.sqrt(alpha)
+        // far too many: the jump to the magic that keeps the middle of the range (jumpDown)
+        if (!plainOnly && n > range.max * JUMP_ABOVE && cache.hideAts && cache.hideAts.length) {
+            const j = jumpDown(cache.hideAts, n, (range.min + range.max) / 2, alpha)
+            if (j < m) m = j
+        }
+        if (m > MAGIC_MIN) { st.magic = m; b.last = -1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
+    }
+    else if (n < range.min) {
+        // the overshoot up was learned in another state: try again
+        if (differs(n, b.upN) || differs(λ, b.upλ)) { b.up = MAGIC_MAX; b.upN = b.upλ = undefined }
+        // a step; when it would show nothing, half a step past nextShowAt (the first
+        // hidden node to show); none: nothing more can be shown
+        const next = plainOnly ? undefined : cache.nextShowAt, plain = st.magic * alpha, at = next || 0
+        const m = next === null ? Infinity : !at || plain > at ? plain : at * Math.sqrt(alpha)
+        if (m < b.up * (1 - eps)) { st.magic = m; b.last = 1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
+    }
+    else { b.last = 0; b.stoppedAt = 0 }
+    b.lastN = n
+    stepping.set(ud, b.last !== 0)
+    if (b.last !== 0 && !plainOnly) settle(ud)
+}
+
+// The jump when far too many nodes are visible (2026-12-01). One step per update (÷ alpha,
+// 5 %) is far too slow when the count is a multiple of visibleNodes.max: zoomed in deep at
+// the leaves, few nodes are there, so magic climbs high (Mammalia 37 000; settled zoomed
+// out 1265); pinched out fast, almost nothing is hidden and the nodes flood in (Aves up to
+// 4031 of 750..1000, svg), and lowering magic by 5 % per frame takes some 70 frames, a
+// pinch has about 25. Every one of these frames draws all of them.
+//
+// The last selection knows the threshold of every visible node magic can hide: it stays
+// visible while magic > W / w (hideAts, collectNodesByWeight). Keeping k of them is a
+// magic between the k-th and the (k+1)-th smallest threshold; with the same geometry the
+// next selection shows exactly those k. While the view moves, one frame late (a pinch
+// changes λ by about 4 % per frame). Tried on Aves, Mammalia and Insecta (magic × 30:
+// 3502–4667 nodes): the next frame showed 845–856 of the target 875. Equal thresholds at
+// the cut (all leaves of one weight): all of them hidden, fewer rather than too many.
+// Only downward: the hidden subtrees are not visited, how many nodes a larger magic
+// would show is unknown (the steps, jumps to nextShowAt and limits above stay).
+const JUMP_ABOVE = 1.1             // the jump when the count is above visibleNodes.max by more than this
+function jumpDown(hideAts:number[], n:number, target:number, alpha:number) : number {
+    const a = Float64Array.from(hideAts).sort()
+    // the visible nodes outside the focus that magic cannot hide (the start node, ...)
+    const k = Math.round(target - (n - a.length))
+    if (k <= 0) return a[0] / Math.sqrt(alpha)                  // even all of them: below the smallest
+    if (k >= a.length) return Infinity                          // (no jump: the steps)
+    return a[k] > a[k - 1] ? Math.sqrt(a[k - 1] * a[k]) : a[k - 1]
+}
+
+// A step shows its effect on the next update only. Updates come from interaction and
+// animation; when they end (zooming stops at the λ bound, the mouse rests) the filter
+// stopped wherever the last update left it (zoomed fully in, dragged, zoomed out:
+// Mammalia 1699 nodes of 750..1000, the next 60 updates brought it to 984). So after a
+// step one more frame is asked for (the frame scheduler, view/frame-scheduler.ts: it
+// joins a frame that comes anyway, e.g. an animation's). It ends when the count is in
+// the range or a limit stops the steps.
+//
+// During a gesture (a finger or the mouse button down, a wheel burst) the filter asks
+// for no frames: the gesture's frames take its steps, the frame after the gesture
+// settles the rest. Its own frames were up to a fifth of a drag's frames, each a full
+// frame (docs/dev/rendering/RENDER-AUDIT.md, finding 3).
+//
+// When the view stands still (no drag, pinch, wheel or animation: nothing else draws),
+// the remaining steps run at once without drawing, as settleMagic before the first
+// frame, and one frame shows the result. One full frame per step (every layer drawn,
+// the labels relaxed) made 10-18 frames after a wheel burst: 0.5-0.8 s of main thread
+// on a desktop, 1.8 s on a phone. While the view moves, the frames come anyway.
+const stepping = new WeakMap<object, boolean>()   // the last call took a step
+const settling = new WeakSet<object>()            // a frame is requested
+const SETTLE_STEPS = 50                           // steps at once; more go on frame by frame
+function settle(ud:IUnitDisk) {
+    if (ud.isDraging || ud.isWheeling || settling.has(ud)) return
+    settling.add(ud)
+    const ht = ud.view.hypertree
+    ht.frames.beforeFrame(()=> {
+        settling.delete(ud)
+        if (!stepping.get(ud) || ud.isDraging || ud.isWheeling) return
+        if (!ht.isAnimationRunning()) settleMagic(ud, ud.cache, SETTLE_STEPS)
+        ht.frames.request('transform')
+    })
+}
+
+// Experimental: the relation in the tree to the center node (filter.relatedness,
+// docs/dev/filter/WEIGHTS-CONCEPT.md). up: how many levels above the center node the node's
+// branch leaves the path; down: how far below that branch point it lies. The path's nodes
+// (ancestors of the center, and the center) are 1; the center's subtree by `below`, the
+// other branches by `up` (beyond its table × `beyond` per level). Set on the node in the
+// culling walk (n.relUp, n.relDown, n.relatedness: from the parent, O(1)).
+// r: the node's distance from the center of the view (for rel.boostRadius)
+export function relatednessFactor(rel:RelatednessOptions, up:number, down:number, r = 0) : number {
+    if (down === 0) return 1
+    if (up === 0) {
+        // the reference's subtree: boosted while within boostRadius of the center of the
+        // view (× boost in the middle, fading to × 1 at boostRadius), else by levels
+        if (rel.boostRadius) return 1 + ((rel.boost || 1) - 1) * Math.max(0, 1 - r / rel.boostRadius)
+        return down < rel.below.length ? rel.below[down] : 1
+    }
+    const t = rel.up
+    const f = up < t.length ? t[up] : farFactor(rel, up - t.length + 1)
+    // the floor: far relatives less likely, never impossible (on long chains beyond^up
+    // reached 1e-20: no magic brought them back, visibleNodes was out of reach)
+    return Math.max(f, rel.min || 0)
+}
+// the factor k levels beyond the table: its last value × beyond^k, kept per options (until
+// 2026-12-05 a Math.pow per visited far relative and frame)
+let farOf:RelatednessOptions | null = null, farBeyond = 0, farLast = 0
+const far:number[] = []
+function farFactor(rel:RelatednessOptions, k:number) : number {
+    const last = rel.up[rel.up.length - 1]
+    if (farOf !== rel || farBeyond !== rel.beyond || farLast !== last) { farOf = rel; farBeyond = rel.beyond; farLast = last; far.length = 0 }
+    let f = far[k]
+    if (f === undefined) f = far[k] = last * Math.pow(rel.beyond, k)
+    return f
+}
+function commonAncestor(a:N, b:N) : N {
+    while (a.depth > b.depth) a = a.parent
+    while (b.depth > a.depth) b = b.parent
+    while (a !== b) { a = a.parent; b = b.parent }
+    return a
+}
+// The node the relation is measured from. rel.reference 'middle': the lowest common
+// ancestor of the last frame's visible nodes within rel.middleRadius (default .5) of the
+// center of the view; when the middle is empty space between branches it is a node
+// further up, and a small move changes it little (the nearest node jumped between tiny
+// side branches, and with it the visibility of many nodes). 'majority': the deepest node
+// below which more than half of those nodes lie (majorityNode): a few nodes of another
+// branch in the middle no longer pull it far up (10 aphids among 459 beetles made the
+// common ancestor Neoptera). Else the center node.
+function referenceNode(rel:RelatednessOptions, center:N, last:N[] | undefined) : N {
+    if ((rel.reference !== 'middle' && rel.reference !== 'majority') || !last || !last.length) return center
+    const R = rel.middleRadius || .5
+    if (rel.reference === 'majority') return majorityNode(last, R) || center
+    let lca:N = null
+    for (const n of last) if (n.cachep && n.cachep.r < R) lca = lca ? commonAncestor(lca, n) : n
+    return lca || center
+}
+/**
+ * The deepest node below which more than half of the nodes within R of the center of the
+ * view lie (the node itself counts). nodes: the last frame's visible nodes in the walk's
+ * order (a depth-first walk from the start node: a parent before its children). Two
+ * disjoint subtrees cannot both hold more than half, so the nodes with a majority form one
+ * chain from the start node down; the result is its end. O(n): the counts summed backwards
+ * over the list (each node to its parent), then at most one step per level down the chain.
+ */
+export function majorityNode(nodes:N[], R:number) : N | null {
+    // (the counts on the nodes, n.majCount valid for this call's stamp: until 2026-12-05 a
+    // Map filled and read for every visible node and frame)
+    const stamp = ++majStamp
+    const get = (n:any)=> n.majStamp === stamp ? n.majCount : 0
+    let m = 0
+    for (const n of <any[]>nodes) if (n.cachep && n.cachep.r < R) { n.majCount = 1; n.majStamp = stamp; m++ }
+    if (!m) return null
+    for (let i = nodes.length - 1; i >= 0; i--) {
+        const n = <any>nodes[i], c = get(n), p = n.parent
+        if (c && p) { p.majCount = get(p) + c; p.majStamp = stamp }
+    }
+    const more = (n:N)=> get(n) * 2 > m
+    let a = nodes[0]
+    if (!more(a)) return null
+    for (;;) {
+        const next = (a.children || []).find(more)
+        if (!next) return a
+        a = next
+    }
+}
+// up of the reference's ancestors (and the reference: 0). rel.named: only the named
+// ancestors (precalc.label) count as a level: the Open Tree has many unnamed MRCA levels
+// between two named groups, so a sister order was "cousin" 3–5 levels up.
+// Marked on the nodes (n.relPathUp, valid for the returned stamp), and only when the
+// reference or rel.named changed: the reference moves rarely. (Until 2026-12-05 a Map built
+// per frame and asked for every visited node.)
+let relPathStamps = 0, majStamp = 0
+function referenceUps(rel:RelatednessOptions, ref:N, cache:TransformationCache) : number {
+    const named = !!rel.named
+    if (cache.relPathRef === ref && cache.relPathNamed === named && cache.relPathStamp) return cache.relPathStamp
+    const stamp = ++relPathStamps
+    let k = 0
+    for (let a = <any>ref; a; a = a.parent) {
+        a.relPathUp = k; a.relPathStamp = stamp
+        if (!named || (a.data && a.data.name)) k++
+    }
+    cache.relPathRef = ref; cache.relPathNamed = named
+    return cache.relPathStamp = stamp
+}
+// up / down of n from its parent (visited before it in this frame's walk), else by its
+// nearest ancestor on the reference's path; r: the node's distance from the center of the
+// view for the boost by radius (default n.cachep.r, which must be set then)
+let relFrame = 0
+function setRelatedness(rel:RelatednessOptions, n:N, ups:number, r?:number) {
+    const m = <any>n, p = <any>n.parent
+    if (m.relPathStamp === ups) { m.relUp = m.relPathUp; m.relDown = 0 }
+    else if (p && p.relFrame === relFrame) { m.relUp = p.relUp; m.relDown = p.relDown + 1 }
+    else {
+        let a = <any>n, d = 0
+        while (a && a.relPathStamp !== ups) { a = a.parent; d++ }
+        m.relUp = a ? a.relPathUp : 0; m.relDown = a ? d : 0
+    }
+    m.relFrame = relFrame
+    m.relatedness = relatednessFactor(rel, m.relUp, m.relDown, r !== undefined ? r : n.cachep ? n.cachep.r : 0)
+}
+
+// A node that is drawn in this frame (the walk's accept, a selected path's nodes), into the
+// frame's groups by what it is (n.flags, data/n.ts): one test of bits here instead of a
+// filter over all visible nodes per group (the voronoi diagram's clickable nodes, the label
+// candidates, the images, the emojis; until 2026-12-05). Stamped: n.shownAt === cache.frameNo
+// says "in unculledNodes" without a search or a Set.
+function acceptInto(cache:TransformationCache, n:N) {
+    n.shownAt = cache.frameNo
+    const f = n.flags
+    if (f & F_CLICKABLE) cache.clickable.push(n)
+    if ((f & (F_LABEL | F_LABEL_ON_HOVER)) === F_LABEL) cache.labelCandidates.push(n)
+    if (f & F_IMAGE) cache.images.push(n)
+    if (f & F_ICON && !n.isOut) cache.emojis.push(n)
+}
+
+function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
+{
+    const normλ =     ud.args.transformation.state.λ
+    // (filter.focus null: no focus circle, radius 0: no node lies in it; until 2026-12-05
+    // the documented null threw here)
+    const focus =     ud.args.model.filter.focus
+    cache.focusR = focus ? Math.min(normλ * focus.extension, focus.maxRadius) : 0
+
+    adjustMagic(ud, cache)
+    const lastVisible = cache.unculledNodes            // (filter.relatedness: the reference 'middle')
+
+    // select visible nodes
+    
+    const startNode =     path[0]
+    // this pass's number: every node the pass processes is stamped (n.seen), so "visited
+    // in this frame and visible" is a test on the node (view-bounds.ts, since 2026-12-02)
+    cache.frameNo = (cache.frameNo || 0) + 1
+    cache.startNode = startNode
+    cache.unculledNodes = []
+    // (the start node may be the root: once, a node twice in a join's data is recreated in every frame)
+    cache.spezialNodes =  [ud.args.data, startNode !== ud.args.data ? startNode : null].filter(e=> e)
+    cache.emojis =        []
+    cache.clickable =     []
+    cache.labelCandidates = []
+    cache.images =        []
+    cache.cellsOf =       undefined          // (the cells: of the diagram this pass may compute, cacheUpdate)
+
+    // for adjustMagic: where the next node is hidden / shows (W / w, see adjustMagic)
+    let nextHideAt:number|null = null, nextShowAt:number|null = null
+    // the thresholds of all visible nodes magic can hide (adjustMagic's jump, jumpDown)
+    const hideAts:number[] = []
+    // the visible nodes drawn whatever their weight: in the focus circle, or a child of
+    // a node in it (for adjustMagic)
+    let focusCount = 0
+
+    // filter.weights.relatedness: measured from the center node (the last of the path, the
+    // start node) or the common ancestor of the middle (referenceNode)
+    const model = ud.args.model, rel = model.filter.weights.relatedness
+    const relRef = rel ? referenceNode(rel, path[path.length - 1], lastVisible) : undefined
+    const relUps = rel ? referenceUps(rel, relRef, cache) : 0
+    // (the labels' importance term gets it: filter.weights.importance(n, reference), labels.ts labelWeight)
+    cache.relReference = relRef
+    relFrame++
+    // the culling's weight of a node (n.eff): the product of filter.culling.terms (terms.ts).
+    // Its static part, the subtree and the importance term, is precalc.cullBase (once per
+    // tree and configuration, data/weights.ts); per frame only the relatedness term of
+    // n.relatedness, set in the walk before it (setRelatedness). (Until 2026-12-05 the
+    // whole product per visited node and frame through three getters: 4 ms of a phone's frame.)
+    const tr = rel ? termFunction(model.filter.culling.terms.relatedness) : null
+    const eff = tr ? (n:N)=> n.precalc.cullBase * tr((<any>n).relatedness === undefined ? 1 : (<any>n).relatedness)
+                   : (n:N)=> n.precalc.cullBase
+    cache.eff = eff
+    const count = model.filter.culling.count
+    // the threshold's reference W: the start node's weight (its ρ is 1, it is on the path);
+    // the threshold is W / magic (adjustMagic). (No start node: no tree yet)
+    if (startNode) (<any>startNode).relatedness = 1
+    const W = startNode ? eff(startNode) : 1
+
+    // The walk's pre-test (2026-12-02): a child of a node outside the focus circle that its
+    // weight hides is drawn only when it lies inside the focus circle itself. How near to
+    // the center it can be is bounded by its parent's distance and the link's hyperbolic
+    // length (the Möbius map keeps lengths: n.dh, n.layout.dist): r >= tanh((dh − dist) / 2).
+    // When even that is beyond the focus circle and beyond boostRadius (ρ no longer depends
+    // on the position there), not nearer than the center node found so far, and the
+    // culling radius is decided as well (the far side of the bound inside it, or the near
+    // side beyond), the node is out by its weight without its transformation: the same
+    // decision the full test takes, within EPS of the disk. The fringe of a fan (every
+    // child of a visible node) was a multiple of the visible nodes, each one transformed
+    // only to be dropped.
+    // (compared as radii: with the parent at radius r and the link's radius t, tanh of half
+    // its length, the child lies between (r − t) / (1 − r t) and (r + t) / (1 + r t), the
+    // Möbius sum; EPS in r, so the full test decides within it of a radius. Until
+    // 2026-12-05 as hyperbolic distances, with an atanh per node with children.)
+    // The link's radius comes from the layout without placing the node where the layout
+    // can tell (Layout.linkRadius, Bergé): a dropped node is not placed at all, which counts
+    // whenever λ changes (wheel, pinch, the start animation: every looked-at node was
+    // placed anew, most of them only to be dropped).
+    const EPS = 1e-9, RIM = 1 - 1e-12
+    const R99 = model.filter.culling.radius
+    const rSkip = Math.min(Math.max(cache.focusR, rel && rel.boostRadius ? rel.boostRadius : 0) + EPS, RIM)
+    const rOut99 = Math.min(R99 + EPS, RIM), rIn99 = Math.min(Math.max(R99 - EPS, 0), RIM)
+    const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
+    const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
+    // the threshold of the weight (no count: no culling by weight), the same for every node of the pass
+    const minWeight = count === null ? 0 : W / ht.state.magic
+    const focusR = cache.focusR, frameNo = cache.frameNo
+    let visited = 0, skipped = 0
+
+    // whether the weight and the position keep n (false: n and its subtree are not drawn)
+    function abortfilter(n) {
+        visited++
+        n.minWeight = minWeight
+        const p = n.parent
+        let relDone = false
+        // (p was transformed in this pass: the walk tests the children of a node it kept)
+        if (count !== null && n !== startNode && p && p.isOutλ) {
+            let t:number | undefined
+            if (knowsLinkRadius) t = layout.linkRadius(n, λ)
+            else { layoutNode(ht, n, λ); t = (<any>n.layout).t }
+            if (t !== undefined) {
+                const r = p.cachep.r < RIM ? p.cachep.r : RIM
+                const rMin = (r - t) / (1 - r * t), rMax = (r + t) / (1 + r * t)
+                const out99 = rMin >= rOut99, in99 = rMax < rIn99
+                const center = cache.centerNode
+                if (rMin >= rSkip && (out99 || in99) && (!center || rMin >= center.cachep.r)) {
+                    // (ρ: at or beyond boostRadius the boost is 1, the position no longer counts)
+                    if (rel) { setRelatedness(rel, n, relUps, 1); relDone = true }
+                    n.eff = eff(n)
+                    if (n.eff <= minWeight) {
+                        skipped++
+                        n.seen = frameNo
+                        n.isOutλ = true; n.isOutWeight = true; n.isOut = true; n.isOut99 = out99
+                        n.hasOutChildren = false
+                        p.hasOutChildren = true
+                        if (!out99 && n.eff > 0) {       // hidden by its weight: where it shows
+                            const at = W / n.eff
+                            if (nextShowAt === null || at < nextShowAt) nextShowAt = at
+                        }
+                        return false
+                    }
+                }
+            }
+        }
+        processNodeTransformation(ud, cache, n)
+        if (rel && !relDone) setRelatedness(rel, n, relUps)
+        n.eff = eff(n)                                     // the culling's weight: the terms' product
+        processNode(ud, cache, n, focusR, minWeight, n.eff, R99)
+        if (n !== startNode && !n.isOut99 && n.eff > 0 && n.isOut && n.isOutWeight) {   // hidden by its weight
+            const at = W / n.eff
+            if (nextShowAt === null || at < nextShowAt) nextShowAt = at
+        }
+        // the start node (nearest visible node on the path to the center) always: an
+        // empty tree is never right
+        return !n.isOut || n === startNode
+    }
+
+    // A node that stays (the weight, the position and the angle keep it): into the frame's
+    // lists, and what adjustMagic counts. Only here, so a node the angle culling hides
+    // (visit) is in none of them: until 2026-12-05 the angle culling ran after the walk and
+    // filtered the lists again, and the thresholds of the nodes it hid stayed in hideAts.
+    const accept = (n:N)=> {
+        cache.unculledNodes.push(n)
+        acceptInto(cache, n)
+        if (n.isOut) return                                  // (the start node of an empty selection)
+        if (!n.isOutλ || (n.parent && !n.parent.isOutλ)) focusCount++            // drawn whatever its weight
+        else if (n !== startNode && !n.isOut99 && n.eff > 0) {                    // visible, hideable
+            const at = W / n.eff
+            if (nextHideAt === null || at > nextHideAt) nextHideAt = at
+            hideAts.push(at)
+        }
+    }
+
+    // dont do it before pathToLastVisible. it uses centerNode
+    const lastCenter = cache.centerNode
+    cache.centerNode = undefined// ud.args.data
+    
+    const t1 = performance.now()    
+    // select visible nodes - rootnode extra
+    if (ud.args.data) {
+        const root = <any>ud.args.data
+        root.relUp = root.relDown = undefined; root.relatedness = 1      // an ancestor of every node
+        processNodeTransformation(ud, cache, ud.args.data)
+        root.eff = eff(root)
+        processNode(ud, cache, ud.args.data, cache.focusR, 0, root.eff)
+        // root ist nicht in uncullednodes! (gut) Its emoji is drawn anyway; when it is the
+        // start node, the walk below lists it (once: twice in the emoji layer's data, its
+        // element was recreated every frame)
+        if (startNode !== root && root.flags & F_ICON && !root.isOut) cache.emojis.push(root)
+    }
+
+    // centernode will be set at this point
+
+    // The walk from the start node: a node that stays is accepted, then all its children are
+    // tested (abortfilter: weight and position), then the angle decides among those that
+    // passed (filter.culling.minAngle, siblingCuller), and only the survivors' subtrees are
+    // walked. (Until 2026-12-05 the angle culling ran after the walk: the subtree of every
+    // sibling it hid had been transformed for nothing, a quarter more nodes per frame on
+    // the Tree of Life.) The order of unculledNodes stays the walk's: a parent before its
+    // children, siblings in the order of the children.
+    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, W) : null
+    const pool:N[][] = []                    // the children that passed, one list per depth of the recursion
+    let level = 0
+    const visit = (n:N)=> {
+        accept(n)
+        const cs = n.children
+        if (!cs) return
+        const passed = pool[level] || (pool[level] = [])
+        passed.length = 0
+        for (let k = 0; k < cs.length; k++) if (abortfilter(cs[k])) passed.push(cs[k])
+        if (cullSiblings && passed.length > 1) cullSiblings(n, passed)
+        level++
+        for (let k = 0; k < passed.length; k++) if (!passed[k].isOut) visit(passed[k])
+        level--
+    }
+    if (startNode && abortfilter(startNode)) visit(startNode)
+
+    cache.nextHideAt = nextHideAt
+    cache.nextShowAt = nextShowAt
+    cache.hideAts = hideAts
+    cache.focusCount = focusCount
+    cache.visited = visited
+    cache.skipped = skipped
+
+    // Hysteresis for the center node: it decides the path the next frame starts from
+    // (and so the weight each branch is compared with). When two nodes are about
+    // equally near the center, e.g. while dragging, the center switched between them
+    // on every frame and branches showed and hid with it (flicker). The last center
+    // stays while it is visible and no node is clearly nearer.
+    // (visible this frame: processed in this pass and kept; until 2026-12-02 a search in
+    // unculledNodes, O(n) per frame)
+    const centerMargin = .02
+    if (lastCenter && cache.centerNode && lastCenter !== cache.centerNode
+     && lastCenter.seen === cache.frameNo && !lastCenter.isOut
+     && lastCenter.cachep.r < cache.centerNode.cachep.r + centerMargin)
+        cache.centerNode = lastCenter
+    markCenterPath(cache)
+    return t1
+}
+
+// filter.culling.minAngle: siblings whose links leave their parent in directions that differ by
+// less than the angle look like one line; the lighter one (its culling weight n.eff) is hidden
+// with its subtree, its parent has hidden children. The nodes on the way to the center node
+// and the start node always stay. (An experiment, 2026-12-05: where two lines lay on each
+// other, one longer chain instead.) A function decides the angle per parent (0 or null: none
+// there).
+//
+// Returns the decision for one parent (null: no angle culling): called by the walk with the
+// children of p that the weight and the position keep, in the order of p.children, before
+// any of their subtrees is walked; it sets isOut on the ones the angle hides (and
+// p.hasOutChildren). W: the start node's weight (the threshold's reference).
+function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:number) : ((p:N, list:N[])=> void) | null {
+    const opt = ud.args.model.filter.culling.minAngle
+    cache.angleCulled = 0
+    if (!opt || (typeof opt === 'number' && opt <= 0)) return null
+    const angleOf = typeof opt === 'function' ? opt : ()=> opt
+    // always stays: the start node, the center path, and (as with the weight filter: inside
+    // the focus circle nothing is hidden) a node in the focus circle or a child of one
+    // (2026-12-05, the user; until then the angle hid inside the focus circle too).
+    // The center path is the last frame's (n.onCenterPath: this frame's center node is known
+    // only after the walk; markCenterPath). A node that becomes the nearest one in this
+    // frame and loses to a sibling here is the center node all the same (processNode), its
+    // path is marked after the walk, and the next frame keeps it: one frame late.
+    const keeps = (n:N)=> n.onCenterPath || n === start || !n.isOutλ || (n.parent && !n.parent.isOutλ)
+    // filter.culling.angleKeep: a sibling the angle culling kept in the last frame (n.shownAt)
+    // counts this much heavier against a newcomer, so the ones shown stay and a newcomer only
+    // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
+    // the whole chain of survivors: a fan showed a different set of children on every zoom
+    // step at about the same count (the user, 2026-12-05)
+    // the weights compared: the culling's weight of this frame (n.eff, the terms' product;
+    // every sibling here was processed by this pass)
+    const effOf = (n:N)=> n.eff
+    const keep = ud.args.model.filter.culling.angleKeep, lastFrame = cache.frameNo - 1
+    const weightOf = (n:N)=> effOf(n) * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
+    // filter.culling.angleWeightRatio: two siblings whose weights are within the ratio both
+    // stay (the coarse structure of the tree: two heavy branches at a small angle), also
+    // against the center path
+    // Never for leaves (two leaves on one line are the case itself), and with angleRatioAbove
+    // only above the fine level: the heavier of the two weighs at least that many times the
+    // weight filter's threshold of this frame (the weight below which it hides nodes: the start
+    // node's weight / magic, abortfilter), so the finest visible twigs thin out by the angle
+    // alone, however alike they weigh (leaves all weigh the same)
+    const culling = ud.args.model.filter.culling
+    const ratio = culling.angleWeightRatio
+    const fine = culling.count !== null && culling.angleRatioAbove ? W / ud.view.hypertree.state.magic * culling.angleRatioAbove : 0
+    const alike = (a:N, b:N)=> {
+        if (!ratio || ratio <= 0) return false
+        if (!(a.children && a.children.length) || !(b.children && b.children.length)) return false
+        const wa = effOf(a), wb = effOf(b)
+        const max = Math.max(wa, wb)
+        return max >= fine && Math.min(wa, wb) * ratio >= max
+    }
+    // the direction in which the drawn link leaves p toward n: the tangent of its arc at p
+    // (draw.link.curvature: 1 the geodesic; the straight line only for 0). (Until that evening
+    // the straight line to the child: at the rim the arcs leave far from it, siblings 20° apart
+    // on the straight lines left their parent 1.7° apart, the user saw them.)
+    // A geodesic's direction is the layout's (layout.dir, layoutNode: once per layout): the
+    // view's Möbius map is conformal, it turns the directions of all children of p by the
+    // same angle, and only their differences count here. So no arc and no atan2 per sibling
+    // and frame (until 2026-12-05). Another curvature: the drawn arc of this frame, as before.
+    const curvature = ud.args.model.draw.link.curvature
+    const direction = (p:N, n:N)=> {
+        if (curvature === 1) return (<any>n.layout).dir
+        const px = p.cache.re, py = p.cache.im
+        const arc = diskArc(p.cache, n.cache, curvature)
+        if (!arc) return Math.atan2(n.cache.im - py, n.cache.re - px)
+        // perpendicular to the radius at p, toward the arc's midpoint
+        let tx = -(py - arc.c.im), ty = px - arc.c.re
+        if (tx * (arc.mid.re - px) + ty * (arc.mid.im - py) < 0) { tx = -tx; ty = -ty }
+        return Math.atan2(ty, tx)
+    }
+    type Sib = { n:N, a:number }
+    const wasShown = (n:N)=> n.shownAt === lastFrame
+    const culled = { add: (n:N)=> { n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++ } }
+    return (p:N, list:N[])=> {
+        if (list.length < 2) return
+        const deg = angleOf(p)
+        if (!deg || deg <= 0) return
+        const min = deg * Math.PI / 180
+        // First without building anything: in a layout that spreads the children in a wedge
+        // (Bergé) their directions ascend in the order of the children, so the neighbours are
+        // the adjacent ones. No two nearer than the angle, also around the circle: nothing to
+        // decide, as for most parents. (Not ascending, the gaps sum to more than a turn: the
+        // sorted way below.)
+        if (curvature === 1) {
+            let sum = 0, near = false, prev = (<any>list[0].layout).dir
+            for (let i = 1; i < list.length; i++) {
+                const a = (<any>list[i].layout).dir
+                let gap = a - prev
+                if (gap < 0) gap += 2 * Math.PI
+                if (gap < min) near = true
+                sum += gap
+                prev = a
+            }
+            if (!near && sum <= 2 * Math.PI && 2 * Math.PI - sum >= min) return
+        }
+        let all:Sib[] = list.map(n=> ({ n, a: direction(p, n) })).sort((x, y)=> x.a - y.a)
+        // The angles start after the widest gap between two neighbours (around the circle):
+        // where atan2 jumps from π to −π two siblings 1.5° apart were 358.5° apart in the
+        // sorted list, and both stayed (until 2026-12-05 the jump lay wherever the view put
+        // it; the passes below check around the circle only for three and more). The same
+        // step finds whether any two neighbours are nearer than the angle at all.
+        let widest = all[0].a + 2 * Math.PI - all[all.length - 1].a, at = 0, close = widest < min
+        for (let i = 1; i < all.length; i++) {
+            const gap = all[i].a - all[i - 1].a
+            if (gap < min) close = true
+            if (gap > widest) { widest = gap; at = i }
+        }
+        if (!close) return
+        if (at > 0) {
+            for (let i = 0; i < at; i++) all[i].a += 2 * Math.PI
+            all = all.slice(at).concat(all.slice(0, at))
+        }
+        // Two passes with angleKeep: first the siblings shown in the last frame (and the ones
+        // that always stay) among themselves along the angles, then the newcomers into the
+        // gaps wide enough on both sides. With one pass over all of them, a shown sibling that
+        // had to go (the ring's angle grew while zooming out) was followed by the next sibling
+        // far enough from its neighbour, often a newcomer, although a shown one further on
+        // would have fitted: the fan's children were swapped, not thinned (2026-12-05).
+        const twoPasses = keep > 1
+        const kept:Sib[] = []                                   // the survivors, by angle
+        // pass 1: the chain along the angles: a sibling within min of the one kept last
+        // competes with it, the lighter one goes, unless it always stays: then both stay
+        // (the heavier is never hidden for a light sibling on the center path; until that
+        // evening it was, and the ducks vanished with the center on the screamers, the user)
+        let last:Sib | null = null
+        for (const c of all) {
+            if (twoPasses && !wasShown(c.n) && !keeps(c.n)) continue
+            if (!last || c.a - last.a >= min || alike(c.n, last.n)) { kept.push(c); last = c; continue }
+            const lighter = weightOf(c.n) > weightOf(last.n) ? last : c
+            if (keeps(lighter.n)) { kept.push(c); last = c; continue }
+            culled.add(lighter.n)
+            if (lighter === last) { kept.pop(); kept.push(c); last = c }
+        }
+        // around the full circle: the last and the first survivor
+        if (kept.length > 2) {
+            const first = kept[0], end = kept[kept.length - 1]
+            if (first.a + 2 * Math.PI - end.a < min && !alike(first.n, end.n)) {
+                const lighter = weightOf(end.n) > weightOf(first.n) ? first : end
+                if (!keeps(lighter.n)) { culled.add(lighter.n); kept.splice(kept.indexOf(lighter), 1) }
+            }
+        }
+        if (!twoPasses) return
+        // pass 2: a newcomer is admitted into a gap wide enough on both sides (around the
+        // circle); within min of a survivor it competes with it: it displaces the survivor
+        // only when heavier by the factor (never one that always stays), else it goes
+        for (const c of all) {
+            if (wasShown(c.n) || keeps(c.n)) continue
+            let i = 0
+            while (i < kept.length && kept[i].a < c.a) i++
+            const k = kept.length
+            const near:Sib[] = []
+            if (k) {
+                const before = kept[(i + k - 1) % k], after = kept[i % k]
+                const dBefore = i > 0 ? c.a - before.a : c.a + 2 * Math.PI - before.a
+                const dAfter = i < k ? after.a - c.a : after.a + 2 * Math.PI - c.a
+                // (one survivor: before and after are the same node, seen from both sides)
+                if (dBefore < min && !alike(c.n, before.n)) near.push(before)
+                if (dAfter < min && !near.includes(after) && !alike(c.n, after.n)) near.push(after)
+            }
+            const w = weightOf(c.n)
+            if (near.some(s=> keeps(s.n) || weightOf(s.n) >= w)) { culled.add(c.n); continue }
+            for (const s of near) { culled.add(s.n); kept.splice(kept.indexOf(s), 1); if (s.a < c.a) i-- }
+            kept.splice(Math.max(0, Math.min(i, kept.length)), 0, c)
+        }
+    }
+}
+
+// n.onCenterPath: the nodes from the root to the frame's center node, n.isCenterNode: the
+// center node itself; marked again only when the center node changed (the previous unmarked)
+function markCenterPath(cache:TransformationCache) {
+    const c = cache.centerNode
+    if (cache.centerPathFor === c) return
+    if (cache.centerPathFor) cache.centerPathFor.isCenterNode = false
+    if (c) c.isCenterNode = true
+    if (cache.centerPath) for (const n of cache.centerPath) n.onCenterPath = false
+    const path:N[] = []
+    for (let n = c; n; n = n.parent) { n.onCenterPath = true; path.push(n) }
+    cache.centerPath = path
+    cache.centerPathFor = c
+}
+
+function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
+{
+    if (p.type !== 'HighlightPath') {
+        // a node is in unculledNodes when this pass processed it and kept it (or it is the
+        // start node, or a node of a path added before: n.pathSeen); until 2026-12-02 a search
+        // in unculledNodes for every node of the path
+        const inUnculled = (n:N)=> n.seen === cache.frameNo && (!n.isOut || n === cache.startNode || n.pathSeen === cache.frameNo)
+        const pathnodes:N[] = []
+        // go down
+        let n = p.head
+        while (n.parent && !inUnculled(n)) {
+            pathnodes.push(n)
+            n = n.parent
+        }
+        // go up and transform
+        pathnodes.reverse().forEach(n=> {
+            (<any>n).relatedness = 1                                     // drawn anyway (a selected path)
+            processNodeTransformation(ud, cache, n)
+            n.eff = cache.eff ? cache.eff(n) : 1
+            processNode(ud, cache, n, cache.focusR, 0, n.eff)
+            n.pathSeen = cache.frameNo
+            acceptInto(cache, n)
+        })
+        cache.unculledNodes = cache.unculledNodes.concat(pathnodes)
+    }
+}
+
+/**
+ * Settles the weight filter's magic (ht.state.magic) before the first frame.
+ *
+ * magic decides how much smaller than the focus a node's culling weight may be
+ * before the node is hidden (minWeight = weight at the focus / magic): a larger
+ * magic shows more nodes. adjustMagic changes it by one step (× or ÷ alpha) per
+ * update until the number of visible nodes lies within visibleNodes. Done frame by
+ * frame, the visible set kept changing for many frames after loading.
+ *
+ * This runs the same steps right away, without drawing, until magic doesn't
+ * change any more: the number of visible nodes is within visibleNodes, or magic
+ * reached its internal bound, or every node is visible already. The
+ * result equals the state the frame-by-frame adaptation used to settle in.
+ * Returns the number of steps.
+ */
+export function settleMagic(ud:IUnitDisk, cache:TransformationCache, maxSteps = 1000) : number {
+    const filter = ud.args.model.filter.culling.count, st = ud.view.hypertree.state
+    // the node count kept at loading (cache.N); descendants() would build an array of every node
+    // at the end of each wheel burst and each configure
+    const total = cache.N || (ud.args.data ? ud.args.data.descendants().length : 0)
+    for (let step = 0; step < maxSteps; step++) {
+        const before = st.magic
+        collectNodesByWeight(ud, cache, pathToLastVisible(ud, cache))   // one adjustMagic step + selection
+        if (st.magic === before) return step
+        // every node visible: a larger magic can't show more
+        if (cache.unculledNodes.length + 1 >= total && cache.unculledNodes.length < filter.visibleNodes.min) return step
+    }
+    return maxSteps
+}
+
+export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
+    // constants 
+    const t0 =   performance.now()   
+    const path = pathToLastVisible(ud, cache)
+    const t1 =   collectNodesByWeight(ud, cache, path) // also updates centernode
+    const t2 =   performance.now()
+
+    // add pathes to unculled nodes    
+    ud.view.hypertree.state.pathes.forEach(p=> addPathToUnculled(ud, cache, p))   
+
+    // the projection (view.projection): from here on the drawn positions are view
+    // positions (the half-plane view maps them; the disk keeps them); the filter above
+    // worked in the disk. Nodes outside the view get no emoji or symbol.
+    cache.unculledNodes = ud.args.projection.project(cache.unculledNodes)
+    // the root is laid out on every frame but is in unculledNodes only while it is within
+    // the culling radius; it is drawn anyway (spezialNodes: its node, its stem, the
+    // selected path to it), so it is projected too. Before, the half-plane view drew it
+    // at its disk position: zoomed in at the leaves the root stood in the middle of the
+    // view with a line down from it and a piece of path, none of them connected to the tree
+    // (not in unculledNodes: not stamped by this pass, acceptInto)
+    const root = ud.args.data
+    if (root && root.cache && root.shownAt !== cache.frameNo) ud.args.projection.project([root])
+    // (the disk maps nothing and has no outside: no node is out of view there)
+    if (ud.args.projection.kind !== 'poincare') {
+        const inView = (n:N)=> !n.outOfView
+        cache.emojis = cache.emojis.filter(inView)
+        cache.spezialNodes = cache.spezialNodes.filter(inView)
+    }
+
+    // groups of nodes
+    cache.links =      cache.unculledNodes.slice(1)
+    // (the nodes with a disk: the nodes layer filters them itself, option show; until
+    // 2026-11-29 cache.leafOrLazy here, on every frame, also with the layer off)
+    cache.paths =      cache.links.filter((n:N)=> n.pathes.partof && n.pathes.partof.length)
+    cache.weights =    []
+    
+    const t3 = performance.now()
+
+    if (!ud.view.hypertree.isAnimationRunning() ||
+        (ud.layerStack && ud.layerStack.layers['labels-force'] && !ud.layerStack.layers['labels-force'].args.hideOnDrag) ||
+        (ud.layerStack && ud.layerStack.layers['labels'] && !ud.layerStack.layers['labels'].args.hideOnDrag)) 
+        doLabelStuff(ud, cache)        
+
+    /*
+    voro wrid gebraucht:
+    - mouse up: um click voro zu berechnen
+    - celllayer still enabled
+    - cellayer anitmation enabled        
+    */
+    if (!ud.view.hypertree.isAnimationRunning() || 
+        (ud.layerStack && ud.layerStack.layers['cells'] && !ud.layerStack.layers['cells'].args.hideOnDrag)) 
+        doVoronoiStuff(ud, cache)
+    // (cache.images: filled with the nodes as they are accepted, acceptInto)
+
+    if (cache.centerNode)         
+        ud.view.hypertree.update.centernode(cache.centerNode)
+    ud.view.hypertree.update.zoom()
+
+    // only for meta view
+    ud.cacheMeta = {
+        minWeight: path.map(n=> ud.args.model.filter.culling.count
+                                ? (n.seen === cache.frameNo ? n.eff : n.precalc.cullBase) / ud.view.hypertree.state.magic : 0),
+        Δ: [t1-t0, t2-t1, t3-t2, performance.now()-t3]
+    }
+
+    // what this update was computed for (cacheUpdateStyle)
+    const sig = updateSignature(ud)
+    if (sig === null) fullUpdates.delete(cache)
+    else fullUpdates.set(cache, { sig, data: ud.args.data })
+}
+
+// A 'style' frame (the hover or selection state changed, view/unitdisk.ts) whose
+// transformation, data, filter and selection paths are those of the last full update
+// keeps its visible set, its voronoi cells and its positions: only the labels are
+// selected again (the label fallback may have lent one) and the links on paths
+// collected (cache.paths). The highlight path's nodes are visible already: a visible node
+// and its ancestors up to the culling radius. Until v2.0 every hover change ran the
+// full update, the DFS over the tree with all its transformations and the voronoi
+// diagram: 5 of 8 ms per change on a desktop, 13-15 long tasks per mouse sweep on a
+// phone. Not while the view moves (labels and cells may have been left out).
+const fullUpdates = new WeakMap<object, { sig:string, data:N | undefined }>()
+function updateSignature(ud:IUnitDisk) : string | null {
+    if (ud.view.hypertree.isAnimationRunning()) return null
+    const s = ud.args.transformation.state
+    const wf = ud.args.model.filter.culling.count
+    const st = ud.view.hypertree.state
+    const paths = st.pathes
+        .filter(p=> p.type !== 'HighlightPath')
+        .map(p=> p.type + ':' + (p.head ? p.head.mergeId : ''))
+        .join(',')
+    // (the view: P and θ are relative to the layout's origin)
+    const origin = ud.view.hypertree.layout && ud.view.hypertree.layout.origin
+    return `${s.P.re}|${s.P.im}|${s.θ.re}|${s.θ.im}|${origin ? origin.mergeId : ''}|${s.λ}|${wf ? st.magic : ''}|${paths}`
+}
+/** The light update of a 'style' frame; false: the full cacheUpdate is needed. */
+export function cacheUpdateStyle(ud:IUnitDisk, cache:TransformationCache) : boolean {
+    const last = fullUpdates.get(cache), sig = updateSignature(ud)
+    if (!last || sig === null || last.sig !== sig || last.data !== ud.args.data || !cache.unculledNodes) return false
+    const t0 = performance.now()
+    doLabelStuff(ud, cache)
+    cache.paths = cache.links.filter((n:N)=> n.pathes.partof && n.pathes.partof.length)
+    ud.cacheMeta = { minWeight: ud.cacheMeta ? ud.cacheMeta.minWeight : [], Δ: [0, 0, 0, performance.now() - t0] }
+    return true
+}
+
+/**
+ * The layout's origin changed after a frame was drawn (the picture is the same): the nodes
+ * the frame showed get their positions for the new origin, top-down from the root, and
+ * the update holds for the view as it is now (a style frame keeps it). Their positions in
+ * the view stay as they were computed: computed again they would differ in their last
+ * digits, and the layers would write every one of them for the same picture.
+ */
+export function originChangedAfterFrame(ud:IUnitDisk, cache:TransformationCache) : void {
+    const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
+    // (each node once, its ancestors first; a loop, not a recursion: a chain may be deep)
+    const placed = new Set<N>(), chain:N[] = []
+    const place = (n:N)=> {
+        let k = 0
+        for (let a = n; a && !placed.has(a); a = a.parent) { placed.add(a); chain[k++] = a }
+        while (k > 0) layoutNode(ht, chain[--k], λ)
+    }
+    place(cache.centerNode)
+    const shown = cache.unculledNodes
+    if (shown) for (let i = 0; i < shown.length; i++) place(shown[i])
+    const last = fullUpdates.get(cache), sig = updateSignature(ud)
+    if (last && sig !== null) fullUpdates.set(cache, { sig, data: last.data })
+}
+
+/**
+ * The path the selection starts from: the ancestors of the center node (the nearest
+ * node of the last frame; the root before the first) that lie within the culling
+ * radius, from the highest one down to the center. path[0] is the start node of the
+ * DFS and the branch point whose weight the others are compared with.
+ *
+ * The whole chain root → center is laid out and transformed top-down first, so every
+ * node is placed from a parent that has the current λ. Before, the chain was walked
+ * upward from the center and each node laid out from its stale parent: after a wheel
+ * step at depth 40 (old λ on the parent, new λ on the link) the center landed beyond
+ * the culling radius, the path was empty, nothing was selected, the root became the
+ * center and kept the path empty. The tree was gone until a reload.
+ *
+ * The path is never empty: when the center is outside the radius (also after a large
+ * jump of P), the nearest node of the chain starts, else the nearest of the last
+ * visible nodes (their chains laid out the same way), else the root. The start node is
+ * always drawn (abortfilter), so the selection refills as nodes come into the radius.
+ */
+function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
+    if (!ud.args.data) return []
+    const R = ud.args.model.filter.culling.radius
+    // the chain from the root down to n laid out and transformed, each node once (top-down:
+    // the recursion places the parent first; until 2026-12-02 an ancestors() array per node)
+    const placed = new Set<N>()
+    const place = (n:N)=> {
+        if (!n || placed.has(n)) return
+        place(n.parent)
+        placed.add(n)
+        processNodeTransformation(ud, cache, n)
+    }
+    const nearest = (ns:N[])=> ns.reduce((a, n)=> !a || n.cachep.r < a.cachep.r ? n : a, <N>null)
+    const nearestAncestor = (n:N)=> { let best = n; for (let a = n.parent; a; a = a.parent) if (a.cachep.r < best.cachep.r) best = a; return best }
+
+    const center = cache.centerNode || ud.args.data
+    place(center)
+    let start = center
+    if (start.cachep.r >= R) start = nearestAncestor(center)
+    if (start.cachep.r >= R && cache.unculledNodes && cache.unculledNodes.length) {
+        cache.unculledNodes.forEach(place)
+        start = nearest(cache.unculledNodes)
+    }
+    if (start.cachep.r >= R) start = ud.args.data
+
+    const path = []
+    for (let n = start; n && n.cachep.r < R; n = n.parent) path.push(n)
+    if (!path.length) path.push(start)
+    return path.reverse()
+}
+
+/**
+ * Lays out n (its position and its children's wedges) unless the stored layout is
+ * still valid: computed by the same layout instance (ht.layout), with the same λ, and from the
+ * parent's current position (setZ creates a new position object on every layout,
+ * so a relaid parent invalidates its children). Panning doesn't change λ, so while
+ * dragging the layout isn't recomputed (phase 3).
+ *
+ * When only the parent's position is another one (the same instance and λ: the layout's
+ * origin moved), a layout that can (Layout.placeAgain) gives n its position alone: what n
+ * got from its parent's wedge, its link and its children's wedges, holds for this zoom.
+ */
+export function layoutNode(ht, n:N, λ:number) {
+    const type = ht.layout                  // the instance: new when a layout option changed
+    const L = <any>n.layout
+    const basis = n.parent && n.parent.layout ? n.parent.layout.z : null
+    if (L && L.z && L.λ === λ && L.type === type) {
+        if (L.basis === basis) return
+        if (basis && type.placeAgain) {
+            type.placeAgain(n, λ)
+            L.basis = n.parent.layout.z
+            return
+        }
+    }
+    type.place(n, λ, true)
+    const L2 = <any>n.layout
+    L2.λ = λ
+    L2.basis = n.parent && n.parent.layout ? n.parent.layout.z : null
+    L2.type = type
+    // (a layout that places a node in its parent's coordinates sets the link itself: dir, t)
+    if (type.relative) return
+    // the direction in which the geodesic to n leaves its parent, in layout coordinates: the
+    // angle of n seen from the parent moved to the origin, arg((z − b) / (1 − b̄ z)). The
+    // view's Möbius map turns it by the same angle for every child of that parent, so the
+    // angle between two siblings' links is the same in every view (the angle culling,
+    // siblingCuller)
+    if (L2.basis && L2.z) {
+        const b = L2.basis, z = L2.z
+        const dr = z.re - b.re, di = z.im - b.im
+        const cr = 1 - (b.re * z.re + b.im * z.im), ci = -(b.re * z.im - b.im * z.re)
+        L2.dir = Math.atan2(di * cr - dr * ci, dr * cr + di * ci)
+        // the link's length as the radius of n seen from its parent, |z − b| / |1 − b̄ z| =
+        // tanh(length / 2): the same in every view (the bound in the walk's pre-test for a
+        // layout without linkRadius; until 2026-12-05 the length itself, layout.dist)
+        L2.t = Math.sqrt((dr * dr + di * di) / (cr * cr + ci * ci))
+    }
+    else { L2.dir = 0; L2.t = undefined }
+}
+
+// (the position written into the node's own objects, since 2026-12-02: no allocation per
+// node and frame; before, the Möbius map made five objects and cachep a sixth)
+function processNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N) {
+    n.cache = n.cache || { re:0, im:0 }
+    n.cacheDisk = undefined
+    n.outOfView = undefined
+    layoutNode(ud.view.hypertree, n, ud.args.transformation.state.λ)
+    const T = ud.args.transformation
+    if (T.transformPointInto) T.transformPointInto(n.layout.z, n.cache)
+    else CassignC(n.cache, ud.args.transform(n))
+    // its radius in the view (cachep.r: the filter's tests, the pre-test's bound for its
+    // children). The angle is not computed here (NaN: an atan2 per transformed node and
+    // frame until 2026-12-05, read by the labels' offset alone, which takes it from n.cache
+    // now); a projection other than the disk writes its own cachep with both.
+    const c = n.cache, p = n.cachep, r = Math.sqrt(c.re * c.re + c.im * c.im)
+    if (p) { p.θ = NaN; p.r = r }
+    else n.cachep = { θ: NaN, r }
+}
+
+// factor: the culling weight's factor (filter.relatedness), 1 without
+// (until 2026-12-02 also four strings per node and frame: strCache, transformStrCache,
+// transformStrCacheZ, scaleStrText; two were read by no one, the others only by the svg
+// node and symbol layers, which build them themselves now)
+// R99: filter.culling.radius (the walk hands it in, read once per pass)
+function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, eff = 1, R99:number = ud.args.model.filter.culling.radius) {
+    n.seen =                       cache.frameNo
+    n.isOutλ =                     n.cachep.r >= focusR
+    n.isOut99 =                    n.cachep.r >= R99
+    n.isOutWeight =                eff <= minWeight                  // the culling's weight (the terms' product) under the threshold
+    n.distScale =                  ud.args.transformation.transformDist(n.cache)
+    n.dampedDistScale =            n.distScale * (.5 / n.distScale + .5)
+    // the same before the projection changes them (labels and emojis shrink by the
+    // distance in the disk alone: label-geometry.ts rimScale)
+    n.diskDistScale =              n.distScale
+    n.dampedDiskDistScale =        n.dampedDistScale
+    n.isOut =                     !(!(n.isOut99 || n.isOutWeight) || !n.isOutλ || (n.parent && !n.parent.isOutλ))
+
+    // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
+    n.hasOutChildren = false
+    if (n.parent && n.isOut)       n.parent.hasOutChildren = true
+
+    if (!cache.centerNode || cache.centerNode.cachep.r > n.cachep.r) cache.centerNode = n
+
+    // (the frame's emoji list: where a node stays for good, collectNodesByWeight accept)
+}

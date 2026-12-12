@@ -1,0 +1,297 @@
+import { N }                        from '../data/n'
+import { IUnitDisk }                from "../view/unitdisk"
+import { TransformationCache }      from './frame-cache'
+import { LabelQuota, LabelFilterValues, RelatednessOptions } from '../config/schema'
+import { relatednessFactor }        from './culling'
+import { termFunction }             from './terms'
+import { areaTypes }                from './label-areas'
+import { diskPos }                  from '../geometry/cayley'
+import { shownLabel }               from '../layers/label-geometry'
+
+// The parts of the frame after the culling: the voronoi cells and the label choice.
+//
+// The label choice (filter.labels): after the nodes are filtered, the quotas say where
+// labels are and how many, the score which candidates get them within a quota.
+
+export function doVoronoiStuff(ud:IUnitDisk, cache:TransformationCache) {
+    // the voronoi diagram holds at least the clickable nodes: the click finds its node in it
+    // (cache.clickable: the kept nodes with the flag, in the walk's order; culling.ts acceptInto)
+    // (the cells' polygons: built when a layer asks, cache.cells, or cell by cell,
+    // layers/cell-layer.ts drawGL)
+    cache.voronoiDiagram = cache.cellsOf = ud.voronoiLayout(cache.clickable || [])
+}
+
+/** A new frame: the candidates and their ranking are computed when a label layer asks (chooseLabels). */
+export function doLabelStuff(ud:IUnitDisk, cache:TransformationCache) {
+    cache.labelRanking = undefined
+    cache.labels = undefined
+    cache.labelsInView = undefined
+}
+
+/**
+ * The frame's label candidates (cache.labelRanking, once per frame): the drawn nodes with
+ * a label that are not labelOnHover. `ranked`: the same by score, the best first, sorted
+ * once when the choice needs the order (null until then).
+ */
+export interface LabelRanking { candidates:N[], ranked:N[] | null }
+
+export function labelRanking(ud:IUnitDisk) : LabelRanking {
+    const cache = ud.cache
+    if (cache.labelRanking) return cache.labelRanking
+    // the label layers draw precalc.label: nodes with only an icon are drawn by the emoji layer
+    // (cache.labelCandidates: the kept nodes with a label that is not labelOnHover, by their
+    // flags, in the walk's order; culling.ts acceptInto. Only another projection than the
+    // disk has nodes out of view.)
+    const kept = cache.labelCandidates || []
+    const candidates = ud.args.projection.kind === 'poincare' ? kept : kept.filter((n:N)=> !n.outOfView)
+    return cache.labelRanking = { candidates, ranked: null }
+}
+
+// the candidates by score, the best first: the score once per candidate, then a stable sort
+function ranked(ud:IUnitDisk, r:LabelRanking) : N[] {
+    if (r.ranked) return r.ranked
+    const score = labelScorer(ud)
+    const pairs = r.candidates.map(n=> ({ n, p: score(n) }))
+    pairs.sort((a, b)=> b.p - a.p)
+    return r.ranked = pairs.map(x=> x.n)
+}
+
+type Fn = (x:number)=> number
+// a filter's weight as a function of its value (null: weight 1, the value as it is)
+const power = (w:number) : Fn | null => w === 1 ? null : w === 2 ? x=> x * x : w === 0 ? ()=> 1 : x=> Math.pow(x, w)
+
+/** The largest ρ filter.weights.relatedness gives: the boost in the middle, else the largest of below (at least 1). */
+export function relatednessMax(rel:RelatednessOptions) : number {
+    return Math.max(1, rel.boostRadius ? (rel.boost || 1) : Math.max(1, ...(rel.below || [])))
+}
+
+/**
+ * The score function of a frame (filter.labels.filters, combine): what is the same for
+ * every node (the filters that are on, their scales and weights, the relatedness options
+ * and their largest ρ, the reference of the importance) is read once here.
+ *
+ * The subtree filter's value is precalc.labelBase, computed once per tree (data/weights.ts):
+ * with the weight applied for 'product', the plain value for an own combine function.
+ * An importance that is undefined, null or NaN for a node leaves its filter out (1).
+ *
+ * The result is the score of a node in the label choice and when placed labels compete for
+ * room: 'product' the product of the values of the filters that are on, each to the power
+ * of its weight: the subtree weight, the importance, the relatedness ρ over its largest
+ * value, the display scale (1 at the center, 0 at the rim). Valid for the frame it was
+ * asked in.
+ */
+export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
+    const f = ud.args.model.filter, fl = f.labels.filters
+    const importance = fl.importance.on ? f.weights.importance : null
+    const scaleI = (importance && termFunction(fl.importance.scale)) || ((x:number)=> x)
+    const rel = fl.relatedness.on ? f.weights.relatedness : null
+    const ρmax = rel ? relatednessMax(rel) : 1
+    const center = fl.centerDistance.on
+    const ref = ud.cache ? ud.cache.relReference : undefined
+    const valueI = (n:N)=> {
+        const s = importance(n, ref)
+        return s === undefined || s === null || isNaN(s) ? 1 : scaleI(s)
+    }
+    // the relation to the center node, set by the culling (with rel.ancestors the ancestors
+    // of the center node weakened by their level as a sibling branch there, labels only:
+    // the culling needs the path to the center)
+    const valueR = (n:N)=> {
+        const m = <any>n
+        if (m.relatedness === undefined) return 1
+        return (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / ρmax
+    }
+    const combine = f.labels.combine
+    if (typeof combine === 'function') {
+        const weights:LabelFilterValues = { subtree: fl.subtree.weight, importance: fl.importance.weight,
+                                           relatedness: fl.relatedness.weight, centerDistance: fl.centerDistance.weight }
+        const values:LabelFilterValues = { subtree: 1, importance: 1, relatedness: 1, centerDistance: 1 }   // one object for all nodes
+        return n=> {
+            values.subtree = n.precalc.labelBase
+            values.importance = importance ? valueI(n) : 1
+            values.relatedness = rel ? valueR(n) : 1
+            values.centerDistance = center ? n.distScale : 1
+            return combine(n, values, weights)
+        }
+    }
+    const pi = power(fl.importance.weight), pr = power(fl.relatedness.weight), pc = power(fl.centerDistance.weight)
+    return n=> {
+        let w = n.precalc.labelBase
+        if (importance) { const v = valueI(n); w *= pi ? pi(v) : v }
+        if (rel)        { const v = valueR(n); w *= pr ? pr(v) : v }
+        if (center)     { const v = n.distScale; w *= pc ? pc(v) : v }
+        return w
+    }
+}
+
+/** The score of one node in the label choice (labelScorer for many nodes of a frame). */
+export function labelScore(ud:IUnitDisk, n:N) : number {
+    return labelScorer(ud)(n)
+}
+
+// filter.labels.spacing (em of the labels' font) in view units: the labels' font is
+// ht.state.labelHeight over draw.label.lineHeight (layers/caption-px.ts); 0 without a spacing
+function spacingOf(ud:IUnitDisk) : number {
+    const s = ud.args.model.filter.labels.spacing
+    if (!s || !s.on || !(s.em > 0)) return 0
+    const ht = ud.view.hypertree
+    return s.em * ht.state.labelHeight / ud.args.model.draw.label.lineHeight
+}
+
+/**
+ * The labels of a frame (filter.labels.quotas), chosen in this order; a node that has its
+ * label is skipped by the quotas after it:
+ *   root, highlighted, selected: their nodes
+ *   pinned:  the nodes the application's function returns, in its order
+ *   path:    the nodes on the path from the highlighted node to the root, nearest first
+ *   focus, areas: the other candidates, the best score first, each into the middle or the
+ *            area it lies in while that has a place left (areas.unusedTo: one area also
+ *            takes the places the others leave)
+ * A quota takes at most its max. With show 'evenIfNotVisible' (root … path) the label
+ * layer keeps the label inside the view, and a node that is not visible gets its label too
+ * where the frame has its position anyway: the root (positioned in every frame) and a node
+ * the filter kept that lies outside the view. No position is computed for a label.
+ * A node always needs a label text, and nodes with precalc.labelOnHover are no candidates
+ * of focus, areas and pinned. filter.labels.spacing: see there.
+ *
+ * Returns the labels (the areas' first, then path, pinned, selected, root, highlighted:
+ * the drawing order); cache.labelsInView holds the ones to keep inside the view.
+ */
+export function chooseLabels(ud:IUnitDisk) : N[] {
+    const cache = ud.cache, ht = ud.view.hypertree
+    const q = ud.args.model.filter.labels.quotas
+    // drawn in this frame: stamped by the filter's pass (culling.ts acceptInto)
+    const frameNo = cache.frameNo
+    const visible = (n:N)=> n.shownAt === frameNo && !n.outOfView
+    const always = (line:LabelQuota)=> line.show === 'evenIfNotVisible'
+    // (not visible but positioned by the frame: the root, or kept by the filter and out of view)
+    const eligible = (n:N, line:LabelQuota)=> !!shownLabel(n)
+        && (visible(n) || (always(line) && (!n.parent || n.shownAt === frameNo)))
+    const taken = new Set<N>()
+
+    // the nodes that are what they are: the root, the highlighted node (the head of the
+    // highlight path, state/selection.ts), the selected ones
+    const data:N = ht.data
+    const root = q.root.max > 0 && data && eligible(data, q.root) ? [data] : []
+    for (const n of root) taken.add(n)
+    const hp = ht.state.pathes.find(p=> p.type === 'HighlightPath')
+    const head:N | undefined = hp && hp.head
+    const highlight = q.highlighted.max > 0 && head && head.highlighted && !taken.has(head) && eligible(head, q.highlighted) ? [head] : []
+    for (const n of highlight) taken.add(n)
+    const selected:N[] = []
+    if (q.selected.max > 0)
+        for (const n of <N[]>ht.state.selections) {
+            if (selected.length >= q.selected.max) break
+            if (!taken.has(n) && eligible(n, q.selected)) { selected.push(n); taken.add(n) }
+        }
+
+    // the spacing: the pinned nodes keep the distance from each other (in the application's
+    // order: its first always stays); the path and then the areas' candidates keep it from
+    // every label taken before them. One too near is left out, its place goes on.
+    const d = spacingOf(ud), d2 = d > 0 ? d * d : 0
+    const placed:N[] = []
+    const room = (n:N)=> {
+        if (!d2) return true
+        const p = n.cache
+        for (let k = 0; k < placed.length; k++) {
+            const o = placed[k].cache, dx = p.re - o.re, dy = p.im - o.im
+            if (dx * dx + dy * dy < d2) return false
+        }
+        placed.push(n)
+        return true
+    }
+    // up to limit of the nodes, in their order, each with room; the taken ones are marked
+    const take = (nodes:N[], limit:number) : N[] => {
+        const out:N[] = []
+        for (let i = 0; i < nodes.length && out.length < limit; i++) {
+            const n = nodes[i]
+            if (taken.has(n) || !room(n)) continue
+            out.push(n)
+            taken.add(n)
+        }
+        return out
+    }
+
+    const rk = labelRanking(ud)
+    let pinned:N[] = []
+    if (q.pinned.max > 0 && q.pinned.nodes) {
+        const candidates = ranked(ud, rk).filter(n=> !taken.has(n))
+        const nodes = q.pinned.nodes(candidates, cache.relReference, cache.centerNode) || []
+        pinned = take(nodes.filter(n=> n && eligible(n, q.pinned)), q.pinned.max)
+    }
+    // (a node that is not visible has its label somewhere inside the view, not at its place)
+    placed.unshift(...selected.filter(visible), ...root.filter(visible), ...highlight)
+
+    let path:N[] = []
+    if (q.path.max > 0 && hp) {
+        const onPath = (<N[]>hp.ancestors).filter(n=> !taken.has(n) && eligible(n, q.path))
+            .sort((a, b)=> b.depth - a.depth)                           // the highlighted node (its head), then the nearest
+        path = take(onPath, q.path.max)
+    }
+
+    // focus and areas: the other candidates by score, each into the middle or its area
+    const others:N[] = []
+    const areas:any = q.areas, type = areas ? areaTypes[areas.type] : undefined
+    const focusMax = q.focus.max > 0 ? q.focus.max : 0
+    if (type || focusMax) {
+        const count = type ? type.count(areas) : 0, indexOf = type ? type.index(areas) : null
+        const max:number[] = []
+        let left = focusMax
+        for (let i = 0; i < count; i++) { const m = areas.max && areas.max[i] > 0 ? areas.max[i] : 0; max.push(m); left += m }
+        const used = max.map(()=> 0)
+        let usedFocus = 0
+        const r2 = q.focus.r * q.focus.r
+        const to = type && typeof areas.unusedTo === 'number' && areas.unusedTo >= 0 && areas.unusedTo < count ? areas.unusedTo : -1
+        const waiting:N[] = []                 // of the area unusedTo: the candidates beyond its own max, by score
+        // (all candidates fit into one area and no spacing: their order does not matter, no sort)
+        const list = !d2 && !focusMax && count === 1 && rk.candidates.length <= max[0] ? rk.candidates : ranked(ud, rk)
+        for (let k = 0; k < list.length && left > 0; k++) {
+            const n = list[k]
+            if (taken.has(n)) continue
+            let a = -1                         // -1: the middle
+            if (focusMax) {
+                const z = diskPos(n)
+                if (z.re * z.re + z.im * z.im >= r2) a = indexOf ? indexOf(n) : -2
+            }
+            else a = indexOf(n)
+            if (a === -2) continue             // outside the middle and no areas
+            if (a === -1 ? usedFocus >= focusMax : used[a] >= max[a]) {
+                if (a === to) waiting.push(n)
+                continue
+            }
+            if (!room(n)) continue
+            others.push(n)
+            taken.add(n)
+            if (a === -1) usedFocus++; else used[a]++
+            left--
+        }
+        for (let k = 0; k < waiting.length && left > 0; k++) {
+            const n = waiting[k]
+            if (!room(n)) continue
+            others.push(n)
+            taken.add(n)
+            left--
+        }
+    }
+
+    // the labels the layer keeps inside the view: those of the quotas with show
+    // 'evenIfNotVisible' (the root, the highlighted and the selected nodes by what they
+    // are, whichever quota counted them)
+    const keepRoot = q.root.max > 0 && always(q.root), keepHighlight = q.highlighted.max > 0 && always(q.highlighted)
+    const keepSelected = q.selected.max > 0 && always(q.selected)
+    // (the drawing order: the highlighted node's label last, on top of every other)
+    const labels = others.concat(path, pinned, selected, root, highlight)
+    let kept:Set<N> | undefined
+    const keep = (n:N)=> { if (!kept) kept = new Set<N>(); kept.add(n) }
+    if (keepRoot || keepHighlight || keepSelected)
+        for (const n of labels)
+            if ((keepRoot && !n.parent) || (keepHighlight && n.highlighted) || (keepSelected && n.selected)) keep(n)
+    if (always(q.pinned)) pinned.forEach(keep)
+    if (always(q.path)) path.forEach(keep)
+    cache.labelsInView = kept
+    return cache.labels = labels
+}
+
+/** Whether the label layer keeps this node's label inside the view (the last chooseLabels: a quota's show 'evenIfNotVisible'). */
+export function keptInView(cache:TransformationCache, n:N) : boolean {
+    return !!cache.labelsInView && cache.labelsInView.has(n)
+}

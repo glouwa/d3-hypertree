@@ -1,0 +1,445 @@
+import { test, expect } from '@playwright/test'
+import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } from './helpers.mjs'
+
+// view.renderer 'webgl' (webgl/renderer.ts): one canvas under the svg for the geometric
+// layers, the labels in the svg above; view.webgl.nodes 'all': the whole tree on the GPU.
+
+const TREE = 'gen=nTree&depth=6&childs=4&labels=1&icons=1'
+
+// the canvas drawn again and its pixels counted in the same task (before the browser
+// composites and clears the drawing buffer): how many are not transparent, and their colors
+const canvasPixels = page => page.evaluate(() => {
+    const c = document.querySelector('canvas.hypertree-webgl')
+    if (!c) return null
+    harness.ht.update.data()
+    const gl = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    let drawn = 0
+    const counts = new Map()
+    for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] <= 8) continue
+        drawn++
+        const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]
+        counts.set(k, (counts.get(k) || 0) + 1)
+    }
+    // marks: the drawn pixels that are not the background (the most common color)
+    const marks = drawn - Math.max(0, ...counts.values())
+    return { drawn, marks, share: drawn / (w * h), w, h }
+})
+const svgCounts = page => page.evaluate(() => ({
+    links: document.querySelectorAll('[id="link-arcs"] path').length,
+    nodes: document.querySelectorAll('[id="nodes"] circle').length,
+    cells: document.querySelectorAll('[id="cells"] polygon').length,
+    emojis: document.querySelectorAll('[id="emojis"] image').length,
+    background: document.querySelectorAll('.background-circle, .background-rectangle').length,
+    labels: document.querySelectorAll('[id="labels"] text').length,
+    canvases: document.querySelectorAll('canvas.hypertree-webgl').length,
+}))
+
+test('webgl: the geometric layers on one canvas, nothing of them in the svg; the labels stay svg', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { hidden: false } })}`)
+    const n = await svgCounts(page)
+    expect(n).toEqual({ links: 0, nodes: 0, cells: 0, emojis: 0, background: 0, labels: n.labels, canvases: 1 })
+    expect(n.labels).toBeGreaterThan(0)
+    const p = await canvasPixels(page)
+    expect(p.share).toBeGreaterThan(.2)                  // the disk's background, links, nodes
+    expect(await page.evaluate(() => harness.layerNames().filter(l => harness.ht.unitdisk.layerStack.glLayers.some(g => g.name === l))))
+        .toEqual(expect.arrayContaining(['background', 'link-arcs', 'nodes', 'emojis']))
+    expectNoErrors(errors)
+})
+
+test('webgl: api.prepareImages also makes the textures of every emoji of the tree, not only of the visible ones', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, stack = ht.unitdisk.layerStack, gl = stack.gl
+        const progress = []
+        await ht.api.prepareImages(f => progress.push(f))
+        // the URLs of all the tree's emoji bitmaps (made already: returned at once)
+        const hrefs = await stack.layers['emojis'].prepareImages(ht.data.descendants())
+        const textures = gl.textures
+        return {
+            hrefs: hrefs.length,
+            missing: hrefs.filter(h => !textures.has(h) || !textures.get(h).ready || !textures.get(h).tex).length,
+            pending: gl.pendingImages,
+            last: progress[progress.length - 1],
+            rising: progress.every((f, i) => i === 0 || f >= progress[i - 1]),
+        }
+    })
+    expect(r.hrefs).toBeGreaterThan(1)
+    expect(r).toEqual({ hrefs: r.hrefs, missing: 0, pending: 0, last: 1, rising: true })
+    expectNoErrors(errors)
+})
+
+// the red channel of the page along a row through the disk's lower right (the background's gradient)
+const rowColors = async page => {
+    const png = (await page.screenshot()).toString('base64')
+    return page.evaluate(async png => {
+        const img = new Image()
+        img.src = 'data:image/png;base64,' + png
+        await img.decode()
+        const c = document.createElement('canvas')
+        c.width = img.width; c.height = img.height
+        const x = c.getContext('2d')
+        x.drawImage(img, 0, 0)
+        const out = []
+        for (let px = 510; px < 800; px += 15) out.push(x.getImageData(px, 700, 1, 1).data[0])
+        return out
+    }, png)
+}
+
+test('webgl: the background as in svg (the gradient with the CSS fill-opacity)', async ({ page }) => {
+    const errors = collectErrors(page)
+    const tree = 'gen=nTree&depth=2&childs=2'
+    await openTree(page, tree)
+    const svg = await rowColors(page)
+    await openTree(page, `${tree}&${S.view({ renderer: 'webgl' })}`)
+    const webgl = await rowColors(page)
+    expect(Math.min(...svg)).toBeLessThan(245)            // (the row reaches the gradient's dark rim)
+    webgl.forEach((v, i) => expect(Math.abs(v - svg[i])).toBeLessThanOrEqual(3))
+    expectNoErrors(errors)
+})
+
+test('webgl: switched on and off at runtime (configure), one canvas at a time, the svg layers back', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    const svg = await svgCounts(page)
+    expect(svg.canvases).toBe(0)
+    expect(svg.links).toBeGreaterThan(50)
+    await page.evaluate(() => harness.ht.configure({ view: { renderer: 'webgl' } }))
+    await waitForStable(page)
+    expect((await svgCounts(page)).canvases).toBe(1)
+    expect((await svgCounts(page)).links).toBe(0)
+    await page.evaluate(() => harness.ht.configure({ view: { renderer: 'webgl' } }))   // (again: still one)
+    await page.evaluate(() => harness.ht.configure({ layout: { childOrder: 'data' } }))
+    expect((await svgCounts(page)).canvases).toBe(1)
+    await page.evaluate(() => harness.ht.configure({ view: { renderer: 'svg' } }))
+    await waitForStable(page)
+    const back = await svgCounts(page)
+    expect(back.canvases).toBe(0)
+    expect(back.links).toBeGreaterThan(50)
+    expectNoErrors(errors)
+})
+
+// the context lost as a phone takes it from a page in the background: whether the page
+// prevented the loss's default (else the browser never gives it back)
+const loseContext = page => page.evaluate(() => new Promise(ok => {
+    const c = document.querySelector('canvas.hypertree-webgl')
+    window.__lose = c.getContext('webgl2').getExtension('WEBGL_lose_context')
+    c.addEventListener('webglcontextlost', e => ok(e.defaultPrevented), { once: true })
+    window.__lose.loseContext()
+}))
+const currentCanvas = page => page.evaluateHandle(() => document.querySelector('canvas.hypertree-webgl'))
+const isCurrent = (page, canvas) => page.evaluate(c => document.querySelector('canvas.hypertree-webgl') === c, canvas)
+// a new renderer: one canvas, its context there and the renderer's, the same pixels as before
+// (once its textures are loaded), and built once (the canvas stays)
+async function expectBuiltAgain(page, old, before) {
+    await waitForStable(page)
+    const canvas = await currentCanvas(page)
+    expect(await isCurrent(page, old)).toBe(false)
+    expect((await svgCounts(page)).canvases).toBe(1)
+    expect(await page.evaluate(c => !c.getContext('webgl2').isContextLost() && harness.ht.unitdisk.layerStack.gl.canvas === c, canvas)).toBe(true)
+    await expect.poll(async () => (await canvasPixels(page)).drawn).toBe(before.drawn)
+    await page.waitForTimeout(300)
+    expect(await isCurrent(page, canvas)).toBe(true)
+}
+
+for (const nodes of ['filtered', 'all']) {
+test(`webgl nodes ${nodes}: a lost context the browser gives back, the same picture again on a new canvas, built once`, async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl', webgl: { nodes } })}`)
+    const before = await canvasPixels(page), old = await currentCanvas(page)
+    expect(before.share).toBeGreaterThan(.2)
+    expect(await loseContext(page)).toBe(true)
+    await page.evaluate(() => new Promise(ok => {
+        document.querySelector('canvas.hypertree-webgl').addEventListener('webglcontextrestored', () => ok(), { once: true })
+        window.__lose.restoreContext()
+    }))
+    // (destroy() loses the old renderer's context itself: not given back)
+    await expectBuiltAgain(page, old, before)
+    expectNoErrors(errors)
+})
+
+test(`webgl nodes ${nodes}: a lost context the browser never gives back, built again when the page is visible again`, async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl', webgl: { nodes } })}`)
+    const before = await canvasPixels(page), old = await currentCanvas(page)
+    // visible again without a loss: nothing built again
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitForStable(page)
+    expect(await isCurrent(page, old)).toBe(true)
+    // lost, never given back: the canvas stays empty while the page stays as it is
+    expect(await loseContext(page)).toBe(true)
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(c => c.getContext('webgl2').isContextLost(), old)).toBe(true)
+    expect(await isCurrent(page, old)).toBe(true)
+    // the page visible again (a phone unlocked: visibilitychange with the page visible)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expectBuiltAgain(page, old, before)
+    expectNoErrors(errors)
+})
+}
+
+test('webgl: a drag moves the tree on the canvas, one frame per browser frame, labels follow', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const before = await page.evaluate(() => ({ ...harness.ht.state.transformation.state.P }))
+    const box = await diskBox(page)
+    await page.mouse.move(box.x + box.width * .6, box.y + box.height * .5)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * .4, box.y + box.height * .6, { steps: 12 })
+    await page.mouse.up()
+    await waitForStable(page)
+    const after = await page.evaluate(() => ({ ...harness.ht.state.transformation.state.P }))
+    expect(Math.hypot(after.re - before.re, after.im - before.im)).toBeGreaterThan(.05)
+    expect((await canvasPixels(page)).share).toBeGreaterThan(.2)
+    expectNoErrors(errors)
+})
+
+test('webgl: the rectangle (Schwarz–Christoffel) and a turned view draw too', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl', projection: { type: 'schwarz-christoffel' }, growth: 'right' })}`)
+    expect((await svgCounts(page)).canvases).toBe(1)
+    expect((await canvasPixels(page)).share).toBeGreaterThan(.2)
+    expectNoErrors(errors)
+})
+
+// api.suspendResize while the element grows: the canvas changes its size meanwhile, the
+// viewBox only at resumeResize; the canvas's matrix then follows the viewBox too
+test('webgl: after a held resize (suspendResize, larger) the canvas maps the plane as the svg does', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&size=500x600&${S.view({ renderer: 'webgl', projection: { type: 'schwarz-christoffel' } })}`)
+    await page.waitForTimeout(300)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, gl = ht.unitdisk.layerStack.gl, group = ht.unitdisk.layerStack.mainSvgGroup.node()
+        const svg = group.ownerSVGElement, e = document.getElementById('tree')
+        const frame = () => new Promise(ok => requestAnimationFrame(ok))
+        ht.api.suspendResize()
+        for (let w = 520; w <= 800; w += 40) { e.style.width = svg.style.width = `${w}px`; await frame() }
+        await new Promise(ok => setTimeout(ok, 100))
+        ht.api.resumeResize()
+        await new Promise(ok => setTimeout(ok, 300))
+        // a plane point in css px of the canvas: by the canvas's matrix, and by the svg
+        const c = gl.canvas.getBoundingClientRect(), m = gl.m, ctm = group.getScreenCTM()
+        const worst = Math.max(...[[0, 0], [.6, 0], [0, .6], [-.6, -.3]].map(([x, y]) => {
+            const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]
+            const p = new DOMPoint(x, y).matrixTransform(ctm)
+            return Math.hypot((cx + 1) / 2 * c.width - (p.x - c.left), (1 - cy) / 2 * c.height - (p.y - c.top))
+        }))
+        return { worst, width: c.width }
+    })
+    expect(r.width).toBeGreaterThan(750)
+    expect(r.worst).toBeLessThan(1)                     // css px
+    expectNoErrors(errors)
+})
+
+test('webgl: a half-transparent curve is drawn once along its length, its ends round (no overlapping joins: no beads)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(() => {
+        const gl = harness.ht.unitdisk.layerStack.gl, b = gl.batch
+        gl.begin(harness.ht.unitdisk.layerStack.mainSvgGroup.node())
+        // an arc around (0, 0) of radius .5 from angle 0 to 2 (radians), 6 px wide, blue at alpha .5
+        const arc = [.5, 0, .5 * Math.cos(2), .5 * Math.sin(2), 0, 0, 2]
+        b.curve(arc, 6, true, [0, 0, 1, .5])
+        gl.flush(null)
+        // the canvas pixel of a view position: the matrix view units -> clip space (renderer.m)
+        const m = gl.m, c = gl.canvas, ctx = gl.gl
+        const pixel = (x, y) => {
+            const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]
+            const px = Math.round((cx + 1) / 2 * c.width), py = Math.round((cy + 1) / 2 * c.height)
+            const out = new Uint8Array(4)
+            ctx.readPixels(px, py, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, out)
+            return out[3]
+        }
+        const along = []
+        for (let i = 2; i <= 98; i++) { const a = 2 * i / 100; along.push(pixel(.5 * Math.cos(a), .5 * Math.sin(a))) }
+        // beyond the start by a third of the half width (inside the round end) and by two half widths (outside)
+        const hw = 3 * b.unitPerPx
+        return { min: Math.min(...along), max: Math.max(...along), capIn: pixel(.5, -hw / 3), capOut: pixel(.5, -hw * 2) }
+    })
+    // alpha .5 everywhere along it (a join drawn twice: .75)
+    expect(r.min).toBeGreaterThan(110)
+    expect(r.max).toBeLessThan(145)
+    expect(r.capIn).toBeGreaterThan(100)
+    expect(r.capOut).toBe(0)
+    expectNoErrors(errors)
+})
+
+test('webgl: a layer group\'s CSS opacity composites the group once, as svg (#path-arcs: overlaps add nothing)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(() => {
+        const st = harness.ht.unitdisk.layerStack, gl = st.gl, b = gl.batch
+        const groupOpacity = gl.styles.groupOpacity(st.layers['path-arcs'].d3updatePattern.group)
+        gl.begin(st.mainSvgGroup.node())
+        // two curves at alpha .9 crossing at (0, 0), in one group with the theme's opacity
+        gl.beginGroup(groupOpacity)
+        b.curve([-.4, 0, .4, 0, 0, 0, 0], 8, true, [1, .6, 0, .9])
+        b.curve([0, -.4, 0, .4, 0, 0, 0], 8, true, [1, .6, 0, .9])
+        gl.flush(null)
+        gl.endGroup()
+        const m = gl.m, c = gl.canvas, ctx = gl.gl
+        const alpha = (x, y) => { const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]; const out = new Uint8Array(4); ctx.readPixels(Math.round((cx + 1) / 2 * c.width), Math.round((cy + 1) / 2 * c.height), 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, out); return out[3] }
+        return { groupOpacity, single: alpha(.2, 0), crossing: alpha(0, 0) }
+    })
+    expect(r.groupOpacity).toBeCloseTo(.3, 3)                 // the theme's #path-arcs
+    // a single curve: .9 × .3 (= 69 of 255)
+    expect(Math.abs(r.single - .27 * 255)).toBeLessThan(4)
+    // where they cross: .99 × .3 (= 76), not .27 + .27 · .73 (= 119) as drawn one by one
+    expect(r.crossing).toBeLessThan(r.single + 10)
+    expectNoErrors(errors)
+})
+
+test('webgl nodes all: the highlight path\'s links and the highlighted node are drawn over the GPU tree', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'all' } })}`)
+    const box = await diskBox(page)
+    await page.mouse.move(box.x + box.width * .62, box.y + box.height * .4, { steps: 4 })
+    await expect.poll(() => page.evaluate(() => !!harness.ht.unitdisk.cache.unculledNodes.find(n => n.highlighted))).toBe(true)
+    const r = await page.evaluate(async () => {
+        const st = harness.ht.unitdisk.layerStack, b = st.gl.batch
+        // what the batch gets per layer in one frame (the GPU tree draws its own buffers)
+        const counts = {}
+        // (a link in the disk is an arc from its two positions, GLBatch.arc; other curves through curve)
+        const curve = b.curve.bind(b), arc = b.arc.bind(b), disk = b.disk.bind(b)
+        let layer = ''
+        b.curve = (...a) => { counts[layer + ' curves'] = (counts[layer + ' curves'] || 0) + 1; return curve(...a) }
+        b.arc = (...a) => { counts[layer + ' curves'] = (counts[layer + ' curves'] || 0) + 1; return arc(...a) }
+        b.disk = (...a) => { counts[layer + ' disks'] = (counts[layer + ' disks'] || 0) + 1; return disk(...a) }
+        for (const l of st.glLayers) { const f = l.drawGL.bind(l); l.drawGL = ctx => { layer = l.name; return f(ctx) } }
+        harness.ht.update.transformation()
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const ns = harness.ht.unitdisk.cache.unculledNodes
+        return { counts, onPath: ns.filter(n => n.pathes && n.pathes.isPartOfAnyHighlightPath && n.parent).length, gpu: !!st.gpuTree }
+    })
+    expect(r.gpu).toBe(true)
+    expect(r.onPath).toBeGreaterThan(0)
+    expect(r.counts['link-arcs curves']).toBe(r.onPath)          // only the path's links, over the GPU's
+    expect(r.counts['nodes disks'] || 0).toBeLessThanOrEqual(1)    // the highlighted node (when it has a disk)
+    expectNoErrors(errors)
+})
+
+// the canvas drawn again: which pixels are marks (not transparent, not the background's
+// most common color), kept in the page as window[key]; returns their number
+const markMask = (page, key) => page.evaluate(key => {
+    const c = document.querySelector('canvas.hypertree-webgl')
+    harness.ht.update.data()
+    const gl = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const counts = new Map()
+    for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 8) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; counts.set(k, (counts.get(k) || 0) + 1) }
+    const bg = [...counts].sort((a, b) => b[1] - a[1])[0][0]
+    const mask = new Uint8Array(w * h)
+    let n = 0
+    for (let i = 0, j = 0; i < px.length; i += 4, j++)
+        if (px[i + 3] > 8 && ((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]) !== bg) { mask[j] = 1; n++ }
+    window[key] = mask
+    return n
+}, key)
+
+test('webgl nodes all: the radial projections (the ball: equal-area) and stretch on the GPU too, where the filtered nodes are', async ({ page }) => {
+    const errors = collectErrors(page)
+    // only links and nodes (no background, cells, labels, emojis)
+    const layers = S.layers({ 'labels': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
+    const TYPES = ['equal-area', 'klein', 'equidistant', 'gans', 'stretch']
+    const compare = async (type) => {
+        await page.evaluate(type => harness.ht.configure({ view: { projection: { type }, webgl: { nodes: 'filtered' } } }), type)
+        await waitForStable(page)
+        const filtered = await markMask(page, '__filtered')
+        await page.evaluate(() => harness.ht.configure({ view: { webgl: { nodes: 'all' } } }))
+        await waitForStable(page)
+        const all = await markMask(page, '__all')
+        // the share of the filtered marks (CPU geometry) the GPU tree drew at the same pixels
+        const kept = await page.evaluate(() => { let k = 0, n = 0; for (let i = 0; i < __filtered.length; i++) if (__filtered[i]) { n++; if (__all[i]) k++ } return k / n })
+        return { filtered, all, kept }
+    }
+    // a small tree the filter shows completely: the GPU tree draws the same picture (the disk
+    // itself: about .88 of the pixels shared, the rectangle .75, by the antialiasing of thin links)
+    await openTree(page, `gen=nTree&depth=4&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { count: { visibleNodes: { min: 900, max: 1000 } } } } }))
+    for (const type of TYPES) {
+        const r = await compare(type)
+        expect({ type, size: Math.abs(r.all / r.filtered - 1) < .15, kept: r.kept > .55 }).toEqual({ type, size: true, kept: true })
+    }
+    // a large tree, the filter at 60–100 nodes: the GPU tree draws many more (gans: its box
+    // shows only the middle of the disk, where the filtered nodes are already all)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}&${layers}`)
+    await page.evaluate(() => harness.ht.configure({ filter: { culling: { count: { visibleNodes: { min: 60, max: 100 } } } } }))
+    for (const type of TYPES.filter(t => t !== 'gans')) {
+        const r = await compare(type)
+        expect({ type, more: r.all > r.filtered * 1.3 }).toEqual({ type, more: true })
+    }
+    expectNoErrors(errors)
+})
+
+// The tree on the GPU keeps positions of its own (its base). When the layout's origin moves
+// (navigation.origin) the picture must stay: its base follows the map between the old and
+// the new coordinates, nothing is built or uploaded again; and a base built after another
+// origin places the whole tree in the new coordinates first.
+test('webgl nodes all: another origin of the layout, the same picture on the GPU', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'labels': { hidden: true }, 'emojis': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true } })
+    await openTree(page, `gen=nTree&depth=6&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'all' } })}&${layers}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, c = document.querySelector('canvas.hypertree-webgl'), gl = c.getContext('webgl2')
+        const w = c.width, h = c.height
+        // the origin by hand: a rule that takes the node set here (null: the root)
+        let want = null
+        ht.configure({ navigation: { origin: () => want } })
+        await ht.api.goto({ re: .2, im: -.15 }, .25)
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        // transform frames and the pixels in the same task (a data frame would build the base again;
+        // two frames: at rest the origin changes after a frame is drawn, the next one draws with it)
+        const grab = () => { ht.update.transformation(); ht.update.transformation(); const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px }
+        const differ = (a, b) => { let n = 0, marks = 0; for (let i = 0; i < a.length; i += 4) { if (a[i + 3] > 8) marks++; if (Math.abs(a[i + 3] - b[i + 3]) > 24 || Math.abs(a[i] - b[i]) > 24) n++ } return { n, marks } }
+        const tree = ht.unitdisk.layerStack.gpuTree
+        const before = grab(), built = tree.builtFor
+        // another origin, the view as it is: the base follows
+        want = ht.data.children[1].children[0].children[2]
+        const moved = grab()
+        const followed = { isOrigin: ht.origin === want, sameBase: tree.builtFor === built, ...differ(before, moved) }
+        // the base built again with that origin (a data frame): the whole tree placed in its coordinates
+        ht.update.data()
+        const rebuilt = { ...differ(before, grab()), newBase: tree.builtFor !== built, origin: tree.builtFor.origin === want }
+        // back at the root
+        want = null
+        const again = grab()
+        const back = { atRoot: ht.origin === ht.data, ...differ(before, again) }
+        return { followed, rebuilt, back }
+    })
+    expect(r.followed.isOrigin).toBe(true)
+    expect(r.followed.sameBase).toBe(true)                       // nothing built again
+    expect(r.followed.marks).toBeGreaterThan(2000)
+    // (the same picture: the GPU's 32 bit and the antialiasing of thin links leave single pixels)
+    for (const s of [r.followed, r.rebuilt, r.back]) expect(s.n, JSON.stringify(r)).toBeLessThan(s.marks * .02)
+    expect(r.rebuilt.newBase && r.rebuilt.origin).toBe(true)
+    expect(r.back.atRoot).toBe(true)
+    expectNoErrors(errors)
+})
+
+test('webgl nodes all: every node and link of the tree on the GPU, more than the filter shows', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.view({ renderer: 'webgl', webgl: { nodes: 'filtered' } })}`)
+    const filtered = await canvasPixels(page)
+    await page.evaluate(() => harness.ht.configure({ view: { webgl: { nodes: 'all' } } }))
+    await waitForStable(page)
+    const all = await canvasPixels(page)
+    expect(all.marks).toBeGreaterThan(filtered.marks)
+    // the GPU tree was built and draws: the links of all 3280 nodes (one curve each)
+    expect(await page.evaluate(() => harness.ht.unitdisk.layerStack.gpuTree && harness.ht.unitdisk.layerStack.gpuTree.links > 3000)).toBe(true)
+    // a drag: the base stays, only the uniforms change (the tree moves)
+    const box = await diskBox(page)
+    await page.mouse.move(box.x + box.width * .6, box.y + box.height * .5)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * .45, box.y + box.height * .55, { steps: 8 })
+    await page.mouse.up()
+    await waitForStable(page)
+    expect((await canvasPixels(page)).share).toBeGreaterThan(.1)
+    // the rectangle on the GPU too
+    await page.evaluate(() => harness.ht.configure({ view: { projection: { type: 'schwarz-christoffel' } } }))
+    await waitForStable(page)
+    expect((await canvasPixels(page)).share).toBeGreaterThan(.1)
+    expectNoErrors(errors)
+})
