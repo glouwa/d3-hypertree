@@ -5,7 +5,7 @@
 // product of the filters that are on is the weight the culling compares with its threshold
 // (the subtree weight, the importance maximum, the relatedness ρ, the distance from the
 // center) and the score the labels are ranked by (the subtree weight, the importance, ρ, the
-// distance from the center of the view). (Until 2026-12-13 the culling's filters were terms,
+// distance from the center of the view). (Until 2026-12-12 the culling's filters were terms,
 // a scale or null, and the label filters had `on`.)
 //
 // A scale without a domain and range maps the value as it is (pow: value^exponent, no
@@ -22,7 +22,7 @@ type Fn = (x:number)=> number
 
 // the functions built from the specs, once per spec object and content: an overlay merges
 // into the existing spec object (config/resolve.ts mergeInto, e.g. only a new exponent), so
-// the object alone is no key (until 2026-12-13 a changed term kept its old function)
+// the object alone is no key (until 2026-12-12 a changed term kept its old function)
 const built = new WeakMap<object, { sig:string, f:Fn }>()
 
 /** The function of a filter: its value to the power of its weight, through its scale first; null when the filter is off. */

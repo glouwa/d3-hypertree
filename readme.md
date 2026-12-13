@@ -428,6 +428,7 @@ new hyt.Hypertree(
                 count:          null | {                   // the count controller; null: no culling by weight
                     visibleNodes: { min:number, max:number }   // number of visible nodes (target)
                     alpha:      number                       // adaptation step per update
+                    keep:       number                       // a node shown in the last frame hides only under threshold / keep (default 1: no preference)
                 }
                 filters: {                                 // the weight the threshold compares: the product of the filters that are on. A filter: null (off) | { weight, scale? }: its value, through the scale where given (a scale description { scale: 'symlog' }, { scale: 'linear', domain, range, clamp }, or a function of the value), to the power of weight
                     subtree:        null | { weight, scale? }   // of precalc.cullingWeight (default { weight: 1 })

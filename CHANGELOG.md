@@ -20,6 +20,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - `filter.weights.angle.loser`: with `minAngle`, the lighter of two siblings within the angle
   keeps a part of its weight (a function of the gap in degrees and the angle) instead of
   going; the weight filter's threshold decides whether it is drawn. Default `null`: as before.
+- `filter.nodes.count.keep`: a node shown in the last frame is hidden only under threshold /
+  keep, so the nodes at the threshold do not come and go with every step of the count filter.
+  Default `1`: as before.
 - `ht.api.suspendResize()` / `ht.api.resumeResize()`: the tree stops following its element's
   size (e.g. while a splitter is dragged) and follows it once at the end. A resize draws at
   most one frame per browser frame.

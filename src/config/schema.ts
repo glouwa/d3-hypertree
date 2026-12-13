@@ -332,7 +332,7 @@ export interface BoundsOptions {
 /**
  * A filter of the culling's weight (filter.nodes.filters) or of the label score
  * (filter.labels.filters; filter/terms.ts): its slot's value, to the power of weight, is a
- * factor of the product. null: the filter is off (its factor is 1). Until 2026-12-13 the
+ * factor of the product. null: the filter is off (its factor is 1). Until 2026-12-12 the
  * culling's filters were "terms", a scale or null, and the labels' filters had `on` beside
  * the weight: now off is null for both, and a term's exponent is the weight.
  */
@@ -439,6 +439,10 @@ export interface NodesOptions {
     count: {
         visibleNodes: { min:number, max:number }
         alpha:      number                           // how fast the threshold adapts per update
+        // a node shown in the last frame is hidden only under threshold / keep: while shown its
+        // weight counts that much heavier, so the nodes at the threshold do not come and go
+        // with every step of the threshold (1: no preference)
+        keep:       number
     } | null
     filters:        NodeFilters                      // the weight the threshold compares: the product of the filters that are on
     // the focus circle (FocusOptions): inside it nothing is hidden by weight or angle. null: none
@@ -809,6 +813,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             count: {
                 visibleNodes: { min:150, max:500 },
                 alpha:      1.05,
+                keep:       1,
             },
             filters: {
                 subtree:        { weight: 1 },

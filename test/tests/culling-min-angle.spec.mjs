@@ -173,5 +173,57 @@ test('culling angle.keep: the shown children of a fan stay while zooming; withou
     expectNoErrors(errors)
 })
 
+// angle.keep with angle.loser: a loser that stays visible is a survivor. The same view drawn
+// again selects the same children (until the evening of 2026-12-12 a visible loser was no
+// survivor: a newcomer came in beside it, the next frame swapped the two, and a fan showed
+// another set of children in every frame of a pan), and a slow pan swaps few of them
+test('culling angle.keep with angle.loser: the same frame again shows the same fan children; a pan swaps few', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, STAR)
+    await waitForStable(page)
+    const draw = () => page.evaluate(() => harness.ht.drawDetailFrame()).then(() => page.waitForTimeout(200))
+    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { keep: 1.5, loser: (gap, min) => (gap / min) ** 2 } } } }))
+    await draw(); await draw()
+    const children = () => page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.filter(n => n.parent === harness.ht.data).map(n => n.mergeId).sort())
+    const a = await children()
+    await draw()
+    const b = await children()
+    await draw()
+    const c = await children()
+    expect(a.length).toBeGreaterThan(10)
+    expect(b).toEqual(a)
+    expect(c).toEqual(a)
+    // a slow pan: the children change by the geometry only, no swapping back and forth
+    await page.evaluate(() => {
+        const ht = harness.ht, root = ht.data
+        window.sw = { frames: 0, swaps: 0, added: 0, removed: 0 }
+        let last = -1, prev = null
+        window.tick = () => {
+            const c = ht.unitdisk.cache
+            if (c.frameNo !== last) {
+                last = c.frameNo; sw.frames++
+                const now = new Set(c.unculledNodes.filter(n => n.parent === root))
+                if (prev) {
+                    let added = 0, removed = 0
+                    for (const n of now) if (!prev.has(n)) added++
+                    for (const n of prev) if (!now.has(n)) removed++
+                    sw.added += added; sw.removed += removed; sw.swaps += Math.min(added, removed)
+                }
+                prev = now
+            }
+            if (!window.stopTick) requestAnimationFrame(tick)
+        }
+        window.stopTick = false; tick()
+    })
+    await page.mouse.move(400, 400); await page.mouse.down()
+    await page.mouse.move(440, 420, { steps: 40 })
+    await page.mouse.up()
+    await waitForStable(page)
+    const sw = await page.evaluate(() => { window.stopTick = true; return sw })
+    expect(sw.frames).toBeGreaterThan(20)
+    expect(sw.swaps).toBeLessThanOrEqual(Math.max(3, sw.frames / 10))
+    expectNoErrors(errors)
+})
+
 // (the tree with the count filter on, for the soft loser above)
 const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ nodes: { count: { visibleNodes: { min: 60, max: 120 } }, focus: FOCUS } })}`

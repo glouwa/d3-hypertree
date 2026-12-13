@@ -360,7 +360,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const tr = rel ? filterFunction(model.filter.nodes.filters.relatedness) : null
     const base = tr ? (n:N)=> n.precalc.cullBase * tr((<any>n).relatedness === undefined ? 1 : (<any>n).relatedness)
                     : (n:N)=> n.precalc.cullBase
-    // The center distance filter (2026-12-13) of the node's distScale, the display scale at
+    // The center distance filter (2026-12-12) of the node's distScale, the display scale at
     // its drawn position (processNode stores it as n.distScale): a node weighs less the
     // nearer the rim it is drawn. dsAt gives it for a transformed point, 1 without the filter
     // (no square root per node then).
@@ -402,6 +402,15 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
     // the threshold of the weight (no count: no culling by weight), the same for every node of the pass
     const minWeight = count === null ? 0 : W / ht.state.magic
+    // filter.nodes.count.keep: a node shown in the last frame hides only under threshold / keep
+    // (its weight counts that much heavier against the threshold while it is shown), so the
+    // nodes at the threshold do not come and go with every move of the threshold (a magic
+    // step, another start node: W). The controller sees the same rule: the magic at which a
+    // shown node hides (hideAts) is W / (eff × keep). 1: none (the rule until 2026-12-13)
+    // (The test is written out where it runs, abortfilter and accept, and the sweep reads the
+    // node's threshold n.minWeight: a closure called per visited node cost 0.8–1.3 ms per
+    // phone frame in the profile of 2026-12-13.)
+    const keepW = count === null ? 1 : count.keep, lastShown = cache.frameNo - 1
     const focusR = cache.focusR, frameNo = cache.frameNo
     let visited = 0, skipped = 0
     // the pre-test's position for the center distance term: the near side of the bound
@@ -411,7 +420,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // whether the weight and the position keep n (false: n and its subtree are not drawn)
     function abortfilter(n) {
         visited++
-        n.minWeight = minWeight
+        const mw = keepW > 1 && n.shownAt === lastShown ? minWeight / keepW : minWeight   // this node's threshold
+        n.minWeight = mw
         const p = n.parent
         let relDone = false
         // (p was transformed in this pass: the walk tests the children of a node it kept)
@@ -429,7 +439,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                     if (rel) { setRelatedness(rel, n, relUps, 1); relDone = true }
                     probe.re = rMin
                     n.eff = eff(n, dsAt(probe))
-                    if (n.eff <= minWeight) {
+                    if (n.eff <= mw) {
                         skipped++
                         n.seen = frameNo
                         n.isOutλ = true; n.isOutWeight = true; n.isOut = true; n.isOut99 = out99
@@ -447,7 +457,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         processNodeTransformation(ud, cache, n)
         if (rel && !relDone) setRelatedness(rel, n, relUps)
         n.eff = eff(n, dsAt(n.cache))                      // the culling's weight: the filters' product
-        processNode(ud, cache, n, focusR, minWeight, n.eff, R99)
+        processNode(ud, cache, n, focusR, mw, n.eff, R99)
         if (n !== startNode && !n.isOut99 && n.eff > 0 && n.isOut && n.isOutWeight) {   // hidden by its weight
             const at = W / n.eff
             if (nextShowAt === null || at < nextShowAt) nextShowAt = at
@@ -462,12 +472,13 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // (visit) is in none of them: until 2026-12-05 the angle culling ran after the walk and
     // filtered the lists again, and the thresholds of the nodes it hid stayed in hideAts.
     const accept = (n:N)=> {
+        const held = keepW > 1 && n.shownAt === lastShown ? keepW : 1   // (before the stamp: shown in the last frame?)
         cache.unculledNodes.push(n)
         acceptInto(cache, n)
         if (n.isOut) return                                  // (the start node of an empty selection)
         if (!n.isOutλ || (n.parent && !n.parent.isOutλ)) focusCount++            // drawn whatever its weight
         else if (n !== startNode && !n.isOut99 && n.eff > 0) {                    // visible, hideable
-            const at = W / n.eff
+            const at = W / (n.eff * held)
             if (nextHideAt === null || at > nextHideAt) nextHideAt = at
             hideAts.push(at)
         }
@@ -500,7 +511,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // sibling it hid had been transformed for nothing, a quarter more nodes per frame on
     // the Tree of Life.) The order of unculledNodes stays the walk's: a parent before its
     // children, siblings in the order of the children.
-    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, W, minWeight, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
+    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, W, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
     const pool:N[][] = []                    // the children that passed, one list per depth of the recursion
     let level = 0
     const visit = (n:N)=> {
@@ -550,10 +561,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 // Returns the decision for one parent (null: no angle culling): called by the walk with the
 // children of p that the weight and the position keep, in the order of p.children, before
 // any of their subtrees is walked; it sets isOut on the ones the angle hides (and
-// p.hasOutChildren). W: the start node's weight (the threshold's reference), minWeight the
-// weight filter's threshold of this pass, showAt takes the magic at which a loser the
-// threshold hid would show (as the walk's nextShowAt).
-function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:number, minWeight:number, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
+// p.hasOutChildren). W: the start node's weight (the threshold's reference); a node's threshold
+// of this pass is n.minWeight (the weight filter's, lower for a node shown in the last frame:
+// filter.nodes.count.keep; abortfilter wrote it for every sibling here), showAt takes the
+// magic at which a loser the threshold hid would show (as the walk's nextShowAt).
+function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:number, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
     const angle = ud.args.model.filter.weights.angle, opt = angle.minAngle
     cache.angleCulled = 0
     if (!opt || (typeof opt === 'number' && opt <= 0)) return null
@@ -576,7 +588,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     const effOf = (n:N)=> n.eff
     const keep = angle.keep, lastFrame = cache.frameNo - 1
     const weightOf = (n:N)=> effOf(n) * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
-    // (Until 2026-12-13 two siblings whose weights were within a ratio, above a level of the
+    // (Until 2026-12-12 two siblings whose weights were within a ratio, above a level of the
     // threshold, both stayed, angleWeightRatio / angleRatioAbove: with the soft loser below the
     // count decides, and the series without them differed by a few per cent.)
     // the direction in which the drawn link leaves p toward n: the tangent of its arc at p
@@ -598,21 +610,33 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
         if (tx * (arc.mid.re - px) + ty * (arc.mid.im - py) < 0) { tx = -tx; ty = -ty }
         return Math.atan2(ty, tx)
     }
-    type Sib = { n:N, a:number }
+    // a sibling in the sweep: its direction, its weight before any loss (w: the passes compare
+    // the weights as the frame computed them, never one a loss below reduced), the culling's
+    // weight before any loss (e) and the smallest gap it lost by so far (gap, radians)
+    type Sib = { n:N, a:number, w:number, e:number, gap:number }
     const wasShown = (n:N)=> n.shownAt === lastFrame
     // filter.weights.angle.loser: the loser keeps a part of its weight, by its gap (radians here,
     // degrees for the function) to the sibling it lost to, and goes only under the weight
     // filter's threshold (it counts as hidden by the angle: n.isOutWeight stays false; where
     // it would show, as the walk's nextShowAt). null: it goes whatever its weight (the rule
-    // until 2026-12-13).
+    // until 2026-12-12). Returns whether the node goes: a loser that stays visible is a survivor
+    // like any other (it stays in the chain and in kept, below). Until the evening of 2026-12-12
+    // it was visible but no survivor: a newcomer beside it saw a gap wide enough and came in,
+    // the next frame the two swapped roles, and the fans showed another set of children in
+    // every frame of a pan (the user: "sie zeigen immer andere Kinder"). The loss is by the
+    // smallest gap the node lost by, once: a node between two heavier survivors is not reduced
+    // twice (until that night it was, the losses multiplied, and the node went where a newcomer
+    // beside it, reduced once by its smallest gap, stayed: the two swapped in every frame).
     const loser = angle.loser
-    const hide = (n:N, gap:number, deg:number)=> {
+    const hide = (s:Sib, gap:number, deg:number) : boolean => {
+        const n = s.n
         if (loser) {
-            n.eff *= loser(gap * 180 / Math.PI, deg)
-            if (n.eff > minWeight) return
+            if (gap < s.gap) { s.gap = gap; n.eff = s.e * loser(gap * 180 / Math.PI, deg) }
+            if (n.eff > n.minWeight) return false
             if (n.eff > 0) showAt(W / n.eff)
         }
         n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++
+        return true
     }
     return (p:N, list:N[])=> {
         if (list.length < 2) return
@@ -636,7 +660,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
             }
             if (!near && sum <= 2 * Math.PI && 2 * Math.PI - sum >= min) return
         }
-        let all:Sib[] = list.map(n=> ({ n, a: direction(p, n) })).sort((x, y)=> x.a - y.a)
+        let all:Sib[] = list.map(n=> ({ n, a: direction(p, n), w: weightOf(n), e: n.eff, gap: Infinity })).sort((x, y)=> x.a - y.a)
         // The angles start after the widest gap between two neighbours (around the circle):
         // where atan2 jumps from π to −π two siblings 1.5° apart were 358.5° apart in the
         // sorted list, and both stayed (until 2026-12-05 the jump lay wherever the view put
@@ -662,16 +686,16 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
         const twoPasses = keep > 1
         const kept:Sib[] = []                                   // the survivors, by angle
         // pass 1: the chain along the angles: a sibling within min of the one kept last
-        // competes with it, the lighter one goes, unless it always stays: then both stay
-        // (the heavier is never hidden for a light sibling on the center path; until that
-        // evening it was, and the ducks vanished with the center on the screamers, the user)
+        // competes with it, the lighter one goes, unless it always stays or stays visible as a
+        // loser: then both stay (the heavier is never hidden for a light sibling on the center
+        // path; until that evening it was, and the ducks vanished with the center on the
+        // screamers, the user)
         let last:Sib | null = null
         for (const c of all) {
             if (twoPasses && !wasShown(c.n) && !keeps(c.n)) continue
             if (!last || c.a - last.a >= min) { kept.push(c); last = c; continue }
-            const lighter = weightOf(c.n) > weightOf(last.n) ? last : c
-            if (keeps(lighter.n)) { kept.push(c); last = c; continue }
-            hide(lighter.n, c.a - last.a, deg)
+            const lighter = c.w > last.w ? last : c
+            if (keeps(lighter.n) || !hide(lighter, c.a - last.a, deg)) { kept.push(c); last = c; continue }
             if (lighter === last) { kept.pop(); kept.push(c); last = c }
         }
         // around the full circle: the last and the first survivor
@@ -679,14 +703,16 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
             const first = kept[0], end = kept[kept.length - 1]
             const around = first.a + 2 * Math.PI - end.a
             if (around < min) {
-                const lighter = weightOf(end.n) > weightOf(first.n) ? first : end
-                if (!keeps(lighter.n)) { hide(lighter.n, around, deg); kept.splice(kept.indexOf(lighter), 1) }
+                const lighter = end.w > first.w ? first : end
+                if (!keeps(lighter.n) && hide(lighter, around, deg)) kept.splice(kept.indexOf(lighter), 1)
             }
         }
         if (!twoPasses) return
         // pass 2: a newcomer is admitted into a gap wide enough on both sides (around the
         // circle); within min of a survivor it competes with it: it displaces the survivor
-        // only when heavier by the factor (never one that always stays), else it goes
+        // only when heavier by the factor (never one that always stays), else it goes. A
+        // loser that stays visible (hide false) is a survivor: the newcomer takes its place
+        // in kept, the displaced survivor keeps its place
         for (const c of all) {
             if (wasShown(c.n) || keeps(c.n)) continue
             let i = 0
@@ -701,9 +727,11 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
                 if (dBefore < min) { near.push(before); gaps.push(dBefore) }
                 if (dAfter < min && !near.includes(after)) { near.push(after); gaps.push(dAfter) }
             }
-            const w = weightOf(c.n)
-            if (near.some(s=> keeps(s.n) || weightOf(s.n) >= w)) { hide(c.n, Math.min(...gaps), deg); continue }
-            near.forEach((s, j)=> { hide(s.n, gaps[j], deg); kept.splice(kept.indexOf(s), 1); if (s.a < c.a) i-- })
+            if (near.some(s=> keeps(s.n) || s.w >= c.w)) {
+                if (!hide(c, Math.min(...gaps), deg)) kept.splice(Math.max(0, Math.min(i, kept.length)), 0, c)
+                continue
+            }
+            near.forEach((s, j)=> { if (hide(s, gaps[j], deg)) { kept.splice(kept.indexOf(s), 1); if (s.a < c.a) i-- } })
             kept.splice(Math.max(0, Math.min(i, kept.length)), 0, c)
         }
     }
@@ -954,6 +982,16 @@ function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
     const path = []
     for (let n = start; n && n.cachep.r < R; n = n.parent) path.push(n)
     if (!path.length) path.push(start)
+    // Hysteresis for the top of the path (the start node, whose weight W the threshold is
+    // measured by): an ancestor near the radius becomes the top only well inside it (as far
+    // inside R as the rim lies outside), and the last pass's start node stays the top while
+    // within R. Until 2026-12-13 the top flipped between a node and its parent at r ≈ R on
+    // every other frame of a pan (Eukaryota, Holozoa ↔ Opisthokonta), W jumped 3 % with it
+    // and the nodes at the threshold came and went in groups.
+    const inside = R - (1 - R), prev = cache.startNode
+    let top = 0
+    for (let i = 1; i < path.length; i++) if (path[i] === prev || path[i].cachep.r < inside) top = i
+    path.length = top + 1
     return path.reverse()
 }
 

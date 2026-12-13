@@ -15,7 +15,7 @@ test('the visible node set is final from the first frame', async ({ page }) => {
     expect(first >= f.visibleNodes.min).toBe(true)
 })
 
-import { collectErrors, expectNoErrors, openTree, expectScene, expectPlausibleScene, diskBox, S } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, expectScene, expectPlausibleScene, diskBox, waitForStable, S } from './helpers.mjs'
 
 // Filter options. The filter decides which nodes are visible, so each option gets
 // its own scene snapshots, changing one option at a time against the defaults.
@@ -225,3 +225,38 @@ test('filter.nodes.focus null: no focus circle, no node drawn whatever its weigh
     expect(r.visible).toBeLessThanOrEqual(160)
     expectNoErrors(errors)
 })
+
+// filter.nodes.count.keep (2026-12-13): a node shown in the last frame is hidden only under
+// threshold / keep. The threshold is raised by hand just past the first visible node it
+// hides (5 %, less than keep) and one frame drawn: without keep that node goes, with keep
+// 1.5 every shown node stays. (A node's own threshold of the pass: n.minWeight, for a shown
+// node the pass's threshold / keep; at rest every visible node was shown in the last frame.)
+test('filter.nodes.count.keep: a shown node stays when the threshold rises by less than keep, without keep it goes', async ({ page }) => {
+    const errors = collectErrors(page)
+    const run = async (keep) => {
+        await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count: { visibleNodes: { min: 200, max: 300 }, keep } } })}`)
+        await waitForStable(page)
+        return page.evaluate(async (keep) => {
+            const ht = harness.ht, c = ht.unitdisk.cache
+            const hideable = c.unculledNodes.filter(n => n !== c.startNode && !n.isOut99 && n.eff > 0 && n.isOutλ && !(n.parent && !n.parent.isOutλ))
+            const minWeight = hideable[0].minWeight * keep                   // the pass's threshold (W / magic)
+            const first = Math.min(...hideable.map(n => n.eff / minWeight))   // the nearest node over it
+            const before = new Set(c.unculledNodes)
+            ht.state.magic /= first * 1.05
+            ht.drawDetailFrame()
+            await new Promise(r => setTimeout(r, 300))
+            const now = new Set(c.unculledNodes)
+            let gone = 0
+            for (const n of before) if (!now.has(n)) gone++
+            return { visible: before.size, hideable: hideable.length, first, gone }
+        }, keep)
+    }
+    const without = await run(1), with15 = await run(1.5)
+    const info = JSON.stringify({ without, with15 })
+    expect(without.hideable, info).toBeGreaterThan(5)
+    expect(without.gone, info).toBeGreaterThan(0)
+    expect(with15.hideable, info).toBeGreaterThan(5)
+    expect(with15.gone, info).toBe(0)
+    expectNoErrors(errors)
+})
+
