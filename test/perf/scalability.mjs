@@ -14,9 +14,9 @@
 //
 //   node test/perf/scalability.mjs --prove-guards   the wall's guards fire on a tree beyond it (origin root; a test of the suite)
 //   node test/perf/scalability.mjs --dry            the smallest trees of every series, desktop, 1 iteration
-//                                                   -> scalability-dry.md/.json
+//                                                   -> scalability/<date>-dry/
 //   node test/perf/scalability.mjs                  all series, desktop and slow, 3 iterations
-//                                                   -> scalability.md/.json
+//                                                   -> scalability/<date>[-<label>]/
 //
 // Options: --origin center|root; --series n,branching,depth (default; with --origin root also
 //   depthOwn; fan only when named); --modes desktop,slow; --views root,mid,leaf;
@@ -24,11 +24,14 @@
 //   extrapolated from the trees before, would pass it is skipped; default 1500); --stop-fps N
 //   (an interaction below N frames/sec in a view is not measured in that view on the larger
 //   trees of the series; the others go on; default 10); --renderers svg,webgl.filtered[,webgl.all]
-//   (default svg,webgl.filtered); --no-build; --server URL; --label "text".
+//   (default svg,webgl.filtered); --no-build; --server URL; --label "text";
+//   --out NAME (the run's folder under scalability/, instead of the date and the label).
+// Every run gets a folder of its own (performance/scalability/<name>/scalability.md/.json/.html);
+// a name already taken gets -2, -3 ….
 // The series' trees are ordered by a growing parameter, so a later tree is never cheaper.
 // The HTML report with the charts (scalability-report.mjs) is written at the end.
 import { spawn, spawnSync, execSync } from 'node:child_process'
-import { writeFileSync, readFileSync, unlinkSync } from 'node:fs'
+import { writeFileSync, readFileSync, unlinkSync, existsSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { cpus, platform, release, tmpdir } from 'node:os'
 import * as L from './lib.mjs'
@@ -104,8 +107,17 @@ const heapLimitMB = Number(arg('heap-limit-mb', 1500))
 // werden muss"). 10 frames/sec (the user).
 const stopFps = Number(arg('stop-fps', 10))
 const label = arg('label', '')
-// the result's name (--out: e.g. a test of the suite that must not overwrite a run)
-const kind = arg('out', dry ? 'scalability-dry' : 'scalability')
+const kind = dry ? 'scalability-dry' : 'scalability'
+// the run's folder: the date and the label (or --out), never an earlier run's
+const runName = (() => {
+    const day = new Date().toLocaleDateString('sv')
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)
+    const base = arg('out', [day, dry ? 'dry' : '', slug].filter(Boolean).join('-'))
+    let name = base
+    for (let i = 2; existsSync(DIR + 'scalability/' + name); i++) name = base + '-' + i
+    return name
+})()
+const OUT = DIR + 'scalability/' + runName + '/'
 for (const s of seriesNames) if (!SERIES[s]) { console.error(`unknown series ${s}`); process.exit(2) }
 for (const m of modes) if (!L.MODES[m]) { console.error(`unknown mode ${m}`); process.exit(2) }
 for (const v of views) if (!['root', 'mid', 'leaf'].includes(v)) { console.error(`unknown view ${v}`); process.exit(2) }
@@ -459,7 +471,8 @@ const result = {
     settings, notes, stopFps, stopped, renderers, modes, views, origin, dist, zoomDist,
     rows: Object.fromEntries(Object.entries(samples).map(([k, m]) => [k, Object.fromEntries(Object.entries(m).map(([mk, v]) => [mk, L.stats(v)]))])),
 }
-writeFileSync(DIR + kind + '.json', JSON.stringify(result, null, 1))
+mkdirSync(OUT, { recursive: true })
+writeFileSync(OUT + 'scalability.json', JSON.stringify(result, null, 1))
 
 const cell = (row, m, d = 0) => { const s = row && row[m]; return s && s.n ? (s.n > 1 ? `${s.mean.toFixed(d)} ± ${s.sd.toFixed(d)}` : s.mean.toFixed(d)) : '-' }
 const md = []
@@ -500,6 +513,6 @@ for (const [s] of plan) {
     const n = notesFor(s + '|')
     if (n.length) md.push('Notes:', '', ...n, '')
 }
-writeFileSync(DIR + kind + '.md', md.join('\n') + '\n')
-console.log(`written ${DIR}${kind}.md / .json (${result.runtimeMin} min)`)
-console.log(`written ${writeReport(kind)}`)
+writeFileSync(OUT + 'scalability.md', md.join('\n') + '\n')
+console.log(`written ${OUT}scalability.md / .json (${result.runtimeMin} min)`)
+console.log(`written ${writeReport(OUT + 'scalability.json')}`)

@@ -8,14 +8,15 @@
 //   E  memory: the JS heap after loading, and its growth over a gesture
 // each as small multiples (rows: desktop and slow, columns: the three views).
 //
-//   node test/perf/scalability-report.mjs [scalability | scalability-dry | path.json]
-//   node test/perf/scalability-report.mjs --dummy      (invented data: scalability-dummy.html, to judge the report)
-// -> the same name with .html next to the JSON (compare.mjs DIR). scalability.mjs calls it at the end of a run.
-import { readFileSync, writeFileSync } from 'node:fs'
+//   node test/perf/scalability-report.mjs [run | path.json]   (run: a folder under scalability/; default the newest)
+//   node test/perf/scalability-report.mjs --dummy      (invented data: scalability/dummy/, to judge the report)
+// -> scalability.html next to the JSON (compare.mjs DIR + scalability/<run>/). scalability.mjs calls it at the end of a run.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs'
 import { DIR } from './compare.mjs'
 
-export function writeReport(name = 'scalability') {
-    const file = /[\\/]/.test(name) ? name : DIR + name.replace(/\.json$/, '') + '.json'
+const RUNS = DIR + 'scalability/'
+export function writeReport(name = readdirSync(RUNS).filter(n => n !== 'dummy').sort().at(-1)) {
+    const file = /\.json$/.test(name) ? name : RUNS + name + '/scalability.json'
     const data = JSON.parse(readFileSync(file, 'utf8'))
     const out = file.replace(/\.json$/, '.html')
     writeFileSync(out, html(data))
@@ -528,8 +529,9 @@ render()
 const isMain = process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('test/perf/scalability-report.mjs')
 if (isMain) {
     if (process.argv.includes('--dummy')) {
-        const out = DIR + 'scalability-dummy.html'
+        mkdirSync(RUNS + 'dummy', { recursive: true })
+        const out = RUNS + 'dummy/scalability.html'
         writeFileSync(out, html(dummy()))
         console.log('written', out)
-    } else console.log('written', writeReport(process.argv[2] || 'scalability'))
+    } else console.log('written', writeReport(...process.argv.slice(2, 3)))
 }
