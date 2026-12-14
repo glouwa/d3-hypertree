@@ -464,9 +464,6 @@ export class Hypertree
     /** @internal tree/configure.ts */
     public applyEffect(effect:Effect) { return configure.applyEffect(this, effect) }
 
-    // findInitλ runs (the weight filter takes plain steps, filter/culling.ts)
-    /** @internal */
-    public findingInitλ = false
 
     /** @internal the frames (applications: configure, drawDetailFrame) */
     public update = {

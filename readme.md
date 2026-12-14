@@ -434,7 +434,7 @@ new hyt.Hypertree(
                     branchWeight:   null | { weight, scale? }   // of precalc.cullingWeight, the branch weight (default { weight: 1 })
                     importance:     null | { weight, scale? }   // of the largest weights.importance in the subtree (default null)
                     relatedness:    null | { weight, scale? }   // of ρ (default null)
-                    centerDistance: null | { weight, scale? }   // of distScale = √(1 − r²), r the node's distance from the center of the disk (default: the middle up to ×100, { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 100], clamp: true } }); must not grow toward the rim
+                    centerDistance: null | { weight, scale? }   // of distScale = √(1 − r²), r the node's distance from the center of the disk (default: the middle up to ×10, { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 10], clamp: true } }); must not grow toward the rim
                 }
             }
             labels: {                                      // which nodes get a label, for every type of the label layer

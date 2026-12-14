@@ -57,7 +57,8 @@ type MagicLimits = { up:number, last:number, stoppedAt:number, lastN?:number,
 const differs = (a:number, learned:number|undefined)=> !!learned && Math.abs(a - learned) > .1 * learned
 const magicLimits = new WeakMap<object, MagicLimits>()
 
-function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
+// up: the factor of a step up, alpha by default (settleMagic gallops)
+function adjustMagic(ud:IUnitDisk, cache:TransformationCache, up?:number) {
     const filter = ud.args.model.filter.nodes.count
     if (filter === null || !cache.unculledNodes)   // no weight culling / nothing drawn yet
         return
@@ -79,8 +80,6 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     if (!b || (b.stoppedAt && Math.abs(n - b.stoppedAt) > .1 * b.stoppedAt))
         magicLimits.set(filter, b = fresh())
     const eps = 1e-9   // magic / alpha * alpha is not exactly magic
-    // while the start zoom is searched: plain steps, as until then (jumps changed it)
-    const plainOnly = ud.view.hypertree.findingInitλ
 
     if (n > range.max) {
         if (b.last > 0) { b.up = Math.min(b.up, b.lastAt || st.magic); b.upN = b.lastN; b.upλ = λ }   // the step up overshot
@@ -88,10 +87,10 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
         // visible node to be hidden); none: nothing can be hidden. Always down, even
         // when it overshoots below min: fewer rather than too many (a limit for steps
         // down kept the filter above max: the limit up expired, the one down not)
-        const next = plainOnly ? undefined : cache.nextHideAt, plain = st.magic / alpha, at = next || 0
+        const next = cache.nextHideAt, plain = st.magic / alpha, at = next || 0
         let m = next === null ? 0 : !at || plain <= at ? plain : at / Math.sqrt(alpha)
         // far too many: the jump to the magic that keeps the middle of the range (jumpDown)
-        if (!plainOnly && n > range.max * JUMP_ABOVE && cache.hideAts && cache.hideAts.length) {
+        if (n > range.max * JUMP_ABOVE && cache.hideAts && cache.hideAts.length) {
             const j = jumpDown(cache.hideAts, n, (range.min + range.max) / 2, alpha)
             if (j < m) m = j
         }
@@ -102,14 +101,14 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
         if (differs(n, b.upN) || differs(λ, b.upλ)) { b.up = MAGIC_MAX; b.upN = b.upλ = undefined }
         // a step; when it would show nothing, half a step past nextShowAt (the first
         // hidden node to show); none: nothing more can be shown
-        const next = plainOnly ? undefined : cache.nextShowAt, plain = st.magic * alpha, at = next || 0
+        const next = cache.nextShowAt, plain = st.magic * (up || alpha), at = next || 0
         const m = next === null ? Infinity : !at || plain > at ? plain : at * Math.sqrt(alpha)
         if (m < b.up * (1 - eps)) { st.magic = m; b.last = 1; b.lastAt = at; b.stoppedAt = 0 } else { b.last = 0; b.stoppedAt = b.stoppedAt || n }
     }
     else { b.last = 0; b.stoppedAt = 0 }
     b.lastN = n
     stepping.set(ud, b.last !== 0)
-    if (b.last !== 0 && !plainOnly) settle(ud)
+    if (b.last !== 0) settle(ud)
 }
 
 // The jump when far too many nodes are visible (2026-12-01). One step per update (÷ alpha,
@@ -304,9 +303,10 @@ function acceptInto(cache:TransformationCache, n:N) {
     if (f & F_ICON && !n.isOut) cache.emojis.push(n)
 }
 
+// the selection with the magic as it is (its callers take the count controller's step first,
+// adjustMagic: it reads the count of the last selection, which this one replaces)
 function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 {
-    adjustMagic(ud, cache)
     const lastVisible = cache.unculledNodes            // (filter.relatedness: the reference 'middle')
 
     // select visible nodes
@@ -777,21 +777,33 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
  * update until the number of visible nodes lies within visibleNodes. Done frame by
  * frame, the visible set kept changing for many frames after loading.
  *
- * This runs the same steps right away, without drawing, until magic doesn't
+ * This runs the steps right away, without drawing, until magic doesn't
  * change any more: the number of visible nodes is within visibleNodes, or magic
- * reached its internal bound, or every node is visible already. The
- * result equals the state the frame-by-frame adaptation used to settle in.
+ * reached its internal bound, or every node is visible already.
  * Returns the number of steps.
+ *
+ * Too few nodes: the steps up gallop, each step up that still leaves too few squares the
+ * factor (alpha, alpha², alpha⁴ …; with 1.2: ×100 in 5 steps instead of 25). A step that
+ * overshoots visibleNodes.max is taken back by the step down or the jump (jumpDown), which
+ * know the thresholds of the visible nodes; the overshoot is remembered (the limit up), so
+ * the steps up after it stay below it. Each step is a full filter pass: until 2026-12-14
+ * every step up was × alpha, after a pinch up to 50 passes in one task (Spermatophyta, phone
+ * CPU 4×: × 6, 37 passes, 85 ms), a gesture started then waited for them.
  */
 export function settleMagic(ud:IUnitDisk, cache:TransformationCache, maxSteps = 1000) : number {
     const filter = ud.args.model.filter.nodes.count, st = ud.view.hypertree.state
     // the node count kept at loading (cache.N); descendants() would build an array of every node
     // at the end of each wheel burst and each configure
     const total = cache.N || (ud.args.data ? ud.args.data.descendants().length : 0)
+    let up = filter.alpha
     for (let step = 0; step < maxSteps; step++) {
         const before = st.magic
-        collectNodesByWeight(ud, cache, pathToLastVisible(ud, cache))   // one adjustMagic step + selection
+        const path = pathToLastVisible(ud, cache)
+        adjustMagic(ud, cache, up)                                          // one step
+        collectNodesByWeight(ud, cache, path)                               // and the selection
         if (st.magic === before) return step
+        // a step up that still leaves too few: the next one twice as far (in log)
+        up = st.magic > before && cache.unculledNodes.length < filter.visibleNodes.min ? up * up : filter.alpha
         // every node visible: a larger magic can't show more
         if (cache.unculledNodes.length + 1 >= total && cache.unculledNodes.length < filter.visibleNodes.min) return step
     }
@@ -802,6 +814,7 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
     // constants 
     const t0 =   performance.now()   
     const path = pathToLastVisible(ud, cache)
+    adjustMagic(ud, cache)                             // the count controller's step
     const t1 =   collectNodesByWeight(ud, cache, path) // also updates centernode
     const t2 =   performance.now()
 

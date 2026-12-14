@@ -410,9 +410,10 @@ export interface NodeFilters {
     // frame): a node weighs less the nearer the rim it is drawn, so the count filter spends
     // its nodes in the middle of the view instead of on heavy groups at the rim. The filter
     // must not grow toward the rim (the walk's pre-test relies on it). The default weighs the
-    // middle: up to ×100 from r .35 inward (distScale .937 … 1), elsewhere 1, so the
+    // middle: up to ×10 from r .35 inward (distScale .937 … 1), elsewhere 1, so the
     // neighborhood of the center shows within the count (until 2026-12-14 the focus circle,
-    // filter.nodes.focus, showed it outside the count). null: off
+    // filter.nodes.focus, showed it outside the count; the same day ×100 first, then ×10,
+    // the user's choice). null: off
     centerDistance: ScaledFilter | null
 }
 
@@ -805,14 +806,16 @@ export const coreDefaults = () : HypertreeArgs => ({
             radius:         .99,
             count: {
                 visibleNodes: { min:150, max:500 },
-                alpha:      1.05,
+                // (1.05 until 2026-12-14: a step brings 0.4–3.6 % nodes, finer than the window,
+                // and the count filter caught up slowly, e.g. × 100 in 94 frames; 1.2: 25)
+                alpha:      1.2,
                 keep:       1,
             },
             filters: {
                 branchWeight:   { weight: 1 },
                 importance:     null,
                 relatedness:    null,
-                centerDistance: { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 100], clamp: true } },
+                centerDistance: { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 10], clamp: true } },
             },
         },
         labels: {

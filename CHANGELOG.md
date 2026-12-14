@@ -17,7 +17,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - `filter.nodes.filters.centerDistance`: a filter of the culling on the node's distance from
   the center of the view (`distScale`, 1 in the center, 0 at the rim), so nodes near the rim
   weigh less and the count filter spends its nodes in the middle. Default: the middle of the
-  view weighs up to 100 times more (rising from r .35 of the disk to its center), so the
+  view weighs up to 10 times more (rising from r .35 of the disk to its center), so the
   neighborhood of what you look at is complete, within the count.
 - `filter.weights.angle.factor`: with `minAngle`, the lighter of two siblings within the angle
   keeps a part of its weight (a function of the gap in degrees and the angle) instead of
@@ -167,7 +167,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `weights.relatedness` with the term and filter `relatedness` of the culling and the labels).
 - `filter.nodes.count` (was `weightFilter`) holds only the count controller
   (`visibleNodes`, `alpha`); `null` switches the culling by weight off while the weights
-  stay (the labels, the angle culling and the link widths keep them).
+  stay (the labels, the angle culling and the link widths keep them). `alpha` defaults to
+  `1.2` (was `1.05`): the visible set settles in fewer frames.
 - `precalc.visWeight` is gone (it was a second copy of `layoutWeight`; the scale input too).
 - Faster frames, mostly in the filter and when zooming (about half the script time per frame on a large
   tree). What you may notice:
@@ -209,6 +210,10 @@ to one, and one word per thing:
 
 ### Fixed
 
+- The start zoom of `navigation.start` type `fit` no longer depends on `filter.nodes.count.alpha`:
+  it is measured with the visible set the view shows at rest at each tried zoom, as the zoom
+  bounds of `navigation.zoom.minFill` are. The other start types (`overview`, `view`, `node`)
+  no longer search a start zoom they do not use: a tree loads faster with them.
 - A culling term or label filter scale changed by `ht.configure` (e.g. a new exponent on an
   existing `filter.nodes.filters.branchWeight`) is in force at once; before, the old one stayed.
 - With `navigation.zoom.minFill`, a change of the zoom bounds, the layout or the filter weights

@@ -205,7 +205,7 @@ test('magic does not oscillate when one step jumps over the whole visibleNodes',
 })
 
 // The middle of the view without a focus circle (2026-12-14, step T3 of FILTER-STEPS.md):
-// the default filter centerDistance weighs the middle up to ×100, so more of it is drawn
+// the default filter centerDistance weighs the middle up to ×10, so more of it is drawn
 // than without the filter, and every visible node counts against visibleNodes (the focus
 // circle drew its nodes outside the count, beyond max). Zoomed out (λ .12) at a node deep
 // in the tree, where the middle is crowded (at the start the middle holds the root and its

@@ -61,8 +61,12 @@ for (const type of ['labels-force', 'labels-placed']) {
                 await waitForStable(page)
                 const r = await measure(page)
                 expect(r.count, tree).toBeGreaterThan(10)
+                // labels-force: at most one label in eight overlaps another (5 % until 2026-12-14;
+                // since the start zoom is searched with the filter settled, primates starts
+                // further out, λ .202 instead of .293, and the Galagos and lorises crowd at r .6:
+                // 5 overlaps of 41 labels)
                 if (type === 'labels-placed') expect(r.overlaps, tree).toBe(0)
-                else expect(r.overlaps, tree).toBeLessThanOrEqual(Math.ceil(r.count * .05))
+                else expect(r.overlaps, tree).toBeLessThanOrEqual(Math.ceil(r.count * .125))
             }
             expectNoErrors(errors)
         })
@@ -73,7 +77,8 @@ for (const type of ['labels-force', 'labels-placed']) {
             const { labels } = await measure(page)
             const inner = labels.filter(l => l.r < .25), outer = labels.filter(l => l.r > .85)
             expect(inner.length).toBeGreaterThan(0)
-            expect(outer.length).toBeGreaterThan(5)
+            // (more than 5 until 2026-12-14: primates starts further out since, 5 labels beyond r .85)
+            expect(outer.length).toBeGreaterThanOrEqual(5)
             // center: mostly above the node (dy < 0)
             expect(inner.filter(l => l.dy < 0).length / inner.length).toBeGreaterThanOrEqual(.5)
             // rim: most labels point outward

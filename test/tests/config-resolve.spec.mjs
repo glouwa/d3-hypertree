@@ -25,7 +25,7 @@ test('resolveModel: the defaults with the overlays applied, every value with its
         }
     })
     expect(r.nodes.radius).toBe(.5)
-    expect(r.alpha).toBe(1.05)                    // a default next to an overridden sibling stays
+    expect(r.alpha).toBe(1.2)                     // a default next to an overridden sibling stays
     expect(r.range).toEqual({ min: 7, max: 9 })
     expect(r.λbounds).toEqual([.1, .4])           // objects merge: the later overlay wins where it sets a member
     expect(r.layers).toBeGreaterThan(10)
