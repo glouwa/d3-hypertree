@@ -239,7 +239,7 @@ test('filter.nodes.count.keep: a shown node stays when the threshold rises by le
         return page.evaluate(async (keep) => {
             const ht = harness.ht, c = ht.unitdisk.cache
             const hideable = c.unculledNodes.filter(n => n !== c.startNode && !n.isOut99 && n.eff > 0 && n.isOutλ && !(n.parent && !n.parent.isOutλ))
-            const minWeight = hideable[0].minWeight * keep                   // the pass's threshold (W / magic)
+            const minWeight = hideable[0].minWeight * keep                   // the pass's threshold (1 / magic)
             const first = Math.min(...hideable.map(n => n.eff / minWeight))   // the nearest node over it
             const before = new Set(c.unculledNodes)
             ht.state.magic /= first * 1.05
@@ -257,6 +257,31 @@ test('filter.nodes.count.keep: a shown node stays when the threshold rises by le
     expect(without.gone, info).toBeGreaterThan(0)
     expect(with15.hideable, info).toBeGreaterThan(5)
     expect(with15.gone, info).toBe(0)
+    expectNoErrors(errors)
+})
+
+// The weight threshold is 1 / magic, whatever the start node (2026-12-14, the user: "W
+// entfernen"; until then the start node's weight over magic). (A new tree starts with magic =
+// 20 / the root's static culling weight, precalc.cullBase, state/model-state.ts startMagic:
+// the start zoom and the zoom bounds are measured with it, as before at the root; the scene
+// snapshots with the filter on check that they stayed: without it the start λ of a
+// generated tree was .377 instead of .45.)
+test('the weight threshold is 1 / magic at the root and deep down', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count: { visibleNodes: { min: 200, max: 300 } } } })}`)
+    await waitForStable(page)
+    const threshold = () => page.evaluate(() => {
+        const ht = harness.ht, c = ht.unitdisk.cache
+        const n = c.unculledNodes.find(n => n !== c.startNode && n.isOutλ && n.minWeight > 0)
+        return { minWeight: n.minWeight, inverse: 1 / ht.state.magic, root: ht.data.precalc.cullBase }
+    })
+    const atRoot = await threshold()
+    expect(atRoot.root).toBeGreaterThan(1)                      // W / magic would differ
+    expect(atRoot.minWeight).toBeCloseTo(atRoot.inverse, 12)
+    await page.evaluate(async () => { const n = harness.ht.data.descendants().find(n => n.depth === 4); await harness.ht.api.gotoNode(n) })
+    await waitForStable(page)
+    const deep = await threshold()
+    expect(deep.minWeight).toBeCloseTo(deep.inverse, 12)
     expectNoErrors(errors)
 })
 

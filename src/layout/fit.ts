@@ -3,7 +3,7 @@
 
 import { N }                   from '../data/n'
 import { HypertreeArgs, startTypes } from '../config/schema'
-import { HypertreeState, MAGIC_START } from '../state/model-state'
+import { HypertreeState, startMagic } from '../state/model-state'
 import { IUnitDisk }           from '../view/unitdisk'
 import { sigmoid }             from '../geometry/hyperbolic-math'
 import { cacheUpdate, settleMagic } from '../filter/culling'
@@ -71,7 +71,7 @@ export function applyλBounds(ht:FitHost) : void {
     // loaded: the bounds then depend on the configuration and the tree only, not on how
     // the filter adapted since (a live change gives the bounds of a fresh tree)
     const magic = ht.state.magic
-    ht.state.magic = MAGIC_START
+    ht.state.magic = startMagic(ht.data)
     // a tree that never reaches minFill (small, or bounded by zoom.max) must fill
     // minFill of its largest reach instead: before, its lower bound became the upper one
     // and the zoom was frozen (lo = hi)

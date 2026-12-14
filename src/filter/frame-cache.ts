@@ -34,7 +34,7 @@ export class TransformationCache
     // which the next visible node is hidden, the next hidden one shows (null: none)
     nextHideAt?:    number | null
     nextShowAt?:    number | null
-    hideAts?:       number[]                 // the thresholds W / w of the visible nodes magic can hide (culling.ts jumpDown)
+    hideAts?:       number[]                 // the thresholds 1 / w of the visible nodes magic can hide (culling.ts jumpDown)
     // of the visible nodes those drawn whatever their weight (in the focus circle or a
     // child of a node in it); adjustMagic counts only the others against visibleNodes
     focusCount?:    number

@@ -41,13 +41,14 @@ const FOCUS_FLOOR = .25
 // keeps λ.
 //
 // Where a step can change something is known from the last selection. A node is hidden
-// when its weight <= W / magic (W: the weight of its branch point on the path to the
-// center, highway[0]), outside the focus circle, its parent too; so at magic <= W / w:
-//   - nextHideAt: the largest W / w of the visible nodes a smaller magic would hide
+// when its weight <= 1 / magic, outside the focus circle, its parent too; so at
+// magic <= 1 / w (until 2026-12-14 W / magic, W the start node's weight, step S5 of
+// FILTER-STEPS.md: the controller jumps to these values, their scale does not matter):
+//   - nextHideAt: the largest 1 / w of the visible nodes a smaller magic would hide
 //     (the first to go). None: every visible node is in the focus circle (a flat
 //     tree zoomed out, e.g. Coleoptera: 7669 nodes in the focus): no step down helps.
 //     magic used to sink toward 0 then; moved away from the center, nothing was drawn.
-//   - nextShowAt: the smallest W / w of the nodes hidden by their weight only. None:
+//   - nextShowAt: the smallest 1 / w of the nodes hidden by their weight only. None:
 //     every node that can be visible is (a small tree, the culling.radius).
 // A step jumps to the magic where that node changes when a plain step would change
 // nothing: many nodes share a weight (all leaves 1), and zoomed fully in magic grew so
@@ -125,7 +126,7 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
 // pinch has about 25. Every one of these frames draws all of them.
 //
 // The last selection knows the threshold of every visible node magic can hide: it stays
-// visible while magic > W / w (hideAts, collectNodesByWeight). Keeping k of them is a
+// visible while magic > 1 / w (hideAts, collectNodesByWeight). Keeping k of them is a
 // magic between the k-th and the (k+1)-th smallest threshold; with the same geometry the
 // next selection shows exactly those k. While the view moves, one frame late (a pinch
 // changes λ by about 4 % per frame). Tried on Aves, Mammalia and Insecta (magic × 30:
@@ -336,7 +337,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     cache.images =        []
     cache.cellsOf =       undefined          // (the cells: of the diagram this pass may compute, cacheUpdate)
 
-    // for adjustMagic: where the next node is hidden / shows (W / w, see adjustMagic)
+    // for adjustMagic: where the next node is hidden / shows (1 / w, see adjustMagic)
     let nextHideAt:number|null = null, nextShowAt:number|null = null
     // the thresholds of all visible nodes magic can hide (adjustMagic's jump, jumpDown)
     const hideAts:number[] = []
@@ -369,11 +370,12 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const eff = td ? (n:N, ds:number)=> base(n) * td(ds) : (n:N, _ds:number)=> base(n)
     cache.eff = eff
     const count = model.filter.nodes.count
-    // the threshold's reference W: the start node's weight (its ρ is 1, it is on the path)
-    // without its position (the reference must not move with the start node); the
-    // threshold is W / magic (adjustMagic). (No start node: no tree yet)
+    // the start node's ρ is 1 (it is on the path). (Until 2026-12-14 its weight without its
+    // position was the threshold's reference W, the threshold W / magic: magic was relative
+    // to the start node's weight; the controller jumps to the thresholds of the nodes, it
+    // does not need that, and without the filters branchWeight and importance W was 1
+    // anyway. The user: "W entfernen", step S5 of FILTER-STEPS.md.)
     if (startNode) (<any>startNode).relatedness = 1
-    const W = startNode ? base(startNode) : 1
 
     // The walk's pre-test (2026-12-02): a child of a node outside the focus circle that its
     // weight hides is drawn only when it lies inside the focus circle itself. How near to
@@ -401,12 +403,12 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
     const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
     // the threshold of the weight (no count: no culling by weight), the same for every node of the pass
-    const minWeight = count === null ? 0 : W / ht.state.magic
+    const minWeight = count === null ? 0 : 1 / ht.state.magic
     // filter.nodes.count.keep: a node shown in the last frame hides only under threshold / keep
     // (its weight counts that much heavier against the threshold while it is shown), so the
     // nodes at the threshold do not come and go with every move of the threshold (a magic
-    // step, another start node: W). The controller sees the same rule: the magic at which a
-    // shown node hides (hideAts) is W / (eff × keep). 1: none (the rule until 2026-12-13)
+    // step). The controller sees the same rule: the magic at which a shown node hides
+    // (hideAts) is 1 / (eff × keep). 1: none (the rule until 2026-12-13)
     // (The test is written out where it runs, abortfilter and accept, and the sweep reads the
     // node's threshold n.minWeight: a closure called per visited node cost 0.8–1.3 ms per
     // phone frame in the profile of 2026-12-13.)
@@ -446,7 +448,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                         n.hasOutChildren = false
                         p.hasOutChildren = true
                         if (!out99 && n.eff > 0) {       // hidden by its weight: where it shows
-                            const at = W / n.eff
+                            const at = 1 / n.eff
                             if (nextShowAt === null || at < nextShowAt) nextShowAt = at
                         }
                         return false
@@ -459,7 +461,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         n.eff = eff(n, dsAt(n.cache))                      // the culling's weight: the filters' product
         processNode(ud, cache, n, focusR, mw, n.eff, R99)
         if (n !== startNode && !n.isOut99 && n.eff > 0 && n.isOut && n.isOutWeight) {   // hidden by its weight
-            const at = W / n.eff
+            const at = 1 / n.eff
             if (nextShowAt === null || at < nextShowAt) nextShowAt = at
         }
         // the start node (nearest visible node on the path to the center) always: an
@@ -478,7 +480,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         if (n.isOut) return                                  // (the start node of an empty selection)
         if (!n.isOutλ || (n.parent && !n.parent.isOutλ)) focusCount++            // drawn whatever its weight
         else if (n !== startNode && !n.isOut99 && n.eff > 0) {                    // visible, hideable
-            const at = W / (n.eff * held)
+            const at = 1 / (n.eff * held)
             if (nextHideAt === null || at > nextHideAt) nextHideAt = at
             hideAts.push(at)
         }
@@ -511,7 +513,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // sibling it hid had been transformed for nothing, a quarter more nodes per frame on
     // the Tree of Life.) The order of unculledNodes stays the walk's: a parent before its
     // children, siblings in the order of the children.
-    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, W, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
+    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
     const pool:N[][] = []                    // the children that passed, one list per depth of the recursion
     let level = 0
     const visit = (n:N)=> {
@@ -562,11 +564,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 // Returns the decision for one parent (null: no angle culling): called by the walk with the
 // children of p that the weight and the position keep, in the order of p.children, before
 // any of their subtrees is walked; it sets isOut on the ones the angle hides (and
-// p.hasOutChildren). W: the start node's weight (the threshold's reference); a node's threshold
+// p.hasOutChildren). A node's threshold
 // of this pass is n.minWeight (the weight filter's, lower for a node shown in the last frame:
 // filter.nodes.count.keep; abortfilter wrote it for every sibling here), showAt takes the
 // magic at which a loser the threshold hid would show (as the walk's nextShowAt).
-function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:number, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
+function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
     const angle = ud.args.model.filter.weights.angle, opt = angle.minAngle
     cache.angleCulled = 0
     if (!opt || (typeof opt === 'number' && opt <= 0)) return null
@@ -637,7 +639,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
         const n = s.n
         if (gap < s.gap) { s.gap = gap; n.eff = s.e * factor(gap * 180 / Math.PI, deg) }
         if (n.eff > n.minWeight) return false
-        if (n.eff > 0) showAt(W / n.eff)
+        if (n.eff > 0) showAt(1 / n.eff)
         n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++
         return true
     }
@@ -985,8 +987,8 @@ function pathToLastVisible(ud:IUnitDisk, cache:TransformationCache) : N[] {
     const path = []
     for (let n = start; n && n.cachep.r < R; n = n.parent) path.push(n)
     if (!path.length) path.push(start)
-    // Hysteresis for the top of the path (the start node, whose weight W the threshold is
-    // measured by): an ancestor near the radius becomes the top only well inside it (as far
+    // Hysteresis for the top of the path (the start node; until 2026-12-14 its weight W was
+    // the threshold's reference, the reason for this rule): an ancestor near the radius becomes the top only well inside it (as far
     // inside R as the rim lies outside), and the last pass's start node stays the top while
     // within R. Until 2026-12-13 the top flipped between a node and its parent at r ≈ R on
     // every other frame of a pan (Eukaryota, Holozoa ↔ Opisthokonta), W jumped 3 % with it

@@ -14,7 +14,7 @@ import { rootLayout }          from '../layout/layouts'
 import { createLayout }        from '../layout/layout-types'
 import { applyλBounds, findInitλ } from '../layout/fit'
 import { measureLabels }       from '../layers/label-measure'
-import { MAGIC_START }         from '../state/model-state'
+import { MAGIC_START, startMagic } from '../state/model-state'
 import type { Hypertree, NamedOverlay } from '../hypertree'
 
 let globelhtid = 0
@@ -221,6 +221,8 @@ function initTreeSteps(ht:Hypertree, times:()=> number[]) : Step[] {
             t3 = performance.now()
             ht.layout = createLayout(ht.args.layout)
             computeWeights(ht.data, ht.args, ht.layout)
+            // the filter's start, relative to the root's weight (the start zoom is found with it)
+            ht.state.magic = startMagic(ht.data)
         }],
         ['nodes', ()=> {
             ht.data.each(n=> n.precalc.clickable = true)

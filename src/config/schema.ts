@@ -410,8 +410,7 @@ export interface NodeFilters {
     // the view, 0 at the rim; the value the labels' filter centerDistance reads, set per
     // frame): a node weighs less the nearer the rim it is drawn, so the count filter spends
     // its nodes in the middle of the view instead of on heavy groups at the rim. The filter
-    // must not grow toward the rim (the walk's pre-test relies on it). The threshold's
-    // reference, the start node's weight, is taken without it. default null: off
+    // must not grow toward the rim (the walk's pre-test relies on it). default null: off
     centerDistance: ScaledFilter | null
 }
 

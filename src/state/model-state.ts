@@ -43,6 +43,19 @@ export const CAPTION_HEIGHT_START = .04
 /** The weight filter's factor at the start of a tree (resetData; the zoom bounds are measured with it, layout/fit.ts). */
 export const MAGIC_START = 20
 
+/**
+ * magic at the start of a tree: the threshold 1 / magic is the root's static culling weight
+ * (precalc.cullBase: the terms branchWeight and importance) over MAGIC_START. The start zoom
+ * and the zoom bounds are measured with it (layout/fit.ts), so they depend on the tree and
+ * the configuration only. (Until 2026-12-14 the threshold was W / magic every frame, W the
+ * start node's weight, and the start was MAGIC_START itself: the same threshold at the
+ * root. Without W magic is on the scale of the weights.)
+ */
+export function startMagic(root:{ precalc:{ cullBase:number } } | undefined) : number {
+    const w = root ? root.precalc.cullBase : 1
+    return w > 0 ? MAGIC_START / w : MAGIC_START
+}
+
 export function createState() : HypertreeState {
     return {
         transformation: new HyperbolicTransformation({
