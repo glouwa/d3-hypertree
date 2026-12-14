@@ -213,12 +213,12 @@ test('click with clickAction select selects the node under the pointer', async (
 })
 
 test('indicator circles: the image of |z| = r goes through the images of its points', async ({ page }) => {
-    const layers = S.layers({ 'focus-r': { hidden: false } })
+    const layers = S.layers({ 'culling-r': { hidden: false } })
     await openTree(page, `gen=nTree&depth=5&childs=3&size=1200x600&${geometry}&${layers}`)
     await waitForStable(page)
     const worst = await page.evaluate(() => {
-        const ht = harness.ht, r = ht.unitdisk.cache.focusR, g = hytMath.infinityOf(ht.args.layout.rootWedge)
-        const t = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector('[id="focus-r"] circle').getAttribute('transform'))
+        const ht = harness.ht, r = ht.args.filter.nodes.radius, g = hytMath.infinityOf(ht.args.layout.rootWedge)
+        const t = /translate\((\S+) (\S+)\) scale\((\S+)\)/.exec(document.querySelector('[id="culling-r"] circle').getAttribute('transform'))
         const [cx, cy, rad] = t.slice(1).map(Number)
         let e = 0
         for (let a = 0; a < 2 * Math.PI; a += .3) {

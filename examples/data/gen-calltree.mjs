@@ -60,7 +60,7 @@ const collectNodesByWeight = () => c('collectNodesByWeight', CU,
     c('visit · per kept node, recursively', CU,
         c('accept', CU, c('acceptInto', CU)),
         c('abortfilter · per child', CU,
-            c('the pre-test · parent outside the focus circle', CU,
+            c('the pre-test · a child the count may hide', CU,
                 c('Layout.linkRadius · a layout that knows it', 'layout/layout-types.ts'),
                 c('layoutNode · else', CU),
                 c('setRelatedness · relatedness', CU)),
@@ -101,7 +101,7 @@ const labelsData = () => c('chooseLabels', LB,
     c('labelRanking', LB),
     c('ranked · a quota needs the order', LB, c('labelScorer', LB)))
 const STYLE_LAYERS = ['cells', 'path-arcs', 'link-arcs', 'stem-arc', 'nodes', 'symbols', 'highlight-marker', 'emojis', 'labels']
-const ALL_LAYERS = ['background', 'cells', 'culling-r', 'mouse-r', 'focus-r', 'λ', '(0,0)', 'center-node', 'path-arcs', 'link-arcs',
+const ALL_LAYERS = ['background', 'cells', 'culling-r', 'mouse-r', 'λ', '(0,0)', 'center-node', 'path-arcs', 'link-arcs',
     'stem-arc', 'nodes', 'symbols', 'highlight-marker', 'images', 'emoji-backgrounds', 'emojis', 'labels', 'interaction', 'traces']
 const layerUpdate = (name, reason, moving) => {
     const hide = moving && ['cells', 'labels', 'center-node', 'highlight-marker'].includes(name) ? ' · hidden while moving (hideOnDrag)' : ''

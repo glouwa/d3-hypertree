@@ -15,9 +15,6 @@ import { doLabelStuff }             from './labels'
 // weightFilter.rangeCullingWeight, default 4..500, stopped it early).
 const MAGIC_MIN = 1e-12
 const MAGIC_MAX = 1e12
-// the share of visibleNodes kept for the nodes magic decides on, however many the focus
-// circle holds (adjustMagic)
-const FOCUS_FLOOR = .25
 
 // One step of magic per update (× or ÷ alpha) toward visibleNodes.
 //
@@ -41,12 +38,13 @@ const FOCUS_FLOOR = .25
 // keeps λ.
 //
 // Where a step can change something is known from the last selection. A node is hidden
-// when its weight <= 1 / magic, outside the focus circle, its parent too; so at
+// when its weight <= 1 / magic; so at
 // magic <= 1 / w (until 2026-12-14 W / magic, W the start node's weight, step S5 of
 // FILTER-STEPS.md: the controller jumps to these values, their scale does not matter):
 //   - nextHideAt: the largest 1 / w of the visible nodes a smaller magic would hide
-//     (the first to go). None: every visible node is in the focus circle (a flat
-//     tree zoomed out, e.g. Coleoptera: 7669 nodes in the focus): no step down helps.
+//     (the first to go). None: nothing visible can be hidden (only the start node; until
+//     2026-12-14 also every node in the focus circle, a flat tree zoomed out, e.g.
+//     Coleoptera: 7669 nodes in the focus): no step down helps.
 //     magic used to sink toward 0 then; moved away from the center, nothing was drawn.
 //   - nextShowAt: the smallest 1 / w of the nodes hidden by their weight only. None:
 //     every node that can be visible is (a small tree, the culling.radius).
@@ -66,19 +64,15 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
     // magic is state (ht.state.magic); its learned limits per filter configuration
     const st = ud.view.hypertree.state
 
-    // Only the nodes magic decides on count against visibleNodes. The nodes in the focus
-    // circle and their children are drawn whatever their weight (cache.focusCount); a
-    // fan in the focus (zoomed out on a flat tree: Coleoptera, 780 of 808 nodes) filled
-    // the range alone, magic kept everything else hidden (W / magic 58755 of 226332), and
-    // dragging the fan out of the focus left 65 nodes, sometimes almost none, until magic
-    // had climbed back over many frames. Now the nodes magic decides on keep at least
-    // FOCUS_FLOOR of the range, beside the focus.
-    const focus = Math.min(cache.focusCount || 0, cache.unculledNodes.length)
-    const n = cache.unculledNodes.length - focus
+    // Every visible node counts against visibleNodes. (Until 2026-12-14 the nodes in the
+    // focus circle, filter.nodes.focus, were drawn whatever their weight and not counted,
+    // with at least a quarter of the range left for the others: a fan in the focus filled
+    // the view beyond max, the Fungi start 3648 nodes of 1100 … 1500. The user removed the
+    // focus circle; a center distance filter that weighs the middle does its work within
+    // the count. Step T3 of FILTER-STEPS.md.)
+    const n = cache.unculledNodes.length
     const λ = ud.args.transformation.state.λ
-    const full = filter.visibleNodes
-    const range = { min: Math.max(full.min - focus, full.min * FOCUS_FLOOR),
-                    max: Math.max(full.max - focus, full.max * FOCUS_FLOOR) }
+    const range = filter.visibleNodes
     const alpha = filter.alpha
     const fresh = ()=> ({ up: MAGIC_MAX, last: 0, stoppedAt: 0 })
     let b = magicLimits.get(filter)
@@ -137,7 +131,7 @@ function adjustMagic(ud:IUnitDisk, cache:TransformationCache) {
 const JUMP_ABOVE = 1.1             // the jump when the count is above visibleNodes.max by more than this
 function jumpDown(hideAts:number[], n:number, target:number, alpha:number) : number {
     const a = Float64Array.from(hideAts).sort()
-    // the visible nodes outside the focus that magic cannot hide (the start node, ...)
+    // the visible nodes magic cannot hide (the start node, the culling radius ...)
     const k = Math.round(target - (n - a.length))
     if (k <= 0) return a[0] / Math.sqrt(alpha)                  // even all of them: below the smallest
     if (k >= a.length) return Infinity                          // (no jump: the steps)
@@ -312,12 +306,6 @@ function acceptInto(cache:TransformationCache, n:N) {
 
 function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 {
-    const normλ =     ud.args.transformation.state.λ
-    // (filter.nodes.focus null: no focus circle, radius 0: no node lies in it; until 2026-12-05
-    // the documented null threw here)
-    const focus =     ud.args.model.filter.nodes.focus
-    cache.focusR = focus ? Math.min(normλ * focus.extension, focus.maxRadius) : 0
-
     adjustMagic(ud, cache)
     const lastVisible = cache.unculledNodes            // (filter.relatedness: the reference 'middle')
 
@@ -341,9 +329,6 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     let nextHideAt:number|null = null, nextShowAt:number|null = null
     // the thresholds of all visible nodes magic can hide (adjustMagic's jump, jumpDown)
     const hideAts:number[] = []
-    // the visible nodes drawn whatever their weight: in the focus circle, or a child of
-    // a node in it (for adjustMagic)
-    let focusCount = 0
 
     // filter.weights.relatedness: measured from the center node (the last of the path, the
     // start node) or the common ancestor of the middle (referenceNode)
@@ -377,12 +362,12 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // anyway. The user: "W entfernen", step S5 of FILTER-STEPS.md.)
     if (startNode) (<any>startNode).relatedness = 1
 
-    // The walk's pre-test (2026-12-02): a child of a node outside the focus circle that its
-    // weight hides is drawn only when it lies inside the focus circle itself. How near to
-    // the center it can be is bounded by its parent's distance and the link's hyperbolic
-    // length (the Möbius map keeps lengths: n.dh, n.layout.dist): r >= tanh((dh − dist) / 2).
-    // When even that is beyond the focus circle and beyond boostRadius (ρ no longer depends
-    // on the position there), not nearer than the center node found so far, and the
+    // The walk's pre-test (2026-12-02): how near to the center a child can be is bounded by
+    // its parent's distance and the link's hyperbolic length (the Möbius map keeps lengths:
+    // n.dh, n.layout.dist): r >= tanh((dh − dist) / 2). Its weight there is the most it can
+    // have (the center distance filter does not grow toward the rim). When even that weight
+    // is under the threshold, the bound is beyond boostRadius (ρ no longer depends on the
+    // position there), not nearer than the center node found so far, and the
     // culling radius is decided as well (the far side of the bound inside it, or the near
     // side beyond), the node is out by its weight without its transformation: the same
     // decision the full test takes, within EPS of the disk. The fringe of a fan (every
@@ -396,9 +381,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // can tell (Layout.linkRadius, Bergé): a dropped node is not placed at all, which counts
     // whenever λ changes (wheel, pinch, the start animation: every looked-at node was
     // placed anew, most of them only to be dropped).
+    // (Until 2026-12-14 only for a child of a node outside the focus circle, filter.nodes.focus,
+    // and with the bound beyond it: inside it everything was drawn. Step T3 of FILTER-STEPS.md.)
     const EPS = 1e-9, RIM = 1 - 1e-12
     const R99 = model.filter.nodes.radius
-    const rSkip = Math.min(Math.max(cache.focusR, rel && rel.boostRadius ? rel.boostRadius : 0) + EPS, RIM)
+    const rSkip = Math.min((rel && rel.boostRadius ? rel.boostRadius : 0) + EPS, RIM)
     const rOut99 = Math.min(R99 + EPS, RIM), rIn99 = Math.min(Math.max(R99 - EPS, 0), RIM)
     const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
     const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
@@ -413,7 +400,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // node's threshold n.minWeight: a closure called per visited node cost 0.8–1.3 ms per
     // phone frame in the profile of 2026-12-13.)
     const keepW = count === null ? 1 : count.keep, lastShown = cache.frameNo - 1
-    const focusR = cache.focusR, frameNo = cache.frameNo
+    const frameNo = cache.frameNo
     let visited = 0, skipped = 0
     // the pre-test's position for the center distance term: the near side of the bound
     // (the term does not grow toward the rim, so the weight there is at least the node's)
@@ -427,7 +414,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         const p = n.parent
         let relDone = false
         // (p was transformed in this pass: the walk tests the children of a node it kept)
-        if (count !== null && n !== startNode && p && p.isOutλ) {
+        if (count !== null && n !== startNode && p) {
             let t:number | undefined
             if (knowsLinkRadius) t = layout.linkRadius(n, λ)
             else { layoutNode(ht, n, λ); t = (<any>n.layout).t }
@@ -444,7 +431,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                     if (n.eff <= mw) {
                         skipped++
                         n.seen = frameNo
-                        n.isOutλ = true; n.isOutWeight = true; n.isOut = true; n.isOut99 = out99
+                        n.isOutWeight = true; n.isOut = true; n.isOut99 = out99
                         n.hasOutChildren = false
                         p.hasOutChildren = true
                         if (!out99 && n.eff > 0) {       // hidden by its weight: where it shows
@@ -459,7 +446,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         processNodeTransformation(ud, cache, n)
         if (rel && !relDone) setRelatedness(rel, n, relUps)
         n.eff = eff(n, dsAt(n.cache))                      // the culling's weight: the filters' product
-        processNode(ud, cache, n, focusR, mw, n.eff, R99)
+        processNode(ud, cache, n, mw, n.eff, R99)
         if (n !== startNode && !n.isOut99 && n.eff > 0 && n.isOut && n.isOutWeight) {   // hidden by its weight
             const at = 1 / n.eff
             if (nextShowAt === null || at < nextShowAt) nextShowAt = at
@@ -478,8 +465,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         cache.unculledNodes.push(n)
         acceptInto(cache, n)
         if (n.isOut) return                                  // (the start node of an empty selection)
-        if (!n.isOutλ || (n.parent && !n.parent.isOutλ)) focusCount++            // drawn whatever its weight
-        else if (n !== startNode && !n.isOut99 && n.eff > 0) {                    // visible, hideable
+        if (n !== startNode && !n.isOut99 && n.eff > 0) {                         // visible, hideable
             const at = 1 / (n.eff * held)
             if (nextHideAt === null || at > nextHideAt) nextHideAt = at
             hideAts.push(at)
@@ -497,7 +483,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         root.relUp = root.relDown = undefined; root.relatedness = 1      // an ancestor of every node
         processNodeTransformation(ud, cache, ud.args.data)
         root.eff = eff(root, dsAt(root.cache))
-        processNode(ud, cache, ud.args.data, cache.focusR, 0, root.eff)
+        processNode(ud, cache, ud.args.data, 0, root.eff)
         // root ist nicht in uncullednodes! (gut) Its emoji is drawn anyway; when it is the
         // start node, the walk below lists it (once: twice in the emoji layer's data, its
         // element was recreated every frame)
@@ -533,7 +519,6 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     cache.nextHideAt = nextHideAt
     cache.nextShowAt = nextShowAt
     cache.hideAts = hideAts
-    cache.focusCount = focusCount
     cache.visited = visited
     cache.skipped = skipped
 
@@ -573,14 +558,14 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     cache.angleCulled = 0
     if (!opt || (typeof opt === 'number' && opt <= 0)) return null
     const angleOf = typeof opt === 'function' ? opt : ()=> opt
-    // always stays: the start node, the center path, and (as with the weight filter: inside
-    // the focus circle nothing is hidden) a node in the focus circle or a child of one
-    // (2026-12-05, the user; until then the angle hid inside the focus circle too).
+    // always stays: the start node and the center path. (From 2026-12-05 to 2026-12-14 also a
+    // node in the focus circle or a child of one, filter.nodes.focus; the circle is removed,
+    // step T3 of FILTER-STEPS.md.)
     // The center path is the last frame's (n.onCenterPath: this frame's center node is known
     // only after the walk; markCenterPath). A node that becomes the nearest one in this
     // frame and loses to a sibling here is the center node all the same (processNode), its
     // path is marked after the walk, and the next frame keeps it: one frame late.
-    const keeps = (n:N)=> n.onCenterPath || n === start || !n.isOutλ || (n.parent && !n.parent.isOutλ)
+    const keeps = (n:N)=> n.onCenterPath || n === start
     // filter.weights.angle.keep: a sibling the angle culling kept in the last frame (n.shownAt)
     // counts this much heavier against a newcomer, so the ones shown stay and a newcomer only
     // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
@@ -775,7 +760,7 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
             (<any>n).relatedness = 1                                     // drawn anyway (a selected path)
             processNodeTransformation(ud, cache, n)
             n.eff = cache.eff ? cache.eff(n, ud.args.transformation.transformDist(n.cache)) : 1
-            processNode(ud, cache, n, cache.focusR, 0, n.eff)
+            processNode(ud, cache, n, 0, n.eff)
             n.pathSeen = cache.frameNo
             acceptInto(cache, n)
         })
@@ -786,8 +771,8 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
 /**
  * Settles the weight filter's magic (ht.state.magic) before the first frame.
  *
- * magic decides how much smaller than the focus a node's culling weight may be
- * before the node is hidden (minWeight = weight at the focus / magic): a larger
+ * magic decides how small a node's culling weight may be before the node is hidden
+ * (minWeight = 1 / magic): a larger
  * magic shows more nodes. adjustMagic changes it by one step (× or ÷ alpha) per
  * update until the number of visible nodes lies within visibleNodes. Done frame by
  * frame, the visible set kept changing for many frames after loading.
@@ -1072,9 +1057,8 @@ function processNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
 // transformStrCacheZ, scaleStrText; two were read by no one, the others only by the svg
 // node and symbol layers, which build them themselves now)
 // R99: filter.nodes.radius (the walk hands it in, read once per pass)
-function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWeight, eff = 1, R99:number = ud.args.model.filter.nodes.radius) {
+function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, minWeight, eff = 1, R99:number = ud.args.model.filter.nodes.radius) {
     n.seen =                       cache.frameNo
-    n.isOutλ =                     n.cachep.r >= focusR
     n.isOut99 =                    n.cachep.r >= R99
     n.isOutWeight =                eff <= minWeight                  // the culling's weight (the filters' product) under the threshold
     n.distScale =                  ud.args.transformation.transformDist(n.cache)
@@ -1083,7 +1067,8 @@ function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, focusR, minWe
     // distance in the disk alone: label-geometry.ts rimScale)
     n.diskDistScale =              n.distScale
     n.dampedDiskDistScale =        n.dampedDistScale
-    n.isOut =                     !(!(n.isOut99 || n.isOutWeight) || !n.isOutλ || (n.parent && !n.parent.isOutλ))
+    // (until 2026-12-14 not inside the focus circle, nor a child of a node in it: n.isOutλ)
+    n.isOut =                      n.isOut99 || n.isOutWeight
 
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
     n.hasOutChildren = false

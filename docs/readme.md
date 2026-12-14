@@ -396,7 +396,7 @@ animating, for the frame rate).
 | `labels` | ✓ | a label for each node that gets one (`filter.labels`); its option `type`: `labels-fixed` beside the node (default), `labels-force` kept apart by a force layout, `labels-placed` placed without overlap |
 | `highlight-marker` | | a marker on the highlighted node |
 | `λ`, `(0,0)` | ✓ | the zoom circle and the center point |
-| `culling-r`, `mouse-r`, `focus-r`, `center-node` | | indicators of the filter and the view, for development |
+| `culling-r`, `mouse-r`, `center-node` | | indicators of the filter and the view, for development |
 | `traces` | | the touches as polylines |
 
 A layer that is off by default is switched on with `hidden: false`. Which nodes get a

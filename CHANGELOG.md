@@ -16,7 +16,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 - `filter.nodes.filters.centerDistance`: a filter of the culling on the node's distance from
   the center of the view (`distScale`, 1 in the center, 0 at the rim), so nodes near the rim
-  weigh less and the count filter spends its nodes in the middle. Default `null`: as before.
+  weigh less and the count filter spends its nodes in the middle. Default: the middle of the
+  view weighs up to 100 times more (rising from r .35 of the disk to its center), so the
+  neighborhood of what you look at is complete, within the count.
 - `filter.weights.angle.factor`: with `minAngle`, the lighter of two siblings within the angle
   keeps a part of its weight (a function of the gap in degrees and the angle) instead of
   going; the weight filter's threshold decides whether it is drawn. Default
@@ -115,7 +117,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 ### Changed
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
-  `count`, `filters`, `focus`); the focus circle `filter.focus` is `filter.nodes.focus`; the
+  `count`, `filters`); the
   angle culling's options are `filter.weights.angle` (`minAngle`, `keep`, `loser`).
 - The culling's terms are **filters** (`filter.nodes.filters`), shaped like the label
   filters: each is `null` (off) or `{ weight, scale? }`: the value to the power of `weight`,
@@ -166,7 +168,6 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - `filter.nodes.count` (was `weightFilter`) holds only the count controller
   (`visibleNodes`, `alpha`); `null` switches the culling by weight off while the weights
   stay (the labels, the angle culling and the link widths keep them).
-- `filter.nodes.focus: null` switches the focus circle off.
 - `precalc.visWeight` is gone (it was a second copy of `layoutWeight`; the scale input too).
 - Faster frames, mostly in the filter and when zooming (about half the script time per frame on a large
   tree). What you may notice:
@@ -222,7 +223,6 @@ to one, and one word per thing:
   it.
 - With the WebGL renderer, the hover and selection paths are clipped to the disk like the
   links.
-- `filter.nodes.focus: null` no longer throws.
 - `filter.weights.angle.minAngle`: two siblings closer than the angle both stayed when their
   links pointed to the left of the view; they compete like all others now.
 - `layout.rootWedge.angle` of the whole circle (2π) put every node on one line; the tree
@@ -230,6 +230,9 @@ to one, and one word per thing:
 
 ### Removed
 
+- The focus circle (`filter.focus`, inside which nothing was hidden) and its indicator layer
+  `focus-r`: its nodes were drawn beyond `visibleNodes` (a fan near the center filled the
+  view); the default `filter.nodes.filters.centerDistance` weighs the middle instead.
 - `filter.culling.angleWeightRatio` and `angleRatioAbove` (two siblings within the angle
   whose weights were within a ratio both stayed): on real pages they changed a few per cent
   of the nodes; `filter.weights.angle.factor` covers the case.
@@ -237,4 +240,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-11
+Created 2026-12-04 · Last edit 2026-12-14

@@ -71,7 +71,6 @@ export interface NodeTransformation {
     seen?:                number,    // the filter pass that processed the node last (cache.frameNo)
     pathSeen?:            number,    // the pass that added the node for a selected path (culling.ts addPathToUnculled)
     minWeight?:           number,    // the weight below which the filter hides the node this frame
-    isOutλ?:              boolean,   // outside the focus circle
     isOut99?:             boolean,   // outside the culling radius
     isOutWeight?:         boolean,   // hidden by its weight
     isOut?:               boolean,   // not drawn (culling.ts processNode)
@@ -141,7 +140,6 @@ export function initNodeFields(n:any) {
     n.seen = 0
     n.pathSeen = 0
     n.minWeight = 0
-    n.isOutλ = false
     n.isOut99 = false
     n.isOutWeight = false
     n.isOut = false

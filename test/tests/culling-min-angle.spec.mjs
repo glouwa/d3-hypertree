@@ -5,22 +5,23 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // parent: the geodesics, curvature 1; their direction at p is arg((c − p) / (1 − p̄ c))) are
 // drawn once, the lighter one hidden with its subtree; its
 // parent has hidden children; the nodes on the way to the center node stay.
-// (no focus circle: inside it the angle hides nothing, so the angle's own rules show; the
+// (without the center distance filter, the default's strong middle, so the weights are the
+// branch weights; until 2026-12-14 without the focus circle, which the angle never hid in; the
 // first test with angle.factor () => 0, which hides every loser whatever its weight, so the
 // sweep's geometry shows without the count filter. Since 2026-12-14 the loser can not be
 // null: the default (gap / min)² keeps a part of its weight.)
-const FOCUS = { extension: 0, maxRadius: 0 }
-const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ nodes: { count: null, focus: FOCUS } })}`
+const PLAIN = { centerDistance: null }
+const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ nodes: { count: null, filters: PLAIN } })}`
 
-// the smallest angle between two visible siblings the angle may hide (not exempt: not in
-// the focus circle or a child of a node in it, not on the center path), in degrees; the same
+// the smallest angle between two visible siblings the angle may hide (not exempt: not the
+// start node, not on the center path), in degrees; the same
 // among the inner siblings (both with children); and what minAngle hid
 const stats = page => page.evaluate(() => {
     const c = harness.ht.unitdisk.cache, nodes = c.unculledNodes
     const visible = new Set(nodes)
     let smallest = Infinity, smallestInner = Infinity
     const byParent = new Map()
-    const exempt = n => n.onCenterPath || n === c.startNode || !n.isOutλ || (n.parent && !n.parent.isOutλ)
+    const exempt = n => n.onCenterPath || n === c.startNode
     for (const n of nodes) if (n.parent && visible.has(n.parent) && !exempt(n)) { if (!byParent.has(n.parent)) byParent.set(n.parent, []); byParent.get(n.parent).push(n) }
     for (const [p, list] of byParent) {
         const dir = n => { const px = p.cache.re, py = p.cache.im, cx = n.cache.re, cy = n.cache.im; let v = Math.atan2(cy - py, cx - px) - Math.atan2(-(px * cy - py * cx), 1 - (px * cx + py * cy)); while (v <= -Math.PI) v += 2 * Math.PI; while (v > Math.PI) v -= 2 * Math.PI; return v * 180 / Math.PI }
@@ -45,15 +46,6 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
     await page.evaluate(() => { harness.ht.configure({ filter: { weights: { angle: { minAngle: 3, factor: () => 0 } } } }); harness.ht.drawDetailFrame() })
     await page.waitForTimeout(300)
     const on = await stats(page)
-    // inside the focus circle nothing is hidden: a focus circle over the whole disk, and the
-    // angle hides nothing
-    await page.evaluate(() => { harness.ht.configure({ filter: { nodes: { focus: { extension: 1000, maxRadius: .99 } } } }); harness.ht.drawDetailFrame() })
-    await page.waitForTimeout(300)
-    const focused = await stats(page)
-    expect(focused.culled).toBe(0)
-    expect(focused.visible).toBe(off.visible)              // as with the angle off
-    await page.evaluate(f => { harness.ht.configure({ filter: { nodes: { focus: f } } }); harness.ht.drawDetailFrame() }, FOCUS)
-    await page.waitForTimeout(300)
     // zoomed in on a node: the way to it stays even where its siblings crowd
     await page.evaluate(async () => { const n = harness.ht.data.descendants().filter(n => n.depth === 4)[37]; await harness.ht.api.gotoNode(n) })
     await waitForStable(page)
@@ -138,7 +130,7 @@ test('culling angle: the sweep keeps the heavier branch, whatever the filters ar
         const ht = harness.ht
         ht.drawDetailFrame()
         const c = ht.unitdisk.cache, visible = new Set(c.unculledNodes)
-        const exempt = n => n.onCenterPath || n === c.startNode || !n.isOutλ || (n.parent && !n.parent.isOutλ)
+        const exempt = n => n.onCenterPath || n === c.startNode
         let parents = 0, heaviest = 0
         for (const p of c.unculledNodes) {
             const ch = p.children
@@ -168,7 +160,7 @@ test('culling angle: the sweep keeps the heavier branch, whatever the filters ar
 // (the filter admits leaves one after the other): with the preference the set of shown
 // children changes by additions only, no child is swapped for another in one step; without
 // it (keep 1) the sweep's chain shifts and children are swapped
-const STAR = `gen=star&childs=400&${S.filter({ nodes: { count: { visibleNodes: { min: 60, max: 120 } }, focus: FOCUS }, weights: { angle: { minAngle: 4 } } })}`
+const STAR = `gen=star&childs=400&${S.filter({ nodes: { count: { visibleNodes: { min: 60, max: 120 } }, filters: PLAIN }, weights: { angle: { minAngle: 4 } } })}`
 
 const swapsWhileZooming = async (page, keep) => {
     await page.evaluate(k => { harness.ht.configure({ filter: { weights: { angle: { keep: k } } } }); harness.ht.drawDetailFrame() }, keep)
@@ -269,4 +261,4 @@ test('culling angle.keep with angle.factor: the same frame again shows the same 
 })
 
 // (the tree with the count filter on, for the soft loser above)
-const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ nodes: { count: { visibleNodes: { min: 60, max: 120 } }, focus: FOCUS } })}`
+const FILTERED = `gen=nTree&depth=5&childs=6&${S.filter({ nodes: { count: { visibleNodes: { min: 60, max: 120 } }, filters: PLAIN } })}`

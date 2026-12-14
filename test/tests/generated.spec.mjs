@@ -19,9 +19,13 @@ test.describe('generated trees render', () => {
         const errors = collectErrors(page)
         await openTree(page, 'gen=nTree&depth=5&childs=8&labels=1&icons=1')
 
+        // (every node of one depth lies on one circle and weighs the same: the next depth, 512
+        // nodes, comes at once and would pass visibleNodes.max 500, so the count stays below
+        // min; until 2026-12-14 the focus circle drew it whatever the count)
         const c = await counts(page)
-        expect(c.nodes).toBeGreaterThan(300)
-        expect(c.emojis).toBeGreaterThan(300)
+        expect(c.nodes).toBeGreaterThan(60)
+        expect(c.nodes).toBeLessThanOrEqual(500)
+        expect(c.emojis).toBeGreaterThan(60)
 
         await expect(page).toHaveScreenshot('wide-labels-icons.png')
         expectNoErrors(errors)

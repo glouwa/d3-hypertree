@@ -381,8 +381,7 @@ export interface AngleOptions {
     // weight, precalc.cullingWeight, whatever the filters are) keeps only a part of its culling
     // weight (factor) and is hidden with its subtree where the weight filter's
     // threshold says so (its parent then has hidden children). null: off. The nodes on the way
-    // to the center node always stay, and the nodes in the focus circle (filter.nodes.focus) and
-    // their children, as with the weight filter. A function of the parent decides per parent
+    // to the center node always stay. A function of the parent decides per parent
     // (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
     minAngle:       number | ((parent:N)=> number | null) | null
     // with minAngle: the siblings the angle culling kept in the last frame are placed first,
@@ -410,7 +409,10 @@ export interface NodeFilters {
     // the view, 0 at the rim; the value the labels' filter centerDistance reads, set per
     // frame): a node weighs less the nearer the rim it is drawn, so the count filter spends
     // its nodes in the middle of the view instead of on heavy groups at the rim. The filter
-    // must not grow toward the rim (the walk's pre-test relies on it). default null: off
+    // must not grow toward the rim (the walk's pre-test relies on it). The default weighs the
+    // middle: up to ×100 from r .35 inward (distScale .937 … 1), elsewhere 1, so the
+    // neighborhood of the center shows within the count (until 2026-12-14 the focus circle,
+    // filter.nodes.focus, showed it outside the count). null: off
     centerDistance: ScaledFilter | null
 }
 
@@ -447,17 +449,6 @@ export interface NodesOptions {
         keep:       number
     } | null
     filters:        NodeFilters                      // the weight the threshold compares: the product of the filters that are on
-    // the focus circle (FocusOptions): inside it nothing is hidden by weight or angle. null: none
-    focus:          FocusOptions | null
-}
-
-/**
- * The focus circle: inside it the culling by weight and by angle hides nothing (its radius
- * min(λ × extension, maxRadius)); nodes in it and their children are drawn. null: none.
- */
-export interface FocusOptions {
-    extension:      number
-    maxRadius:      number
 }
 
 /** filter.labels.quotas.*.show: whether a quota's node needs to be drawn to get its label. */
@@ -821,11 +812,7 @@ export const coreDefaults = () : HypertreeArgs => ({
                 branchWeight:   { weight: 1 },
                 importance:     null,
                 relatedness:    null,
-                centerDistance: null,
-            },
-            focus: {
-                extension:      1.6,
-                maxRadius:      .85,
+                centerDistance: { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 100], clamp: true } },
             },
         },
         labels: {

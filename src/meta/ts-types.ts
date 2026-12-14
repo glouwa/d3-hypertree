@@ -37,7 +37,6 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "filter.nodes.filters.relatedness.scale": "ValueScale",
         "filter.nodes.filters.centerDistance": "ScaledFilter | null",
         "filter.nodes.filters.centerDistance.scale": "ValueScale",
-        "filter.nodes.focus": "FocusOptions | null",
         "filter.labels": "LabelChoiceOptions",
         "filter.labels.filters": "LabelFilters",
         "filter.labels.filters.branchWeight": "ScaledFilter | null",

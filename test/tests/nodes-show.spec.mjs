@@ -15,7 +15,7 @@ const drawn = page => page.evaluate(() => {
     return {
         disks: disks.length, visible: visible.length,
         leaves: visible.filter(isLeaf).length,
-        ends: visible.filter(n => isLeaf(n) || !n.parent || (n.hasOutChildren && n.isOutλ)).length,
+        ends: visible.filter(n => isLeaf(n) || !n.parent || n.hasOutChildren).length,
         innerDisks: disks.filter(n => !isLeaf(n)).length,
         lazyDisks: disks.filter(n => n.hasOutChildren).length,
         shallow: visible.filter(n => n.depth < 3).length,

@@ -434,11 +434,7 @@ new hyt.Hypertree(
                     branchWeight:   null | { weight, scale? }   // of precalc.cullingWeight, the branch weight (default { weight: 1 })
                     importance:     null | { weight, scale? }   // of the largest weights.importance in the subtree (default null)
                     relatedness:    null | { weight, scale? }   // of ρ (default null)
-                    centerDistance: null | { weight, scale? }   // of distScale = √(1 − r²), r the node's distance from the center of the disk: nodes near the rim weigh less (default null); must not grow toward the rim
-                }
-                focus: null | {                        // the focus circle: inside min(λ × extension, maxRadius) nothing is hidden by weight or angle; null: none
-                    extension:      number
-                    maxRadius:      number
+                    centerDistance: null | { weight, scale? }   // of distScale = √(1 − r²), r the node's distance from the center of the disk (default: the middle up to ×100, { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 100], clamp: true } }); must not grow toward the rim
                 }
             }
             labels: {                                      // which nodes get a label, for every type of the label layer
@@ -532,7 +528,7 @@ new hyt.Hypertree(
                 },
                 /*
                 'cells',
-                'culling-r', 'mouse-r', 'focus-r', 'λ', 'zerozero-circle',
+                'culling-r', 'mouse-r', 'λ', 'zerozero-circle',
                 'center-node', 'path-arcs', 'stem-arc', 'nodes', 'symbols', 'images', 'emojis',
                 'labels',
                 'traces',

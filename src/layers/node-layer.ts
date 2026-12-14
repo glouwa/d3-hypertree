@@ -49,7 +49,7 @@ const isLeaf = (n:N)=> !n.children || !n.children.length
 const showTests : { [name:string]: (n:N)=> boolean } = {
     all:         ()=> true,
     leaves:      isLeaf,
-    innerleaves: n=> isLeaf(n) || !n.parent || (n.hasOutChildren && n.isOutλ),
+    innerleaves: n=> isLeaf(n) || !n.parent || n.hasOutChildren,
 }
 
 // The node disks.

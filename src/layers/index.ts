@@ -62,7 +62,6 @@ export const defaultLayers = () : LayerSpec[] => [
     // indicator circles of the disk (hidden; the playground shows them)
     { type: 'focus',      name: 'culling-r',  options: { r: (ctx:LayerContext)=> ctx.model.filter.nodes.radius } },
     { type: 'focus',      name: 'mouse-r',    options: { r: (ctx:LayerContext)=> ctx.model.navigation.bounds.pointerRadius } },
-    { type: 'focus',      name: 'focus-r',    options: { r: (ctx:LayerContext)=> ctx.cache.focusR } },
     // the λ circle at the point of the last pinch (the center while not pinching)
     { type: 'focus',      name: 'λ',          options: { hidden: false, hideOnDrag: false,
                                                          r:      (ctx:LayerContext)=> ctx.hypertree.state.transformation.state.λ,

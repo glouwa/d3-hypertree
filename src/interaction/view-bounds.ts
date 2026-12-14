@@ -33,8 +33,10 @@
 // a scallop per leaf: the view snapped from leaf to leaf (the Tree of Life's Mammalia page:
 // a third of all drag frames corrected, 36 jumps of the view in 9 600 slow drag frames).
 //
-// The visible nodes, not all nodes: near the center the filter shows every node
-// (filter.nodes.focus), so the hull's outline is exact where the center can meet it; of the
+// The visible nodes, not all nodes: near the center the filter shows nearly every node (the
+// center distance filter weighs the middle; until 2026-12-14 the focus circle,
+// filter.nodes.focus, showed every node), so the hull's outline is exact where the center
+// can meet it, and a hidden subtree there still adds its point (below); of the
 // branches far away only their direction counts. A visible node whose children the filter
 // hides stands for the tree behind it: a point beyond it, in the direction from its parent
 // and as far as its subtree is high, is added (keepTreeInView). A hull over all leaves
@@ -190,8 +192,8 @@ export function keepTreeInView(ud:ViewBoundsHost, force = false) : boolean {
         // as long as the link to its parent, hyperbolic). Without it the hull would be the
         // visible part's, smaller than the tree and growing in steps as the center comes
         // near and the filter shows more: a wall that gives way. Where the center can meet
-        // the outline the filter shows every node (filter.nodes.focus), so there only real
-        // leaves bound the view.
+        // the outline the filter shows nearly every node (the center distance filter), so
+        // there mostly real leaves bound the view.
         // On the line x = b + t·d (b the node, d from its parent to it) the rim is at t_u < −1
         // and t_v > 0, and e^(2·hyperbolic position) = (t − t_u) / (t_v − t)
         // (the parent's position only when this pass computed it: the walk's start node has

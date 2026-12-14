@@ -70,16 +70,12 @@ test('defaults', async ({ page }, testInfo) => {
 
 const cases = [
     // name, filter option, extra check against the defaults
-    // culling.radius only culls nodes whose parent lies outside the focus area
+    // culling.radius hides the nodes beyond it
     ['cullingRadius-0.9', { nodes: { radius: 0.9 } }, (s, d) => expect(s.unculled).toBeLessThan(d.unculled)],
     ['cullingRadius-0.95', { nodes: { radius: 0.95 } }, (s, d) => expect(s.unculled).toBeLessThanOrEqual(d.unculled)],
     ['visibleNodes-small', { nodes: { count: { visibleNodes: { min: 20, max: 40 } } } }, (s, d) => expect(s.unculled).toBeLessThan(d.unculled)],
-    // at this zoom the default already shows every node the focus and culling.radius
-    // rules allow, so more can't appear
+    // a larger range shows at least as many
     ['visibleNodes-large', { nodes: { count: { visibleNodes: { min: 600, max: 900 } } } }, (s, d) => expect(s.unculled).toBeGreaterThanOrEqual(d.unculled)],
-    ['focusExtension-1', { nodes: { focus: { extension: 1 } } }, () => {}],
-    ['focusExtension-2.5', { nodes: { focus: { extension: 2.5 } } }, () => {}],
-    ['maxFocusRadius-0.5', { nodes: { focus: { maxRadius: 0.5 } } }, () => {}],
     ['labels-3', { labels: { quotas: { root: { max: 0 }, pinned: { max: 0 }, areas: { max: [3] } } } }, s => expect(s.labels).toBeLessThanOrEqual(3)],
     ['labels-60', { labels: { quotas: { areas: { max: [60] } } } }, (s, d) => expect(s.labels).toBeGreaterThanOrEqual(d.labels)],
 ]
@@ -107,10 +103,10 @@ test('weight: uniform node weights', async ({ page }, testInfo) => {
 // all of them at once. If that jumps over the whole visibleNodes (below min -> above max),
 // the next step went back: the visible set flipped on every update (the Metatheria
 // branch of the Tree of Life flickered). The filter must settle instead.
-// Nodes inside the focus circle are never hidden: with more of them than visibleNodes.max
-// (a flat tree zoomed out) no magic helps. magic used to sink toward 0 on every update;
-// moved away from the center every node was then too light, nothing was drawn
-// (Coleoptera 16.1 in hypertree-of-life: 0 visible nodes).
+// When no step of magic hides anything (until 2026-12-14 the focus circle held more nodes
+// than visibleNodes.max: a flat tree zoomed out; now a star, where all leaves weigh the
+// same), magic used to sink toward 0 on every update; moved away from the center every node
+// was then too light, nothing was drawn (Coleoptera 16.1 in hypertree-of-life: 0 visible nodes).
 test('a flat tree: magic stops sinking when it hides nothing, the tree never gets empty', async ({ page }) => {
     const filterOpt = S.filter({ nodes: { count: { visibleNodes: { min: 100, max: 300 } } } })
     await page.goto(`harness.html?gen=star&n=3000&${filterOpt}`)
@@ -118,7 +114,7 @@ test('a flat tree: magic stops sinking when it hides nothing, the tree never get
     // many frames at the center
     await page.evaluate(async () => { for (let i = 0; i < 60; i++) { harness.ht.update.transformation(); await new Promise(r => requestAnimationFrame(r)) } })
     const center = await page.evaluate(() => ({ visible: harness.ht.unitdisk.cache.unculledNodes.length, magic: harness.ht.state.magic }))
-    expect(center.visible).toBeGreaterThan(300)          // more than max: inside the focus
+    expect(center.visible).toBeGreaterThan(0)
     expect(center.magic).toBeGreaterThan(1e-3)           // did not sink toward 0
     // moved away: never empty (the start node at least). (In a star all leaves weigh
     // the same: one step of magic shows or hides all of them, the filter then stays
@@ -208,21 +204,34 @@ test('magic does not oscillate when one step jumps over the whole visibleNodes',
     expectNoErrors(errors)
 })
 
-// filter.nodes.focus: null (documented in the readme; until 2026-12-05 the filter read
-// focus.extension of null and threw): no focus circle, the count filter decides everywhere
-test('filter.nodes.focus null: no focus circle, no node drawn whatever its weight', async ({ page }) => {
+// The middle of the view without a focus circle (2026-12-14, step T3 of FILTER-STEPS.md):
+// the default filter centerDistance weighs the middle up to ×100, so more of it is drawn
+// than without the filter, and every visible node counts against visibleNodes (the focus
+// circle drew its nodes outside the count, beyond max). Zoomed out (λ .12) at a node deep
+// in the tree, where the middle is crowded (at the start the middle holds the root and its
+// children only, complete either way).
+test('filter.nodes.filters.centerDistance default: the middle fills, within the count', async ({ page }) => {
     const errors = collectErrors(page)
     const count = { visibleNodes: { min: 80, max: 160 } }
-    await openTree(page, `gen=nTree&depth=6&childs=3&${S.filter({ nodes: { count, focus: null } })}`)
-    const r = await page.evaluate(() => {
-        const c = harness.ht.unitdisk.cache
-        return { focus: harness.ht.args.filter.nodes.focus, focusR: c.focusR, focusCount: c.focusCount, visible: c.unculledNodes.length }
-    })
-    expect(r.focus).toBe(null)
-    expect(r.focusR).toBe(0)
-    expect(r.focusCount).toBe(0)
-    expect(r.visible).toBeGreaterThan(10)
-    expect(r.visible).toBeLessThanOrEqual(160)
+    const run = async (filters) => {
+        await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count, filters } })}`)
+        await waitForStable(page)
+        await page.evaluate(async () => { const n = harness.ht.data.descendants().filter(n => n.depth === 4)[37]; await harness.ht.api.goto({ node: n, λ: .12 }) })
+        await waitForStable(page)
+        return page.evaluate(() => {
+            const c = harness.ht.unitdisk.cache
+            return { focus: harness.ht.args.filter.nodes.focus, visible: c.unculledNodes.length,
+                     middle: c.unculledNodes.filter(n => Math.hypot(n.cache.re, n.cache.im) < .3).length }
+        })
+    }
+    const plain = await run({ centerDistance: null }), middle = await run({})
+    const info = JSON.stringify({ plain, middle })
+    expect(middle.focus, info).toBe(undefined)
+    expect(middle.middle, info).toBeGreaterThan(2 * plain.middle)
+    for (const r of [plain, middle]) {
+        expect(r.visible, info).toBeGreaterThanOrEqual(80)
+        expect(r.visible, info).toBeLessThanOrEqual(160)
+    }
     expectNoErrors(errors)
 })
 
@@ -238,7 +247,7 @@ test('filter.nodes.count.keep: a shown node stays when the threshold rises by le
         await waitForStable(page)
         return page.evaluate(async (keep) => {
             const ht = harness.ht, c = ht.unitdisk.cache
-            const hideable = c.unculledNodes.filter(n => n !== c.startNode && !n.isOut99 && n.eff > 0 && n.isOutλ && !(n.parent && !n.parent.isOutλ))
+            const hideable = c.unculledNodes.filter(n => n !== c.startNode && !n.isOut99 && n.eff > 0)
             const minWeight = hideable[0].minWeight * keep                   // the pass's threshold (1 / magic)
             const first = Math.min(...hideable.map(n => n.eff / minWeight))   // the nearest node over it
             const before = new Set(c.unculledNodes)
@@ -272,7 +281,7 @@ test('the weight threshold is 1 / magic at the root and deep down', async ({ pag
     await waitForStable(page)
     const threshold = () => page.evaluate(() => {
         const ht = harness.ht, c = ht.unitdisk.cache
-        const n = c.unculledNodes.find(n => n !== c.startNode && n.isOutλ && n.minWeight > 0)
+        const n = c.unculledNodes.find(n => n !== c.startNode && n.minWeight > 0)
         return { minWeight: n.minWeight, inverse: 1 / ht.state.magic, root: ht.data.precalc.cullBase }
     })
     const atRoot = await threshold()

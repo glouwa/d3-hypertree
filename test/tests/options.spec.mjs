@@ -136,26 +136,24 @@ test('resolveNamed: a constant and a named value become functions; a scale stays
 })
 
 test('the harness builds a named stack: data, presets, own entries (several stack= in order), harness', async ({ page }) => {
-    await page.goto(`harness.html?gen=nTree&depth=3&childs=2&${S.stack(S.preset('infovis'), S.own('mine', { filter: { nodes: { radius: .7 } } }))}&${S.filter({ nodes: { focus: { extension: 2 } } })}`)
+    await page.goto(`harness.html?gen=nTree&depth=3&childs=2&${S.stack(S.preset('infovis'), S.own('mine', { filter: { nodes: { radius: .7 } } }))}&${S.filter({ nodes: { count: { alpha: 1.1 } } })}`)
     await page.waitForFunction(() => window.harness)
     await page.evaluate(() => harness.ready)
     const r = await page.evaluate(() => {
         const ht = harness.ht, w = p => hyt.whence(ht.provenance, p)
         return {
             names: hytMeta.parseStack(new URLSearchParams(location.search)).map(e => e.name),
-            from: [w('data.loader'), w('draw.label.shrinkAtRim'), w('filter.nodes.radius'), w('filter.nodes.focus.extension'), w('interaction.click.onClick'), w('filter.alpha')],
+            from: [w('data.loader'), w('draw.label.shrinkAtRim'), w('filter.nodes.radius'), w('filter.nodes.count.alpha'), w('interaction.click.onClick'), w('filter.alpha')],
             nodes: {
                 radius: ht.args.filter.nodes.radius,
             },
-            focus: {
-                extension: ht.args.filter.nodes.focus.extension,
-            },
+            alpha: ht.args.filter.nodes.count.alpha,
         }
     })
     expect(r.names).toEqual(['infovis', 'mine', 'filter'])
     expect(r.from).toEqual(['data', 'infovis', 'mine', 'filter', 'harness', 'defaults'])   // an unknown path: its branch is the defaults'
     expect(r.nodes.radius).toBe(.7)
-    expect(r.focus.extension).toBe(2)
+    expect(r.alpha).toBe(1.1)
 })
 
 test('layers.stack by name: a default layer\'s name stands for its spec', async ({ page }) => {

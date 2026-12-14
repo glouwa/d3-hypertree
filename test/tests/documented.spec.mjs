@@ -126,8 +126,8 @@ test('docs: langmap translates node labels', async ({ page }) => {
 })
 
 // "Filter Options": count.visibleNodes { min, max } = range of visible nodes
-// The range is a target: nodes inside the focus area are never culled by weight, so a
-// tree may not reach every range.
+// The range is a target: nodes of one weight show or hide together, so a tree may not
+// reach every range.
 test('docs: filter.nodes.count.visibleNodes limits the number of visible nodes', async ({ page }) => {
     const visible = async range => {
         await openTree(page, `gen=nTree&depth=5&childs=4&${m({ filter: { nodes: { count: { visibleNodes: range } } } })}`)

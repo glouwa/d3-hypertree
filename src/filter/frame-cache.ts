@@ -10,7 +10,6 @@ import type { LabelRanking }              from './labels'
 export class TransformationCache
 {
     N:              number
-    focusR:         number
     centerNode:     N
     // the path from the root to the center node, marked on its nodes (n.onCenterPath;
     // culling.ts markCenterPath): the nodes, and the center node it was marked for
@@ -35,9 +34,6 @@ export class TransformationCache
     nextHideAt?:    number | null
     nextShowAt?:    number | null
     hideAts?:       number[]                 // the thresholds 1 / w of the visible nodes magic can hide (culling.ts jumpDown)
-    // of the visible nodes those drawn whatever their weight (in the focus circle or a
-    // child of a node in it); adjustMagic counts only the others against visibleNodes
-    focusCount?:    number
     // filter.relatedness: the node the relation is measured from in this frame (culling.ts
     // referenceNode; undefined without relatedness); the label score gets it
     relReference?:  N

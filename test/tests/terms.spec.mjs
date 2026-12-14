@@ -5,7 +5,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // values, filter.nodes.filters and filter.labels.filters the weight and scale each enters with; the product
 // of the filters is the weight the culling compares and the priority the labels are ranked by.
 const COUNT = { visibleNodes: { min: 80, max: 160 } }
-const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: COUNT, focus: { extension: 0, maxRadius: 0 } } })}`
+const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: COUNT, filters: { centerDistance: null } } })}`
 
 const visible = page => page.evaluate(() => {
     const c = harness.ht.unitdisk.cache, nodes = c.unculledNodes
