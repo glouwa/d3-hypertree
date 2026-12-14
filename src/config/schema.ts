@@ -370,15 +370,16 @@ export interface WeightsOptions {
     // (RelatednessOptions); null: ρ is 1
     relatedness:    RelatednessOptions | null
     // the angle between siblings seen from their parent (AngleOptions): the lighter of two
-    // siblings closer than minAngle keeps a part of its weight (loser)
+    // siblings closer than minAngle (by the branch weight) keeps a part of its weight (factor)
     angle:          AngleOptions
 }
 
 /** The angle culling (filter/culling.ts siblingCuller): siblings whose links leave their parent too close together. */
 export interface AngleOptions {
     // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
-    // differ by less than this angle (degrees) look like one line: the lighter one keeps only a
-    // part of its weight (loser) and is hidden with its subtree where the weight filter's
+    // differ by less than this angle (degrees) look like one line: the lighter one (by the branch
+    // weight, precalc.cullingWeight, whatever the filters are) keeps only a part of its culling
+    // weight (factor) and is hidden with its subtree where the weight filter's
     // threshold says so (its parent then has hidden children). null: off. The nodes on the way
     // to the center node always stay, and the nodes in the focus circle (filter.nodes.focus) and
     // their children, as with the weight filter. A function of the parent decides per parent

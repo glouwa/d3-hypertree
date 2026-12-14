@@ -21,7 +21,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   keeps a part of its weight (a function of the gap in degrees and the angle) instead of
   going; the weight filter's threshold decides whether it is drawn. Default
   `(gap, min) => (gap / min) ** 2`; it can not be `null`: the angle no longer hides a sibling
-  whatever its weight (`minAngle` stays off by default).
+  whatever its weight (`minAngle` stays off by default). The lighter sibling is the one with
+  the smaller branch weight (`filter.weights.branchWeight` summed), whatever
+  `filter.nodes.filters` are.
 - `filter.nodes.count.keep`: a node shown in the last frame is hidden only under threshold /
   keep, so the nodes at the threshold do not come and go with every step of the count filter.
   Default `1`: as before.

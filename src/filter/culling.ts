@@ -552,7 +552,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 }
 
 // filter.weights.angle.minAngle: siblings whose links leave their parent in directions that differ by
-// less than the angle look like one line; the lighter one (its culling weight n.eff) is hidden
+// less than the angle look like one line; the lighter one (its branch weight,
+// precalc.cullingWeight) is hidden
 // with its subtree, its parent has hidden children. The nodes on the way to the center node
 // and the start node always stay. (An experiment, 2026-12-05: where two lines lay on each
 // other, one longer chain instead.) A function decides the angle per parent (0 or null: none
@@ -583,11 +584,14 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
     // the whole chain of survivors: a fan showed a different set of children on every zoom
     // step at about the same count (the user, 2026-12-05)
-    // the weights compared: the culling's weight of this frame (n.eff, the filters' product;
-    // every sibling here was processed by this pass)
-    const effOf = (n:N)=> n.eff
+    // the weights compared: the branch weight (precalc.cullingWeight, filter.weights.branchWeight
+    // summed), whatever the filters are: which sibling stays is the heavier branch, also with
+    // filter.nodes.filters.branchWeight off (the user, 2026-12-14: "Sweep immer nach
+    // Astgewicht"). Until then the culling's weight of this frame (n.eff, the filters'
+    // product): without the branch weight term the siblings weighed nearly the same by their
+    // other terms, and the order decided. How much a loser keeps still goes by n.eff (hide).
     const keep = angle.keep, lastFrame = cache.frameNo - 1
-    const weightOf = (n:N)=> effOf(n) * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
+    const weightOf = (n:N)=> n.precalc.cullingWeight * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
     // (Until 2026-12-12 two siblings whose weights were within a ratio, above a level of the
     // threshold, both stayed, angleWeightRatio / angleRatioAbove: with the soft loser below the
     // count decides, and the series without them differed by a few per cent.)

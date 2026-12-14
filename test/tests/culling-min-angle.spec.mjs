@@ -125,6 +125,45 @@ test('culling angle.factor: the loser goes only under the weight filter\'s thres
     expectNoErrors(errors)
 })
 
+// the Winkelsweep compares siblings by the branch weight (precalc.cullingWeight) alone, also
+// with the filter branchWeight off (2026-12-14, the user: "Sweep immer nach Astgewicht"):
+// with an angle of 359° every two children of a parent are within it, the sweep keeps the
+// heaviest branch only. The own weights vary by the child's index, so the heaviest is rarely
+// the first in order (before, by n.eff, the siblings weighed the same and the first stayed)
+test('culling angle: the sweep keeps the heavier branch, whatever the filters are', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    await waitForStable(page)
+    const kept = () => page.evaluate(() => {
+        const ht = harness.ht
+        ht.drawDetailFrame()
+        const c = ht.unitdisk.cache, visible = new Set(c.unculledNodes)
+        const exempt = n => n.onCenterPath || n === c.startNode || !n.isOutλ || (n.parent && !n.parent.isOutλ)
+        let parents = 0, heaviest = 0
+        for (const p of c.unculledNodes) {
+            const ch = p.children
+            if (!ch || ch.length < 2 || ch.some(exempt)) continue
+            const shown = ch.filter(n => visible.has(n))
+            if (!shown.length) continue
+            parents++
+            const max = Math.max(...ch.map(n => n.precalc.cullingWeight))
+            if (shown.length === 1 && shown[0].precalc.cullingWeight === max) heaviest++
+        }
+        return { parents, heaviest }
+    })
+    for (const branchWeight of [{ weight: 1 }, null]) {
+        await page.evaluate(bw => harness.ht.configure({ filter: {
+            weights: { branchWeight: n => (n.depth * 31 + (n.parent ? n.parent.children.indexOf(n) : 0) * 17) % 11 + 1,
+                       angle: { minAngle: 359, keep: 1, factor: () => 0 } },
+            nodes: { filters: { branchWeight: bw } } } }), branchWeight)
+        await page.waitForTimeout(300)
+        const r = await kept()
+        expect(r.parents).toBeGreaterThan(0)
+        expect(r.heaviest).toBe(r.parents)
+    }
+    expectNoErrors(errors)
+})
+
 // angle.keep: a fan of many leaves (a star) with the weight filter on, zoomed in step by step
 // (the filter admits leaves one after the other): with the preference the set of shown
 // children changes by additions only, no child is swapped for another in one step; without
