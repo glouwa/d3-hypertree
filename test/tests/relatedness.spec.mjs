@@ -90,7 +90,7 @@ test('quotas.pinned: the pinned node labeled, the areas unchanged in number', as
         const ht = harness.ht, ud = ht.unitdisk
         // the lowest scored visible labeled node (score: its depth backwards: deep nodes last)
         ht.configure({ filter: { weights: { importance: n => 1 / (1 + n.depth) },
-                                 labels: { filters: { subtree: null, importance: { weight: 1 } }, quotas: { root: { max: 0 }, pinned: { max: 0, nodes: null }, areas: { max: [4] } } } } })
+                                 labels: { filters: { branchWeight: null, importance: { weight: 1 } }, quotas: { root: { max: 0 }, pinned: { max: 0, nodes: null }, areas: { max: [4] } } } } })
         const before = hyt.chooseLabels(ud)
         const cands = ud.cache.unculledNodes.filter(n => n.precalc.label && !n.outOfView)
         const low = cands.reduce((a, b) => (b.depth > a.depth ? b : a))
@@ -120,7 +120,7 @@ test('quotas.path: the highlight path at most that many labels; the highlighted 
         ht.highlighting.set(n, false)
         // (the path's nodes scored lowest: none of them gets a label by score, only by the quota)
         ht.configure({ filter: { weights: { importance: m => (m.pathes && m.pathes.isPartOfAnyHighlightPath ? 1e-9 : 1) },
-                                 labels: { filters: { subtree: null, importance: { weight: 1 } }, quotas: { root: { max: 0 }, areas: { max: [10] } } } } })
+                                 labels: { filters: { branchWeight: null, importance: { weight: 1 } }, quotas: { root: { max: 0 }, areas: { max: [10] } } } } })
         const onPath = quotas => {
             ht.configure({ filter: { labels: { quotas } } })
             const labels = hyt.chooseLabels(ud)

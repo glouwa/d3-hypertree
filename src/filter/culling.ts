@@ -615,7 +615,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     // weight before any loss (e) and the smallest gap it lost by so far (gap, radians)
     type Sib = { n:N, a:number, w:number, e:number, gap:number }
     const wasShown = (n:N)=> n.shownAt === lastFrame
-    // filter.weights.angle.loser: the loser keeps a part of its weight, by its gap (radians here,
+    // filter.weights.angle.factor: the loser keeps a part of its weight, by its gap (radians here,
     // degrees for the function) to the sibling it lost to, and goes only under the weight
     // filter's threshold (it counts as hidden by the angle: n.isOutWeight stays false; where
     // it would show, as the walk's nextShowAt). (Until 2026-12-14 loser null, the default, hid
@@ -628,10 +628,10 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     // smallest gap the node lost by, once: a node between two heavier survivors is not reduced
     // twice (until that night it was, the losses multiplied, and the node went where a newcomer
     // beside it, reduced once by its smallest gap, stayed: the two swapped in every frame).
-    const loser = angle.loser
+    const factor = angle.factor
     const hide = (s:Sib, gap:number, deg:number) : boolean => {
         const n = s.n
-        if (gap < s.gap) { s.gap = gap; n.eff = s.e * loser(gap * 180 / Math.PI, deg) }
+        if (gap < s.gap) { s.gap = gap; n.eff = s.e * factor(gap * 180 / Math.PI, deg) }
         if (n.eff > n.minWeight) return false
         if (n.eff > 0) showAt(W / n.eff)
         n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++

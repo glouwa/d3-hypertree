@@ -5,11 +5,11 @@ export interface NodePrecalulations {
     layoutWeight:       number
     angleWeight?:       number      // the part of the parent's wedge (layout.fan (Bergé), fan-weight.ts)
     angleShare?:        number      // its angle weight over the sum of its siblings' (Bergé, layout-types.ts prepare: once per tree)
-    labelBase?:         number      // the labels' subtree term of cullingWeight (filter.labels.filters.subtree; data/weights.ts)
+    labelBase?:         number      // the labels' subtree term of cullingWeight (filter.labels.filters.branchWeight; data/weights.ts)
     fanRun?:            number      // leaves per run of the staircase of the leaf children (layout.fan 'multirow' (Bergé); 1: one row)
     linkFactor?:        number      // the length of the link to the parent in λ (layout.rootLinkRamp (Bergé))
     linkStretch:        number      // hyperbolic units added to that link (layout.squeeze type 'link' (Bergé)); 0: none
-    cullingWeight:      number      // filter.weights.subtree summed over the subtree (data/weights.ts)
+    cullingWeight:      number      // filter.weights.branchWeight summed over the subtree (data/weights.ts)
     importanceMax?:     number      // the largest filter.weights.importance in the subtree (the culling's importance term); undefined without an importance
     // the static part of the culling's weight: the subtree term of cullingWeight times the
     // importance filter of importanceMax (filter.nodes.filters; data/weights.ts, once per tree

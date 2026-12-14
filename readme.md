@@ -405,7 +405,7 @@ new hyt.Hypertree(
         }
         filter: {                                          // which nodes are drawn and which get a label
             weights: {                                     // the values the filters read, and the angle culling
-                subtree:        (n)=> number               // the own weight, summed over the subtree (precalc.cullingWeight; default leaves 1, inner nodes height²)
+                branchWeight:   (n)=> number               // the own weight, summed over the subtree: the branch weight (precalc.cullingWeight; default leaves 1, inner nodes height²)
                 importance:     null | (n, reference?)=> number   // an importance per node, not summed (the culling reads the largest in the subtree); default null
                 relatedness:    null | {                   // experimental: a factor ρ per frame by the relation in the tree to the center node (default null)
                     up:             number[]               // the branch leaves the path to the center node 0, 1 (siblings), 2 (cousins) … levels above it
@@ -418,9 +418,9 @@ new hyt.Hypertree(
                     boost?, boostRadius?: number           // the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
                 }
                 angle: {                                   // siblings whose links leave their parent too close together
-                    minAngle:   null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter keeps a part of its weight (loser; default null)
+                    minAngle:   null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter keeps a part of its weight (factor; default null)
                     keep:       number                     // a sibling shown in the last frame counts this much heavier against a newcomer (default 1.5; 1: none)
-                    loser:      (gap, minAngle)=> number          // the lighter sibling keeps this factor of its weight (gap in degrees) and goes only under the weight filter's threshold (default (gap / min) ** 2)
+                    factor:     (gap, minAngle)=> number          // the lighter sibling keeps this factor of its weight (gap in degrees) and goes only under the weight filter's threshold (default (gap / min) ** 2)
                 }
             }
             nodes: {
@@ -431,7 +431,7 @@ new hyt.Hypertree(
                     keep:       number                       // a node shown in the last frame hides only under threshold / keep (default 1: no preference)
                 }
                 filters: {                                 // the weight the threshold compares: the product of the filters that are on. A filter: null (off) | { weight, scale? }: its value, through the scale where given (a scale description { scale: 'symlog' }, { scale: 'linear', domain, range, clamp }, or a function of the value), to the power of weight
-                    subtree:        null | { weight, scale? }   // of precalc.cullingWeight (default { weight: 1 })
+                    branchWeight:   null | { weight, scale? }   // of precalc.cullingWeight, the branch weight (default { weight: 1 })
                     importance:     null | { weight, scale? }   // of the largest weights.importance in the subtree (default null)
                     relatedness:    null | { weight, scale? }   // of ρ (default null)
                     centerDistance: null | { weight, scale? }   // of distScale = √(1 − r²), r the node's distance from the center of the disk: nodes near the rim weigh less (default null); must not grow toward the rim
@@ -443,7 +443,7 @@ new hyt.Hypertree(
             }
             labels: {                                      // which nodes get a label, for every type of the label layer
                 filters: {                                 // the score: each filter that is on gives a value 0 … 1, to the power of its weight; null: off
-                    subtree:        null | { weight, scale? }   // precalc.cullingWeight over the root's, through scale (default { weight: 1 })
+                    branchWeight:   null | { weight, scale? }   // precalc.cullingWeight over the root's, through scale (default { weight: 1 })
                     importance:     null | { weight, scale? }   // weights.importance(n, reference) through scale (default null); undefined for a node: left out
                     relatedness:    null | { weight }           // ρ over its largest value (default null)
                     centerDistance: null | { weight }           // distScale = √(1 − r²), r the node's distance from the center of the disk (default { weight: 2 }: the middle first; null: more labels at the rim)

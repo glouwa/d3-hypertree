@@ -10,8 +10,8 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     await page.goto('harness.html?gen=data')
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.fan', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
-        'filter.nodes.count', 'filter.nodes.count.visibleNodes', 'filter.nodes.filters.subtree', 'filter.nodes.filters.relatedness',
-        'filter.labels.filters.subtree', 'filter.labels.filters.centerDistance', 'filter.labels.combine', 'filter.labels.quotas.areas', 'navigation.start', 'navigation.zoom.minFill',
+        'filter.nodes.count', 'filter.nodes.count.visibleNodes', 'filter.nodes.filters.branchWeight', 'filter.nodes.filters.relatedness',
+        'filter.labels.filters.branchWeight', 'filter.labels.filters.centerDistance', 'filter.labels.combine', 'filter.labels.quotas.areas', 'navigation.start', 'navigation.zoom.minFill',
         'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.fan',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
@@ -24,9 +24,9 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'filter.nodes.count':                   'frame',                       // the weights are summed with or without it (since 2026-12-05)
         'filter.nodes.count.visibleNodes': 'frame',
         // the terms of the tree's static values are applied with the weights, once per node (2026-12-05)
-        'filter.nodes.filters.subtree':           'layout bounds start frame',
+        'filter.nodes.filters.branchWeight':           'layout bounds start frame',
         'filter.nodes.filters.relatedness':       'frame',
-        'filter.labels.filters.subtree':          'layout bounds start frame',
+        'filter.labels.filters.branchWeight':          'layout bounds start frame',
         'filter.labels.filters.centerDistance':   'frame',
         'filter.labels.combine':                  'layout bounds start frame',
         'filter.labels.quotas.areas':             'frame',
@@ -136,7 +136,7 @@ test('zoom.minFill: computing the zoom bounds again leaves the view as it is', a
 })
 for (const [name, change] of [
     ['the zoom bounds (effect bounds)', { navigation: { zoom: { minFill: .8 } } }],
-    ['a culling filter (effect layout, implies bounds)', { filter: { nodes: { filters: { subtree: { weight: 1.2 } } } } }],
+    ['a culling filter (effect layout, implies bounds)', { filter: { nodes: { filters: { branchWeight: { weight: 1.2 } } } } }],
 ]) {
     test(`configure keeps the view with zoom.minFill: ${name}`, async ({ page }) => {
         const errors = collectErrors(page)

@@ -149,7 +149,7 @@ export const S = {
     // nothing is culled, and the whole disk
     FILTER_OFF:  stack(own('filter off', { filter: { nodes: { radius: 1, count: { alpha: 2, visibleNodes: { min: 1e9, max: 1e10 } } } } })),
     COLORS:      stack(own('colors', { layers: { options: { 'nodes': { fill: '@by depth' }, 'link-arcs': { stroke: '@by depth' } } } })),
-    WEIGHT_UNIFORM: stack(own('weight uniform', { filter: { weights: { subtree: '@uniform' } } })),
+    WEIGHT_UNIFORM: stack(own('weight uniform', { filter: { weights: { branchWeight: '@uniform' } } })),
 }
 
 /** Opens the harness with the given query and waits until the tree has loaded and come to rest. */

@@ -17,7 +17,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - `filter.nodes.filters.centerDistance`: a filter of the culling on the node's distance from
   the center of the view (`distScale`, 1 in the center, 0 at the rim), so nodes near the rim
   weigh less and the count filter spends its nodes in the middle. Default `null`: as before.
-- `filter.weights.angle.loser`: with `minAngle`, the lighter of two siblings within the angle
+- `filter.weights.angle.factor`: with `minAngle`, the lighter of two siblings within the angle
   keeps a part of its weight (a function of the gap in degrees and the angle) instead of
   going; the weight filter's threshold decides whether it is drawn. Default
   `(gap, min) => (gap / min) ** 2`; it can not be `null`: the angle no longer hides a sibling
@@ -157,7 +157,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   which scale each one enters (a scale description such as `{ scale: 'pow', exponent: 2 }`
   or `{ scale: 'symlog' }`, a function, or `null`); the product of the terms is the weight
   the culling compares and the priority the labels are ranked by. Replaces
-  `filter.culling.weightFilter.weight` (now `weights.subtree`), `filter.labels.score` (now
+  `filter.culling.weightFilter.weight` (now `weights.branchWeight`), `filter.labels.score` (now
   `weights.importance` with the filter `labels.filters.importance`), `filter.labels.centerDistance`
   (now the filter `labels.filters.centerDistance`) and `filter.relatedness` (now
   `weights.relatedness` with the term and filter `relatedness` of the culling and the labels).
@@ -172,8 +172,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
     while the tree runs calls `ht.api.refreshNodeFlags(n)` afterwards (new).
   - Fields of your own in `n.precalc` are set by name, the same ones in the same order for
     every node.
-  - A change of `filter.nodes.filters.subtree` / `importance` or
-    `filter.labels.filters.subtree` / `combine` at runtime lays the tree out again.
+  - A change of `filter.nodes.filters.branchWeight` / `importance` or
+    `filter.labels.filters.branchWeight` / `combine` at runtime lays the tree out again.
   - `cache.angleCulled` counts the siblings `filter.weights.angle.minAngle` hid, no longer the
     nodes of their subtrees.
   - `n.layout.zp` is gone (use `n.layout.z`), and in the disk view `n.cachep.θ` is not
@@ -207,7 +207,7 @@ to one, and one word per thing:
 ### Fixed
 
 - A culling term or label filter scale changed by `ht.configure` (e.g. a new exponent on an
-  existing `filter.nodes.filters.subtree`) is in force at once; before, the old one stayed.
+  existing `filter.nodes.filters.branchWeight`) is in force at once; before, the old one stayed.
 - With `navigation.zoom.minFill`, a change of the zoom bounds, the layout or the filter weights
   by `ht.configure` keeps the view where it is (before, it put the root in the middle).
 - With the WebGL renderer, the tree is drawn again after the browser lost the WebGL context
@@ -230,7 +230,7 @@ to one, and one word per thing:
 
 - `filter.culling.angleWeightRatio` and `angleRatioAbove` (two siblings within the angle
   whose weights were within a ratio both stayed): on real pages they changed a few per cent
-  of the nodes; `filter.weights.angle.loser` covers the case.
+  of the nodes; `filter.weights.angle.factor` covers the case.
 - `n.layoutReference` (a copy of every node's layout at loading, used by nothing).
 
 ---

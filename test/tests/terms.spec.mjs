@@ -25,14 +25,14 @@ test('the filters stay data in ht.args (not functions of the node); the defaults
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const f = harness.ht.args.filter
-        return { nodes: f.nodes.filters, labels: f.labels.filters, subtreeType: typeof f.nodes.filters.subtree,
-                 weightsType: typeof f.weights.subtree, importance: f.weights.importance, relatedness: f.weights.relatedness,
-                 // with the defaults the culling's weight of a node is its subtree weight
+        return { nodes: f.nodes.filters, labels: f.labels.filters, branchType: typeof f.nodes.filters.branchWeight,
+                 weightsType: typeof f.weights.branchWeight, importance: f.weights.importance, relatedness: f.weights.relatedness,
+                 // with the defaults the culling's weight of a node is its branch weight
                  same: harness.ht.unitdisk.cache.unculledNodes.every(n => n.eff === n.precalc.cullingWeight) }
     })
-    expect(r.subtreeType).toBe('object')
-    expect(r.nodes).toEqual({ subtree: { weight: 1 }, importance: null, relatedness: null, centerDistance: null })
-    expect(r.labels).toEqual({ subtree: { weight: 1 }, importance: null, relatedness: null, centerDistance: { weight: 2 } })
+    expect(r.branchType).toBe('object')
+    expect(r.nodes).toEqual({ branchWeight: { weight: 1 }, importance: null, relatedness: null, centerDistance: null })
+    expect(r.labels).toEqual({ branchWeight: { weight: 1 }, importance: null, relatedness: null, centerDistance: { weight: 2 } })
     expect(r.weightsType).toBe('function')
     expect(r.importance).toBeNull()
     expect(r.relatedness).toBeNull()
@@ -48,7 +48,7 @@ test('a filter that keeps the order of the weights (sqrt, symlog, a function) ke
     expect(base.count).toBeGreaterThanOrEqual(COUNT.visibleNodes.min)
     expect(base.count).toBeLessThanOrEqual(COUNT.visibleNodes.max)
     for (const term of [{ weight: 1, scale: { scale: 'sqrt' } }, { scale: { scale: 'symlog' } }, { weight: 3 }]) {
-        await configure(page, { nodes: { filters: { subtree: term } } })
+        await configure(page, { nodes: { filters: { branchWeight: term } } })
         const r = await visible(page)
         expect(r.ids, JSON.stringify(term)).toBe(base.ids)                 // the same nodes: only the strength changed
         expect(r.effs.every(e => e > 0 && isFinite(e)), JSON.stringify(term)).toBe(true)
@@ -57,7 +57,7 @@ test('a filter that keeps the order of the weights (sqrt, symlog, a function) ke
         expect(r.effs.join(), JSON.stringify(term)).not.toBe(base.effs.join())
     }
     // a function of the value
-    await page.evaluate(() => { harness.ht.configure({ filter: { nodes: { filters: { subtree: { weight: 1, scale: x => Math.log(1 + x) } } } } }); harness.ht.drawDetailFrame() })
+    await page.evaluate(() => { harness.ht.configure({ filter: { nodes: { filters: { branchWeight: { weight: 1, scale: x => Math.log(1 + x) } } } } }); harness.ht.drawDetailFrame() })
     await waitForStable(page)
     expect((await visible(page)).ids).toBe(base.ids)
     expectNoErrors(errors)

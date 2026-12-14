@@ -359,7 +359,7 @@ export interface ScaledFilter extends Filter {
 export interface WeightsOptions {
     // the own weight of a node, summed over the subtree once per tree: precalc.cullingWeight
     // (default: leaves 1, inner nodes height²; the culling's threshold compares it)
-    subtree:        (n:N)=> number
+    branchWeight:   (n:N)=> number
     // an importance per node from the data (e.g. a felt importance), not summed; the culling
     // reads the maximum over the subtree (precalc.importanceMax, once per tree), the labels
     // the node's own value. reference: the node the relatedness is measured from in this
@@ -397,12 +397,12 @@ export interface AngleOptions {
     // are drawn; without the count filter nothing but a factor 0 hides. Default (gap / min)²:
     // two links on one line go, a sibling near the angle keeps almost all its weight. (Until
     // 2026-12-14 null, the default, hid the lighter sibling whatever its weight.)
-    loser:          (gap:number, minAngle:number)=> number
+    factor:         (gap:number, minAngle:number)=> number
 }
 
 /** The culling's filters: the product of the ones that are on is the weight compared with the threshold. */
 export interface NodeFilters {
-    subtree:        ScaledFilter | null              // of precalc.cullingWeight (default { weight: 1 })
+    branchWeight:   ScaledFilter | null              // of precalc.cullingWeight, the branch weight (default { weight: 1 })
     importance:     ScaledFilter | null              // of precalc.importanceMax (default null)
     relatedness:    ScaledFilter | null              // of ρ (default null)
     // of the node's distScale, the display scale at its drawn position (1 in the center of
@@ -416,7 +416,7 @@ export interface NodeFilters {
 
 /** The label score's filters: the product of the ones that are on ranks the candidates. Each value is in 0 … 1. */
 export interface LabelFilters {
-    subtree:        ScaledFilter | null              // of precalc.cullingWeight over the root's (default { weight: 1 })
+    branchWeight:   ScaledFilter | null              // of precalc.cullingWeight over the root's (default { weight: 1 })
     importance:     ScaledFilter | null              // of weights.importance(n, reference), expected in 0 … 1 (default null)
     relatedness:    Filter | null                    // ρ over its largest value (default null)
     // distScale = √(1 − r²), r the node's distance from the center of the disk (0 center,
@@ -427,7 +427,7 @@ export interface LabelFilters {
 }
 
 /** A number per label filter: the values or the weights an own combine function gets. */
-export interface LabelFilterValues { subtree:number, importance:number, relatedness:number, centerDistance:number }
+export interface LabelFilterValues { branchWeight:number, importance:number, relatedness:number, centerDistance:number }
 
 /** filter.labels.combine as a function: the score of a node from the filters' values (1 for a filter that is off) and weights. */
 export type LabelCombine = (n:N, values:LabelFilterValues, weights:LabelFilterValues)=> number
@@ -801,13 +801,13 @@ export const coreDefaults = () : HypertreeArgs => ({
     },
     filter: {
         weights: {
-            subtree:        (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
+            branchWeight:   (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
             importance:     null,
             relatedness:    null,
             angle: {
                 minAngle:       null,
                 keep:           1.5,
-                loser:          (gap, min)=> (gap / min) ** 2,
+                factor:         (gap, min)=> (gap / min) ** 2,
             },
         },
         nodes: {
@@ -818,7 +818,7 @@ export const coreDefaults = () : HypertreeArgs => ({
                 keep:       1,
             },
             filters: {
-                subtree:        { weight: 1 },
+                branchWeight:   { weight: 1 },
                 importance:     null,
                 relatedness:    null,
                 centerDistance: null,
@@ -830,7 +830,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
         labels: {
             filters: {
-                subtree:        { weight: 1 },
+                branchWeight:   { weight: 1 },
                 importance:     null,
                 relatedness:    null,
                 centerDistance: { weight: 2 },
@@ -988,7 +988,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.nodes.filters':             'layout',
     'filter.nodes.filters.relatedness': 'frame',
     'filter.nodes.filters.centerDistance': 'frame',
-    'filter.labels.filters.subtree':    'layout',
+    'filter.labels.filters.branchWeight':     'layout',
     'filter.labels.combine':            'layout',     // (an own function gets the subtree filter's plain value: precalc.labelBase again)
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'layers':                     'layers',

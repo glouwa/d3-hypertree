@@ -100,11 +100,11 @@ export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
     if (typeof combine === 'function') {
         // (a filter that is off: its value 1 and its weight 0)
         const weightOf = (x:{ weight:number } | null)=> x ? x.weight : 0
-        const weights:LabelFilterValues = { subtree: weightOf(fl.subtree), importance: weightOf(fl.importance),
+        const weights:LabelFilterValues = { branchWeight: weightOf(fl.branchWeight), importance: weightOf(fl.importance),
                                            relatedness: weightOf(fl.relatedness), centerDistance: weightOf(center) }
-        const values:LabelFilterValues = { subtree: 1, importance: 1, relatedness: 1, centerDistance: 1 }   // one object for all nodes
+        const values:LabelFilterValues = { branchWeight: 1, importance: 1, relatedness: 1, centerDistance: 1 }   // one object for all nodes
         return n=> {
-            values.subtree = n.precalc.labelBase
+            values.branchWeight = n.precalc.labelBase
             values.importance = importance ? valueI(n) : 1
             values.relatedness = rel ? valueR(n) : 1
             values.centerDistance = center ? n.distScale : 1

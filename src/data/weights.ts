@@ -1,7 +1,7 @@
 // The weights of the nodes, computed once per tree (precalc.*): the layout weight
 // (layout.weight, summed over the subtree), what the layout type prepares (Bergé: the
 // angle weight, fan-weight.ts, and the link lengths; layout/layout-types.ts), the
-// subtree weight of the filters (filter.weights.subtree, summed: cullingWeight), the
+// subtree weight of the filters (filter.weights.branchWeight, summed: cullingWeight), the
 // importance maximum (filter.weights.importance: the largest in the subtree, the culling's
 // importance term) and the weight scale of the drawing.
 
@@ -27,14 +27,14 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
     layout.prepare(root)
     // the filters' subtree weight, always (until 2026-12-05 every node weighed 1 with the
     // count filter off, and the labels' fallback and the angle culling lost their weights)
-    sumUp(root, model.filter.weights.subtree, 'cullingWeight')
+    sumUp(root, model.filter.weights.branchWeight, 'cullingWeight')
     // the importance maximum over the subtree: the culling must not grow downward (a
     // subtree is as important as its most important node); a value that is not a number
     // counts as nothing
     // (only when the culling's importance filter reads it: the importance is the application's
     // function, called once per node here; until 2026-12-05 also with the filter off)
     const filters = model.filter.nodes.filters
-    const ts = filterFunction(filters.subtree), ti = filterFunction(filters.importance)
+    const ts = filterFunction(filters.branchWeight), ti = filterFunction(filters.importance)
     const importance = ti ? model.filter.weights.importance : null
     ;(<any>root).eachAfter((n:N)=> {
         if (!importance) { n.precalc.importanceMax = undefined; return }
@@ -46,10 +46,10 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
     // the static part of the filters' products, once per node (filter/culling.ts eff,
     // filter/labels.ts labelScorer): what depends on the tree and the configuration only is
     // not computed per frame, however elaborate a filter's scale is
-    // the labels' subtree filter (filter.labels.filters.subtree): its scale of the subtree
+    // the labels' subtree filter (filter.labels.filters.branchWeight): its scale of the subtree
     // weight over the root's (the largest: 0 … 1), to the power of its weight; with an own
     // combine function the value alone (the function gets the weights)
-    const sub = model.filter.labels.filters.subtree
+    const sub = model.filter.labels.filters.branchWeight
     const tl = sub ? valueScale(sub.scale) : null
     const top = tl ? tl(root.precalc.cullingWeight || 1) : 1
     const pw = sub && typeof model.filter.labels.combine !== 'function' ? power(sub.weight) : null

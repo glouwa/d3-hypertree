@@ -798,7 +798,7 @@ test('filters.centerDistance off: the weight alone decides, more labels toward t
         const ns = [...document.querySelectorAll('[id="labels"] text')].map(e => e.__data__)
         return { ids: ns.map(n => n.mergeId).sort(), meanScale: ns.reduce((s, n) => s + n.distScale, 0) / ns.length }
     })
-    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { importance: n => 1 + n.depth }, labels: { filters: { subtree: null, importance: { weight: 1 } } } } }); harness.ht.update.transformation() })
+    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { importance: n => 1 + n.depth }, labels: { filters: { branchWeight: null, importance: { weight: 1 } } } } }); harness.ht.update.transformation() })
     await waitForStable(page)
     const near = await labelled()
     expect(await page.evaluate(() => harness.ht.args.filter.labels.filters.centerDistance)).toEqual({ weight: 2 })
@@ -835,7 +835,7 @@ test('filter.labels.combine as a function: the score from the filters\' values a
     })
     expect(r.product).toBeGreaterThan(0)
     expect(r.own).toBe(7)
-    expect(r.keys).toEqual(expect.arrayContaining(['centerDistance', 'subtree']))
+    expect(r.keys).toEqual(expect.arrayContaining(['centerDistance', 'branchWeight']))
     expect(r.weights).toMatchObject({ centerDistance: 2 })
     expectNoErrors(errors)
 })

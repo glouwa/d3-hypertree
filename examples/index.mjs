@@ -70,7 +70,7 @@ const namedValues = {
         'uniform':     n => 1,
         'leaves':      n => (isLeaf(n) ? 1 : 0),
     },
-    'filter.weights.subtree': {
+    'filter.weights.branchWeight': {
         'uniform':     n => 1,
         'height²':     n => (isLeaf(n) ? 1 : n.height * n.height),
     },
