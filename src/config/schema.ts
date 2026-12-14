@@ -370,15 +370,16 @@ export interface WeightsOptions {
     // (RelatednessOptions); null: ρ is 1
     relatedness:    RelatednessOptions | null
     // the angle between siblings seen from their parent (AngleOptions): the lighter of two
-    // siblings closer than minAngle is hidden, or keeps a part of its weight (loser)
+    // siblings closer than minAngle keeps a part of its weight (loser)
     angle:          AngleOptions
 }
 
 /** The angle culling (filter/culling.ts siblingCuller): siblings whose links leave their parent too close together. */
 export interface AngleOptions {
     // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
-    // differ by less than this angle (degrees) look like one line: the lighter one is hidden
-    // with its subtree (its parent then has hidden children). null: off. The nodes on the way
+    // differ by less than this angle (degrees) look like one line: the lighter one keeps only a
+    // part of its weight (loser) and is hidden with its subtree where the weight filter's
+    // threshold says so (its parent then has hidden children). null: off. The nodes on the way
     // to the center node always stay, and the nodes in the focus circle (filter.nodes.focus) and
     // their children, as with the weight filter. A function of the parent decides per parent
     // (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
@@ -389,13 +390,14 @@ export interface AngleOptions {
     // all). So the children shown stay, one comes or one goes; without it a fan showed another
     // set of its children on every zoom step
     keep:           number
-    // with minAngle: the lighter sibling within the angle keeps a part of its culling weight
-    // instead of going: the factor this function gives for the gap to its neighbour (degrees,
-    // 0 … the angle) and the angle of that parent. It is hidden only where the weight filter's
-    // threshold says so (its weight × the factor ≤ the threshold), so the count decides how
-    // many crowded siblings are drawn; without the count filter nothing but a factor 0 hides.
-    // null (default): the lighter sibling is hidden whatever its weight.
-    loser:          ((gap:number, minAngle:number)=> number) | null
+    // with minAngle: the lighter sibling within the angle keeps a part of its culling weight:
+    // the factor this function gives for the gap to its neighbour (degrees, 0 … the angle) and
+    // the angle of that parent. It is hidden only where the weight filter's threshold says so
+    // (its weight × the factor ≤ the threshold), so the count decides how many crowded siblings
+    // are drawn; without the count filter nothing but a factor 0 hides. Default (gap / min)²:
+    // two links on one line go, a sibling near the angle keeps almost all its weight. (Until
+    // 2026-12-14 null, the default, hid the lighter sibling whatever its weight.)
+    loser:          (gap:number, minAngle:number)=> number
 }
 
 /** The culling's filters: the product of the ones that are on is the weight compared with the threshold. */
@@ -805,7 +807,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             angle: {
                 minAngle:       null,
                 keep:           1.5,
-                loser:          null,
+                loser:          (gap, min)=> (gap / min) ** 2,
             },
         },
         nodes: {

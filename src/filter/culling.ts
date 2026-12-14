@@ -618,8 +618,9 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     // filter.weights.angle.loser: the loser keeps a part of its weight, by its gap (radians here,
     // degrees for the function) to the sibling it lost to, and goes only under the weight
     // filter's threshold (it counts as hidden by the angle: n.isOutWeight stays false; where
-    // it would show, as the walk's nextShowAt). null: it goes whatever its weight (the rule
-    // until 2026-12-12). Returns whether the node goes: a loser that stays visible is a survivor
+    // it would show, as the walk's nextShowAt). (Until 2026-12-14 loser null, the default, hid
+    // it whatever its weight: a hard decision the count filter could not see, the user removed
+    // it.) Returns whether the node goes: a loser that stays visible is a survivor
     // like any other (it stays in the chain and in kept, below). Until the evening of 2026-12-12
     // it was visible but no survivor: a newcomer beside it saw a gap wide enough and came in,
     // the next frame the two swapped roles, and the fans showed another set of children in
@@ -630,11 +631,9 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, W:numbe
     const loser = angle.loser
     const hide = (s:Sib, gap:number, deg:number) : boolean => {
         const n = s.n
-        if (loser) {
-            if (gap < s.gap) { s.gap = gap; n.eff = s.e * loser(gap * 180 / Math.PI, deg) }
-            if (n.eff > n.minWeight) return false
-            if (n.eff > 0) showAt(W / n.eff)
-        }
+        if (gap < s.gap) { s.gap = gap; n.eff = s.e * loser(gap * 180 / Math.PI, deg) }
+        if (n.eff > n.minWeight) return false
+        if (n.eff > 0) showAt(W / n.eff)
         n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++
         return true
     }

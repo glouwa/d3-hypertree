@@ -5,7 +5,10 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // parent: the geodesics, curvature 1; their direction at p is arg((c − p) / (1 − p̄ c))) are
 // drawn once, the lighter one hidden with its subtree; its
 // parent has hidden children; the nodes on the way to the center node stay.
-// (no focus circle: inside it the angle hides nothing, so the angle's own rules show)
+// (no focus circle: inside it the angle hides nothing, so the angle's own rules show; the
+// first test with angle.loser () => 0, which hides every loser whatever its weight, so the
+// sweep's geometry shows without the count filter. Since 2026-12-14 the loser can not be
+// null: the default (gap / min)² keeps a part of its weight.)
 const FOCUS = { extension: 0, maxRadius: 0 }
 const TREE = `gen=nTree&depth=5&childs=6&${S.filter({ nodes: { count: null, focus: FOCUS } })}`
 
@@ -39,7 +42,7 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
     await openTree(page, TREE)
     await waitForStable(page)
     const off = await stats(page)
-    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { angle: { minAngle: 3 } } } }); harness.ht.drawDetailFrame() })
+    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { angle: { minAngle: 3, loser: () => 0 } } } }); harness.ht.drawDetailFrame() })
     await page.waitForTimeout(300)
     const on = await stats(page)
     // inside the focus circle nothing is hidden: a focus circle over the whole disk, and the
@@ -87,37 +90,38 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
 
 // angle.loser (2026-12-13): the lighter sibling within the angle keeps a part of its weight
 // instead of going, and the weight filter's threshold decides. Without the count filter the
-// threshold is 0: a factor 0 hides as the hard rule, a factor 1 hides nothing. With the
-// count filter a factor by the gap hides at most as many as the hard rule.
+// threshold is 0: a factor 0 hides every loser, a factor 1 none, the default (gap / min)²
+// only links on one line. With the count filter the default hides at most as many as a
+// factor 0. (Until 2026-12-14 loser null, the default, hid every loser: the hard rule.)
 test('culling angle.loser: the loser goes only under the weight filter\'s threshold', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
     const draw = () => page.evaluate(() => harness.ht.drawDetailFrame()).then(() => page.waitForTimeout(300))
     await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { minAngle: 3, keep: 1 } } } })); await draw()
-    const hard = await stats(page)
+    const byDefault = await stats(page)
     await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { loser: () => 0 } } } })); await draw()
     const zero = await stats(page)
     await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { loser: () => 1 } } } })); await draw()
     const one = await stats(page)
-    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { minAngle: null, loser: null } } } })); await draw()
+    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { minAngle: null } } } })); await draw()
     const off = await stats(page)
-    expect(hard.culled).toBeGreaterThan(0)
-    expect(zero.culled).toBe(hard.culled)
-    expect(zero.visible).toBe(hard.visible)
+    expect(zero.culled).toBeGreaterThan(0)
+    expect(byDefault.culled).toBeLessThan(zero.culled)
+    expect(byDefault.visible).toBeGreaterThan(zero.visible)
     expect(one.culled).toBe(0)
     expect(one.visible).toBe(off.visible)
     // with the count filter: the factor by the gap hides at most what the hard rule hides,
     // and the losers it keeps lie closer than the angle
     await openTree(page, FILTERED)
     await waitForStable(page)
-    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { minAngle: 25, keep: 1 } } } })); await draw()
-    const hardCount = await stats(page)
+    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { minAngle: 25, keep: 1, loser: () => 0 } } } })); await draw()
+    const zeroCount = await stats(page)
     await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { loser: (gap, min) => (gap / min) ** 2 } } } })); await draw()
     const soft = await stats(page)
-    expect(hardCount.culled).toBeGreaterThan(0)
-    expect(soft.culled).toBeLessThanOrEqual(hardCount.culled)
-    expect(soft.smallest).toBeLessThanOrEqual(hardCount.smallest)
+    expect(zeroCount.culled).toBeGreaterThan(0)
+    expect(soft.culled).toBeLessThanOrEqual(zeroCount.culled)
+    expect(soft.smallest).toBeLessThanOrEqual(zeroCount.smallest)
     expectNoErrors(errors)
 })
 

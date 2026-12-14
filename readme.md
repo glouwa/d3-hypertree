@@ -418,9 +418,9 @@ new hyt.Hypertree(
                     boost?, boostRadius?: number           // the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
                 }
                 angle: {                                   // siblings whose links leave their parent too close together
-                    minAngle:   null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter is hidden (default null)
+                    minAngle:   null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter keeps a part of its weight (loser; default null)
                     keep:       number                     // a sibling shown in the last frame counts this much heavier against a newcomer (default 1.5; 1: none)
-                    loser:      null | (gap, minAngle)=> number   // the lighter sibling keeps this factor of its weight (gap in degrees) and goes only under the weight filter's threshold (default null: it goes)
+                    loser:      (gap, minAngle)=> number          // the lighter sibling keeps this factor of its weight (gap in degrees) and goes only under the weight filter's threshold (default (gap / min) ** 2)
                 }
             }
             nodes: {
