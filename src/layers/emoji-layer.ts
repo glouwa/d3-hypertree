@@ -53,7 +53,7 @@ export class EmojiLayer implements ILayer
         this.name = name
     }
 
-    // the class the bitmaps are measured and drawn in: caption-icon (the emoji font) on Linux and Android
+    // the class the bitmaps are measured and drawn in: caption-icon (the emoji font) on desktop Linux
     private classOf() : string { return this.args.className + (LINUX ? ' caption-icon' : '') }
 
     /**

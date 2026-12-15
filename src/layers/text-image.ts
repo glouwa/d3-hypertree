@@ -100,8 +100,14 @@ function drawText(font:{ family:string, ascent:number, descent:number }, text:st
     return canvas
 }
 
-/** Linux: an emoji's caption gets the class caption-icon (asked once, not per emoji and frame). */
+/**
+ * Desktop Linux: an emoji's caption gets the class caption-icon (asked once, not per emoji
+ * and frame). Not Android, although its navigator.platform says Linux too: its own emoji
+ * font is current, a font given by the page may be older and split newer sequences (🐦‍⬛
+ * drawn as 🐦 and ⬛).
+ */
 export const LINUX = typeof navigator !== 'undefined' && navigator.platform.includes('inux')
+    && !navigator.userAgent.includes('Android')
 
 /**
  * The images of a layer's texts (textImage) kept by class and text for the svg's font

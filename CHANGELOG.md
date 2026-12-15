@@ -210,6 +210,9 @@ to one, and one word per thing:
 
 ### Fixed
 
+- Android: emojis are drawn in the system's emoji font, no longer in the font of the class
+  `caption-icon` (that stays for desktop Linux). A font a page gives there may be older than
+  the system's and draws newer emoji sequences as their parts (🐦‍⬛ as 🐦 and ⬛).
 - The start zoom of `navigation.start` type `fit` no longer depends on `filter.nodes.count.alpha`:
   it is measured with the visible set the view shows at rest at each tried zoom, as the zoom
   bounds of `navigation.zoom.minFill` are. The other start types (`overview`, `view`, `node`)
