@@ -3,6 +3,7 @@ import { C, CaddC, CptoCk } from '../geometry/hyperbolic-math'
 import { Projection }      from '../projection/projection'
 import { LayerContext }    from '../view/layer'
 import { captionFactor }   from './caption-px'
+import { captionBox }      from './label-measure'
 
 // Geometry shared by the label layers (labels, emojis, labels-force, labels-placed):
 // sizes toward the rim, offsets from the node, and the rest position of labels placed
@@ -165,9 +166,14 @@ export function shownLabelLen(n:N, lenKey:string) : number {
     return n.highlighted && p.labelDetail ? p.labelDetaillen : p[lenKey]
 }
 
-/** The box of a label: width from the measured text, height from the caption height. */
+/**
+ * The box of a label: width from the measured text, height from the caption height and its
+ * lines (precalc.labelLines, counted when the labels are measured; a detail's here: it shows
+ * for the highlighted node only).
+ */
 export function labelSize(n:N, lenprop:string, labelHeight:number, k:number) : { w:number, h:number } {
-    const lines = String(shownLabel(n) || '').split('\n').length
+    const p = n.precalc
+    const lines = n.highlighted && p.labelDetail ? String(p.labelDetail).split('\n').length : p.labelLines || 1
     return { w: (shownLabelLen(n, lenprop) || 0) * k, h: labelHeight * lines * k }
 }
 
@@ -175,6 +181,27 @@ export function labelSize(n:N, lenprop:string, labelHeight:number, k:number) : {
 export function besideNode(n:N, u:C, w:number, h:number, gap:number) : C {
     const d = Math.abs(u.re) * w / 2 + Math.abs(u.im) * h / 2 + gap
     return { re: n.cache.re + u.re * d, im: n.cache.im + u.im * d }
+}
+
+/**
+ * The gap from a node to its label's box in the labels-force layer: LABEL_GAP em of the
+ * labels' font at the label's size k; with the node's own icon (filter.labels.avoidIcons)
+ * at least above it and margin (toward the rim the relaxation pushes the label off it).
+ * textMiddle: where the drawn text's middle lies below the box's center (textMiddle).
+ */
+export const LABEL_GAP = .52
+export function labelGap(ctx:LayerContext, k:number, icon?:Box, margin = 0, textMiddle = 0) : number {
+    const g = LABEL_GAP * labelFont(ctx) * k
+    return icon ? Math.max(g, icon.h / 2 + margin + textMiddle) : g
+}
+/**
+ * How far below a label's box center its drawn text's middle lies (negative: above) at its
+ * size k: the labels-force layer centers the box on the text's baseline, the glyphs stand
+ * above it (captionBox: measured; 0 before the measuring).
+ */
+export function textMiddle(ctx:LayerContext, k:number) : number {
+    const b = captionBox(ctx.hypertree)
+    return b ? b.center * k : 0
 }
 
 /** The rest position (box center): above the node in the center, outward toward the rim. */
@@ -192,7 +219,8 @@ export function overlap(a:Box, b:Box, margin = 0) : { x:number, y:number } {
         y: (a.h + b.h) / 2 + margin - Math.abs(a.y - b.y),
     }
 }
-export const overlapping = (a:Box, b:Box, margin = 0)=> { const o = overlap(a, b, margin); return o.x > 0 && o.y > 0 }
+export const overlapping = (a:Box, b:Box, margin = 0)=>
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 + margin && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + margin
 
 /** Distance from a point to a box (0 inside). */
 export function distanceToBox(p:C, b:Box) : number {

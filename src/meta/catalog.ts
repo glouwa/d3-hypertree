@@ -13,7 +13,7 @@
 
 /** What the catalog says about an option. */
 export interface OptionInfo {
-    kind:       string                          // 'number', 'boolean', 'enum', 'string', 'color', 'range', 'function', 'callback', 'typed', ...
+    kind:       string                          // 'number', 'boolean', 'enum', 'string', 'color', 'range', 'function', 'callback', 'typed', 'nodeScale', 'valueScale' (scales.ts), ...
     doc?:       string                          // Markdown
     min?:       number
     max?:       number
@@ -23,7 +23,8 @@ export interface OptionInfo {
     valueDocs?: { [value:string]: string }
     returns?:   string                          // function: what it returns ('number', 'color', 'string', 'boolean', 'point'; a callback 'void')
     params?:    string[]                        // function, callback: its parameters as TypeScript writes them, e.g. ['n: N'], ['t: number']
-    scale?:     'length' | 'factor' | 'color'   // function of the node that also takes a scale (docs/dev/config/SCALES.md): what its output is
+    output?:    'length' | 'factor' | 'color'   // nodeScale (scales.ts NodeScale): what it puts out
+    value?:     string                          // valueScale (scales.ts ValueScale): the value it reads, a name of SCALE_VALUES
     format?:    string                          // string: what the text is (JSON Schema format), e.g. 'font-size' (a CSS size)
     types?:     { [type:string]: string }       // typed: a doc per type
     when?:      (model:any, ...more:any[])=> boolean   // whether the option takes effect now
@@ -43,20 +44,32 @@ const selecting = m => m.interaction.selection.mode !== 'none'
 const labelsShown = (m, layer) => !(layer('labels') || {}).hidden
 const NO_LABELS = 'the label layer is hidden'
 const angleOn = m => !!m.filter.weights.angle.minAngle
-const relatednessOn = m => !!m.filter.nodes.filters.relatedness || !!m.filter.labels.filters.relatedness   // a filter of the culling or of the labels reads the relatedness
+// a scale of the model reads this input (a node scale's description, or a built one's fn.scale: draw, the layers' options)
+const scaleReads = (m, input:string) : boolean => {
+    const seen = (o, depth:number) : boolean => {
+        if (!o || depth > 6 || (typeof o !== 'object' && typeof o !== 'function')) return false
+        const spec = typeof o === 'function' ? o.scale : o
+        if (spec && typeof spec.scale === 'string' && spec.input === input) return true
+        return typeof o === 'object' && !Array.isArray(o) && Object.keys(o).some(k => seen(o[k], depth + 1))
+    }
+    return seen(m.draw, 0) || seen(m.layers && m.layers.options, 0)
+}
+// a filter of the culling or of the labels reads the relatedness, or a node scale
+const relatednessOn = m => !!m.filter.nodes.filters.relatedness || !!m.filter.labels.filters.relatedness || scaleReads(m, 'relatedness')
 
 // a filter of the culling's weight (filter.nodes.filters.<name>) or of the label score
 // (filter.labels.filters.<name>; filter/terms.ts): `{ weight, scale? }` or null (off); its
 // members the weight and, where the filter reads its value through one, the scale
 const WEIGHT_DOC = 'How much the filter counts: the exponent of its value in the product.\n\n- `1`: the value as it is\n- larger: the filter decides more\n- `0`: no influence'
 const SCALE_DOC = 'A scale of the value before the weight: a scale description (`{ scale: \'symlog\' }`, `{ scale: \'linear\', domain, range, clamp }`) or a function of the value; none: the value as it is.\n\n- a scale without a domain and range maps the value as it is\n- the output must stay positive and keep the order of the value; the library keeps it above `1e-9`'
-const FILTER = (doc:string, o:{ scale?:string, when?:(m, layer)=> boolean, note?:string } = {}) : OptionInfo => Object.assign(
+// (scale: its doc and the value it reads, scales.ts SCALE_VALUES)
+const FILTER = (doc:string, o:{ scale?:{ doc:string, value:string }, when?:(m, layer)=> boolean, note?:string } = {}) : OptionInfo => Object.assign(
     { kind: 'object', nullable: true, doc: `${doc}\n\n\`null\`: the filter is off, its factor 1 for every node.`,
       members: Object.assign({ weight: { kind: 'number', min: 0, max: 5, step: .1, doc: WEIGHT_DOC } },
-                             o.scale ? { scale: { kind: 'function', returns: 'number', nullable: true, params: ['value: number'], doc: `${o.scale}\n\n${SCALE_DOC}` } } : {}) },
+                             o.scale ? { scale: { kind: 'valueScale', value: o.scale.value, returns: 'number', nullable: true, params: ['value: number'], doc: `${o.scale.doc}\n\n${SCALE_DOC}` } } : {}) },
     o.when ? { when: o.when, note: o.note } : {})
 // a filter of the label score: active only while the label layer is shown
-const labelFilter = (doc:string, o:{ scale?:string, needs?:(m)=> boolean, needsNote?:string } = {}) : OptionInfo =>
+const labelFilter = (doc:string, o:{ scale?:{ doc:string, value:string }, needs?:(m)=> boolean, needsNote?:string } = {}) : OptionInfo =>
     FILTER(doc, { scale: o.scale, when: (m, layer) => labelsShown(m, layer) && (!o.needs || o.needs(m)), note: o.needs ? `${o.needsNote}, or ${NO_LABELS}` : NO_LABELS })
 // a quota of the label choice that follows a rule (filter.labels.quotas.<name>): max, show
 const labelQuota = (name:string, most:number, max:string, show:string, needs?:(m)=> boolean, needsNote?:string) : { [path:string]: OptionInfo } => {
@@ -92,11 +105,11 @@ const CLIP_CIRCLE = ['poincare', 'klein', 'equal-area', 'equidistant', 'stretch'
 
 const options : { [path:string]: OptionInfo } = {
     'lang.map':                 { kind: 'object',   doc: 'Labels by node name: the **base** of the language map, e.g. `{ Felidae: \'Katzen\' }`.\n\nThe labels the language loader delivers (`lang.loader`) go over it: a name in both takes the loader\'s text. Useful for a few fixed names that every language shares.\n\nA change applies live: the labels are made again (`lang.initBFS`), the tree stays where it is.' },
-    'data.icons':             { kind: 'object',   doc: 'An emoji per node name (or id), e.g. `{ Felidae: \'🐈\' }`.\n\nApplied once when the tree is initialized: it sets `precalc.icon`, which the `emojis` layer draws (and `emoji-backgrounds` puts a disk under). A node without an entry has no emoji.\n\nA change re-initializes the tree without loading it again.' },
+    'data.icons':             { kind: 'object',   doc: 'An emoji per node name (or id), e.g. `{ Felidae: \'🐈\' }`, or an image `{ href: \'icons/cat.svg\' }` (drawn once as a bitmap at the size of an emoji, like one).\n\nApplied once when the tree is initialized: it sets `precalc.icon`, which the `emojis` layer draws (and `emoji-backgrounds` puts a disk under). A node without an entry has no emoji.\n\nA change re-initializes the tree without loading it again.' },
     'data.loader':              { kind: 'callback', doc: 'Loads the data and calls back with a d3 hierarchy: `(ok)=> ok(root)`.\n\nReady-made:\n- `loaders.fromData(json)`: a hierarchy you already have\n- `loaders.fromFile(url)`: a `.d3.json` file (children arrays), also CSV with dot paths, SKOS, TreeML\n- the generators (`nTree`, `star`, `path`, `deepStar`): trees for tests\n\nA new loader loads a new tree: the only change that does.' },
     'lang.loader':              { kind: 'callback', doc: 'Loads the language map (node name → text) and calls back with it: `(ok)=> ok(map)`.\n\n`lang.initBFS` turns it into the labels. A language switch is a new loader (`api.setLangloader`): the tree stays, only the labels change; a loader that comes back after a newer one was set is ignored.' },
     'data.progress':            { kind: 'callback', doc: 'The initialization of a loaded tree, step by step: `(step, index, count)=> …`, called before each step starts.\n\nThe steps: `tree` (the hierarchy), `weights` (the layout weights), `nodes` (`data.initBFS`, the child order, the icons), `labels` (`lang.initBFS`, the labels measured), `zoom` (the zoom bounds and the start zoom); then once `done`. A language change reports `labels` alone.\n\nWith a function the tree yields to the browser before every step, so a loading screen can draw (a large tree takes seconds to initialize); `null` (default): one synchronous run.' },
-    'data.initBFS':             { kind: 'callback', doc: 'Called for **every node** once after loading, breadth first: `(ht, n)=> …`.\n\nSets what the node shows besides its label, e.g.\n- `n.precalc.icon`: its emoji\n- `n.precalc.imageHref`: an image (the `images` layer)\n- `n.precalc.clickable`: whether a click acts on it\n\nRuns before the layout, so it may set data the weights read. A change re-initializes the tree (no new loading).' },
+    'data.initBFS':             { kind: 'callback', doc: 'Called for **every node** once after loading, breadth first: `(ht, n)=> …`.\n\nSets what the node shows besides its label, e.g.\n- `n.precalc.icon`: its emoji, or an image `{ href }`\n- `n.precalc.imageHref`: an image (the `images` layer)\n- `n.precalc.clickable`: whether a click acts on it\n\nRuns before the layout, so it may set data the weights read. A change re-initializes the tree (no new loading).' },
     'lang.initBFS':             { kind: 'callback', doc: 'Called for every node after both loaders, and again on every language change: `(ht, n)=> …`.\n\nSets the texts the label layers draw:\n- `n.precalc.label`: the label (`\\n` gives several lines)\n- `n.precalc.labelDetail`: optional, a second text shown instead of the label while the node is highlighted, e.g. more lines, or for a node without a label of its own its ancestor\'s name (`n.parent.precalc.label || n.parent.precalc.labelDetail`: the parent comes first)\n\nA node without either gets no label drawn.' },
 
     'layout':                   { kind: 'typed', doc: 'The layout: where the nodes go in the disk. It runs on every zoom step (λ changes the link length), so it decides much of what you see while zooming.\n\n- `weight`, `childOrder` and `rootWedge` belong to **every** type\n- every type has its own members (shown under the type)\n- a switch of the type keeps the old type\'s values in `layout.inactive` and brings them back when you switch back; "show inactive" shows them\n\nA change applies live: the tree is laid out again, the zoom bounds measured again, the view stays where it is. An own `Layout` class or a plain function `(root, λ)=> void` can be the type too.',
@@ -155,7 +168,7 @@ const options : { [path:string]: OptionInfo } = {
     'filter.nodes.count.alpha': { kind: 'number', min: 1.005, max: 1.3, step: .005, when: countOn, note: 'the count filter is off', doc: 'How fast the filter adapts its weight threshold per update: the factor of one step (default `1.2`).\n\nLarger: the visible set settles in fewer frames but may overshoot and flicker; smaller: smoother, slower. Useful: `1.01`–`1.3`.' },
     'filter.weights.branchWeight':     { kind: 'function', returns: 'number', doc: 'The own weight of a node, **summed over its subtree** once per tree (`precalc.cullingWeight`): the **branch weight** the filters `branchWeight` of the culling and of the labels read (the culling\'s threshold compares it, the labels rank by it).\n\n- default: leaves `1`, inner nodes `height²`: tall subtrees weigh most\n- `n => 1`: the number of nodes alone\n- a value of the data: the important parts of the tree weigh most\n\nSummed again when it changes (the effect `layout`).' },
     'filter.weights.importance':  { kind: 'function', returns: 'number', nullable: true, doc: 'An **importance per node** from the data, not summed: e.g. how well known a node is (a popularity score of your data).\n\n- the culling\'s filter `importance` (`filter.nodes.filters`) reads the largest importance in the subtree (`precalc.importanceMax`, once per tree), so a subtree is as important as its most important node\n- the labels\' filter `importance` (`filter.labels.filters`) reads the node\'s own value, expected in 0 … 1\n- `undefined`, `null` or `NaN` for a node: its filter is 1\n\nThe second argument: the node `weights.relatedness` measures from in this frame (the region the user explores), e.g. to weigh a node relative to it; `undefined` without relatedness. Off (default): no importance; the filters that read it are left out.' },
-    'filter.weights.relatedness':  { kind: 'object', nullable: true, when: relatednessOn, note: 'nothing reads the relatedness (nodes.filters.relatedness, labels.filters.relatedness)', members: {
+    'filter.weights.relatedness':  { kind: 'object', nullable: true, when: relatednessOn, note: 'nothing reads the relatedness (nodes.filters.relatedness, labels.filters.relatedness, a scale with the input relatedness)', members: {
                                       up:           { kind: 'numbers', min: 0, max: 1, step: .05, doc: 'The factor of a branch by how many levels above the reference it leaves the path: `0` the path itself, `1` siblings, `2` cousins, … e.g. `[1, .8, .6, .4]`.' },
                                       beyond:       { kind: 'number', min: 0, max: 1, step: .05, doc: 'Beyond the `up` table: its last value × `beyond` per further level (e.g. `.3`).' },
                                       min:          { kind: 'number', min: 0, max: 1, step: .005, doc: 'The floor of the factor: far relatives get less likely, never impossible (e.g. `.05`).' },
@@ -170,21 +183,22 @@ const options : { [path:string]: OptionInfo } = {
                                       ancestors:    { kind: 'boolean', when: m => !!m.filter.weights.relatedness && !!m.filter.labels.filters.relatedness, note: 'the labels\' relatedness filter is off', doc: 'The labels of the reference\'s ancestors weakened too (the culling keeps the path drawn).' } },
                                   doc: '**Experimental.** A factor ρ per node and frame by the **relation in the tree** to the middle of the view (its common ancestor, or the center node): the filters `relatedness` of the culling and of the labels read it.\n\nThe effect: while you look at a group, its relatives keep their nodes and labels, distant branches fade into stubs, but never vanish completely (`min`).\n\nAn example for a large tree: `{ up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5, reference: \'middle\', named: true, ancestors: true }` with `nodes.filters.relatedness` and `labels.filters.relatedness` set to `{ weight: 1 }`.\n\nOff (default): ρ is 1.' },
     'filter.nodes.filters':     { kind: 'object', doc: 'The **filters of the culling**: the weight the threshold compares is the product of the filters that are on (docs/dev/filter/FILTER-CONCEPT.md). Each filter is `{ weight, scale? }` or `null` (off): its value, through the scale where it has one, to the power of `weight`.\n\n- weight `1` without a scale: the value as it is; weight `2`: its square (both run without d3)\n- a scale (`{ scale: \'symlog\' }`, `{ scale: \'linear\', domain, range, clamp }`, a function of the value) shapes the value first' },
-    'filter.nodes.filters.branchWeight':     FILTER('Of the branch weight (`weights.branchWeight` summed, `precalc.cullingWeight`).\n\n- `{ weight: 1 }` (default): the weight as it is\n- a larger weight: heavy subtrees win more clearly, light ones vanish sooner\n- `{ weight: 1, scale: { scale: \'symlog\' } }`: compresses weights spanning many orders of magnitude (a leaf keeps a positive weight, log(1 + w))\n- `null`: the branch weight does not count', { scale: 'The scale of the branch weight.', when: m => countOn(m) || angleOn(m), note: 'the count filter and the angle culling are off: no weight is compared' }),
-    'filter.nodes.filters.importance':  FILTER('Of the largest `weights.importance` in the subtree (`precalc.importanceMax`): a subtree is as important as its most important node.\n\n`null` (default): the importance does not count in the culling.', { scale: 'The scale of the importance maximum.', when: m => !!m.filter.weights.importance && (countOn(m) || angleOn(m)), note: 'no weights.importance, or the count filter and the angle culling are off' }),
-    'filter.nodes.filters.relatedness': FILTER('Of the relatedness ρ (`weights.relatedness`): unrelated branches weigh less and are hidden earlier.\n\n`{ weight: 1 }`: ρ as it is (the app\'s branch pages); `null` (default): off.', { scale: 'The scale of ρ.', when: m => !!m.filter.weights.relatedness && (countOn(m) || angleOn(m)), note: 'no weights.relatedness, or the count filter and the angle culling are off' }),
-    'filter.nodes.filters.centerDistance': FILTER('Of the node\'s **distance from the center of the view**, as `distScale = √(1 − r²)` (1 in the center, 0 at the rim; the value the labels\' filter `centerDistance` reads): a node weighs less the nearer the rim it is drawn, so the count filter spends its nodes in the middle of the view instead of on heavy groups at the rim.\n\nThe filter must not grow toward the rim (the walk\'s pre-test relies on it).\n\n- default `{ weight: 1, scale: { scale: \'linear\', domain: [.937, 1], range: [1, 10], clamp: true } }`: the **middle of the view weighs up to 10 times more** (rising from r .35 of the disk to its center), elsewhere the weight as it is: the neighborhood of what you look at is complete, within the count\n- `{ weight: 1, scale: { scale: \'linear\', domain: [.243, .8, .937, 1], range: [.05, 1, 1, 10], clamp: true } }`: the same middle, and a twentieth of the weight from r .97 outward (the app\'s pages; weights in one view span orders of magnitude, so a mild floor moves little)\n- `null`: off', { scale: 'The scale of `distScale`: the floor\'s shape.', when: m => countOn(m) || angleOn(m), note: 'the count filter and the angle culling are off: no weight is compared' }),
+    'filter.nodes.filters.branchWeight':     FILTER('Of the branch weight (`weights.branchWeight` summed, `precalc.cullingWeight`).\n\n- `{ weight: 1 }` (default): the weight as it is\n- a larger weight: heavy subtrees win more clearly, light ones vanish sooner\n- `{ weight: 1, scale: { scale: \'symlog\' } }`: compresses weights spanning many orders of magnitude (a leaf keeps a positive weight, log(1 + w))\n- `null`: the branch weight does not count', { scale: { doc: 'The scale of the branch weight.', value: 'cullingWeight' }, when: m => countOn(m) || angleOn(m), note: 'the count filter and the angle culling are off: no weight is compared' }),
+    'filter.nodes.filters.importance':  FILTER('Of the largest `weights.importance` in the subtree (`precalc.importanceMax`): a subtree is as important as its most important node.\n\n`null` (default): the importance does not count in the culling.', { scale: { doc: 'The scale of the importance maximum.', value: 'importanceMax' }, when: m => !!m.filter.weights.importance && (countOn(m) || angleOn(m)), note: 'no weights.importance, or the count filter and the angle culling are off' }),
+    'filter.nodes.filters.relatedness': FILTER('Of the relatedness ρ (`weights.relatedness`): unrelated branches weigh less and are hidden earlier.\n\n`{ weight: 1 }`: ρ as it is (the app\'s branch pages); `null` (default): off.', { scale: { doc: 'The scale of ρ.', value: 'relatedness' }, when: m => !!m.filter.weights.relatedness && (countOn(m) || angleOn(m)), note: 'no weights.relatedness, or the count filter and the angle culling are off' }),
+    'filter.nodes.filters.centerDistance': FILTER('Of the node\'s **distance from the center of the view**, as `distScale = √(1 − r²)` (1 in the center, 0 at the rim; the value the labels\' filter `centerDistance` reads): a node weighs less the nearer the rim it is drawn, so the count filter spends its nodes in the middle of the view instead of on heavy groups at the rim.\n\nThe filter must not grow toward the rim (the walk\'s pre-test relies on it).\n\n- default `{ weight: 1, scale: { scale: \'linear\', domain: [.937, 1], range: [1, 10], clamp: true } }`: the **middle of the view weighs up to 10 times more** (rising from r .35 of the disk to its center), elsewhere the weight as it is: the neighborhood of what you look at is complete, within the count\n- `{ weight: 1, scale: { scale: \'linear\', domain: [.243, .8, .937, 1], range: [.05, 1, 1, 10], clamp: true } }`: the same middle, and a twentieth of the weight from r .97 outward (the app\'s pages; weights in one view span orders of magnitude, so a mild floor moves little)\n- `null`: off', { scale: { doc: 'The scale of `distScale`: the floor\'s shape.', value: 'distScale' }, when: m => countOn(m) || angleOn(m), note: 'the count filter and the angle culling are off: no weight is compared' }),
     // the label choice (filter/labels.ts): the score (filters, combine), the spacing, the quotas
     'filter.labels.filters.branchWeight':    labelFilter('The **branch weight** counts in the label score: the summed `weights.branchWeight` of the node (`precalc.cullingWeight`) over the root\'s, 0 … 1. Big groups get their labels first. Default `{ weight: 1 }`.',
-        { scale: 'The scale of the subtree weight, applied to the node\'s and the root\'s before the division; `{ scale: \'symlog\' }` compresses weights that span many orders of magnitude. Applied once per tree: a change lays the tree out again.' }),
+        { scale: { doc: 'The scale of the subtree weight, applied to the node\'s and the root\'s before the division; `{ scale: \'symlog\' }` compresses weights that span many orders of magnitude. Applied once per tree: a change lays the tree out again.', value: 'cullingWeight' } }),
     'filter.labels.filters.importance': labelFilter('The node\'s own **importance** counts in the label score (`weights.importance`, expected in 0 … 1; its second argument the relatedness reference): the well-known nodes first. Default `null`.',
-        { scale: 'The scale of the importance.', needs: m => !!m.filter.weights.importance, needsNote: 'weights.importance is not set' }),
+        { scale: { doc: 'The scale of the importance.', value: 'importance' }, needs: m => !!m.filter.weights.importance, needsNote: 'weights.importance is not set' }),
     'filter.labels.filters.relatedness': labelFilter('The **relatedness** ρ counts in the label score (`weights.relatedness`, over its largest value: 0 … 1): the relatives of what is in the middle of the view get the labels. Default `null`.',
         { needs: m => !!m.filter.weights.relatedness, needsNote: 'weights.relatedness is not set' }),
     'filter.labels.filters.centerDistance': labelFilter('The **distance from the center of the view** counts in the label score: `distScale = √(1 − r²)`, `r` the node\'s distance from the center of the disk (1 in the center, 0 at the rim). The center of the view is a point of the picture, not the center node.\n\nDefault `{ weight: 2 }`: heavy nodes near the center first. No effect with the Euclidean transformation (distScale 1).'),
     'filter.labels.combine':      { kind: 'enum', values: ['product'], when: labelsShown, note: NO_LABELS, doc: 'How the filters\' values become the score of a node.\n\nIn code also a function `(n, values, weights) => number`: `values` and `weights` hold a number per filter (`subtree`, `importance`, `relatedness`, `centerDistance`; a filter that is off has the value 1 and the weight 0), e.g. for a weighted sum.',
                                     valueDocs: { product: 'the product of value^weight over the filters that are on (default)' } },
     'filter.labels.spacing.on':   { kind: 'boolean', when: labelsShown, note: NO_LABELS, doc: 'A **least distance between labels**: a candidate nearer than `em` to a label already taken is left out, and its place goes on to the next one. A dense part of the tree then gets a few labels and the others go around it.\n\n- the root\'s, the highlighted and the selected nodes\' labels are always there\n- the pinned ones keep the distance from each other (the first always stays)\n- the path\'s and the areas\' candidates keep it from every label taken before them\n\nDefault off: the score alone.' },
+    'filter.labels.avoidIcons':   { kind: 'object', nullable: true, when: labelsShown, note: NO_LABELS, doc: 'Experimental: **labels keep off the icons** the emoji layers draw (those not hidden). Where icons are, fewer labels: the icons show where you are.\n\n- a candidate whose label at its rest place would cover another node\'s icon is left out, and its place goes on to the next one\n- the root\'s, the highlighted and the selected nodes\' labels are always there\n- the labels-force layer pushes its labels off the icons and sets a node\'s label above its own icon\n\n`{ margin }`: the free space between a label and an icon, in em of the labels\' font, e.g. `{ margin: .15 }`. Off (`null`, default): labels and icons are placed without each other.' },
     'filter.labels.spacing.em':   { kind: 'number', min: 0, max: 20, step: .1, unit: 'em', when: (m, layer) => labelsShown(m, layer) && !!m.filter.labels.spacing.on, note: `spacing is off, or ${NO_LABELS}`, doc: 'The least distance between the nodes of two labels, in em of the labels\' font: the same on every screen and disk size. Default `2`.' },
     ...labelQuota('root', 1, 'The **root\'s label**: with `1` the root has its label before every other quota, also when it has `precalc.labelOnHover`.',
         'Whether the root needs to be visible for its label. `evenIfNotVisible`: the label stays in the picture and says where one is, also deep in the tree.'),
@@ -413,12 +427,14 @@ for (const t of LABEL_TYPES) layerOptions[t] = Object.assign({}, LABELS, layerOp
 // the emojis: their own layer class (emoji-layer.ts): every icon is drawn, no label choice, no style
 layerOptions.emojis = {
     offset:     { kind: 'function', returns: 'point', doc: 'The offset of the emoji\'s middle from its node, in disk units at full size (default: none, centered on the node).' },
+    fontFallback: { kind: 'enum', values: ['always', 'missing'], nullable: true, doc: 'When the emojis are drawn in the page\'s emoji font (the class `caption-icon`, `font-family: NotoColorEmoji`; the page defines the font with `@font-face`) instead of the system\'s: `always`; `missing`, only when the system\'s font cannot draw one of the tree\'s emojis (checked once per tree: nothing drawn, a box, or a sequence split into its parts); off (`null`): never. In code also a function of the tree\'s distinct emojis, `(emojis) => boolean`.\n\nThe browser downloads a font only when it is used, so with `missing` a large emoji font is loaded only where it is needed. Default: `always` on desktop Linux, otherwise off.' },
 }
 layerOptions.emojis.scale = { kind: 'function', returns: 'number', min: .2, max: 3, step: .05, doc: 'The emojis\' size (twice the label font) times this: a constant or a function of the node, bound to the data (default `1`; `infovis.emoji` by a value), times `draw.label.shrinkAtRim`.\n\nText labels have no factor of their own: their size is `draw.label.fontSize`, a CSS size or a function of the node.' }
 
-// the options of the node that also take a scale (docs/dev/config/SCALES.md), by what their output is
+// the options of the node that also take a scale (docs/dev/config/SCALES.md): the type
+// NodeScale (scales.ts), by what they put out
 for (const [path, out] of Object.entries({ 'draw.node.r': 'length', 'draw.node.scale': 'factor', 'draw.link.strokeWidth': 'length' }))
-    options[path] = Object.assign({}, options[path], { scale: out })
+    options[path] = Object.assign({}, options[path], { kind: 'nodeScale', output: out })
 for (const [type, opts] of Object.entries({
     'nodes':  { r: 'length', strokeWidth: 'length', fill: 'color', stroke: 'color' },
     'cells':  { strokeWidth: 'length', fill: 'color', stroke: 'color' },
@@ -429,7 +445,7 @@ for (const [type, opts] of Object.entries({
     'emojis': { scale: 'factor' },
 }))
     for (const [k, out] of Object.entries(opts))
-        if (layerOptions[type] && layerOptions[type][k]) layerOptions[type][k] = Object.assign({}, layerOptions[type][k], { scale: out })
+        if (layerOptions[type] && layerOptions[type][k]) layerOptions[type][k] = Object.assign({}, layerOptions[type][k], { kind: 'nodeScale', output: out })
 
 // what a function or callback is called with, as TypeScript would write the parameters
 // (src/config/schema.ts, the layers' option interfaces): a function option of the node
@@ -440,8 +456,6 @@ const PARAMS : { [path:string]: string[] } = {
     'filter.weights.importance':      ['n: N', 'reference?: N'],
     'filter.weights.branchWeight':         ['n: N'],
     'filter.labels.quotas.pinned.nodes': ['candidates: N[]', 'reference?: N', 'center?: N'],
-    'filter.labels.filters.branchWeight.scale':    ['value: number'],
-    'filter.labels.filters.importance.scale': ['value: number'],
     'data.loader':                    ['ok: (root: N) => void'],
     'lang.loader':                    ['ok: (map: object) => void'],
     'data.initBFS':                   ['ht: Hypertree', 'n: N'],
@@ -460,7 +474,7 @@ const LAYER_PARAMS : { [type:string]: { [k:string]: string[] } } = {
     'highlight-marker': { r: ['ctx: LayerContext'], easing: ['t: number'] },
 }
 const withParams = (info:OptionInfo, params?:string[]) : OptionInfo =>
-    info.kind === 'function' ? Object.assign({}, info, { params: params || ['n: N'] })
+    info.kind === 'function' || info.kind === 'nodeScale' ? Object.assign({}, info, { params: params || ['n: N'] })
     : info.kind === 'callback' ? Object.assign({}, info, { params: params || [], returns: 'void' })
     : info
 for (const path of Object.keys(options)) options[path] = withParams(options[path], PARAMS[path])
@@ -479,7 +493,7 @@ const layerDocs = {
     'symbols':       'A star for the root and for the start node of the filter\'s path.',
     'images':        'Images of the nodes with `precalc.imageHref`, centered on the node.',
     'labels-fixed':  'The labels the label choice gives (`filter.labels`), at their node, without placing them against each other: the fastest type of the label layer, overlaps possible.',
-    'emojis':        'The icons (`precalc.icon`) centered on their node, as cached bitmaps, **twice the label size** in screen pixels. The most expensive layer to render.',
+    'emojis':        'The icons (`precalc.icon`: an emoji, or an image `{ href }`) centered on their node, as cached bitmaps, **twice the label size** in screen pixels. The most expensive layer to render.',
     'emoji-backgrounds': 'A disk under every emoji, as large as the emoji (off by default): emojis stay readable over links and cells.',
     'labels-force':  'The labels the label choice gives (`filter.labels`), moved by a **relaxation**: pulled to their rest place (above the node in the center, outward toward the rim) and pushed apart where they overlap. Their positions are kept between frames, so labels move smoothly while you navigate.',
     'labels-placed': 'The labels the label choice gives (`filter.labels`), placed on candidate positions like on a map: **never overlapping**; a label without a free place is left out.',

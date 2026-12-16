@@ -61,7 +61,7 @@ export interface LayerSpec {
 export interface DataOptions {
     loader?:        LoaderFunction
     initBFS:        (ht, n:N)=> void                  // per node after loading: emoji, imageHref, clickable, cell
-    icons?:       {} | null                         // node name (or id) -> emoji, applied once at initialization
+    icons?:       {} | null                         // node name (or id) -> emoji or { href } (an image), applied once at initialization
     /**
      * The initialization of a loaded tree, step by step: called before each step starts with
      * its name ('tree', 'weights', 'nodes', 'labels', 'zoom'), its index and the number of
@@ -531,6 +531,13 @@ export interface LabelChoiceOptions {
     // nodes' labels are always there; the pinned ones keep the distance from each other
     // (the first always stays); the path's and the areas' from every label taken before.
     spacing:        { on: boolean, em: number }
+    // experimental: labels keep off the icons the emoji layers draw (those not hidden): a
+    // candidate whose label at its rest place would cover another node's icon is left out
+    // and its place goes on to the next one (as with spacing: not the root's, the
+    // highlighted and the selected nodes' labels); the labels-force layer pushes its labels
+    // off the icons and sets a node's label beyond its own icon. margin: the free space
+    // between a label and an icon, em of the labels' font. null: off
+    avoidIcons:     { margin: number } | null
     quotas:         LabelQuotas
 }
 
@@ -827,6 +834,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             },
             combine:        'product',
             spacing:        { on: false, em: 2 },
+            avoidIcons:     null,
             quotas: {
                 root:           { max: 1,  show: 'ifVisible' },
                 highlighted:    { max: 0,  show: 'ifVisible' },

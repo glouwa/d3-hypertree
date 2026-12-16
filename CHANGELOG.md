@@ -14,6 +14,28 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- An icon may be an image: `precalc.icon` (and `data.icons`) `{ href }` besides an emoji. The
+  emojis layer draws it like an emoji: once as a bitmap at an emoji's size, prepared by
+  `api.prepareImages`, in svg and WebGL, with its `emoji-backgrounds` disk. Type `Icon`.
+- The emoji layer's option `fontFallback`: the emojis in the page's emoji font (class
+  `caption-icon`) `'always'`, only when the system's font cannot draw one of the tree's emojis
+  (`'missing'`, so a large emoji font is downloaded only where it is needed), or never (`null`);
+  in code also a function of the tree's emojis. The default stays as before: always on desktop
+  Linux, otherwise never.
+- Scale inputs for the filter's values of a frame: `relatedness`, `eff`, `minWeight`,
+  `aboveThreshold`, `angleGap`, `angleFactor`, `labelScore`, and the prepared `angleWeight`,
+  `angleShare`, `fanRun`, `linkFactor`, `linkStretch`, `importanceMax`, `cullBase`, `labelBase`
+  (e.g. a cell colored by the culling weight); a value of the frame without a domain takes its
+  own range, not the tree's at the first frame.
+- `valueScaleOf(spec)`: the function a filter's scale description becomes (the value in, the
+  factor out), as the filters build it.
+- `d3-hypertree/meta`: the option catalog names the options that are a scale by their type,
+  `nodeScale` (a node to a length, factor or color; `output`) and `valueScale` (a filter's
+  value to a factor; `value`: which value); `scaleType(descriptor)` gives the type with its
+  modes, start values and `check(value)`, which lists what breaks the type's rules and at which
+  values; `SCALE_VALUES`, `scaleSpecOf(value)`. Before, a node scale was a function option with
+  `scale: 'length' | 'factor' | 'color'`.
+
 - `filter.nodes.filters.centerDistance`: a filter of the culling on the node's distance from
   the center of the view (`distScale`, 1 in the center, 0 at the rim), so nodes near the rim
   weigh less and the count filter spends its nodes in the middle. Default: the middle of the
@@ -86,6 +108,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   default `'live'`.
 - `filter.labels.spacing` (experimental, `{ on, em }`): a least distance between labels in em
   of their font, so a dense part of the tree does not take all of them.
+- `filter.labels.avoidIcons` (experimental, `{ margin }`, default `null`): labels keep off the
+  icons of the emoji layers; a label that would cover an icon gives its place to another one,
+  and the `labels-force` layer pushes its labels off icons.
 - **One label choice for every label layer**, `filter.labels`:
   - `quotas` say where labels are and how many: `root`, `highlighted`, `selected`, `pinned`
     (with `nodes`, the application's function), `path` (the highlight path), `focus` (the
@@ -210,6 +235,10 @@ to one, and one word per thing:
 
 ### Fixed
 
+- The emojis' images wait for a font the page gives by `@font-face` (the class of the emoji
+  layer's `className`): drawn before it had loaded, they showed the system's emoji font for the
+  whole session. With WebGL, too, and without a gesture: `api.prepareImages` draws the tree
+  again when it drew such images anew.
 - Android: emojis are drawn in the system's emoji font, no longer in the font of the class
   `caption-icon` (that stays for desktop Linux). A font a page gives there may be older than
   the system's and draws newer emoji sequences as their parts (🐦‍⬛ as 🐦 and ⬛).

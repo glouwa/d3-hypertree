@@ -72,6 +72,26 @@ test('webgl: api.prepareImages also makes the textures of every emoji of the tre
     expectNoErrors(errors)
 })
 
+test('webgl: an image icon ({ href }) is a sprite like an emoji: its bitmap a texture after api.prepareImages', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><circle cx="64" cy="64" r="60" fill="#e00"/></svg>')
+    const r = await page.evaluate(async svg => {
+        const ht = harness.ht, stack = ht.unitdisk.layerStack, gl = stack.gl
+        const n = ht.unitdisk.cache.emojis[0]
+        n.precalc.icon = { href: svg }
+        await ht.api.prepareImages()
+        const hrefs = await stack.layers['emojis'].prepareImages([n])
+        ht.frames.request('style')
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const t = gl.textures.get(hrefs[0])
+        return { href: hrefs[0], ready: !!(t && t.ready && t.tex), svgElements: document.querySelectorAll('[id="emojis"] image').length }
+    }, svg)
+    expect(r.href).toMatch(/^blob:/)
+    expect(r).toEqual({ href: r.href, ready: true, svgElements: 0 })
+    expectNoErrors(errors)
+})
+
 // the red channel of the page along a row through the disk's lower right (the background's gradient)
 const rowColors = async page => {
     const png = (await page.screenshot()).toString('base64')

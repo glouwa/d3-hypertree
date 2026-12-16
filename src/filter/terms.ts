@@ -14,7 +14,7 @@
 // square. The output is kept above a floor, so a filter can never make a node weigh 0 (log
 // of 1) or NaN.
 
-import { ScaleSpec, isScaleSpec, scaleOf }     from '../config/scale'
+import { isScaleSpec, valueScaleOf }           from '../config/scale'
 import type { Filter, ScaledFilter, ValueScale } from '../config/schema'
 
 const FLOOR = 1e-9
@@ -42,25 +42,8 @@ export function valueScale(t:ValueScale | null | undefined) : Fn {
     if (!isScaleSpec(t)) return identity
     const sig = JSON.stringify(t)
     let b = built.get(t)
-    if (!b || b.sig !== sig) built.set(t, b = { sig, f: build(t) })
+    if (!b || b.sig !== sig) built.set(t, b = { sig, f: valueScaleOf(t, FLOOR) })
     return b.f
-}
-
-function build(spec:ScaleSpec) : (x:number)=> number {
-    const plain = !spec.domain && !spec.range && !spec.clamp && !spec.nice
-    if (plain && spec.scale === 'pow') {
-        const e = spec.exponent === undefined ? 1 : spec.exponent
-        if (e === 1) return identity
-        if (e === 2) return x=> above(x * x)
-        if (e === 0) return ()=> 1
-        return x=> above(Math.pow(x, e))
-    }
-    if (plain && spec.scale === 'sqrt') return x=> above(Math.sqrt(x))
-    // d3 (or the curve) over the value: without a domain the unit interval, so a pow or a
-    // linear scale maps the value as it is and a log scale works on 1 … 10 as d3's does
-    const d = spec.scale === 'log' ? [1, 10] : [0, 1]
-    const sc = scaleOf(Object.assign({ domain: d, range: [0, 1] }, spec))
-    return x=> above(+sc(x))
 }
 
 const above = (v:number)=> v > FLOOR ? v : FLOOR

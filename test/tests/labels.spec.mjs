@@ -234,6 +234,34 @@ test('filter.labels.spacing: the labels keep their distance, the places go to no
     expectNoErrors(errors)
 })
 
+// filter.labels.avoidIcons: no drawn label covers an icon; the places go to other nodes
+test('filter.labels.avoidIcons: no label covers an icon, the places go to other nodes', async ({ page }) => {
+    const errors = collectErrors(page)
+    const covered = (avoidIcons) => page.evaluate(async avoidIcons => {
+        harness.ht.configure({ filter: { labels: { avoidIcons } } })
+        harness.ht.drawDetailFrame()
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        const labels = [...document.querySelectorAll('[id="labels"] text')].filter(t => t.__data__ && t.__data__.parent)
+        const icons = [...document.querySelectorAll('[id="emojis"] > image')].map(e => e.getBoundingClientRect())
+        let hits = 0
+        for (const t of labels) {
+            const a = t.getBoundingClientRect()
+            for (const b of icons)
+                if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) hits++
+        }
+        return { hits, count: labels.length, icons: icons.length }
+    }, avoidIcons)
+    await open(page, 'labels-force', { layer: { transition: 0 }, filter: areas(25, { root: { max: 0 } }), tree: 'gen=nTree&depth=5&childs=3&labels=1&icons=1' })
+    await waitForStable(page)
+    const without = await covered(null)
+    expect(without.icons).toBeGreaterThan(10)
+    expect(without.hits).toBeGreaterThan(0)                      // (else the test shows nothing)
+    const avoiding = await covered({ margin: .1 })
+    expect(avoiding.hits).toBe(0)
+    expect(avoiding.count).toBeGreaterThan(without.count / 2)    // the places go to other nodes
+    expectNoErrors(errors)
+})
+
 // quotas.selected with a style: the selected nodes' labels on top of the others, boxed, the
 // text and the box's border in the selection's color (the library's style), full size
 test('quotas.selected and style: the selected nodes\' labels, boxed in the selection\'s color, full size and inside the view', async ({ page }) => {

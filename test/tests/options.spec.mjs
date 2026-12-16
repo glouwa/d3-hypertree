@@ -167,3 +167,44 @@ test('layers.stack by name: a default layer\'s name stands for its spec', async 
     expect(r.names).toEqual(['background', 'link-arcs', 'nodes', 'labels', 'interaction'])
     expect(r.circles).toBe(r.visible)
 })
+
+// The scale types (src/meta/scales.ts, docs/dev/config/SCALES.md "The filters' value scales"):
+// the catalog names a node scale's type NodeScale and a filter's scale ValueScale; a ValueScale
+// starts every mode with the value as it is and finds what breaks its rules, and where
+test('scale types: NodeScale and ValueScale from the catalog, their modes and start values, a ValueScale\'s check', async ({ page }) => {
+    await page.goto('harness.html?gen=data')
+    await page.waitForFunction(() => window.harness && window.hytMeta)
+    const r = await page.evaluate(() => {
+        // (a filter's members: in its descriptor)
+        const member = p => hytMeta.optionInfo(p).members.scale
+        const v = hytMeta.scaleType(member('filter.nodes.filters.centerDistance'))
+        const n = hytMeta.scaleType(hytMeta.layerOptionInfo('nodes', 'fill'))
+        const compile = s => new Function(`return (${s})`)()
+        const msgs = (x, o) => v.check(x, o).map(e => e.message)
+        return {
+            kinds: [v.kind, hytMeta.scaleType(hytMeta.optionInfo('draw.node.r')).kind, n.kind, hytMeta.scaleType(hytMeta.optionInfo('layout.weight'))],
+            labelValues: ['filter.labels.filters.branchWeight', 'filter.labels.filters.importance', 'filter.nodes.filters.importance'].map(p => member(p).value),
+            value: v.valueName, modes: v.modes(), colorModes: n.modes(),
+            startFn: v.start('function', { scale: 'symlog' }), startScale: v.start('scale'), none: v.start('none'),
+            asIs: [null, { scale: 'linear' }, compile(v.start('function', { scale: 'symlog' }))].map(x => v.check(x).length),
+            preset: v.check({ scale: 'linear', domain: [.243, .8, .937, 1], range: [.05, 1, 1, 10], clamp: true }).length,
+            falls: msgs({ scale: 'linear', range: [10, 1] }),
+            fallsAt: v.check({ scale: 'linear', range: [10, 1] })[0].values.length,
+            low: msgs({ scale: 'linear', domain: [0, .5], range: [-1, 1] }),
+            throws: msgs('(v) => { if (v > .5) throw new Error("too big"); return v }', { compile }),
+            text: msgs(x => 'x'),
+            nodeOk: n.check({ scale: 'sequential', input: 'depth', interpolator: 'Viridis' }).length,
+        }
+    })
+    expect(r.kinds).toEqual(['valueScale', 'nodeScale', 'nodeScale', null])
+    expect(r.labelValues).toEqual(['cullingWeight', 'importance', 'importanceMax'])
+    expect([r.value, r.modes, r.colorModes]).toEqual(['distScale', ['none', 'function', 'scale', 'curve'], ['function', 'scale']])
+    expect([r.startFn, r.startScale, r.none]).toEqual(['// was: {"scale":"symlog"}\n(value) => value', { scale: 'linear' }, null])
+    expect([r.asIs, r.preset]).toEqual([[0, 0, 0], 0])
+    expect(r.falls).toEqual(['falls from 10 at value 0 to 9.91 at value 0.01: must keep the order of the value'])
+    expect(r.fallsAt).toBe(100)
+    expect(r.low).toEqual(['is 0 or less for values 0.01 … 0.25: must be above 0 for every value above 0'])
+    expect(r.throws).toEqual(['throws at value 0.51: too big'])
+    expect(r.text).toEqual(['returns string at value 0, not a number'])
+    expect(r.nodeOk).toBe(0)
+})

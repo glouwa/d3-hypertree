@@ -348,7 +348,7 @@ new hyt.Hypertree(
         data: {
             loader?:            (ok:(root:N, t0:number, dl:number)=>void, err:(err)=>void)=> void
             initBFS:            (ht:Hypertree, n:N)=> void
-            icons:            { [name:string]: string }  // emojis by node name (or id), applied once
+            icons:            { [name:string]: string | { href:string } }  // emojis (or images, drawn like an emoji) by node name (or id), applied once
             progress:           null | ((step:'tree' | 'weights' | 'nodes' | 'labels' | 'zoom' | 'done', index:number, count:number)=> void)   // the initialization step by step, for a loading screen: with a function the tree yields to the browser before every step (default null: one synchronous run)
         }
         lang: {
@@ -446,6 +446,7 @@ new hyt.Hypertree(
                 }
                 combine:        'product' | ((n, values, weights)=> number)   // 'product' (default): the values to the power of their weights, multiplied; a function gets the plain values and the weights
                 spacing:        { on:boolean, em:number }  // experimental: the least distance between labels in em of the labels' font (default off, 2): a dense part of the tree gets a few, the places go around
+                avoidIcons:     null | { margin }          // experimental: labels keep off the emoji layers' icons, margin in em (default null): a label that would cover an icon gives its place to another; labels-force pushes labels off icons
                 quotas: {                                  // where labels are and how many: served from top to bottom, a node counts in the first quota it belongs to; their sum is the most labels a frame shows
                     root:           { max, show }          // the root (default 1)
                     highlighted:    { max, show }          // the highlighted node (default 0)
@@ -525,6 +526,10 @@ new hyt.Hypertree(
                     offset:            (n:N)=> C                 // labels-fixed
                     leaderLines:       'auto' | 'always' | 'never'   // labels-force, labels-placed (on or off, none while the view moves)
                     transition:        number                    // ms of fading in and out, labels-force, labels-placed (default 500)
+                },
+                emojis: {
+                    scale:             number | (n:N)=> number   // the size, twice the label font times this (default 1)
+                    fontFallback:      'always' | 'missing' | null | (emojis:string[])=> boolean   // the page's emoji font (class caption-icon): always, only when the system's cannot draw one of the tree's emojis, never (default: 'always' on desktop Linux, else null)
                 },
                 /*
                 'cells',

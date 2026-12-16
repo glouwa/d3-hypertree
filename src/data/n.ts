@@ -1,6 +1,9 @@
 import { C, Cp, Ck }     from '../geometry/hyperbolic-math'
 import { Path } from '../state/path';
 
+/** A node's icon: an emoji (text), or an image by its URL, drawn at the size of an emoji. */
+export type Icon = string | { href:string }
+
 export interface NodePrecalulations {
     layoutWeight:       number
     angleWeight?:       number      // the part of the parent's wedge (layout.fan (Bergé), fan-weight.ts)
@@ -28,8 +31,9 @@ export interface NodePrecalulations {
     labelDetaillen?:    number
     labelOnHover?:      boolean     // no candidate of the label quotas pinned, focus and areas: its label only as the root's, the highlighted or a selected node's, or on the highlight path (filter.labels.quotas)
     labellen:           number
+    labelLines?:        number      // the lines of label ('\n'), counted with its width (layers/label-measure.ts)
     
-    icon:               string  
+    icon:               Icon        // the emojis layer's: an emoji, or an image { href } drawn at an emoji's size
     imageHref:          string    
     clickable:          boolean
     cell:               boolean
@@ -85,6 +89,13 @@ export interface NodeTransformation {
     shownAt?:            number,    // the filter pass (cache.frameNo) that last kept the node: n.shownAt === cache.frameNo is "drawn in this frame" (culling.ts accept; angleKeep asks the pass before)
     eff?:                 number,    // the culling's weight of the node in this frame: the product of its filters (filter.nodes.filters; culling.ts)
     flags?:               number,    // what the node is, as bits (F_CLICKABLE, F_LABEL, …; nodeFlags below)
+    // the angle culling's loss (the smallest gap in degrees, the factor kept) and the label
+    // choice's score, each valid while its stamp equals seen (the inputs of scales, SCALE_INPUTS)
+    angleGap?:            number,
+    angleFactor?:         number,
+    angleSeen?:           number,
+    labelScore?:          number,
+    labelSeen?:           number,
     // (until 2026-12-02 also hasOutPeriChildren and hasOutWeightChildren, read by no one)
 
     forcepoints?:         { x:number, y:number }                     // labels-force: center of the label
@@ -104,7 +115,7 @@ export function newPrecalc() : NodePrecalulations {
         layoutWeight: 0, angleWeight: undefined, angleShare: undefined, fanRun: undefined, linkFactor: undefined, linkStretch: 0,
         cullingWeight: 0, importanceMax: undefined, cullBase: 1, labelBase: 1,
         weight: undefined, weightScale: 0,
-        label: undefined, labelDetail: undefined, labelDetaillen: undefined, labelOnHover: undefined, labellen: undefined,
+        label: undefined, labelDetail: undefined, labelDetaillen: undefined, labelOnHover: undefined, labellen: undefined, labelLines: undefined,
         icon: undefined, imageHref: undefined, clickable: false, cell: false,
         labelslen: undefined, emojislen: undefined,
     }
@@ -163,6 +174,13 @@ export function initNodeFields(n:any) {
     n.majCount = 0
     n.majStamp = 0
     n.flags = 0
+    // what the angle culling's loss and the label choice computed for a node, each valid for
+    // its stamp (= n.seen: this frame): the inputs of scales (SCALE_INPUTS angleGap, angleFactor, labelScore)
+    n.angleGap = 0
+    n.angleFactor = 1
+    n.angleSeen = 0
+    n.labelScore = 0
+    n.labelSeen = 0
 }
 
 // What a node is, as bits (n.flags): from its precalc and the tree, set for every node when

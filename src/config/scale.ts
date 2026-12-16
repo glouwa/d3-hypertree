@@ -35,8 +35,14 @@ export interface ScaleSpec {
 export const SCALE_TYPES = ['linear', 'log', 'pow', 'sqrt', 'symlog', 'sequential', 'sequentialLog', 'sequentialSqrt', 'sequentialPow', 'sequentialSymlog',
                             'diverging', 'ordinal', 'curve']
 
-/** The values of a node a scale can take as its input (docs/dev/config/SCALES.md). */
-export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'number', dynamic?:boolean, of:(n:N)=> number } } = {
+/**
+ * The values of a node a scale can take as its input (docs/dev/config/SCALES.md). dynamic: it
+ * changes with the view (computed per frame for the nodes the filter visits: the drawn ones);
+ * range: the values it can have, the domain of a scale without one (not the tree's range at the
+ * first call, which a dynamic value does not have); needs: the option it is computed only with
+ * (without it undefined: the scale's unknown).
+ */
+export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'number', dynamic?:boolean, range?:[number, number], needs?:string, of:(n:N)=> number } } = {
     depth:         { doc: 'the node\'s depth, the root 0', type: 'integer', of: n=> n.depth },
     height:        { doc: 'the height of its subtree, a leaf 0', type: 'integer', of: n=> n.height },
     children:      { doc: 'the number of its children', type: 'integer', of: n=> n.children ? n.children.length : 0 },
@@ -44,8 +50,26 @@ export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'num
     layoutWeight:  { doc: 'its subtree\'s layout weight (layout.weight summed)', type: 'number', of: n=> n.precalc && n.precalc.layoutWeight },
     cullingWeight: { doc: 'its subtree\'s weight for the filters (filter.weights.branchWeight summed)', type: 'number', of: n=> n.precalc && n.precalc.cullingWeight },
     weightScale:   { doc: 'log of its subtree weight relative to the root\'s, 1 at the root, 0..1', type: 'number', of: n=> n.precalc && n.precalc.weightScale },
-    distScale:     { doc: 'how far from the rim it is now: 1 in the middle, 0 at the rim (changes with every movement)', type: 'number', dynamic: true, of: n=> n.distScale },
+    distScale:     { doc: 'how far from the rim it is now: 1 in the middle, 0 at the rim (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], of: n=> n.distScale },
+    relatedness:   { doc: 'the relatedness ρ to the middle of the view (filter.weights.relatedness): 1 the reference\'s path, less the farther the relation; with a boost above 1 in the middle (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], needs: 'filter.weights.relatedness', of: n=> (<any>n).relatedness },
     value:         { doc: 'the number in its data\'s field value (data.value)', type: 'number', of: n=> n.data && typeof (<any>n.data).value === 'number' ? (<any>n.data).value : NaN },
+    // the layout's preparation (once per tree and layout; Bergé)
+    angleWeight:   { doc: 'the weight by which it gets a part of its parent\'s wedge (layout.fan, the Bergé layout; undefined in the others)', type: 'number', of: n=> n.precalc && (<any>n.precalc).angleWeight },
+    angleShare:    { doc: 'its angle weight over the sum of its siblings\', 0..1 (the Bergé layout)', type: 'number', range: [0, 1], of: n=> n.precalc && (<any>n.precalc).angleShare },
+    fanRun:        { doc: 'leaves per run of the staircase of its leaf children (layout.fan \'multirow\', the Bergé layout; 1: one row)', type: 'number', of: n=> n.precalc && (<any>n.precalc).fanRun },
+    linkFactor:    { doc: 'the length of the link to its parent in λ (layout.rootLinkRamp, the Bergé layout)', type: 'number', of: n=> n.precalc && (<any>n.precalc).linkFactor },
+    linkStretch:   { doc: 'hyperbolic units added to the link to its parent (layout.squeeze type link, the Bergé layout); 0: none', type: 'number', of: n=> n.precalc && (<any>n.precalc).linkStretch },
+    // the weights (once per tree and configuration)
+    importanceMax: { doc: 'the largest filter.weights.importance in its subtree (the culling\'s importance filter reads it); undefined without an importance', type: 'number', needs: 'filter.weights.importance', of: n=> n.precalc && (<any>n.precalc).importanceMax },
+    cullBase:      { doc: 'the static part of its culling weight: the product of the branch weight and importance filters of filter.nodes.filters', type: 'number', of: n=> n.precalc && (<any>n.precalc).cullBase },
+    labelBase:     { doc: 'the static part of its label score: the branch weight filter of filter.labels.filters', type: 'number', of: n=> n.precalc && (<any>n.precalc).labelBase },
+    // the frame's filter (the nodes the filter visits: the drawn ones)
+    eff:           { doc: 'its culling weight in this frame: the product of filter.nodes.filters, after the angle culling\'s loss (changes with every movement)', type: 'number', dynamic: true, of: n=> n.eff },
+    minWeight:     { doc: 'the threshold its culling weight is compared with in this frame: 1 / magic, lower by filter.nodes.count.keep for a node shown in the last frame; 0 without a count (changes with every movement)', type: 'number', dynamic: true, needs: 'filter.nodes.count', of: n=> n.minWeight },
+    aboveThreshold:{ doc: 'its culling weight over the threshold (eff / minWeight): above 1 it is drawn, the higher the safer; undefined without a count (changes with every movement)', type: 'number', dynamic: true, needs: 'filter.nodes.count', of: n=> n.minWeight > 0 ? n.eff / n.minWeight : undefined },
+    angleGap:      { doc: 'the angle in degrees by which it lost to a heavier sibling in the angle culling (filter.weights.angle, the smallest one); undefined if it lost to none (changes with every movement)', type: 'number', dynamic: true, needs: 'filter.weights.angle', of: n=> n.angleSeen === n.seen ? n.angleGap : undefined },
+    angleFactor:   { doc: 'the part of its culling weight it kept after losing to a sibling in the angle culling (filter.weights.angle.factor), 0..1; undefined if it lost to none (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], needs: 'filter.weights.angle', of: n=> n.angleSeen === n.seen ? n.angleFactor : undefined },
+    labelScore:    { doc: 'its score in the label choice of this frame (filter.labels.filters combined); undefined for a node without a label (changes with every movement)', type: 'number', dynamic: true, of: n=> n.labelSeen === n.seen ? n.labelScore : undefined },
 }
 
 // the number of leaves below a node, counted once per node
@@ -143,6 +167,35 @@ const withUnknown = (sc:any, s:any)=> {
 }
 
 /**
+ * The function of a value scale (a filter's scale, schema.ts ValueScale): the spec over the
+ * value, without an input. Without a domain the unit interval (a log scale 1 … 10, as d3's),
+ * without a range the unit interval: a pow or a linear scale maps the value as it is (no
+ * normalization to the tree's range: the culling compares ratios). pow and sqrt without a
+ * domain, range, clamp or nice run without d3. floor: the output kept above it (NaN too);
+ * without one the raw output (the meta entry's check: it must see a 0 or a NaN). (Until
+ * 2026-12-15 in filter/terms.ts build.)
+ */
+export function valueScaleOf(spec:ScaleSpec, floor?:number) : (x:number)=> number {
+    const raw = rawValueScale(spec)
+    if (floor === undefined) return raw
+    return x=> { const v = raw(x); return v > floor ? v : floor }
+}
+function rawValueScale(spec:ScaleSpec) : (x:number)=> number {
+    const plain = !spec.domain && !spec.range && !spec.clamp && !spec.nice
+    if (plain && spec.scale === 'pow') {
+        const e = spec.exponent === undefined ? 1 : spec.exponent
+        if (e === 1) return x=> x
+        if (e === 2) return x=> x * x
+        if (e === 0) return ()=> 1
+        return x=> Math.pow(x, e)
+    }
+    if (plain && spec.scale === 'sqrt') return x=> Math.sqrt(x)
+    const d = spec.scale === 'log' ? [1, 10] : [0, 1]
+    const sc = scaleOf(Object.assign({ domain: d, range: [0, 1] }, spec))
+    return x=> +sc(x)
+}
+
+/**
  * The function of an option from a spec: its node is the first argument that is a node
  * (a cell's options get the cell: its data is the node; draw.node.r the unit disk
  * first, then the node). It keeps its spec (fn.scale), its source is the spec as JSON.
@@ -160,9 +213,11 @@ export function scaleFunction(spec:ScaleSpec) : Function {
     const fade = spec.opacity !== undefined && spec.opacity < 1
         ? (c:any)=> { const k = typeof c === 'string' ? d3.color(c) : null; if (!k) return c; k.opacity = spec.opacity!; return k.formatRgb() }
         : (c:any)=> c
-    // without a domain: the input's range in the tree (domainOf), once per tree
-    const needsDomain = !spec.domain && spec.scale !== 'ordinal'
-    const fixed = needsDomain ? null : scaleOf(spec)
+    // without a domain: the input's own range (a dynamic value), else its range in the tree
+    // (domainOf), once per tree
+    const own = !spec.domain && spec.scale !== 'ordinal' && spec.input && SCALE_INPUTS[spec.input] && SCALE_INPUTS[spec.input].dynamic && SCALE_INPUTS[spec.input].range
+    const needsDomain = !spec.domain && spec.scale !== 'ordinal' && !own
+    const fixed = needsDomain ? null : scaleOf(own ? Object.assign({}, spec, { domain: spec.scale === 'diverging' ? [own[0], (own[0] + own[1]) / 2, own[1]] : own.slice() }) : spec)
     const perRoot = new WeakMap<N, (x:any)=> any>()
     const scaleFor = (n:N)=> {
         if (fixed) return fixed

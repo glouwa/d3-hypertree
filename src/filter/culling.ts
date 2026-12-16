@@ -622,7 +622,12 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     const factor = angle.factor
     const hide = (s:Sib, gap:number, deg:number) : boolean => {
         const n = s.n
-        if (gap < s.gap) { s.gap = gap; n.eff = s.e * factor(gap * 180 / Math.PI, deg) }
+        if (gap < s.gap) {
+            const d = gap * 180 / Math.PI, f = factor(d, deg)
+            s.gap = gap; n.eff = s.e * f
+            // what the loss was, for a scale's input (SCALE_INPUTS angleGap, angleFactor): valid for this frame
+            n.angleGap = d; n.angleFactor = f; n.angleSeen = cache.frameNo
+        }
         if (n.eff > n.minWeight) return false
         if (n.eff > 0) showAt(1 / n.eff)
         n.isOut = true; n.parent.hasOutChildren = true; cache.angleCulled++

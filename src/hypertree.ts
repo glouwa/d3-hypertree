@@ -22,6 +22,7 @@ import { HypertreeState, createState } from './state/model-state'
 import * as lifecycle          from './tree/lifecycle'
 import * as configure          from './tree/configure'
 import * as animation          from './tree/animation'
+import { bitmapGeneration }   from './layers/text-image'
 
 export { Transition, Frame } from './interaction/animation'
 
@@ -341,10 +342,12 @@ export class Hypertree
             const layers = stack ? Object.values(stack.layers).filter((l:any)=> typeof l.prepareImages === 'function') : []
             const nodes = layers.length ? this.data.descendants() : []
             const gl = stack && stack.gl, share = gl ? .9 : 1
-            const hrefs:string[] = []
+            const hrefs:string[] = [], generation = bitmapGeneration()
             for (let i = 0; i < layers.length; i++)
                 hrefs.push(...(await (<any>layers[i]).prepareImages(nodes, f=> { if (onProgress) onProgress(share * (i + f) / layers.length) }) || []))
             if (gl && hrefs.length) await gl.preload(hrefs, f=> { if (onProgress) onProgress(share + (1 - share) * f) })
+            // bitmaps a frame drew before their font was there, drawn again: a frame shows them
+            if (bitmapGeneration() !== generation && this.data) this.frames.request('style')
             if (onProgress) onProgress(1)
         },
         /**

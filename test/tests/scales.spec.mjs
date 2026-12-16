@@ -77,3 +77,53 @@ test('the curve: CSS easing keywords and cubic-bezier, over the domain onto the 
     expect(r.inputs).toEqual({ rootLeaves: 81, leafLeaves: 1, rootChildren: 3, leafDepth: 4 })   // (depth=4: four levels below the root)
     expectNoErrors(errors)
 })
+
+// The values of the frame's filter as inputs (2026-12-15): what the filter computed for a drawn node,
+// to show the steps of the filter by a cell's color, a node's radius
+test('the filter\'s values as inputs: relatedness, the threshold, the angle culling\'s loss, the label score; a dynamic one without a domain', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=5&childs=6&labels=1&${S.filter({ nodes: { filters: { centerDistance: null } } })}`)
+    await waitForStable(page)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        ht.configure({ filter: { weights: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1] }, angle: { minAngle: 3 } } } })
+        ht.drawDetailFrame()
+        const c = ht.unitdisk.cache, vis = c.unculledNodes, I = hyt.SCALE_INPUTS
+        const free = vis.filter(n => !n.onCenterPath && n !== c.startNode)
+        const rel = hyt.scaleFunction({ scale: 'linear', input: 'relatedness', range: [0, 10] })      // no domain: [0, 1]
+        const ds = hyt.scaleFunction({ scale: 'linear', input: 'distScale', range: [0, 2] })
+        const n = free.find(n => n.relatedness > 0 && n.relatedness < 1) || free[0]
+        const labeled = hyt.chooseLabels(ht.unitdisk)
+        const scored = vis.filter(n => I.labelScore.of(n) !== undefined)
+        const above = free.every(n => I.aboveThreshold.of(n) > 1), aboveSome = free.length
+        // without the count filter the angle culling's loser stays drawn with a part of its weight
+        ht.configure({ filter: { nodes: { count: null } } }); ht.drawDetailFrame()
+        const vis2 = c.unculledNodes, losers = vis2.filter(n => I.angleGap.of(n) !== undefined)
+        // the meta's check: a value of the frame without a range of its own needs a domain
+        const t = new hytMeta.NodeScale({ kind: 'nodeScale', output: 'color' })
+        return {
+            rels: [...new Set(vis.map(n => n.relatedness))], relOf: rel(n), rel10: 10 * n.relatedness, dsOf: ds(n), ds2: 2 * n.distScale,
+            above, aboveSome, noCount: vis2.every(n => I.aboveThreshold.of(n) === undefined),
+            losers: losers.length, gaps: losers.every(n => I.angleGap.of(n) < 3),
+            factors: losers.every(n => Math.abs(I.angleFactor.of(n) - (I.angleGap.of(n) / 3) ** 2) < 1e-9),
+            winners: vis2.length - losers.length,
+            labeled: labeled.length, scoredAll: labeled.every(n => I.labelScore.of(n) > 0), scored: scored.length,
+            refused: t.check({ scale: 'sequential', input: 'eff', interpolator: 'Viridis' }).map(e => e.message),
+            withDomain: t.check({ scale: 'sequential', input: 'eff', domain: [0, 1], interpolator: 'Viridis' }).length,
+        }
+    })
+    expect(r.relOf).toBeCloseTo(r.rel10, 9)
+    expect(r.dsOf).toBeCloseTo(r.ds2, 9)
+    expect(r.aboveSome).toBeGreaterThan(10)
+    expect(r.above).toBe(true)                         // every drawn node: its weight over its threshold
+    expect(r.losers).toBeGreaterThan(0)                // without a count the soft loser stays drawn
+    expect(r.gaps).toBe(true)
+    expect(r.factors).toBe(true)                       // the default factor (gap / min)²
+    expect(r.winners).toBeGreaterThan(0)
+    expect(r.noCount).toBe(true)                       // without a count no threshold
+    expect(r.labeled).toBeGreaterThan(0)
+    expect(r.scoredAll).toBe(true)
+    expect(r.refused).toEqual(['needs a domain: eff changes with every movement and has no range of its own'])
+    expect(r.withDomain).toBe(0)
+    expectNoErrors(errors)
+})

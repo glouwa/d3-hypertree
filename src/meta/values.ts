@@ -8,6 +8,7 @@
 import * as hyt from 'd3-hypertree'
 import * as chromatic from 'd3-scale-chromatic'
 import { optionInfo, layerOptionInfo } from './catalog'
+import { takesFunction } from './scales'
 
 // ---------------------------------------------------------------------------------
 // named function values: what cannot be a constant or a scale, by path pattern
@@ -102,7 +103,7 @@ function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = 
             if (p === 'layers.stack' && Array.isArray(v)) { out[k] = v.map(resolveSpec); continue }
             if (path === 'layers.options' && isPlain(v)) { out[k] = resolveLayerOptions(v, typeOf(k), p); continue }
             const info = optionInfo(p)
-            out[k] = info && info.kind === 'function' ? resolveValue(p, v, info, compile)
+            out[k] = takesFunction(info) ? resolveValue(p, v, info, compile)
                 : info && info.kind === 'callback' && isSource(v) ? fromSource(v as string, compile)
                 : isScaleSpec(v) ? resolveValue(p, v, info, compile)
                 : walk(v, p)
@@ -114,7 +115,7 @@ function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = 
         const t = type ? hyt.layerTypeName(<any>{ type }, opts) : type
         // an object with described members (the labels' style): each member by its descriptor
         const resolve = (v, info, p) =>
-            (info && info.kind === 'function') || isScaleSpec(v) || (!info && typeof v === 'string' && (v.startsWith('@') || isSource(v))) ? resolveValue(p, v, info, compile)
+            takesFunction(info) || isScaleSpec(v) || (!info && typeof v === 'string' && (v.startsWith('@') || isSource(v))) ? resolveValue(p, v, info, compile)
             : info && info.kind === 'object' && info.members && isPlain(v) ? Object.fromEntries(Object.entries(v).map(([m, x]) => [m, resolve(x, info.members[m], `${p}.${m}`)]))
             : v
         const out:any = {}

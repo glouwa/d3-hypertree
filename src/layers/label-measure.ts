@@ -118,7 +118,7 @@ export function measureLabels(ht:MeasureHost) : void {
         }
     }
 
-    const measure = (txtprop:string, lenprop:string)=> {
+    const measure = (txtprop:string, lenprop:string, linesprop?:string)=> {
         ht.data.each(n=> {
             if (n.precalc[txtprop]) {
                 // multi-line labels ('\n'): the width of the longest line
@@ -126,12 +126,15 @@ export function measureLabels(ht:MeasureHost) : void {
                 const width = Math.max(...lines.map(l=> context.measureText(l).width))
                 n.precalc[lenprop] = width * factor
                 console.assert(typeof n.precalc[lenprop] === 'number')
+                if (linesprop) n.precalc[linesprop] = lines.length
             }
-            else
+            else {
                 n.precalc[lenprop] = undefined
+                if (linesprop) n.precalc[linesprop] = undefined
+            }
         })
     }
-    measure('label', 'labelslen')
+    measure('label', 'labelslen', 'labelLines')
     measure('icon', 'emojislen')
     // a detail's width: measured when its node is highlighted (state/highlight.ts measureDetail),
     // the highlighted one again now (another font, other texts)

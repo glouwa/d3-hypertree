@@ -15,7 +15,7 @@ export { coreDefaults, effectOf, effectsOf, effectDocs, effectOrder } from './co
 export { defaults, presets }         from './config/presets'
 export { resolveModel, mergeInto, composeOverlays, whence, pathsOf } from './config/resolve'
 export { typedFamilies, registerTypedFamily } from './config/typed'
-export { SCALE_TYPES, SCALE_INPUTS, scaleOf, scaleFunction, inputOf, domainOf, cssCurve, isScaleSpec } from './config/scale'
+export { SCALE_TYPES, SCALE_INPUTS, scaleOf, scaleFunction, valueScaleOf, inputOf, domainOf, cssCurve, isScaleSpec } from './config/scale'
 export type { ScaleSpec }            from './config/scale'
 export type { TypedFamily }          from './config/typed'
 export type { LabelFontSize, CaptionCss } from './layers/caption-px'
@@ -23,7 +23,7 @@ export type { LabelFontSize, CaptionCss } from './layers/caption-px'
 export { colorBy, sizeBy, nodeValues } from './config/infovis'
 
 // --- the data: nodes, loaders, generated trees ------------------------------------------
-export type { N, NodePrecalulations, NodeLayout, NodeTransformation, NodePath } from './data/n'
+export type { N, NodePrecalulations, NodeLayout, NodeTransformation, NodePath, Icon } from './data/n'
 export { fromFile, fromData, fromLangFile, generators } from './data/loaders'
 export type { LoaderFunction }       from './data/loaders'
 

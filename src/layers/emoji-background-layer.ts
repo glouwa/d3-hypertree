@@ -2,7 +2,7 @@ import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { sizeAt }          from './label-geometry'
-import { textImage, fontKey, TextImages, LINUX } from './text-image'
+import { textImage, fontKey, TextImages, iconKey, bitmapGeneration } from './text-image'
 import { attrs, setAttr } from '../view/dom-write'
 import { GLContext, widthOf } from '../webgl/draw'
 
@@ -52,16 +52,20 @@ export class EmojiBackgroundLayer implements ILayer
         this.name = name
     }
 
+    private emojiLayer() : any {
+        return this.view.layerstack.layers && this.view.layerstack.layers[this.args.emojiLayer]
+    }
     private emojiArgs() {
-        const layer = this.view.layerstack.layers && this.view.layerstack.layers[this.args.emojiLayer]
+        const layer = this.emojiLayer()
         return layer ? layer.args : {}
     }
 
     // the radius before the scale: half the larger side of the emoji's bitmap (the
     // emoji layer's, measured once per emoji), times padding
     private radius(group:Element, d:N, e = this.emojiArgs(), images?:TextImages) : number {
-        const text = d.precalc.icon
-        const className = (e.className || 'caption') + (LINUX ? ' caption-icon' : '')
+        const text = iconKey(d.precalc.icon)
+        const layer = this.emojiLayer()
+        const className = layer && layer.classOf ? layer.classOf() : (e.className || 'caption')
         const image = !text ? undefined : images ? images.get(group, className, text, true) : textImage(group, className, text, true)
         const half = image ? Math.max(image.w, image.h) / 2 : .025
         return half * this.args.padding
@@ -98,13 +102,13 @@ export class EmojiBackgroundLayer implements ILayer
             elementType:       'circle',
             // the radius for the svg's font now (the emoji's bitmap, fontKey); again when it
             // changed (a window resize)
-            create:            s=> s.each(function(d:N) { this.__font = fontKey(this.parentNode); setAttr(this, 'r', $this.radius(this.parentNode, d)) })
+            create:            s=> s.each(function(d:N) { this.__font = fontKey(this.parentNode) + bitmapGeneration(); this.__icon = d.precalc.icon; setAttr(this, 'r', $this.radius(this.parentNode, d)) })
                                     .style("fill",   d=> this.args.fill(d))
                                     .style("stroke", d=> this.args.stroke(d)),
             updateColor:       s=> s,
             updateTransform:   s=> {
-                                    const first = s.node(), font = first ? fontKey(first.parentNode) : ''
-                                    return s.each(function(d:N) { if (this.__font !== font) { this.__font = font; setAttr(this, 'r', $this.radius(this.parentNode, d)) } })
+                                    const first = s.node(), font = first ? fontKey(first.parentNode) + bitmapGeneration() : ''
+                                    return s.each(function(d:N) { if (this.__font !== font || this.__icon !== d.precalc.icon) { this.__font = font; this.__icon = d.precalc.icon; setAttr(this, 'r', $this.radius(this.parentNode, d)) } })
                                             .call(s=> attrs(s, "transform", d=> this.transform(d)))
                                 },
         })

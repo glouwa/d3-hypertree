@@ -6,7 +6,9 @@ import { relatednessFactor }        from './culling'
 import { valueScale, power }        from './terms'
 import { areaTypes }                from './label-areas'
 import { diskPos }                  from '../geometry/cayley'
-import { shownLabel }               from '../layers/label-geometry'
+import { shownLabel, Box, labelSize, restCenter, overlapping, labelSizeAt, labelFont, labelHeight, labelGap, paddingsFor, textScale, textMiddle } from '../layers/label-geometry'
+import { iconBoxes }                from '../layers/emoji-layer'
+import { LayerContext }             from '../view/layer'
 
 // The parts of the frame after the culling: the voronoi cells and the label choice.
 //
@@ -51,7 +53,8 @@ export function labelRanking(ud:IUnitDisk) : LabelRanking {
 function ranked(ud:IUnitDisk, r:LabelRanking) : N[] {
     if (r.ranked) return r.ranked
     const score = labelScorer(ud)
-    const pairs = r.candidates.map(n=> ({ n, p: score(n) }))
+    // (the score stays on the node for a scale's input, SCALE_INPUTS labelScore: valid for this frame)
+    const pairs = r.candidates.map((n:N)=> { const p = score(n); n.labelScore = p; n.labelSeen = n.seen; return { n, p } })
     pairs.sort((a, b)=> b.p - a.p)
     return r.ranked = pairs.map(x=> x.n)
 }
@@ -136,6 +139,33 @@ function spacingOf(ud:IUnitDisk) : number {
 }
 
 /**
+ * filter.labels.avoidIcons: whether a node's label at its rest place (as the labels-force
+ * layer puts it: label-geometry.ts restCenter, beyond the node's own icon) covers the icon
+ * of another node drawn in this frame (the emoji layers', emoji-layer.ts iconBoxes);
+ * undefined when off or no icon is drawn.
+ */
+function iconCover(ud:IUnitDisk) : ((n:N)=> boolean) | undefined {
+    const avoid = ud.args.model.filter.labels.avoidIcons
+    if (!avoid) return undefined
+    const icons = iconBoxes(ud.layerStack.layers, ud.cache)
+    if (!icons.size) return undefined
+    const ctx = <LayerContext>{ parent: null, layerstack: ud.layerStack, unitdisk: ud, hypertree: ud.view.hypertree,
+                                model: ud.args.model, cache: ud.cache, projection: ud.args.projection }
+    const ch = labelHeight(ctx), font = labelFont(ctx), margin = (avoid.margin || 0) * font
+    const all = [...icons]
+    return (n:N)=> {
+        const k = textScale(labelSizeAt(ctx, n)), mid = textMiddle(ctx, k)
+        const { w, h } = labelSize(n, 'labelslen', ch, k)
+        const r = restCenter(n, w, h, labelGap(ctx, k, icons.get(n), margin, mid), ctx.projection)
+        // (the drawn text's box: its middle mid below the box's center)
+        const box:Box = { x: r.re, y: r.im + mid, w: w + paddingsFor(ch).lr * k / 2, h }
+        for (let i = 0; i < all.length; i++)
+            if (all[i][0] !== n && overlapping(box, all[i][1], margin)) return true
+        return false
+    }
+}
+
+/**
  * The labels of a frame (filter.labels.quotas), chosen in this order; a node that has its
  * label is skipped by the quotas after it:
  *   root, highlighted, selected: their nodes
@@ -186,15 +216,18 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     // order: its first always stays); the path and then the areas' candidates keep it from
     // every label taken before them. One too near is left out, its place goes on.
     const d = spacingOf(ud), d2 = d > 0 ? d * d : 0
+    const covers = iconCover(ud)
     const placed:N[] = []
     const room = (n:N)=> {
-        if (!d2) return true
+        // (the spacing first: the cheaper test)
         const p = n.cache
-        for (let k = 0; k < placed.length; k++) {
-            const o = placed[k].cache, dx = p.re - o.re, dy = p.im - o.im
-            if (dx * dx + dy * dy < d2) return false
-        }
-        placed.push(n)
+        if (d2)
+            for (let k = 0; k < placed.length; k++) {
+                const o = placed[k].cache, dx = p.re - o.re, dy = p.im - o.im
+                if (dx * dx + dy * dy < d2) return false
+            }
+        if (covers && covers(n)) return false
+        if (d2) placed.push(n)
         return true
     }
     // up to limit of the nodes, in their order, each with room; the taken ones are marked
@@ -241,7 +274,7 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
         const to = type && typeof areas.unusedTo === 'number' && areas.unusedTo >= 0 && areas.unusedTo < count ? areas.unusedTo : -1
         const waiting:N[] = []                 // of the area unusedTo: the candidates beyond its own max, by score
         // (all candidates fit into one area and no spacing: their order does not matter, no sort)
-        const list = !d2 && !focusMax && count === 1 && rk.candidates.length <= max[0] ? rk.candidates : ranked(ud, rk)
+        const list = !d2 && !covers && !focusMax && count === 1 && rk.candidates.length <= max[0] ? rk.candidates : ranked(ud, rk)
         for (let k = 0; k < list.length && left > 0; k++) {
             const n = list[k]
             if (taken.has(n)) continue

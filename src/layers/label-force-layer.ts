@@ -6,7 +6,8 @@ import { setStyle, setAttr, attrs, styles }  from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
 import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
-import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont } from './label-geometry'
+import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont, labelGap, textMiddle } from './label-geometry'
+import { iconBoxes }       from './emoji-layer'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, keptInView } from '../filter/labels'
 
@@ -48,7 +49,7 @@ const ITERATIONS_SETTLED = 40
 const PULL = .25           // share of the way to the rest position per iteration
 const INWARD = .25         // weight of a push toward the center (outward pushes: 1)
 const MARGIN = .174        // free space between labels, em of the labels' font
-const GAP = .52            // from the node to its label's box, em of the label's font
+// (from the node to its label's box: LABEL_GAP em of the label's font, label-geometry.ts labelGap)
 
 export class LabelForceLayer implements ILayer
 {
@@ -159,7 +160,14 @@ export class LabelForceLayer implements ILayer
         const fp = n.forcepoints
         return { x: fp.x, y: fp.y, w: d.w, h: d.h }
     }
-    private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
+    private gap(n:N) {
+        const k = this.size(n), icon = this.icons ? this.icons.get(n) : undefined
+        return labelGap(this.view, k, icon, this.iconMargin, icon ? textMiddle(this.view, k) : 0)
+    }
+    // filter.labels.avoidIcons: the icons of the last relaxation (emoji-layer.ts iconBoxes) and
+    // the free space kept from them; null: off
+    private icons:Map<N, Box> | null = null
+    private iconMargin = 0
     private data() : N[] { return layerData(this.view, this.args.data, this) }
 
     // the relaxation: labels in n.forcepoints = { x, y } (box center, view coordinates)
@@ -173,6 +181,11 @@ export class LabelForceLayer implements ILayer
         const data = this.data()
         placeRootLabel(this.view, data)
         const labels = this.drawn = this.transitions.advance(data, n=> (visible.has(n) && !n.outOfView) || this.keep(n))
+        // the icons the labels keep off (filter.labels.avoidIcons)
+        const avoid = this.view.model.filter.labels.avoidIcons
+        this.icons = avoid ? iconBoxes(this.view.layerstack.layers, this.view.cache) : null
+        this.iconMargin = avoid ? (avoid.margin || 0) * labelFont(this.view) : 0
+        const icons = this.icons && this.icons.size ? [...this.icons.values()] : null, iconMargin = this.iconMargin
         // the looks, sizes, boxes and outward directions of this frame, once per label
         this.looks.clear(); this.sizes.clear(); this.dims.clear()
         const rest:{ x:number, y:number }[] = [], ch = labelHeight(this.view)
@@ -191,6 +204,7 @@ export class LabelForceLayer implements ILayer
         const margin = MARGIN * labelFont(this.view)
         const boxes = labels.map(n=> this.box(n))
         const outs = labels.map(n=> outward(n, proj))
+        const mids = icons ? labels.map(n=> textMiddle(this.view, this.size(n))) : null, text:Box = { x: 0, y: 0, w: 0, h: 0 }
         for (let it = 0; it < iterations; it++) {
             // pull toward the rest position
             for (let i = 0; i < labels.length; i++) {
@@ -222,6 +236,23 @@ export class LabelForceLayer implements ILayer
                     fa.x += da.re * sa; fa.y += da.im * sa
                     fb.x -= da.re * sb; fb.y -= da.im * sb
                     a.x = fa.x; a.y = fa.y; b.x = fb.x; b.y = fb.y
+                }
+            // off the icons, last: an icon does not move, the label (its drawn text's box,
+            // mids) goes along the axis of the smaller overlap, away from it
+            if (icons)
+                for (let i = 0; i < labels.length; i++) {
+                    const a = boxes[i], fa = labels[i].forcepoints, t = text
+                    t.x = a.x; t.y = a.y + mids[i]; t.w = a.w; t.h = a.h
+                    for (let j = 0; j < icons.length; j++) {
+                        const b = icons[j]
+                        const ox = (t.w + b.w) / 2 + iconMargin - Math.abs(t.x - b.x)
+                        if (ox <= 0) continue
+                        const oy = (t.h + b.h) / 2 + iconMargin - Math.abs(t.y - b.y)
+                        if (oy <= 0) continue
+                        if (ox < oy) t.x += Math.sign(t.x - b.x || 1) * ox
+                        else         t.y += Math.sign(t.y - b.y || -1) * oy
+                    }
+                    a.x = fa.x = t.x; a.y = fa.y = t.y - mids[i]
                 }
         }
 

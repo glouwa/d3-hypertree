@@ -254,8 +254,14 @@ ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curv
   or a `scheme`: `Category10`, …); and `curve`, a CSS easing curve (`linear`, `ease`,
   `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(…)`) from `domain` onto `range`.
 - `input`: `depth`, `height`, `children`, `leaves`, `layoutWeight`,
-  `cullingWeight`, `weightScale`, `distScale` (changes with every movement), or `data.<field>`
-  (`SCALE_INPUTS`). Default `depth`.
+  `cullingWeight`, `weightScale`, `value`; the layout's `angleWeight`, `angleShare`, `fanRun`,
+  `linkFactor`, `linkStretch`; the filter's `importanceMax`, `cullBase`, `labelBase`; or
+  `data.<field>` (`SCALE_INPUTS`). Default `depth`. These change with every movement, for the
+  drawn nodes: `distScale`, `relatedness` (with `filter.weights.relatedness`), `eff` (the
+  culling weight), `minWeight` (its threshold), `aboveThreshold` (`eff / minWeight`),
+  `angleGap` and `angleFactor` (the angle culling's loss), `labelScore`. Without a `domain`
+  such a value takes its own range (`distScale`, `relatedness`, `angleFactor`: 0 … 1); the
+  others need a domain.
 - `unknown`: the value for an input the scale cannot take (a log of 0, an unknown category).
 
 `ht.args` holds the function, which keeps its description (`fn.scale`): a later overlay
@@ -391,7 +397,7 @@ animating, for the frame rate).
 | `stem-arc` | ✓ | the root's stem to the rim |
 | `nodes` | ✓ | a disk per node (`show`: which nodes) |
 | `symbols`, `images` | ✓ | a symbol or `n.precalc.imageHref`, for the nodes that have one |
-| `emojis` | ✓ | `n.precalc.icon`, centered on the node, each emoji drawn once as a bitmap |
+| `emojis` | ✓ | `n.precalc.icon` (an emoji, or an image `{ href }` at an emoji's size), centered on the node, each drawn once as a bitmap; `fontFallback`: in the page's emoji font (class `caption-icon`) `'always'`, or only when the system's cannot draw one of the tree's emojis (`'missing'`) |
 | `emoji-backgrounds` | | a background behind each emoji |
 | `labels` | ✓ | a label for each node that gets one (`filter.labels`); its option `type`: `labels-fixed` beside the node (default), `labels-force` kept apart by a force layout, `labels-placed` placed without overlap |
 | `highlight-marker` | | a marker on the highlighted node |
@@ -471,13 +477,13 @@ scale)` build such functions for single options.
 |---|---|
 | configuration | `coreDefaults`, `defaults`, `resolveModel`, `composeOverlays`, `mergeInto`, `pathsOf`, `whence(provenance, path)` |
 | what an option affects | `effectOf(path)`, `effectsOf`, `effectDocs`, `effectOrder` |
-| scales ([below](#scales)) | `SCALE_TYPES`, `SCALE_INPUTS` (the values of a node a scale can take), `scaleOf(spec)` (the d3 scale of a description), `scaleFunction(spec)` (the option's function), `inputOf(spec)`, `cssCurve(name)`, `isScaleSpec(v)` |
+| scales ([below](#scales)) | `SCALE_TYPES`, `SCALE_INPUTS` (the values of a node a scale can take), `scaleOf(spec)` (the d3 scale of a description), `scaleFunction(spec)` (the option's function), `valueScaleOf(spec)` (a filter's scale as a function of the value), `inputOf(spec)`, `cssCurve(name)`, `isScaleSpec(v)` |
 | layouts | `layoutTypes`, `registerLayout`, `createLayout`, the classes `Layout`, `BergeLayout`, `BuchheimLayout`, `SpiralLayout`, `UnitLinesLayout`, `UnitVectorsLayout`, `FunctionLayout` |
 | projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
 | layers | `layerTypes`, `defaultLayers`, `layerTypeName(spec, options)` (the type a layer is made of: its option `type` over the stack's), `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
 | labels | `chooseLabels(ud)` (the labels of a frame, by `filter.labels.quotas`), `labelScore(ud, n)`, `labelScorer(ud)` (the score function of a frame), `keptInView(cache, n)`, `registerLabelAreas(name, type)` (an own geometry of `quotas.areas`; the type `LabelAreaType`), `defaultLabelStyle()` (the type `LabelStyle`), `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
-| types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `HypertreeState`, `Effect`, `Projection`, `LayoutFunction`, `TreeView` (`api.view()`), `ViewTarget` (what `api.goto` takes), `StartView` (`ht.startView()`) |
+| types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `Icon` (a node's icon: an emoji or an image `{ href }`), `HypertreeState`, `Effect`, `Projection`, `LayoutFunction`, `TreeView` (`api.view()`), `ViewTarget` (what `api.goto` takes), `StartView` (`ht.startView()`) |
 
 This list is the whole public API: `src/index.ts` exports these names and nothing
 else.
@@ -525,6 +531,7 @@ new hyt.Hypertree({ parent }, [{ name: 'data', overlay: { data: { loader } } }, 
 | `registerPresets(presets, { docs })`, `presetNames()`, `presetFactory(name)`, `entryKind(entry)` | your own presets, by the names entries use |
 | `resolveNamed(overlay, layerTypeOf, compile)` | an overlay written as JSON into one with functions: constants, `"@name"` (a named value), source text; a [scale](#scales) stays its description (the library builds it) |
 | `interpolators`, `divergingInterpolators`, `schemes`, `scaleTypes`, `valueNames()` | what a tool offers for a scale: the d3 color interpolators and schemes, the scale types, the inputs |
+| `scaleType(descriptor)`, `NodeScale`, `ValueScale`, `SCALE_VALUES`, `scaleSpecOf(value)`, `takesFunction(descriptor)` | the types of the options that are a scale (catalog kinds `nodeScale`, `valueScale`): `modes()`, `start(mode)`, `scaleTypes()`, `check(value, { root, model, compile })` (what breaks the type's rules, and at which values); the values the filters' scales read |
 | `UNSET`, `applyUnset`, `merge` | helpers for edits on top of a preset |
 
 A function option written as source text (`"n => n.depth"`) is only turned into a
