@@ -13,7 +13,7 @@
 import { N }                   from '../data/n'
 import { angleWeights, FAN_DEFAULTS } from '../data/fan-weight'
 import { registerTypedFamily } from '../config/typed'
-import { layoutBergé, bergéChain, bergéPlace, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
+import { layoutBergé, bergéNode, bergéSlices, bergéChain, bergéPlace, layoutBuchheim, layoutSpiral, layoutUnitLines, layoutUnitVectors,
          angleShares, bergéLinkRadius,
          BERGE_DEFAULTS, BUCHHEIM_DEFAULTS, SPIRAL_DEFAULTS } from './layouts'
 
@@ -125,7 +125,9 @@ export class BergeLayout extends Layout {
     }
     place(n:N, λ:number, single = false) {
         if (this.origin) this.placeChain(λ)
-        layoutBergé(n, λ, single, this.options)
+        // (one node, the filter's path: its children's slices stay open until a child asks)
+        if (single) bergéNode(n, λ, this.options)
+        else layoutBergé(n, λ, false, this.options)
     }
     // (the slice, the link and the children's slices depend on the tree and λ alone: after
     // another origin only the place, a Möbius map per node instead of the wedge of every
@@ -166,8 +168,11 @@ export class BergeLayout extends Layout {
         if (!n && root && root.layout) { const L = <any>root.layout; L.z = { re: 0, im: 0 }; L.θre = 1; L.θim = 0 }
     }
     linkRadius(n:N, λ:number) : number | undefined {
-        // (the row of the staircase is in the wedge the parent gave when it was placed)
-        const w = n.parent && n.layout && n.layout.wedge
+        // (the row of the staircase is in the slice the parent gives: written now if open)
+        const p = n.parent
+        if (!p) return undefined
+        if (p.layout && (<any>p.layout).sliced === false) bergéSlices(p, this.options)
+        const w = n.layout && n.layout.wedge
         return w ? bergéLinkRadius(n, w.L, λ, this.options) : undefined
     }
 }

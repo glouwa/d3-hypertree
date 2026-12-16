@@ -127,3 +127,54 @@ test('the filter\'s values as inputs: relatedness, the threshold, the angle cull
     expect(r.withDomain).toBe(0)
     expectNoErrors(errors)
 })
+
+// A filter's value scale that is linear over an ascending domain, clamped, runs without d3's
+// closures (config/scale.ts rawValueScale, 2026-12-16) and gives what d3 gives, to the last digit
+test('a clamped piecewise linear value scale: the numbers d3 computes, without d3; the other forms through d3', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=nTree&depth=3&childs=2')
+    const r = await page.evaluate(() => {
+        const specs = [
+            { scale: 'linear', domain: [.243, .8, .937, 1], range: [.05, 1, 1, 10], clamp: true },   // the app's center distance filter
+            { scale: 'linear', domain: [0, 1], range: [3, -2], clamp: true },
+            { scale: 'linear', domain: [-2, -1, 0, .5, 7], range: [1e-3, 5, 2, 2, 100], clamp: true },
+        ]
+        let differ = 0, checked = 0
+        for (const s of specs) {
+            const f = hyt.valueScaleOf(s), d3f = hyt.scaleOf(s)
+            const xs = [...s.domain, s.domain[0] - 1, s.domain[s.domain.length - 1] + 1, -Infinity, Infinity]
+            for (let i = 0; i <= 1000; i++) xs.push(s.domain[0] - .1 + (s.domain[s.domain.length - 1] - s.domain[0] + .2) * i / 1000)
+            for (const x of xs) { checked++; if (!Object.is(f(x), +d3f(x))) differ++ }
+            if (!Number.isNaN(f(NaN))) differ++
+        }
+        // what the fast form does not take goes through d3 as before: descending, nice, unknown, no clamp
+        const others = [
+            { scale: 'linear', domain: [1, 0], range: [0, 10], clamp: true },
+            { scale: 'linear', domain: [.03, .97], range: [0, 10], clamp: true, nice: true },
+            { scale: 'linear', domain: [0, 1], range: [0, 10] },
+        ]
+        let otherDiffer = 0
+        for (const s of others) for (const x of [-.5, .25, .5, 1.5]) if (!Object.is(hyt.valueScaleOf(s)(x), +hyt.scaleOf(s)(x))) otherDiffer++
+        return { differ, checked, otherDiffer }
+    })
+    expect(r.checked).toBeGreaterThan(3000)
+    expect(r.differ).toBe(0)
+    expect(r.otherDiffer).toBe(0)
+    expectNoErrors(errors)
+})
+
+// The scale inputs of the angle culling and the label choice hold fractions; they start as NaN
+// with stamps no pass has (data/n.ts initNodeFields): a node no pass looked at has no value
+test('the scale inputs angleGap, angleFactor, labelScore: undefined for a node no pass looked at', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.filter({ nodes: { count: { visibleNodes: { min: 40, max: 80 } } } })}`)
+    await waitForStable(page)
+    const r = await page.evaluate(() => {
+        const I = hyt.SCALE_INPUTS, all = harness.ht.data.descendants()
+        const unseen = all.filter(n => n.seen === 0)
+        return { unseen: unseen.length, values: unseen.filter(n => I.angleGap.of(n) !== undefined || I.angleFactor.of(n) !== undefined || I.labelScore.of(n) !== undefined).length }
+    })
+    expect(r.unseen).toBeGreaterThan(100)
+    expect(r.values).toBe(0)
+    expectNoErrors(errors)
+})

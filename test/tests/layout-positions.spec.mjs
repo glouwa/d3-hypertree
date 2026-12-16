@@ -49,3 +49,31 @@ for (const [name, query] of TREES)
         }
         expectNoErrors(errors)
     })
+
+// The filter's path (2026-12-16): Bergé places the nodes the walk looks at one by one and leaves
+// their children's slices open until a child asks (layouts.ts bergéSlices). A node placed so
+// lands where the whole layout puts it, at every zoom, and the open slices do occur.
+test('layout positions: the nodes the filter placed one by one as the whole layout places them', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${ROOT_ORIGIN}`)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht, st = ht.state.transformation.state, c = ht.unitdisk.cache, λ0 = st.λ
+        let worst = 0, open = 0, compared = 0
+        for (const z of [1, .7, 1.4]) {
+            st.λ = λ0 * z
+            ht.unitdisk.update.cache()
+            const vis = c.unculledNodes.slice()
+            const got = vis.map(n => [n.layout.z.re, n.layout.z.im])
+            // (placed in this pass and dropped: their children were never asked for)
+            open += ht.data.descendants().filter(n => n.seen === c.frameNo && n.children && n.layout && n.layout.λ === st.λ && n.layout.sliced === false).length
+            ht.layout.place(ht.data, st.λ, false)
+            vis.forEach((n, i)=> { compared++; worst = Math.max(worst, Math.abs(n.layout.z.re - got[i][0]), Math.abs(n.layout.z.im - got[i][1])) })
+        }
+        st.λ = λ0
+        return { worst, open, compared }
+    })
+    expect(r.compared).toBeGreaterThan(100)
+    expect(r.worst).toBeLessThan(1e-12)
+    expect(r.open).toBeGreaterThan(0)          // (the laziness fires)
+    expectNoErrors(errors)
+})

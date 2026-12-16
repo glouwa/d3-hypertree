@@ -211,7 +211,8 @@ export function layoutLamping(n, wedge = { p:{ re:0, im:0 }, m:{ re:0, im:1 }, �
  */
 export function newLayout(α:number, Ω:number, L?:number, w?:number) : NodeLayout {
     return <any>{ wedge: { α, Ω, L, w }, z: undefined, sre: 0, sim: 0, θre: 1, θim: 0, up: false,
-                  λ: undefined, basis: undefined, type: undefined, dir: 0, t: undefined }
+                  λ: undefined, basis: undefined, type: undefined, dir: 0, t: undefined,
+                  a0: NaN, aw: NaN, sliced: true }       // (sliced true: no children's slices open)
 }
 
 /**
@@ -363,12 +364,19 @@ function placeFrom(L:any, B:any, sre:number, sim:number) : void {
 }
 
 /**
- * What a node gets from the slice its parent gave it, for the zoom λ: its link (dir, t, s),
- * its own wedge, and from that the slices of its children (the comment above). No position.
+ * What a node gets from the slice its parent gave it, for the zoom λ: its link (dir, t, s)
+ * and its own wedge (the comment above). No position. Its children's slices are left open
+ * (layout.sliced false): bergéSlices writes them when the first child asks, its rule or its
+ * link radius (BergeLayout.linkRadius). A node the filter places and then drops never needs
+ * them: a pinch placed 4 475 nodes per frame on Coleoptera and kept 1 217, each with a loop
+ * over all its children (until 2026-12-16).
  */
 function bergéRule(n:N, λ:number, o:BergeOptions) : void
 {
-    const FAN_STEP = o.fan && o.fan.step !== undefined ? o.fan.step : 0
+    // the slice n got from its parent: written now if the parent's children are still open
+    // (before reading n.layout: the parent's loop creates it)
+    const p = n.parent
+    if (p && p.layout && (<any>p.layout).sliced === false) bergéSlices(p, o)
     const L = <any>n.layout, slice = L.wedge
     const inner = !!(n.children && n.children.length)
     // the node's own wedge in its own coordinates: from the angle a0, aw wide
@@ -388,9 +396,21 @@ function bergéRule(n:N, λ:number, o:BergeOptions) : void
         if (a0 > π) a0 -= 2 * π; else if (a0 <= -π) a0 += 2 * π
     }
     if (!inner) return
+    L.a0 = a0; L.aw = aw; L.sliced = false
+}
 
-    const angleWidth = aw
-    let currentAngle = a0
+/**
+ * The slices of n's children from n's own wedge (layout.a0, aw: bergéRule), for the zoom
+ * n's rule ran with; the child's record is created here. Called by the first child that
+ * needs its slice (its rule, BergeLayout.linkRadius), or for a node placed on its own.
+ */
+export function bergéSlices(n:N, o:BergeOptions) : void
+{
+    const FAN_STEP = o.fan && o.fan.step !== undefined ? o.fan.step : 0
+    const L = <any>n.layout
+    L.sliced = true
+    const angleWidth = L.aw
+    let currentAngle = L.a0
     const cl = n.children
     const cllen = cl.length
     let linecount = 0
@@ -450,17 +470,21 @@ function bergéRule(n:N, λ:number, o:BergeOptions) : void
  */
 export function layoutBergé(n:N, λ:number, noRecursion=false, o:BergeOptions = BERGE_DEFAULTS)
 {
-    function layoutNode(n:N)
-    {
-        bergéRule(n, λ, o)
-        const L = <any>n.layout
-        if (n.parent && !L.up) placeFrom(L, n.parent.layout, L.sre, L.sim)
-        if (!noRecursion && n.children)
-            for (let cn of n.children)
-                layoutNode(cn)
-    }
+    bergéNode(n, λ, o)
+    // (called for one node: its children's slices as always)
+    if (noRecursion) { if ((<any>n.layout).sliced === false) bergéSlices(n, o); return }
+    if (n.children) for (const cn of n.children) layoutBergé(cn, λ, false, o)
+}
 
-    layoutNode(n)
+/**
+ * One node for the zoom λ: its rule, then its place from its parent's; its children's slices
+ * stay open (the filter's path: BergeLayout.place with single).
+ */
+export function bergéNode(n:N, λ:number, o:BergeOptions) : void
+{
+    bergéRule(n, λ, o)
+    const L = <any>n.layout
+    if (n.parent && !L.up) placeFrom(L, n.parent.layout, L.sre, L.sim)
 }
 
 /**

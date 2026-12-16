@@ -58,6 +58,12 @@ export interface NodeLayout {
     θre?:               number,      // how the node's own coordinates are turned in the layout's (a unit number)
     θim?:               number,
     up?:                boolean,     // the origin or an ancestor of it: placed from the origin upward (Layout.origin)
+    // Bergé: the node's own wedge in its own coordinates (from a0, aw wide) for the zoom its
+    // rule ran with, and whether its children's slices are written for it (false: open,
+    // written when the first child asks: layouts.ts bergéSlices)
+    a0?:                number,
+    aw?:                number,
+    sliced?:            boolean,
 }
 
 export interface NodeTransformation {
@@ -175,12 +181,17 @@ export function initNodeFields(n:any) {
     n.majStamp = 0
     n.flags = 0
     // what the angle culling's loss and the label choice computed for a node, each valid for
-    // its stamp (= n.seen: this frame): the inputs of scales (SCALE_INPUTS angleGap, angleFactor, labelScore)
-    n.angleGap = 0
-    n.angleFactor = 1
-    n.angleSeen = 0
-    n.labelScore = 0
-    n.labelSeen = 0
+    // its stamp (= n.seen: this frame): the inputs of scales (SCALE_INPUTS angleGap, angleFactor, labelScore).
+    // The three that hold fractions start as NaN (no value yet; never read: their stamps start
+    // at -1, which no n.seen is). Not 0 or 1: a field created with a small integer and given a
+    // fraction while the tree runs changes how the engine stores it for every node
+    // (2026-12-16: 0.5–2 ms of a phone's frame on a deep tree); not undefined: then every
+    // write would allocate.
+    n.angleGap = NaN
+    n.angleFactor = NaN
+    n.angleSeen = -1
+    n.labelScore = NaN
+    n.labelSeen = -1
 }
 
 // What a node is, as bits (n.flags): from its precalc and the tree, set for every node when

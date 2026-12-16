@@ -46,7 +46,8 @@ const MAGIC_MAX = 1e12
 //     2026-12-14 also every node in the focus circle, a flat tree zoomed out, e.g.
 //     Coleoptera: 7669 nodes in the focus): no step down helps.
 //     magic used to sink toward 0 then; moved away from the center, nothing was drawn.
-//   - nextShowAt: the smallest 1 / w of the nodes hidden by their weight only. None:
+//   - nextShowAt: the smallest 1 / w of the nodes hidden by their weight only (for a node
+//     the walk's pre-test dropped, 1 / w at its bound: a little lower at most). None:
 //     every node that can be visible is (a small tree, the culling.radius).
 // A step jumps to the magic where that node changes when a plain step would change
 // nothing: many nodes share a weight (all leaves 1), and zoomed fully in magic grew so
@@ -366,8 +367,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // its parent's distance and the link's hyperbolic length (the Möbius map keeps lengths:
     // n.dh, n.layout.dist): r >= tanh((dh − dist) / 2). Its weight there is the most it can
     // have (the center distance filter does not grow toward the rim). When even that weight
-    // is under the threshold, the bound is beyond boostRadius (ρ no longer depends on the
-    // position there), not nearer than the center node found so far, and the
+    // is under the threshold (ρ taken at the bound's near side too: beyond boostRadius it no
+    // longer depends on the position, nearer it is the most the node can have; nearBound
+    // below), the bound is not nearer than the center node found so far, and the
     // culling radius is decided as well (the far side of the bound inside it, or the near
     // side beyond), the node is out by its weight without its transformation: the same
     // decision the full test takes, within EPS of the disk. The fringe of a fan (every
@@ -386,6 +388,15 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const EPS = 1e-9, RIM = 1 - 1e-12
     const R99 = model.filter.nodes.radius
     const rSkip = Math.min((rel && rel.boostRadius ? rel.boostRadius : 0) + EPS, RIM)
+    // Nearer than boostRadius (2026-12-16): ρ at the bound's near side is the most the node
+    // can have (relatednessFactor does not grow with r for boost >= 1, and does not depend on
+    // r off the reference's subtree), so the bound decides there too, as long as the
+    // relatedness filter does not fall with ρ (no scale of its own, a weight >= 0). Else only
+    // beyond boostRadius, as before. (Coleoptera pinch: 2 636 of 4 197 nodes per frame inside
+    // it were placed only to be dropped.)
+    const relFilter = model.filter.nodes.filters.relatedness
+    const nearBound = !rel || !rel.boostRadius || !tr
+                   || ((rel.boost || 1) >= 1 && !(<any>relFilter).scale && relFilter.weight >= 0)
     const rOut99 = Math.min(R99 + EPS, RIM), rIn99 = Math.min(Math.max(R99 - EPS, 0), RIM)
     const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
     const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
@@ -423,10 +434,14 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                 const rMin = (r - t) / (1 - r * t), rMax = (r + t) / (1 + r * t)
                 const out99 = rMin >= rOut99, in99 = rMax < rIn99
                 const center = cache.centerNode
-                if (rMin >= rSkip && (out99 || in99) && (!center || rMin >= center.cachep.r)) {
-                    // (ρ: at or beyond boostRadius the boost is 1, the position no longer counts)
-                    if (rel) { setRelatedness(rel, n, relUps, 1); relDone = true }
-                    probe.re = rMin
+                const near = rMin < rSkip
+                if ((nearBound || !near) && (out99 || in99) && (!center || rMin >= center.cachep.r)) {
+                    // (ρ: at or beyond boostRadius the boost is 1, the position no longer counts;
+                    // nearer, the boost at the bound's near side, an upper bound: the full test
+                    // computes ρ again for a node that stays)
+                    const rb = rMin > 0 ? rMin : 0
+                    if (rel) { setRelatedness(rel, n, relUps, near ? rb : 1); relDone = !near }
+                    probe.re = rb
                     n.eff = eff(n, dsAt(probe))
                     if (n.eff <= mw) {
                         skipped++

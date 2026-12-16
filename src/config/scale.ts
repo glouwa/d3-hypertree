@@ -190,6 +190,23 @@ function rawValueScale(spec:ScaleSpec) : (x:number)=> number {
         return x=> Math.pow(x, e)
     }
     if (plain && spec.scale === 'sqrt') return x=> Math.sqrt(x)
+    // linear over an ascending domain with as many range values, clamped: what d3 computes
+    // ((x − a) / (b − a), then r0·(1 − t) + r1·t, to the last digit), without its closures (a
+    // filter's scale runs per looked-at node: the center distance filter, 2026-12-16)
+    const D = spec.domain, R = spec.range
+    if (spec.scale === 'linear' && spec.clamp && !spec.nice && spec.unknown === undefined && D && R
+        && D.length === R.length && D.length >= 2
+        && D.every((v, i)=> typeof v === 'number' && typeof R[i] === 'number' && (i === 0 || v > D[i - 1]))) {
+        const dd = Float64Array.from(D), rr = Float64Array.from(R), last = dd.length - 1
+        return x=> {
+            if (x <= dd[0]) return rr[0]
+            if (x >= dd[last]) return rr[last]
+            let i = 1
+            while (x >= dd[i]) i++                      // the segment [dd[i − 1], dd[i]): d3's bisect right
+            const t = (x - dd[i - 1]) / (dd[i] - dd[i - 1])
+            return rr[i - 1] * (1 - t) + rr[i] * t
+        }
+    }
     const d = spec.scale === 'log' ? [1, 10] : [0, 1]
     const sc = scaleOf(Object.assign({ domain: d, range: [0, 1] }, spec))
     return x=> +sc(x)

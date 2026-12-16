@@ -294,3 +294,43 @@ test('the weight threshold is 1 / magic at the root and deep down', async ({ pag
     expectNoErrors(errors)
 })
 
+
+// The walk's pre-test inside relatedness.boostRadius (2026-12-16): ρ taken at the near side of
+// the bound, the most the node can have there, so the same nodes are drawn as with the full
+// test, and more nodes are dropped without being placed. A relatedness filter with a scale of
+// its own switches the near pre-test off (it might fall with ρ): the same values here
+// (pow 1), so the same nodes, fewer dropped by the pre-test. (The count out of reach, the
+// threshold and the views set by hand, the same for both: as perf/ab/sameset.mjs of the app.)
+test('the pre-test inside boostRadius: the same visible nodes, more nodes dropped unplaced', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=7&childs=4&${S.model({ navigation: { origin: 'root' } })}`)
+    await waitForStable(page)
+    const r = await page.evaluate(() => {
+        const ht = harness.ht, st = ht.state.transformation.state, c = ht.unitdisk.cache
+        ht.configure({ filter: { nodes: { count: { visibleNodes: { min: 1, max: 1e9 }, keep: 1 } },
+                                 weights: { angle: { keep: 1 }, relatedness: { up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5 } } } })
+        const magic0 = ht.state.magic, P0 = { re: st.P.re, im: st.P.im }, λ0 = st.λ
+        const run = filters => {
+            ht.configure({ filter: { nodes: { filters: { relatedness: filters } } } })
+            const out = []
+            let skipped = 0
+            for (const z of [1, .8, 1.25]) for (const m of [1, 3, 1 / 3]) for (let i = 0; i < 7; i++) {
+                const a = i * 2.4, r = i === 0 ? 0 : .1 + .05 * i
+                st.P.re = P0.re + r * Math.cos(a); st.P.im = P0.im + r * Math.sin(a); st.λ = λ0 * z
+                ht.state.magic = magic0 * m
+                for (let k = 0; k < 3; k++) ht.unitdisk.update.cache()
+                out.push(c.unculledNodes.map(n => n.mergeId).sort((x, y) => x - y).join(','))
+                skipped += c.skipped
+            }
+            return { out, skipped }
+        }
+        const near = run({ weight: 1, scale: null }), far = run({ weight: 1, scale: { scale: 'pow', exponent: 1 } }), again = run({ weight: 1, scale: null })
+        return { views: near.out.length, differ: near.out.filter((s, i)=> s !== far.out[i]).length,
+                 repeat: near.out.filter((s, i)=> s !== again.out[i]).length, near: near.skipped, far: far.skipped }
+    })
+    expect(r.views).toBe(63)
+    expect(r.repeat).toBe(0)                    // (the views do not depend on what came before)
+    expect(r.differ).toBe(0)
+    expect(r.near).toBeGreaterThan(r.far)       // the near pre-test runs
+    expectNoErrors(errors)
+})
