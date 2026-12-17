@@ -16,6 +16,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "layout.squeeze": "BergeSqueeze | null",
         "layout.squeeze.type": "SqueezeType",
         "layout.squeeze.at": "SqueezeAt",
+        "layout.squeeze.exponent": "SqueezeExponent",
         "navigation": "NavigationOptions",
         "navigation.transformation.type": "'hyperbolic' | string | TransformationFactory",
         "navigation.start": "StartOptions",

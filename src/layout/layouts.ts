@@ -7,7 +7,7 @@ import { h2e }                 from '../geometry/hyperbolic-math'
 import { πify, dfs, dfsFlat }  from '../geometry/hyperbolic-math'
 import { maxR }                from '../geometry/hyperbolic-math'
 import { fanChildren }         from '../data/fan-weight'
-import type { SqueezeAt, SqueezeType } from '../config/schema'
+import type { SqueezeAt, SqueezeExponent, SqueezeType } from '../config/schema'
 
 
 const π = Math.PI
@@ -248,11 +248,13 @@ export const BERGE_DEFAULTS : BergeOptions = { rootLinkLength: .5, linkDecay: 1,
  * exponent where its at applies, given to the small children as more angle (type 'angle')
  * or as a longer link (type 'link').
  */
-export function angleShares(n:N, squeeze:{ type:SqueezeType, at:SqueezeAt, exponent:number } | null = null) : void {
+export function angleShares(n:N, squeeze:{ type:SqueezeType, at:SqueezeAt, exponent:SqueezeExponent } | null = null) : void {
     const cl = n.children
     if (!cl || !cl.length) return
     for (let i = 0; i < cl.length; i++) cl[i].precalc.linkStretch = 0
-    const exponent = squeeze ? squeeze.exponent : 1
+    // (a function: this node's, once per prepare; not a number: none)
+    const e = squeeze ? squeeze.exponent : 1
+    const exponent = typeof e === 'function' ? (+e(n) || 1) : e
     squeezedShares(n, exponent, squeeze ? squeeze.at : 'all')
     if (!squeeze || squeeze.type !== 'link' || exponent === 1) return
     // layout.squeeze type 'link': the parts in proportion, and a child whose part

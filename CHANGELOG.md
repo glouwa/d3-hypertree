@@ -67,8 +67,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `null`: none, as before. The type says with what: `'angle'` gives them a wider part of the
   wedge, `'link'` keeps the angles in proportion and gives them a longer link. `exponent`:
   their room as if the children shared the wedge by their weight to this power (default
-  `.75`). `at`: where (`'all'`, `'dominant'`: only where one child outweighs all its siblings
-  together, or a function of the node).
+  `.75`; also a function of the node, the exponent at that node). `at`: where (`'all'`,
+  `'dominant'`: only where one child outweighs all its siblings together, or a function of
+  the node).
 - `layout.fan` (Bergé), a typed entry for the leaf children of a node with many of them:
   `{ type: 'multirow', min, step, runDivisor }` lays them out as a staircase (on in the
   default configuration), `null` in one row (Bergé's own default). It replaces `multirow`, `fanMin`, `fanStep` and `fanRunDivisor`.

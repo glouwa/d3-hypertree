@@ -142,6 +142,44 @@ test('Bergé squeeze exponent: the wedge parts by the angle weight to a power', 
     expectNoErrors(errors)
 })
 
+test('Bergé squeeze exponent as a function: each node\'s children share its wedge by its own exponent', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, 'gen=fan&n=12&depth=3')
+    const r = await page.evaluate(() => {
+        const ht = harness.ht
+        // the shares with one exponent for all, per node
+        const sharesWith = e => {
+            ht.configure({ layout: { squeeze: { type: 'angle', exponent: e } } })
+            const m = new Map()
+            ht.data.each(n => m.set(n, n.precalc.angleShare))
+            return m
+        }
+        const half = sharesWith(.5), three = sharesWith(.75)
+        // the nodes whose children's parts differ by the exponent (in the generated fan: the
+        // root); .5 there, .75 at every other node; the function is asked per node
+        const differ = []
+        ht.data.each(n => { if (n.children && n.children.some(c => Math.abs(half.get(c) - three.get(c)) > 1e-6)) differ.push(n) })
+        const chosen = new Set(differ.slice(0, 1)), asked = new Set()
+        const at = n => { asked.add(n); return chosen.has(n) ? .5 : .75 }
+        ht.configure({ layout: { squeeze: { type: 'angle', exponent: at } } })
+        const askedByLayout = asked.size                  // (before the check below asks too)
+        let dev = 0
+        ht.data.each(n => {
+            if (!n.parent) return
+            const want = (at(n.parent) === .5 ? half : three).get(n)
+            dev = Math.max(dev, Math.abs(n.precalc.angleShare - want))
+        })
+        ht.configure({ layout: { squeeze: null } })
+        let inner = 0
+        ht.data.each(n => { if (n.children && n.children.length) inner++ })
+        return { dev, chosen: chosen.size, asked: askedByLayout, inner }
+    })
+    expect(r.dev).toBeLessThan(1e-12)
+    expect(r.chosen).toBe(1)                            // a node where .5 gives other parts than .75
+    expect(r.asked).toBeGreaterThanOrEqual(r.inner)     // asked at every inner node
+    expectNoErrors(errors)
+})
+
 test('Bergé squeeze at dominant: the exponent only beside one dominant child', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, 'gen=fan&n=12&depth=3')

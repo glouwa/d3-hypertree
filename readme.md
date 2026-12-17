@@ -378,7 +378,7 @@ new hyt.Hypertree(
             squeeze: {                                     // berge: more room for small children beside big siblings; null (default): none
                 type:         'angle' | 'link'             // with what: a wider angle, or a longer link (the angles in proportion)
                 at:           'all' | 'dominant' | (n)=> boolean  // where (default 'all'; 'dominant': only beside one big child)
-                exponent:     number                       // how much: room as by weight to this power (default .75; 1: none; .5: square root)
+                exponent:     number | (n)=> number        // how much: room as by weight to this power (default .75; 1: none; .5: square root); a function: per node
             } | null
             cousinSeparation:   number                     // buchheim: the gap of subtrees of different parents (default 2)
             depthDivides:       boolean                    // buchheim: the gaps divided by the depth (default true)

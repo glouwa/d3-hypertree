@@ -38,6 +38,9 @@ export type SqueezeAt        = 'all' | 'dominant' | ((n:any)=> boolean)
 // of the wedge; 'link': the parts in proportion, a longer link instead, which widens the
 // child's own wedge by the same factor)
 export type SqueezeType      = 'angle' | 'link'
+// layout.squeeze.exponent: how much (a number for every node, or a function: per node, read
+// once when the layout is prepared)
+export type SqueezeExponent  = number | ((n:any)=> number)
 export type FanType          = 'multirow'                               // layout.fan.type
 export type ChildOrder       ='data' | 'balanced' | 'balanced-leaves-outside' | 'balanced-leaves-inside' | 'alternating'      // layout.childOrder
 export type Renderer         = 'svg' | 'webgl'                          // view.renderer
@@ -196,7 +199,7 @@ export interface BergeFan {
 export interface BergeSqueeze {
     type:           SqueezeType
     at:             SqueezeAt                        // where (default 'all')
-    exponent:       number                           // how much: the gain of the parts by angle weight to this power (1: none, .5: square root)
+    exponent:       SqueezeExponent                  // how much: the gain of the parts by angle weight to this power (1: none, .5: square root); a function: per node, at the node whose children share its wedge
     inactive?:      { [type:string]: { [member:string]: any } }
 }
 
