@@ -14,6 +14,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- The `labels-force` layer's option `rootAt`: the root's label beside the root (`'node'`, as
+  before) or at the other end of the root's stem, at the rim (`'stemEnd'`).
 - An icon may be an image: `precalc.icon` (and `data.icons`) `{ href }` besides an emoji. The
   emojis layer draws it like an emoji: once as a bitmap at an emoji's size, prepared by
   `api.prepareImages`, in svg and WebGL, with its `emoji-backgrounds` disk. Type `Icon`.
@@ -141,6 +143,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   against newcomers, `loser` keeps the lighter one at a part of its weight (above).
 
 ### Changed
+
+- Labels kept in view keep only their middle inside the disk; they may reach beyond the rim.
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
   `count`, `filters`); the

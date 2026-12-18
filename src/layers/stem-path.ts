@@ -65,6 +65,20 @@ function rimExtent(p:any, across:(v:C)=> number, ok:(v:C)=> boolean) : { center:
  * from the root to the stem's end (projection/bend.ts).
  */
 export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : string {
+    const { d, end } = stemSamples(ctx, root)
+    const v0 = root.cache
+    if (curvature === 1) return d
+    if (curvature === 0) return `M ${v0.re} ${v0.im} L ${end.re} ${end.im}`
+    return ctx.projection.geodesic(v0, end, curvature)
+}
+
+/** The view position where the root's stem ends (at the rim, or where it leaves the view). */
+export function stemEnd(ctx:LayerContext, root:N) : C {
+    return stemSamples(ctx, root).end
+}
+
+// the stem as an svg polyline from the root (d) and its end
+function stemSamples(ctx:LayerContext, root:N) : { d:string, end:C } {
     const o = ctx.model.layout.rootWedge.orientation + Math.PI
     const g = { re: Math.cos(o), im: Math.sin(o) }
     // a point of the root's own coordinates into the view: first into the layout's (the root
@@ -134,7 +148,5 @@ export function stemPath(ctx:LayerContext, root:N, curvature:ArcCurvature) : str
         segment(lastK, last, k, v, 0)
         last = v; lastK = k
     }
-    if (curvature === 1) return d
-    if (curvature === 0) return `M ${v0.re} ${v0.im} L ${end.re} ${end.im}`
-    return p.geodesic(v0, end, curvature)
+    return { d, end }
 }

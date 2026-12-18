@@ -526,6 +526,7 @@ new hyt.Hypertree(
                     offset:            (n:N)=> C                 // labels-fixed
                     leaderLines:       'auto' | 'always' | 'never'   // labels-force, labels-placed (on or off, none while the view moves)
                     transition:        number                    // ms of fading in and out, labels-force, labels-placed (default 500)
+                    rootAt:            'node' | 'stemEnd'        // labels-force: the root's label beside the root or at the end of its stem (default 'node')
                 },
                 emojis: {
                     scale:             number | (n:N)=> number   // the size, twice the label font times this (default 1)

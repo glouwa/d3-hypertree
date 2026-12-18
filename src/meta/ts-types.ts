@@ -175,7 +175,8 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "plane": "Plane",
             "data": "LayerData",
             "style": "LabelStyle",
-            "leaderLines": "LeaderLines"
+            "leaderLines": "LeaderLines",
+            "rootAt": "RootLabelAt"
         },
         "labels-placed": {
             "plane": "Plane",

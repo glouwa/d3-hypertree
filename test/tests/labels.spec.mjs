@@ -297,10 +297,11 @@ test('quotas.selected and style: the selected nodes\' labels, boxed in the selec
         expect(s.fill).toBe(s.color)
         expect(s.stroke).toBe(s.color)
     }
-    // zoomed out far: the selected labels still there, at full size, inside the disk
+    // zoomed out far: the selected labels still there, at full size, their middle inside the
+    // disk (the box may reach beyond the rim: the user, 2026-12-18)
     const k = () => page.evaluate(ids => [...document.querySelectorAll('[id="labels"] text')].filter(t => t.__data__ && ids.includes(t.__data__.mergeId))
-        .map(t => { const b = t.getBoundingClientRect(), d = document.querySelector('.unitDisc').getBoundingClientRect()
-                    const inside = [[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].every(([x, y]) => Math.hypot(x - d.x - d.width / 2, y - d.y - d.height / 2) < d.width / 2)
+        .map(t => { const b = t.getBoundingClientRect(), m = document.querySelector('.unitDisc').getScreenCTM()
+                    const inside = Math.hypot((b.left + b.right) / 2 - m.e, (b.top + b.bottom) / 2 - m.f) < Math.hypot(m.a, m.b)
                     return { k: +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1], inside } }), ids)
     const before = await k()
     await page.evaluate(() => harness.ht.api.gotoλ(.02))
@@ -316,7 +317,7 @@ test('quotas.selected and style: the selected nodes\' labels, boxed in the selec
 })
 
 // quotas.root 'evenIfNotVisible' with a style: the root's label boxed, full size at the rim,
-// inside the view
+// its middle inside the disk (the box may reach beyond the rim: the user, 2026-12-18)
 test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size and inside the view also with the root at the rim', async ({ page }) => {
     await open(page, 'labels-force', { filter: areas(5, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
     await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !n.parent || !!n.highlighted, fullSize: n => !n.parent } } } } }))
@@ -324,12 +325,11 @@ test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size
     const root = () => page.evaluate(() => {
         const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)
         if (!t) return null
-        const box = t.getBoundingClientRect(), disk = document.querySelector('.unitDisc').getBoundingClientRect()
+        const box = t.getBoundingClientRect(), m = document.querySelector('.unitDisc').getScreenCTM()
         const k = +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1]
-        const cx = disk.x + disk.width / 2, cy = disk.y + disk.height / 2, R = disk.width / 2 * .96
-        const corners = [[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]]
+        const c = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
         return { boxed: t.classList.contains('caption-boxed'), boxBehind: !!t.previousElementSibling && t.previousElementSibling.classList.contains('caption-hover'),
-                 k, inside: corners.every(([x, y]) => Math.hypot(x - cx, y - cy) < R) }
+                 k, inside: Math.hypot(c.x - m.e, c.y - m.f) < Math.hypot(m.a, m.b) }
     })
     const atCenter = await root()
     expect(atCenter).toMatchObject({ boxed: true, boxBehind: true, inside: true })
@@ -339,6 +339,33 @@ test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size
     const atRim = await root()
     expect(atRim).toMatchObject({ boxed: true, boxBehind: true, inside: true })
     expect(atRim.k).toBeCloseTo(atCenter.k, 3)
+})
+
+// labels-force rootAt: the root's label beside the root ('node') or at the other end of its
+// stem, inside the rim ('stemEnd'), without a leader line
+test('labels-force rootAt: the root\'s label beside the root or at the end of its stem', async ({ page }) => {
+    await open(page, 'labels-force', { layer: { transition: 0 }, filter: areas(5, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
+    const root = () => page.evaluate(() => {
+        const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)
+        const n = t.__data__, box = t.getBoundingClientRect()
+        // the unit disk on the screen: its center and radius from the disk group's transformation
+        const m = document.querySelector('.unitDisc').getScreenCTM()
+        const node = { x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f }
+        const c = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+        const cx = m.e, cy = m.f, R = Math.hypot(m.a, m.b)
+        const line = [...document.querySelectorAll('.unitDisc line.label-link')].some(l => l.__data__ === n && l.style.display !== 'none')
+        // inside: the label's middle (its box may reach beyond the rim)
+        return { fromNode: Math.hypot(c.x - node.x, c.y - node.y), below: c.y - node.y, rim: Math.hypot(c.x - cx, c.y - cy) / R,
+                 inside: Math.hypot(c.x - cx, c.y - cy) < R, line, R }
+    })
+    const atNode = await root()
+    expect(atNode.fromNode).toBeLessThan(.15 * atNode.R)
+    // the tree grows up: the stem goes down from the root to the rim
+    await configure(page, { layers: { options: { labels: { rootAt: 'stemEnd' } } } })
+    const atEnd = await root()
+    expect(atEnd.below).toBeGreaterThan(.6 * atEnd.R)
+    expect(atEnd.rim).toBeGreaterThan(.9)
+    expect(atEnd).toMatchObject({ inside: true, line: false })
 })
 
 // quotas.areas: the labels by score go into the areas they lie in, each up to its max

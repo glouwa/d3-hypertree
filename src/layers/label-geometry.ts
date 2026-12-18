@@ -4,6 +4,7 @@ import { Projection }      from '../projection/projection'
 import { LayerContext }    from '../view/layer'
 import { captionFactor }   from './caption-px'
 import { captionBox }      from './label-measure'
+import { stemEnd }         from './stem-path'
 
 // Geometry shared by the label layers (labels, emojis, labels-force, labels-placed):
 // sizes toward the rim, offsets from the node, and the rest position of labels placed
@@ -210,6 +211,16 @@ export function restCenter(n:N, w:number, h:number, gap:number, projection:Proje
     const above = besideNode(n, { re: 0, im: -1 }, w, h, gap)
     const out = besideNode(n, outward(n, projection), w, h, gap)
     return { re: above.re + (out.re - above.re) * t, im: above.im + (out.im - above.im) * t }
+}
+
+/**
+ * The rest position of the root's label at the end of its stem (labels-force rootAt
+ * 'stemEnd'): its box inside the rim, beside the stem's end toward the middle of the view.
+ */
+export function stemEndCenter(ctx:LayerContext, root:N, w:number, h:number, gap:number) : C {
+    const e = stemEnd(ctx, root), u = ctx.projection.outward(e)
+    const d = Math.abs(u.re) * w / 2 + Math.abs(u.im) * h / 2 + gap
+    return { re: e.re - u.re * d, im: e.im - u.im * d }
 }
 
 /** Overlap of two boxes along x and y (both > 0: they overlap), with a margin. */

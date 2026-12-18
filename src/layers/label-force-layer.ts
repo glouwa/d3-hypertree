@@ -5,7 +5,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, setAttr, attrs, styles }  from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
-import { Box, outward, labelSize, restCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
+import { Box, outward, labelSize, restCenter, stemEndCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont, labelGap, textMiddle } from './label-geometry'
 import { iconBoxes }       from './emoji-layer'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
@@ -20,7 +20,12 @@ export interface LabelForceLayerArgs extends LabelLayerBaseArgs
     // ms: a label that appears fades in, one that disappears fades out, and the labels it
     // pushes move smoothly (0: no animation); for every label
     transition?:  number,
+    // where the root's label rests: 'node' beside the root, as every label beside its node;
+    // 'stemEnd' at the other end of the root's stem (the stem layer's line into the root
+    // wedge's gap), inside the rim (no leader line: the stem leads to the root)
+    rootAt?:      RootLabelAt,
 }
+export type RootLabelAt = 'node' | 'stemEnd'
 
 // Labels placed by a relaxation (force) layout:
 //   - each label is pulled toward its rest position (label-geometry.ts: above its node
@@ -64,6 +69,7 @@ export class LabelForceLayer implements ILayer
             style:       defaultLabelStyle(),
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
+            rootAt:      'node',
         }),
         create: (ctx, name, args)=> new LabelForceLayer(ctx, name, args),
     }
@@ -195,7 +201,7 @@ export class LabelForceLayer implements ILayer
             this.sizes.set(n, k)
             this.dims.set(n, this.dimsOf(n))
             const { w, h } = labelSize(n, this.lenKey, ch, k)
-            const r = restCenter(n, w, h, this.gap(n), proj)
+            const r = this.atStemEnd(n) ? stemEndCenter(this.view, n, w, h, this.gap(n)) : restCenter(n, w, h, this.gap(n), proj)
             rest.push({ x: r.re, y: r.im })
             const t = this.transitions.target(n)
             n.forcepoints = t ? { x: n.cache.re + t.dx, y: n.cache.im + t.dy } : { x: r.re, y: r.im }
@@ -265,6 +271,9 @@ export class LabelForceLayer implements ILayer
         this.transitions.finish()
     }
 
+    // the root's label at the end of its stem (option rootAt)
+    private atStemEnd(n:N) : boolean { return !n.parent && this.args.rootAt === 'stemEnd' }
+
     private labellen(d)
     {
         return shownLabelLen(d, this.lenKey)||0
@@ -275,7 +284,7 @@ export class LabelForceLayer implements ILayer
     // out (the user, 2026-12-12: no animation, on or off, not while dragging)
     private showsLine(d:N) : boolean {
         const mode = this.args.leaderLines
-        if (mode === 'never' || !d.forcepoints) return false
+        if (mode === 'never' || !d.forcepoints || this.atStemEnd(d)) return false
         if (this.view.hypertree.isAnimationRunning() || this.transitions.fading(d) === 'out') return false
         if (mode === 'always') return true
         return distanceToBox({ re: d.cache.re, im: d.cache.im }, this.box(d)) > this.gap(d) * 1.8
