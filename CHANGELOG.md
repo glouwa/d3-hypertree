@@ -15,7 +15,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 ### Added
 
 - The `labels-force` layer's option `rootAt`: the root's label beside the root (`'node'`, as
-  before) or at the other end of the root's stem, at the rim (`'stemEnd'`).
+  before), at the other end of the root's stem, at the rim (`'stemEnd'`), or centered where the
+  line from the middle through the stem's end meets the rim, inside the window (`'rim'`; the
+  other labels give way to it).
 - An icon may be an image: `precalc.icon` (and `data.icons`) `{ href }` besides an emoji. The
   emojis layer draws it like an emoji: once as a bitmap at an emoji's size, prepared by
   `api.prepareImages`, in svg and WebGL, with its `emoji-backgrounds` disk. Type `Icon`.

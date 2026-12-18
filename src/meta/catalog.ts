@@ -379,8 +379,8 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node, so a label pushed aside still points at its node. On or off with its label, without fading; none while the view moves (dragging, pinching, the wheel, an animation).',
                        valueDocs: { auto: 'when the label was pushed away from its node', always: 'always', never: 'never' } },
         transition: { kind: 'number', min: 0, max: 1000, step: 10, unit: 'ms', doc: 'Labels fade in when they appear and fade out when they disappear, at their full size: no labels popping in and out while you navigate. A new label stands at its place from the start and the others give way smoothly; one that disappears keeps its place until it is gone; where a label takes the place of another, the two cross-fade. For every label.\n\n`0`: off, labels appear and vanish at once.' },
-        rootAt:     { kind: 'enum', values: ['node', 'stemEnd'], doc: 'Where the root\'s label rests.',
-                      valueDocs: { node: 'beside the root, like every label beside its node (default)', stemEnd: 'at the other end of the root\'s stem, inside the rim; no leader line' } },
+        rootAt:     { kind: 'enum', values: ['node', 'stemEnd', 'rim'], doc: 'Where the root\'s label rests.',
+                      valueDocs: { node: 'beside the root, like every label beside its node (default)', stemEnd: 'at the other end of the root\'s stem, inside the rim; no leader line', rim: 'centered where the line from the middle through the end of the root\'s stem meets the rim, moved only as far as the window needs; it keeps that place, the other labels give way; no leader line' } },
     },
     'labels-placed': {
         leaderLines: { kind: 'enum', values: ['auto', 'always', 'never'], doc: 'A thin line from a label to its node. On or off with its label, without fading; none while the view moves (dragging, pinching, the wheel, an animation).',

@@ -5,9 +5,10 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, setAttr, attrs, styles }  from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
-import { Box, outward, labelSize, restCenter, stemEndCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
+import { Box, outward, labelSize, restCenter, stemEndCenter, rimCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont, labelGap, textMiddle } from './label-geometry'
 import { iconBoxes }       from './emoji-layer'
+import { C }               from '../geometry/hyperbolic-math'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, keptInView } from '../filter/labels'
 
@@ -22,10 +23,12 @@ export interface LabelForceLayerArgs extends LabelLayerBaseArgs
     transition?:  number,
     // where the root's label rests: 'node' beside the root, as every label beside its node;
     // 'stemEnd' at the other end of the root's stem (the stem layer's line into the root
-    // wedge's gap), inside the rim (no leader line: the stem leads to the root)
+    // wedge's gap), inside the rim (no leader line: the stem leads to the root); 'rim' its
+    // middle where the ray from the view's middle through the stem's end meets the rim, moved
+    // only as far as the window needs (it stays there: the other labels give way; no leader line)
     rootAt?:      RootLabelAt,
 }
-export type RootLabelAt = 'node' | 'stemEnd'
+export type RootLabelAt = 'node' | 'stemEnd' | 'rim'
 
 // Labels placed by a relaxation (force) layout:
 //   - each label is pulled toward its rest position (label-geometry.ts: above its node
@@ -201,12 +204,22 @@ export class LabelForceLayer implements ILayer
             this.sizes.set(n, k)
             this.dims.set(n, this.dimsOf(n))
             const { w, h } = labelSize(n, this.lenKey, ch, k)
-            const r = this.atStemEnd(n) ? stemEndCenter(this.view, n, w, h, this.gap(n)) : restCenter(n, w, h, this.gap(n), proj)
+            // (at the rim: the drawn text's middle on the rim; the box stands on the first line's
+            // baseline (textMiddle) and further lines go down from it, 1.2 em each
+            // (label-layer.ts setLabelText); moved only as far as it takes to keep it inside the window)
+            const m = this.atRim(n) && rimCenter(this.view, n)
+            const lines = Math.round(h / (labelHeight(this.view) * k)) || 1
+            // (the box with its padding: the frame a highlighted label draws stays in the window too)
+            const pad = paddingsFor(ch)
+            const r = m ? this.inWindow(m, w + pad.lr * k, h + 2 * pad.tb * k, textMiddle(this.view, k) + (lines - 1) * .6 * labelFont(this.view) * k)
+                : this.atStemEnd(n) ? stemEndCenter(this.view, n, w, h, this.gap(n)) : restCenter(n, w, h, this.gap(n), proj)
             rest.push({ x: r.re, y: r.im })
             const t = this.transitions.target(n)
             n.forcepoints = t ? { x: n.cache.re + t.dx, y: n.cache.im + t.dy } : { x: r.re, y: r.im }
         }
         const fading = labels.map(n=> this.transitions.fading(n))
+        // (the root's label at the rim keeps its place: rootAt 'rim')
+        const pinned = labels.map(n=> this.atRim(n))
         const margin = MARGIN * labelFont(this.view)
         const boxes = labels.map(n=> this.box(n))
         const outs = labels.map(n=> outward(n, proj))
@@ -237,7 +250,8 @@ export class LabelForceLayer implements ILayer
                     const ua = outs[i], ub = outs[j]
                     const wa = (da.re * ua.re + da.im * ua.im) < 0 ? INWARD : 1
                     const wb = (-da.re * ub.re - da.im * ub.im) < 0 ? INWARD : 1
-                    const sa = s * wa / (wa + wb), sb = s * wb / (wa + wb)
+                    if (pinned[i] && pinned[j]) continue
+                    const sa = pinned[i] ? 0 : pinned[j] ? s : s * wa / (wa + wb), sb = s - sa
                     const fa = labels[i].forcepoints, fb = labels[j].forcepoints
                     fa.x += da.re * sa; fa.y += da.im * sa
                     fb.x -= da.re * sb; fb.y -= da.im * sb
@@ -247,6 +261,7 @@ export class LabelForceLayer implements ILayer
             // mids) goes along the axis of the smaller overlap, away from it
             if (icons)
                 for (let i = 0; i < labels.length; i++) {
+                    if (pinned[i]) continue
                     const a = boxes[i], fa = labels[i].forcepoints, t = text
                     t.x = a.x; t.y = a.y + mids[i]; t.w = a.w; t.h = a.h
                     for (let j = 0; j < icons.length; j++) {
@@ -263,16 +278,30 @@ export class LabelForceLayer implements ILayer
         }
 
         // keep the relaxed offsets; the drawn offsets follow them
-        for (const n of labels) {
+        labels.forEach((n, i)=> {
+            if (pinned[i]) { n.forcepoints = { x: rest[i].x, y: rest[i].y }; return }
             const o = this.transitions.follow(n, n.forcepoints.x - n.cache.re, n.forcepoints.y - n.cache.im)
             n.forcepoints = { x: n.cache.re + o.dx, y: n.cache.im + o.dy }
             if (this.keep(n)) this.keepInView(n)
-        }
+        })
         this.transitions.finish()
     }
 
     // the root's label at the end of its stem (option rootAt)
     private atStemEnd(n:N) : boolean { return !n.parent && this.args.rootAt === 'stemEnd' }
+    // the anchor of a label whose drawn text has its middle at c (mid: textMiddle), moved by the
+    // shortest way until its box (w × h) lies inside the window (state.visibleBox; the rootAt
+    // 'rim' label: the user, 2026-12-18, "nur so weit hochschieben"); a box larger than the
+    // window: its middle in the window's middle along that axis
+    private inWindow(c:C, w:number, h:number, mid:number) : C {
+        const b = this.view.hypertree.state.visibleBox
+        const into = (v:number, lo:number, hi:number, half:number)=> hi - lo < 2 * half ? (lo + hi) / 2 : Math.min(Math.max(v, lo + half), hi - half)
+        const x = b ? into(c.re, b.x0, b.x1, w / 2) : c.re
+        const y = b ? into(c.im, b.y0, b.y1, h / 2) : c.im
+        return { re: x, im: y - mid }
+    }
+    // the root's label at the rim (option rootAt 'rim'; only where the ray reaches the rim)
+    private atRim(n:N) : boolean { return !n.parent && this.args.rootAt === 'rim' && !!rimCenter(this.view, n) }
 
     private labellen(d)
     {
@@ -284,7 +313,7 @@ export class LabelForceLayer implements ILayer
     // out (the user, 2026-12-12: no animation, on or off, not while dragging)
     private showsLine(d:N) : boolean {
         const mode = this.args.leaderLines
-        if (mode === 'never' || !d.forcepoints || this.atStemEnd(d)) return false
+        if (mode === 'never' || !d.forcepoints || this.atStemEnd(d) || this.atRim(d)) return false
         if (this.view.hypertree.isAnimationRunning() || this.transitions.fading(d) === 'out') return false
         if (mode === 'always') return true
         return distanceToBox({ re: d.cache.re, im: d.cache.im }, this.box(d)) > this.gap(d) * 1.8

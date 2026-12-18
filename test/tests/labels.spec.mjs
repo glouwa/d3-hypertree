@@ -341,9 +341,10 @@ test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size
     expect(atRim.k).toBeCloseTo(atCenter.k, 3)
 })
 
-// labels-force rootAt: the root's label beside the root ('node') or at the other end of its
-// stem, inside the rim ('stemEnd'), without a leader line
-test('labels-force rootAt: the root\'s label beside the root or at the end of its stem', async ({ page }) => {
+// labels-force rootAt: the root's label beside the root ('node'), at the other end of its
+// stem, inside the rim ('stemEnd'), or centered where the line from the middle through the
+// stem's end meets the rim, inside the window ('rim'), without a leader line
+test('labels-force rootAt: the root\'s label beside the root, at the end of its stem, or at the rim on the line through the stem\'s end', async ({ page }) => {
     await open(page, 'labels-force', { layer: { transition: 0 }, filter: areas(5, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
     const root = () => page.evaluate(() => {
         const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)
@@ -355,8 +356,19 @@ test('labels-force rootAt: the root\'s label beside the root or at the end of it
         const cx = m.e, cy = m.f, R = Math.hypot(m.a, m.b)
         const line = [...document.querySelectorAll('.unitDisc line.label-link')].some(l => l.__data__ === n && l.style.display !== 'none')
         // inside: the label's middle (its box may reach beyond the rim)
+        // (the label's middle and the end of the root's stem, the other end of its link, seen from
+        // the disk's center: the sine of the angle between them; the stem's path ends there)
+        const stem = [...document.querySelectorAll('.unitDisc path')].find(el => el.__data__ === n)
+        const nums = stem ? stem.getAttribute('d').match(/-?[\d.]+(e-?\d+)?/g).map(Number) : [0, 0]
+        const e = { re: nums[nums.length - 2], im: nums[nums.length - 1] }
+        const end = { x: m.a * e.re + m.c * e.im + m.e, y: m.b * e.re + m.d * e.im + m.f }
+        const a = { x: c.x - cx, y: c.y - cy }, b = { x: end.x - cx, y: end.y - cy }, nb = Math.hypot(b.x, b.y)
         return { fromNode: Math.hypot(c.x - node.x, c.y - node.y), below: c.y - node.y, rim: Math.hypot(c.x - cx, c.y - cy) / R,
-                 inside: Math.hypot(c.x - cx, c.y - cy) < R, line, R }
+                 inside: Math.hypot(c.x - cx, c.y - cy) < R, line, R, stem: !!stem, rootOff: Math.hypot(node.x - cx, node.y - cy) / R,
+                 sin: nb ? (a.x * b.y - a.y * b.x) / (Math.hypot(a.x, a.y) * nb) : 0, sameSide: a.x * b.x + a.y * b.y >= 0,
+                 // (the text's box inside the window and the svg: rootAt 'rim' moves it in by the shortest way)
+                 inWindow: (s => box.top >= Math.max(0, s.top) - .5 && box.bottom <= Math.min(innerHeight, s.bottom) + .5
+                     && box.left >= Math.max(0, s.left) - .5 && box.right <= Math.min(innerWidth, s.right) + .5)(document.querySelector('.unitDisc').ownerSVGElement.getBoundingClientRect()) }
     })
     const atNode = await root()
     expect(atNode.fromNode).toBeLessThan(.15 * atNode.R)
@@ -366,6 +378,37 @@ test('labels-force rootAt: the root\'s label beside the root or at the end of it
     expect(atEnd.below).toBeGreaterThan(.6 * atEnd.R)
     expect(atEnd.rim).toBeGreaterThan(.9)
     expect(atEnd).toMatchObject({ inside: true, line: false })
+    // 'rim': the label's middle where the line from the middle through the stem's end meets the rim
+    await configure(page, { layers: { options: { labels: { rootAt: 'rim' } } } })
+    const atRim = await root()
+    expect(atRim.inWindow).toBe(true)
+    expect(atRim.stem).toBe(true)
+    expect(Math.abs(atRim.sin)).toBeLessThan(.01)
+    // (on the rim, or moved in only as far as the window asks: within a label's height)
+    expect(atRim.rim).toBeLessThan(1.005)
+    expect(atRim.rim).toBeGreaterThan(.93)
+    expect(atRim.below).toBeGreaterThan(.6 * atRim.R)
+    expect(atRim.line).toBe(false)
+    // the root moved off the middle: the label's middle still on the line through the stem's end, at the rim
+    await page.evaluate(() => harness.ht.api.goto({ path: [], P: { re: .35, im: -.25 }, λ: harness.ht.state.transformation.state.λ }))
+    await waitForStable(page)
+    const off = await root()
+    expect(off.rootOff).toBeGreaterThan(.2)
+    expect(Math.abs(off.sin)).toBeLessThan(.01)
+    expect(off).toMatchObject({ sameSide: true, line: false, inWindow: true })
+    expect(off.rim).toBeCloseTo(1, 2)
+    // the window lower than the disk: the label moved up only as far as its box needs
+    const vp = page.viewportSize()
+    await page.setViewportSize({ width: vp.width, height: Math.round(vp.height * .8) })
+    await page.evaluate(() => harness.ht.api.goto({ path: [], P: { re: 0, im: .3 }, λ: harness.ht.state.transformation.state.λ }))
+    await waitForStable(page)
+    const cut = await page.evaluate(() => {
+        const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)
+        const b = t.getBoundingClientRect(), s = t.ownerSVGElement.getBoundingClientRect()
+        return { bottom: b.bottom, limit: Math.min(innerHeight, s.bottom), svgBottom: s.bottom, innerHeight }
+    })
+    expect(cut.bottom).toBeLessThanOrEqual(cut.limit + .5)
+    expect(cut.bottom).toBeGreaterThan(cut.limit - 40)
 })
 
 // quotas.areas: the labels by score go into the areas they lie in, each up to its max

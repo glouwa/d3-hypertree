@@ -27,7 +27,7 @@ export interface CaptionHost {
     data?:     N
     view_:     { parent:HTMLElement, html?:HTMLElement }
     args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } } }
-    state:     { labelHeight:number }
+    state:     { labelHeight:number, visibleBox:{ x0:number, y0:number, x1:number, y1:number } | null }
     remeasureLabels: (later?:boolean)=> void   // the labels measured again and a frame (later: asked of the scheduler)
     frames:    { beforeFrame(task:()=> void): void }
     resizeHeld?:     ()=> boolean              // api.suspendResize: true while held (noted)
@@ -136,15 +136,35 @@ export function sizeCaptions(ht:CaptionHost, changed = false, later = false) : v
     const em = parseFloat(getComputedStyle(probe).fontSize) / BIG
     const scale = m ? Math.hypot(m.a, m.b) : 0                // screen pixels per unit of the disk
     ud.removeChild(probe)
+    const box = m ? visibleBox(svg, m) : null
+    const boxChanged = JSON.stringify(box) !== JSON.stringify(ht.state.visibleBox)
+    ht.state.visibleBox = box
     if (!(em > 0) || !(scale > 0)) { svg.style.fontSize = before; return }
     const font = want / scale                                 // the caption's font in the units of the disk
     svg.style.fontSize = `${font / em}px`
     const labelHeight = font * ht.args.draw.label.lineHeight
     // unchanged (a resize that kept the scale): no measuring, no frame
-    if (!changed && svg.style.fontSize === before && Math.abs(labelHeight - ht.state.labelHeight) < 1e-9) return
+    if (!changed && !boxChanged && svg.style.fontSize === before && Math.abs(labelHeight - ht.state.labelHeight) < 1e-9) return
     // the label boxes follow (the labels are measured again, a frame)
     ht.state.labelHeight = labelHeight
     ht.remeasureLabels(later)
+}
+
+/**
+ * The part of the view inside the browser window (ht.state.visibleBox): the svg's box cut by
+ * the window, its corners in the units of the disk (m: the disk group's screen matrix), as a
+ * box; null when nothing of it is in the window.
+ */
+function visibleBox(svg:SVGSVGElement, m:DOMMatrix | SVGMatrix) : { x0:number, y0:number, x1:number, y1:number } | null {
+    const s = svg.getBoundingClientRect()
+    const x0 = Math.max(s.left, 0), y0 = Math.max(s.top, 0)
+    const x1 = Math.min(s.right, window.innerWidth), y1 = Math.min(s.bottom, window.innerHeight)
+    if (!(x1 > x0 && y1 > y0)) return null
+    const i = m.inverse()
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y])=> [i.a * x + i.c * y + i.e, i.b * x + i.d * y + i.f])
+    const r = (v:number)=> Math.round(v * 1e6) / 1e6
+    return { x0: r(Math.min(...pts.map(p=> p[0]))), y0: r(Math.min(...pts.map(p=> p[1]))),
+             x1: r(Math.max(...pts.map(p=> p[0]))), y1: r(Math.max(...pts.map(p=> p[1]))) }
 }
 
 /**

@@ -223,6 +223,22 @@ export function stemEndCenter(ctx:LayerContext, root:N, w:number, h:number, gap:
     return { re: e.re - u.re * d, im: e.im - u.im * d }
 }
 
+/**
+ * The place of the root's label at the rim (labels-force rootAt 'rim'): its middle where the
+ * ray from the view's middle through the end of the root's stem (the other end of the root's
+ * link, stemEnd; it stays near the stem's direction wherever the root is) meets the rim
+ * (projection rim 1). null: the ray does not reach the rim.
+ */
+export function rimCenter(ctx:LayerContext, root:N) : C | null {
+    const p = ctx.projection, d = stemEnd(ctx, root)
+    if (!(Math.hypot(d.re, d.im) > 1e-9)) return null
+    const at = (t:number)=> ({ re: d.re * t, im: d.im * t })
+    let lo = 0, hi = 1
+    while (p.rim(at(hi)) < 1) { lo = hi; hi *= 2; if (hi > 1e6) return null }
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (p.rim(at(m)) < 1) lo = m; else hi = m }
+    return at(hi)
+}
+
 /** Overlap of two boxes along x and y (both > 0: they overlap), with a margin. */
 export function overlap(a:Box, b:Box, margin = 0) : { x:number, y:number } {
     return {

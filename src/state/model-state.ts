@@ -35,7 +35,13 @@ export interface HypertreeState
     // sizeCaptions) after loading and whenever the drawn size changes; CAPTION_HEIGHT_START
     // before. (Until 2026-11-29 the option draw.label.height, overwritten by the measure.)
     labelHeight:   number
+    // the part of the view the browser window shows, in the units of the disk (the view's
+    // coordinates): the svg's box cut by the window, measured with labelHeight (sizeCaptions:
+    // after loading and on a resize of the tree's element); null before. A label pinned to the
+    // rim is kept inside it (labels-force rootAt 'rim').
+    visibleBox:    VisibleBox | null
 }
+export type VisibleBox = { x0:number, y0:number, x1:number, y1:number }
 
 /** The label line height before the first measure (a tree without an SVG yet). */
 export const CAPTION_HEIGHT_START = .04
@@ -70,5 +76,6 @@ export function createState() : HypertreeState {
         magic:          MAGIC_START,
         zoomBounds:     null,
         labelHeight:  CAPTION_HEIGHT_START,
+        visibleBox:   null,
     }
 }
