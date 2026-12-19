@@ -297,18 +297,15 @@ test('quotas.selected and style: the selected nodes\' labels, boxed in the selec
         expect(s.fill).toBe(s.color)
         expect(s.stroke).toBe(s.color)
     }
-    // zoomed out far: the selected labels still there, at full size, their middle inside the
-    // disk (the box may reach beyond the rim: the user, 2026-12-18)
+    // zoomed out far: the selected labels still there, at full size
     const k = () => page.evaluate(ids => [...document.querySelectorAll('[id="labels"] text')].filter(t => t.__data__ && ids.includes(t.__data__.mergeId))
-        .map(t => { const b = t.getBoundingClientRect(), m = document.querySelector('.unitDisc').getScreenCTM()
-                    const inside = Math.hypot((b.left + b.right) / 2 - m.e, (b.top + b.bottom) / 2 - m.f) < Math.hypot(m.a, m.b)
-                    return { k: +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1], inside } }), ids)
+        .map(t => ({ k: +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1] })), ids)
     const before = await k()
     await page.evaluate(() => harness.ht.api.gotoλ(.02))
     await waitForStable(page)
     const after = await k()
     expect(after.length).toBe(2)
-    after.forEach((a, i) => { expect(a.k).toBeCloseTo(before[i].k, 3); expect(a.inside).toBe(true) })
+    after.forEach((a, i) => expect(a.k).toBeCloseTo(before[i].k, 3))
     // deselected: an ordinary label again (or none), no box
     await page.evaluate(ids => { for (const n of harness.ht.data.descendants()) if (ids.includes(n.mergeId)) harness.ht.api.deselect(n) }, ids)
     await waitForStable(page)
@@ -317,8 +314,9 @@ test('quotas.selected and style: the selected nodes\' labels, boxed in the selec
 })
 
 // quotas.root 'evenIfNotVisible' with a style: the root's label boxed, full size at the rim,
-// its middle inside the disk (the box may reach beyond the rim: the user, 2026-12-18)
-test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size and inside the view also with the root at the rim', async ({ page }) => {
+// beside its node like every other label (not moved in: the user, 2026-12-19, "so wie die
+// anderen labels"; until then its middle was moved inside the disk)
+test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size and beside its node also with the root at the rim', async ({ page }) => {
     await open(page, 'labels-force', { filter: areas(5, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
     await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !n.parent || !!n.highlighted, fullSize: n => !n.parent } } } } }))
     await waitForStable(page)
@@ -327,17 +325,22 @@ test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size
         if (!t) return null
         const box = t.getBoundingClientRect(), m = document.querySelector('.unitDisc').getScreenCTM()
         const k = +/scale\(([^)]+)\)/.exec(t.getAttribute('transform'))[1]
-        const c = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+        const n = t.__data__, node = { x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f }
+        // (the box's nearest point to the node: 0 when the box covers it)
+        const near = Math.hypot(Math.max(box.left - node.x, 0, node.x - box.right), Math.max(box.top - node.y, 0, node.y - box.bottom))
         return { boxed: t.classList.contains('caption-boxed'), boxBehind: !!t.previousElementSibling && t.previousElementSibling.classList.contains('caption-hover'),
-                 k, inside: Math.hypot(c.x - m.e, c.y - m.f) < Math.hypot(m.a, m.b) }
+                 k, near, h: box.height, rim: Math.hypot((box.left + box.right) / 2 - m.e, (box.top + box.bottom) / 2 - m.f) / Math.hypot(m.a, m.b) }
     })
     const atCenter = await root()
-    expect(atCenter).toMatchObject({ boxed: true, boxBehind: true, inside: true })
-    // the root far out at the rim: same size, still inside the disk
+    expect(atCenter).toMatchObject({ boxed: true, boxBehind: true })
+    expect(atCenter.near).toBeLessThan(atCenter.h)
+    // the root far out at the rim: same size, still beside its node (not moved in)
     await page.evaluate(() => { harness.ht.state.transformation.state.P = { re: .97, im: 0 }; harness.ht.update.transformation() })
     await waitForStable(page)
     const atRim = await root()
-    expect(atRim).toMatchObject({ boxed: true, boxBehind: true, inside: true })
+    expect(atRim).toMatchObject({ boxed: true, boxBehind: true })
+    expect(atRim.near).toBeLessThan(atRim.h)
+    expect(atRim.rim).toBeGreaterThan(.97)                         // (its middle beyond where it was moved in to)
     expect(atRim.k).toBeCloseTo(atCenter.k, 3)
 })
 
@@ -364,7 +367,11 @@ test('labels-force rootAt: the root\'s label beside the root, at the end of its 
         const end = { x: m.a * e.re + m.c * e.im + m.e, y: m.b * e.re + m.d * e.im + m.f }
         const a = { x: c.x - cx, y: c.y - cy }, b = { x: end.x - cx, y: end.y - cy }, nb = Math.hypot(b.x, b.y)
         return { fromNode: Math.hypot(c.x - node.x, c.y - node.y), below: c.y - node.y, rim: Math.hypot(c.x - cx, c.y - cy) / R,
-                 inside: Math.hypot(c.x - cx, c.y - cy) < R, line, R, stem: !!stem, rootOff: Math.hypot(node.x - cx, node.y - cy) / R,
+                 inside: Math.hypot(c.x - cx, c.y - cy) < R, line, R, dx: (c.x - cx) / R, dy: (c.y - cy) / R,
+                 // (the stem drawn from the root up to the label: its first point from the root, in disk
+                 // radii, its last point from the label's middle, in label heights)
+                 stemFromRoot: Math.hypot(m.a * nums[0] + m.c * nums[1] + m.e - node.x, m.b * nums[0] + m.d * nums[1] + m.f - node.y) / R,
+                 stemToLabel: Math.hypot(end.x - c.x, end.y - c.y) / box.height, stem: !!stem, rootOff: Math.hypot(node.x - cx, node.y - cy) / R,
                  sin: nb ? (a.x * b.y - a.y * b.x) / (Math.hypot(a.x, a.y) * nb) : 0, sameSide: a.x * b.x + a.y * b.y >= 0,
                  // (the text's box inside the window and the svg: rootAt 'rim' moves it in by the shortest way)
                  inWindow: (s => box.top >= Math.max(0, s.top) - .5 && box.bottom <= Math.min(innerHeight, s.bottom) + .5
@@ -397,6 +404,42 @@ test('labels-force rootAt: the root\'s label beside the root, at the end of its 
     expect(Math.abs(off.sin)).toBeLessThan(.01)
     expect(off).toMatchObject({ sameSide: true, line: false, inWindow: true })
     expect(off.rim).toBeCloseTo(1, 2)
+    // the root near the rim, its stem's end bounded by draw.stem.range (here 10° from the bottom):
+    // the label at the bottom within that bound, not beside the root (until 2026-12-19 the stem's
+    // end was its last drawn sample, about the root itself: the label stood at the left rim)
+    await configure(page, { draw: { stem: { range: Math.sin(10 * Math.PI / 180) } } })
+    await page.evaluate(() => harness.ht.api.goto({ path: [], P: { re: -.9995, im: -.01 }, λ: harness.ht.state.transformation.state.λ }))
+    await waitForStable(page)
+    const nearRim = await root()
+    expect(nearRim.rootOff).toBeGreaterThan(.99)
+    expect(Math.abs(nearRim.dx)).toBeLessThan(.2)
+    expect(nearRim.dy).toBeGreaterThan(.8)
+    // the stem drawn from the root to the label (the user, 2026-12-19: "korrigiere auch den stamm,
+    // soll immer zum label gehen"; until then it stopped at once with the root that near the rim)
+    expect(nearRim.stemFromRoot).toBeLessThan(.01)
+    expect(nearRim.stemToLabel).toBeLessThan(1.5)
+    // the same in the rectangle (range .8 of its half width): at its bottom edge, not at the top
+    // (until 2026-12-19 a gap turned to the top edge near its middle counted as in range)
+    await configure(page, { view: { projection: { type: 'schwarz-christoffel' } }, draw: { stem: { range: .8 } } })
+    await page.evaluate(() => harness.ht.api.goto({ path: [], P: { re: -.9995, im: -.01 }, λ: harness.ht.state.transformation.state.λ }))
+    await waitForStable(page)
+    const rect = await page.evaluate(() => {
+        const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)
+        const b = t.getBoundingClientRect(), s = t.ownerSVGElement.getBoundingClientRect()
+        const n = t.__data__, m = document.querySelector('.unitDisc').getScreenCTM()
+        const stem = [...document.querySelectorAll('.unitDisc path')].find(el => el.__data__ === n)
+        const nums = stem.getAttribute('d').match(/-?[\d.]+(e-?\d+)?/g).map(Number), x = nums[nums.length - 2], y = nums[nums.length - 1]
+        const end = { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }
+        const node = { x: m.a * n.cache.re + m.c * n.cache.im + m.e, y: m.b * n.cache.re + m.d * n.cache.im + m.f }
+        return { bottom: b.bottom, limit: Math.min(innerHeight, s.bottom),
+                 stemFromRoot: Math.hypot(m.a * nums[0] + m.c * nums[1] + m.e - node.x, m.b * nums[0] + m.d * nums[1] + m.f - node.y) / b.height,
+                 stemToLabel: Math.hypot(end.x - (b.left + b.right) / 2, end.y - (b.top + b.bottom) / 2) / b.height }
+    })
+    expect(rect.bottom).toBeLessThanOrEqual(rect.limit + .5)
+    expect(rect.bottom).toBeGreaterThan(rect.limit - 40)
+    expect(rect.stemFromRoot).toBeLessThan(.5)
+    expect(rect.stemToLabel).toBeLessThan(1.5)
+    await configure(page, { view: { projection: { type: 'poincare' } }, draw: { stem: { range: null } } })
     // the window lower than the disk: the label moved up only as far as its box needs
     const vp = page.viewportSize()
     await page.setViewportSize({ width: vp.width, height: Math.round(vp.height * .8) })

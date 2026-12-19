@@ -183,19 +183,3 @@ function boxOf(text:SVGTextElement, layer?:{ name:string, view:LayerContext }) {
     boxes.set(text, box)
     return box.width ? box : null
 }
-
-/**
- * A label's box moved into the view: its center (view coordinates) toward the middle of the
- * view until the center is inside the rim (projection.rim). The box may reach beyond the rim
- * (until 2026-12-18 all four corners had to be inside: a wide label near the rim was pushed far
- * in). For the labels the label choice keeps in view (filter/labels.ts keptInView).
- * (w, h: the box's size, kept for the callers; only its center counts.)
- */
-export function intoView(ctx:LayerContext, center:{ x:number, y:number }, w:number, h:number) : void {
-    const proj = ctx.projection, mid = proj.toView({ re: 0, im: 0 })
-    const inside = ()=> proj.rim({ re: center.x, im: center.y }) < .97
-    for (let i = 0; i < 40 && !inside(); i++) {
-        center.x += (mid.re - center.x) * .08
-        center.y += (mid.im - center.y) * .08
-    }
-}

@@ -455,7 +455,7 @@ new hyt.Hypertree(
                     path:           { max, show }          // the highlight path, nearest first (default 0)
                     focus:          { max, r }             // the best scored nodes within r of the center (default 0, .35)
                     areas:          null | { type: 'rings' | 'sectors' | string, bounds, max:number[], unusedTo }  // the rest by score, at most max[i] in area i: rings of the radius (bounds e.g. [.5, .8]), sectors of the direction in degrees (0 right, 90 down); unusedTo: the area that takes the places the others leave; own types: registerLabelAreas (default rings, one area of 24)
-                }                                          // max 0: the quota is off; show 'ifVisible' (default) | 'evenIfNotVisible': the label stays inside the view (root, highlighted, selected, pinned, path)
+                }                                          // max 0: the quota is off; show 'ifVisible' (default) | 'evenIfNotVisible': the label shown also while its node is not (root, highlighted, selected, pinned, path)
             }
         }
         view: {                                            // how the plane is shown

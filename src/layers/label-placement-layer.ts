@@ -5,7 +5,7 @@ import { LabelLayerBaseArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, styles }           from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
-import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
+import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
@@ -150,10 +150,10 @@ export class LabelPlacementLayer implements ILayer
             const cands = this.candidates(n, W, h)
             const prev = this.last.get(n)
             if (prev) { const i = cands.findIndex(c=> c.id === prev); if (i > 0) cands.unshift(cands.splice(i, 1)[0]) }
-            const keep = keptInView(this.view.cache, n)
+            // (a kept label, show 'evenIfNotVisible': its candidates like every other label's,
+            // the user, 2026-12-19; until then each moved until its middle was inside the rim)
             for (const cand of cands) {
                 const b = { x: cand.c.re, y: cand.c.im, w: W, h }
-                if (keep) intoView(this.view, b, W, h)      // a kept label: every candidate inside the view
                 if (boxes.some(o=> overlapping(o, b, margin))) continue
                 boxes.push(b)
                 placed.push(n)

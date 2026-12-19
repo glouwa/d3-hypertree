@@ -7,6 +7,17 @@ import { openTree, waitForStable, S } from './helpers.mjs'
 // disk, lies on the circle orthogonal to the rim through the transformed root and the
 // transformed gap point (the geodesic); until 2026-11-28 the stem ended at a point
 // below the root and was drawn mirrored (docs/dev/projection/VIEW-ORIENTATION.md).
+// Since 2026-12-19 the stem is drawn in pieces along its geodesic, each the projection's arc:
+// exact where that arc is (the disk's circle, the half-plane's semicircle, Klein's line), in the
+// mapped projections quadratic curves through the image of the geodesic's middle, checked
+// against the true curve in the view with the bound the user chose (2026-12-19, pieces of .2
+// view units, the rectangle within .0065 of the true curve: "ja, 0,2 und die Testgrenzen wie
+// vorgeschlagen"; before 3e-3 for every projection, with the stem as a polyline of samples).
+// (The points along the drawn path come from the browser's path length in single precision:
+// within 1e-5 of the geodesic in the disk; the polyline's vertices before were the exact
+// numbers, within 1e-6.)
+const VIEW_ERR = { poincare: 3e-3, cayley: 3e-3, klein: 3e-3, 'schwarz-christoffel': .01, band: .01, glatzhofer: .03 }
+const EXACT = ['poincare', 'cayley', 'klein']
 
 // The tests set the view by hand, as where the root is shown and how the picture is turned
 // there (state.P, state.θ), and take the layout's center for the root: so with the root as
@@ -45,15 +56,14 @@ for (const kind of KINDS) {
                 const circle = orthoCircle(root, gap)
                 const onGeodesic = z => circle ? Math.abs(Math.hypot(z.re - circle.c.re, z.im - circle.c.im) - circle.R)
                     : Math.abs(z.re * gap.im - z.im * gap.re) / Math.hypot(gap.re, gap.im)   // a diameter: on the line through 0 and the gap
-                // (a) the polyline's vertices, back in the disk, lie on the geodesic (where the inverse is exact)
-                const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g).map(Number)
+                // (a) points along the drawn path, back in the disk, lie on the geodesic (where the inverse is exact)
                 let vertexErr = 0, n = 0
-                for (let i = 0; i + 1 < nums.length; i += 2) {
-                    const q = { re: nums[i], im: nums[i + 1] }, z = p.toDisk(q)
+                for (let k = 0; k <= 1; k += 1 / 48) {
+                    const pt = path.getPointAtLength(L * k), q = { re: pt.x, im: pt.y }, z = p.toDisk(q)
                     // not at the rim: there the curve projections saturate (many disk points, one view point)
                     if (!isFinite(z.re) || !isFinite(z.im) || Math.hypot(z.re, z.im) > .99) continue
                     const back = p.toView(z)
-                    if (Math.hypot(back.re - q.re, back.im - q.im) > 1e-7) continue
+                    if (Math.hypot(back.re - q.re, back.im - q.im) > 1e-6) continue
                     vertexErr = Math.max(vertexErr, onGeodesic(z)); n++
                 }
                 // (b) between the vertices: close to the true curve in the view (a dense sampling of
@@ -87,8 +97,8 @@ for (const kind of KINDS) {
         }, STATES)
         for (const s of r) {
             expect(s.n, JSON.stringify(s)).toBeGreaterThan(5)
-            expect(s.vertexErr, JSON.stringify(s)).toBeLessThan(1e-6)
-            expect(s.viewErr, JSON.stringify(s)).toBeLessThan(3e-3)
+            if (EXACT.includes(kind)) expect(s.vertexErr, JSON.stringify(s)).toBeLessThan(1e-5)
+            expect(s.viewErr, JSON.stringify(s)).toBeLessThan(VIEW_ERR[kind])
             expect(s.endR, JSON.stringify(s)).toBeGreaterThan(.97)                           // the stem reaches the rim
         }
         await waitForStable(page)
@@ -125,10 +135,11 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
                 const det = root.re * end.im - root.im * end.re
                 const ka = (root.re ** 2 + root.im ** 2 + 1) / 2, kb = (end.re ** 2 + end.im ** 2 + 1) / 2
                 const c = { re: (ka * end.im - kb * root.im) / det, im: (kb * root.re - ka * end.re) / det }, R = Math.hypot(root.re - c.re, root.im - c.im)
-                const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/g).map(Number)
+                // (points along the drawn path)
+                const L = path.getTotalLength()
                 let err = 0
-                for (let i = 0; i + 1 < nums.length; i += 2) {
-                    const z = p.toDisk({ re: nums[i], im: nums[i + 1] })
+                for (let k = 0; k <= 1; k += 1 / 48) {
+                    const pt = path.getPointAtLength(L * k), z = p.toDisk({ re: pt.x, im: pt.y })
                     if (!isFinite(z.re) || Math.hypot(z.re, z.im) > .99) continue
                     err = Math.max(err, Math.abs(Math.abs(det) < 1e-9 ? 0 : Math.hypot(z.re - c.re, z.im - c.im) - R))
                 }
@@ -151,7 +162,7 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
         for (const s of [r.bounded, r.farther]) {
             expect(Math.abs(s.offset), JSON.stringify(s)).toBeCloseTo(.8, 2)
             expect(s.endR).toBeGreaterThan(.97)
-            expect(s.err).toBeLessThan(1e-6)
+            if (EXACT.includes(kind)) expect(s.err).toBeLessThan(1e-5)
         }
         // it stays at the bound while one navigates further
         expect(r.farther.offset).toBeCloseTo(r.bounded.offset, 2)
@@ -161,6 +172,39 @@ for (const kind of ['schwarz-christoffel', 'poincare']) {
         await waitForStable(page)
     })
 }
+
+// the stem's course is shared by the stem and the root's label within a frame (stem-path.ts
+// courses, 2026-12-19): a new window size at the same view gives a new end, bounded in the new
+// rectangle
+test(`schwarz-christoffel: the stem's end follows a new window size at the same view`, async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: 'schwarz-christoffel' })}&${S.draw({ stem: { range: .8 } })}&${ROOT_ORIGIN}`)
+    const end = () => page.evaluate(async () => {
+        const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation
+        t.state.P = { re: -.85, im: .2 }; t.state.θ = { re: 1, im: 0 }
+        ht.update.transformation()
+        await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+        let lo = Infinity, hi = -Infinity
+        for (let i = 0; i < 360; i++) {
+            const v = p.toView({ re: .9999999 * Math.cos(i * Math.PI / 180), im: .9999999 * Math.sin(i * Math.PI / 180) })
+            if (isFinite(v.re) && Math.abs(v.re) < 50) { lo = Math.min(lo, v.re); hi = Math.max(hi, v.re) }
+        }
+        const path = document.querySelector('[id="stem-link"] path'), e = path.getPointAtLength(path.getTotalLength())
+        // (the rectangle is 2 view units wide, its height follows the window: the bottom edge at height / 2)
+        return { y: e.y, bottom: p.height / 2, offset: (e.x - (lo + hi) / 2) / ((hi - lo) / 2) }
+    })
+    const wide = await end()
+    const viewBox = () => page.evaluate(() => document.querySelector('.unitDisc').ownerSVGElement.getAttribute('viewBox'))
+    const before = await viewBox()
+    await page.setViewportSize({ width: 800, height: 700 })
+    await expect.poll(viewBox).not.toBe(before)
+    await waitForStable(page)
+    const narrow = await end()
+    expect(Math.abs(wide.offset)).toBeCloseTo(.8, 2)
+    expect(Math.abs(narrow.offset)).toBeCloseTo(.8, 2)
+    expect(Math.abs(narrow.bottom - wide.bottom)).toBeGreaterThan(.1)
+    expect(Math.abs(wide.y - wide.bottom)).toBeLessThan(1e-3)
+    expect(Math.abs(narrow.y - narrow.bottom)).toBeLessThan(1e-3)
+})
 
 test(`poincare: the stem layer's curvature −1 draws the arc to the same end, bent to the other side`, async ({ page }) => {
     await openTree(page, `gen=nTree&depth=4&childs=3&${S.draw({ stem: { range: Math.sin(10 * Math.PI / 180) } })}&${ROOT_ORIGIN}`)

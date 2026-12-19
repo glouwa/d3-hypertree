@@ -4,10 +4,10 @@ import { ILayer, LayerContext, LayerType, layerData }             from '../view/
 import { LabelLayerBaseArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, setAttr } from '../view/dom-write'
-import { chooseLabels, keptInView } from '../filter/labels'
-import { labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, labelHeight, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
+import { chooseLabels } from '../filter/labels'
+import { labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, placeRootLabel, shownLabel, textScale } from './label-geometry'
 import { captionFactor }   from './caption-px'
-import { LabelLook, labelLook, styleLabels, defaultLabelStyle, intoView } from './label-style'
+import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
 import { GLContext }       from '../webgl/draw'
 import { textImage, prepareTextImages, fontKey, TextImages } from './text-image'
 
@@ -99,21 +99,14 @@ export class LabelLayer implements ILayer
     private look(d:N) : LabelLook { return labelLook(this.args.style, d) }
     // the size: draw.label.shrinkAtRim times draw.label.fontSize (labelSizeAt; the offset
     // follows it; the style's fullSize: without the rim factor). A label the label choice
-    // keeps in view is moved inside it (its box from the measured width, the text on its
-    // baseline).
+    // keeps (show 'evenIfNotVisible') stands at its node like every other (the user,
+    // 2026-12-19, "so wie die anderen labels"; until then moved toward the middle of the view
+    // until its middle was inside the rim).
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
         const delta = this.args.offset(d, i, v)
         const f = offsetFactor(this.view, d) * captionFactor(<any>this.view.hypertree, d)
         const k = textScale(this.look(d).fullSize ? labelFullSize(this.view, d) : labelSizeAt(this.view, d))
-        const p = { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
-        if (keptInView(this.view.cache, d)) {
-            const w = (shownLabelLen(d, this.name + 'len') || 0) * k, h = labelHeight(this.view) * k
-            const c = { x: p.x + w / 2, y: p.y - h * .3 }
-            intoView(this.view, c, w, h)
-            p.x = c.x - w / 2
-            p.y = c.y + h * .3
-        }
-        return p
+        return { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
     }
     private transform(d:N, i?, v?) : string {
         const p = this.place(d, i, v)

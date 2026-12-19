@@ -122,8 +122,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
     middle of the view) and `areas` (the rest by score: `rings` of the radius or `sectors` of
     the direction, each with its own max; `unusedTo` gives the places one area leaves to
     another; `registerLabelAreas` adds geometries). Their sum is the most labels a frame
-    shows; `max: 0` switches a quota off; `show: 'evenIfNotVisible'` keeps the label inside
-    the view.
+    shows; `max: 0` switches a quota off; `show: 'evenIfNotVisible'` shows the label also
+    while its node is not visible.
   - `filters` (`subtree`, `importance`, `relatedness`, `centerDistance`, each `{ on, weight }`)
     and `combine` (`'product'` or a function) give the score.
   - Replaces the label layers' `maxLabels`, `rootLabel`, `rootLabelHighlight`,
@@ -146,7 +146,12 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
-- Labels kept in view keep only their middle inside the disk; they may reach beyond the rim.
+- Labels kept by `show: 'evenIfNotVisible'` stand beside their node like every other label; they
+  are no longer moved toward the middle.
+
+- The root's stem is drawn like the links, in the projection's arcs from the root to its end on
+  the rim (in the rectangle and the other mapped projections quadratic curves, within a few
+  thousandths of the view's height of the exact curve).
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
   `count`, `filters`); the
@@ -242,6 +247,9 @@ to one, and one word per thing:
 
 ### Fixed
 
+- The root's stem with the root near the rim: it was not drawn, and its end (where the
+  `labels-force` layer's `rootAt` puts the root's label) was about the root itself, outside
+  `draw.stem.range`. A gap turned to the far edge counts as out of that range now.
 - The emojis' images wait for a font the page gives by `@font-face` (the class of the emoji
   layer's `className`): drawn before it had loaded, they showed the system's emoji font for the
   whole session. With WebGL, too, and without a gesture: `api.prepareImages` draws the tree
