@@ -18,8 +18,13 @@ export default defineConfig({
     snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
     use: {
         baseURL: `http://localhost:${port}/test/`,
-        // Uses the locally installed Microsoft Edge, no browser download needed.
-        channel: 'msedge',
+        // Playwright's headless shell (once: npx playwright install chromium-headless-shell).
+        // It creates no window per page. The installed Edge does, a hidden one, also when
+        // headless: Windows Explorer keeps GDI objects for them and ends itself at 10000
+        // (explorer-gdi.ps1 counts them).
+        browserName: 'chromium',
+        // without it the shell draws WebGL in software
+        launchOptions: { args: ['--enable-gpu'] },
         viewport: { width: 900, height: 900 },
         deviceScaleFactor: 1,
     },

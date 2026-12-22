@@ -1,6 +1,6 @@
 # Build, lint and all browser tests on every push and pull request.
-# Windows runner: the tests drive the installed Microsoft Edge through Playwright
-# (channel msedge, no browser download), which the Windows images include.
+# Windows runner (the screenshot references are from Windows); the tests run in Playwright's
+# headless shell, which a step below downloads.
 name: CI
 
 on:
@@ -34,6 +34,10 @@ jobs:
       - name: Install test dependencies
         working-directory: test
         run: npm ci
+
+      - name: Install the test browser
+        working-directory: test
+        run: npx playwright install chromium-headless-shell
 
       - name: Browser tests
         working-directory: test
