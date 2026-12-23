@@ -386,12 +386,6 @@ export interface AngleOptions {
     // parent decides per parent (e.g. by its distance from the center: input 'r'); 0 or null:
     // none there.
     minAngle:       number | ((parent:N)=> number | null) | ScaleSpec
-    // the siblings the angle culling kept in the last frame are placed first,
-    // then the newcomers into the gaps wide enough; within the angle of a kept sibling a
-    // newcomer displaces it only when heavier by this factor (1: no preference, one pass over
-    // all). So the children shown stay, one comes or one goes; without it a fan showed another
-    // set of its children on every zoom step
-    keep:           number
 }
 
 /** The culling's filters: the product of the ones that are on is the weight compared with the threshold. */
@@ -446,11 +440,14 @@ export interface NodesOptions {
     count: {
         visibleNodes: { min:number, max:number }
         alpha:      number                           // how fast the threshold adapts per update
-        // a node shown in the last frame is hidden only under threshold / keep: while shown its
-        // weight counts that much heavier, so the nodes at the threshold do not come and go
-        // with every step of the threshold (1: no preference)
-        keep:       number
     } | null
+    // against flicker: a node shown in the last frame counts this much heavier (1: no
+    // preference). It is hidden only under threshold / keep, so the nodes at the threshold do
+    // not come and go with every step of it; and of siblings closer than weights.angle.minAngle
+    // the shown ones are placed first, a newcomer fills a gap wide enough or displaces a shown
+    // one only when heavier by keep, so a fan does not show another set of its children on every
+    // zoom step. (Until 2026-12-23 two options, count.keep, default 1, and weights.angle.keep, 1.5.)
+    keep:           number
     filters:        NodeFilters                      // the weight the threshold compares: the product of the filters that are on
 }
 
@@ -807,7 +804,6 @@ export const coreDefaults = () : HypertreeArgs => ({
             relatedness:    null,
             angle: {
                 minAngle:       10,
-                keep:           1.5,
             },
         },
         nodes: {
@@ -817,8 +813,8 @@ export const coreDefaults = () : HypertreeArgs => ({
                 // (1.05 until 2026-12-14: a step brings 0.4–3.6 % nodes, finer than the window,
                 // and the count filter caught up slowly, e.g. × 100 in 94 frames; 1.2: 25)
                 alpha:      1.2,
-                keep:       1,
             },
+            keep:           1.5,
             filters: {
                 branchWeight:   { weight: 1 },
                 importance:     null,

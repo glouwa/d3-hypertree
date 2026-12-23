@@ -164,9 +164,10 @@ test('zoomed in, dragged, zoomed out: the count comes back into visibleNodes by 
 
 test('far too many visible nodes: one frame jumps back into visibleNodes, even during a gesture', async ({ page }) => {
     const errors = collectErrors(page)
-    const filterOpt = S.filter({ nodes: { count: { visibleNodes: { min: 150, max: 200 } } } })
-    await openTree(page, `gen=nTree&depth=6&childs=5&${filterOpt}`)
-    const r = await page.evaluate(async () => {
+    const jump = async keep => {
+        const filterOpt = S.filter({ nodes: { count: { visibleNodes: { min: 150, max: 200 } }, keep } })
+        await openTree(page, `gen=nTree&depth=6&childs=5&${filterOpt}`)
+        return page.evaluate(async () => {
         const ht = harness.ht, ud = ht.unitdisk
         const frame = () => new Promise(ok => { ht.update.transformation(); requestAnimationFrame(() => requestAnimationFrame(ok)) })
         const count = () => ud.cache.unculledNodes.length
@@ -179,13 +180,23 @@ test('far too many visible nodes: one frame jumps back into visibleNodes, even d
         const flooded = count()
         await frame()                       // the jump (one step of 5 % before)
         const next = count()
+        await frame()
+        const second = count()
         ud.isDraging = false
-        return { settled, flooded, next }
-    })
+        return { settled, flooded, next, second }
+        })
+    }
+    const r = await jump(1)
     expect(r.flooded).toBeGreaterThan(200 * 1.5)
     // the middle of 150..200 (one frame late: the same view, so about exactly)
     expect(r.next).toBeGreaterThanOrEqual(150)
     expect(r.next).toBeLessThanOrEqual(200)
+    // with the default keep the flood's nodes hold on for one frame more (156, 3906, 781, 156 nodes)
+    const held = await jump(1.5)
+    expect(held.flooded).toBeGreaterThan(200 * 1.5)
+    expect(held.next).toBeLessThan(held.flooded / 2)
+    expect(held.second).toBeGreaterThanOrEqual(150)
+    expect(held.second).toBeLessThanOrEqual(200)
     expectNoErrors(errors)
 })
 
@@ -235,15 +246,15 @@ test('filter.nodes.filters.centerDistance default: the middle fills, within the 
     expectNoErrors(errors)
 })
 
-// filter.nodes.count.keep (2026-12-13): a node shown in the last frame is hidden only under
+// filter.nodes.keep (2026-12-13): a node shown in the last frame is hidden only under
 // threshold / keep. The threshold is raised by hand just past the first visible node it
 // hides (5 %, less than keep) and one frame drawn: without keep that node goes, with keep
 // 1.5 every shown node stays. (A node's own threshold of the pass: n.minWeight, for a shown
 // node the pass's threshold / keep; at rest every visible node was shown in the last frame.)
-test('filter.nodes.count.keep: a shown node stays when the threshold rises by less than keep, without keep it goes', async ({ page }) => {
+test('filter.nodes.keep: a shown node stays when the threshold rises by less than keep, without keep it goes', async ({ page }) => {
     const errors = collectErrors(page)
     const run = async (keep) => {
-        await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count: { visibleNodes: { min: 200, max: 300 }, keep } } })}`)
+        await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count: { visibleNodes: { min: 200, max: 300 } }, keep } })}`)
         await waitForStable(page)
         return page.evaluate(async (keep) => {
             const ht = harness.ht, c = ht.unitdisk.cache
@@ -277,7 +288,8 @@ test('filter.nodes.count.keep: a shown node stays when the threshold rises by le
 // generated tree was .377 instead of .45.)
 test('the weight threshold is 1 / magic at the root and deep down', async ({ page }) => {
     const errors = collectErrors(page)
-    await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count: { visibleNodes: { min: 200, max: 300 } } } })}`)
+    // (keep 1: a shown node's own threshold is lower by keep)
+    await openTree(page, `gen=nTree&depth=7&childs=3&${S.filter({ nodes: { count: { visibleNodes: { min: 200, max: 300 } }, keep: 1 } })}`)
     await waitForStable(page)
     const threshold = () => page.evaluate(() => {
         const ht = harness.ht, c = ht.unitdisk.cache
@@ -307,8 +319,8 @@ test('the pre-test inside boostRadius: the same visible nodes, more nodes droppe
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const ht = harness.ht, st = ht.state.transformation.state, c = ht.unitdisk.cache
-        ht.configure({ filter: { nodes: { count: { visibleNodes: { min: 1, max: 1e9 }, keep: 1 } },
-                                 weights: { angle: { keep: 1 }, relatedness: { up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5 } } } })
+        ht.configure({ filter: { nodes: { count: { visibleNodes: { min: 1, max: 1e9 } }, keep: 1 },
+                                 weights: { relatedness: { up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5 } } } })
         const magic0 = ht.state.magic, P0 = { re: st.P.re, im: st.P.im }, λ0 = st.λ
         const run = filters => {
             ht.configure({ filter: { nodes: { filters: { relatedness: filters } } } })

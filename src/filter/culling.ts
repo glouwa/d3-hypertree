@@ -402,7 +402,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
     // the threshold of the weight (no count: no culling by weight), the same for every node of the pass
     const minWeight = count === null ? 0 : 1 / ht.state.magic
-    // filter.nodes.count.keep: a node shown in the last frame hides only under threshold / keep
+    // filter.nodes.keep: a node shown in the last frame hides only under threshold / keep
     // (its weight counts that much heavier against the threshold while it is shown), so the
     // nodes at the threshold do not come and go with every move of the threshold (a magic
     // step). The controller sees the same rule: the magic at which a shown node hides
@@ -410,7 +410,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // (The test is written out where it runs, abortfilter and accept, and the sweep reads the
     // node's threshold n.minWeight: a closure called per visited node cost 0.8–1.3 ms per
     // phone frame in the profile of 2026-12-13.)
-    const keepW = count === null ? 1 : count.keep, lastShown = cache.frameNo - 1
+    const keepW = count === null ? 1 : model.filter.nodes.keep, lastShown = cache.frameNo - 1
     const frameNo = cache.frameNo
     let visited = 0, skipped = 0
     // the pre-test's position for the center distance term: the near side of the bound
@@ -566,11 +566,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 // any of their subtrees is walked; it sets isOut on the ones the angle hides (and
 // p.hasOutChildren). A node's threshold
 // of this pass is n.minWeight (the weight filter's, lower for a node shown in the last frame:
-// filter.nodes.count.keep; abortfilter wrote it for every sibling here), showAt takes the
+// filter.nodes.keep; abortfilter wrote it for every sibling here), showAt takes the
 // magic at which a loser the threshold hid would show (as the walk's nextShowAt).
 function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
-    const { weights: { angle }, nodes: { filters } } = ud.args.model.filter, opt = angle.minAngle
-    const factor = filterFunction(filters.angle)
+    const { weights, nodes } = ud.args.model.filter, opt = weights.angle.minAngle
+    const factor = filterFunction(nodes.filters.angle)
     cache.angleCulled = 0
     if (!factor || !opt) return null
     const angleOf = typeof opt === 'function' ? opt : ()=> <number>opt       // (a scale is a function by now: compileScales)
@@ -582,7 +582,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     // frame and loses to a sibling here is the center node all the same (processNode), its
     // path is marked after the walk, and the next frame keeps it: one frame late.
     const keeps = (n:N)=> n.onCenterPath || n === start
-    // filter.weights.angle.keep: a sibling the angle culling kept in the last frame (n.shownAt)
+    // filter.nodes.keep: a sibling the angle culling kept in the last frame (n.shownAt)
     // counts this much heavier against a newcomer, so the ones shown stay and a newcomer only
     // fills a gap wide enough. Without it one new sibling at the start of the sweep shifted
     // the whole chain of survivors: a fan showed a different set of children on every zoom
@@ -593,7 +593,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     // Astgewicht"). Until then the culling's weight of this frame (n.eff, the filters'
     // product): without the branch weight term the siblings weighed nearly the same by their
     // other terms, and the order decided. How much a loser keeps still goes by n.eff (hide).
-    const keep = angle.keep, lastFrame = cache.frameNo - 1
+    const keep = nodes.keep, lastFrame = cache.frameNo - 1
     const weightOf = (n:N)=> n.precalc.cullingWeight * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
     // (Until 2026-12-12 two siblings whose weights were within a ratio, above a level of the
     // threshold, both stayed, angleWeightRatio / angleRatioAbove: with the soft loser below the
@@ -687,7 +687,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
             for (let i = 0; i < at; i++) all[i].a += 2 * Math.PI
             all = all.slice(at).concat(all.slice(0, at))
         }
-        // Two passes with angle.keep: first the siblings shown in the last frame (and the ones
+        // Two passes with keep: first the siblings shown in the last frame (and the ones
         // that always stay) among themselves along the angles, then the newcomers into the
         // gaps wide enough on both sides. With one pass over all of them, a shown sibling that
         // had to go (the ring's angle grew while zooming out) was followed by the next sibling

@@ -104,8 +104,8 @@ test('culling filters.angle: the loser goes only under the weight filter\'s thre
     const errors = collectErrors(page)
     await openTree(page, TREE)
     await waitForStable(page)
-    const angle = async (a, more = {}) => { await draw(page, { ...more, nodes: { filters: { angle: a } } }); return stats(page) }
-    const squared = await angle({ weight: 2 }, { weights: { angle: { minAngle: 3, keep: 1 } } })
+    const angle = async (a, more = {}) => { await draw(page, { ...more, nodes: { keep: 1, filters: { angle: a } } }); return stats(page) }
+    const squared = await angle({ weight: 2 }, { weights: { angle: { minAngle: 3 } } })
     const hard = await angle(HARD)
     const zero = await angle({ weight: 0, scale: null })
     const off = await angle(null)
@@ -125,7 +125,7 @@ test('culling filters.angle: the loser goes only under the weight filter\'s thre
     await openTree(page, FILTERED)
     await waitForStable(page)
     const counted = f => page.evaluate(f => { harness.ht.configure({ filter: f }); harness.ht.drawDetailFrame() }, f).then(() => page.waitForTimeout(300)).then(() => stats(page))
-    const hardCount = await counted({ weights: { angle: { minAngle: 25, keep: 1 } }, nodes: { filters: { angle: HARD } } })
+    const hardCount = await counted({ weights: { angle: { minAngle: 25 } }, nodes: { keep: 1, filters: { angle: HARD } } })
     const soft = await counted({ nodes: { filters: { angle: { weight: 2, scale: null } } } })
     expect(hardCount.culled).toBeGreaterThan(0)
     expect(soft.culled).toBeLessThanOrEqual(hardCount.culled)
@@ -161,8 +161,8 @@ test('culling angle: the sweep keeps the heavier branch, whatever the filters ar
     for (const branchWeight of [{ weight: 1 }, null]) {
         await page.evaluate(([bw, hard]) => harness.ht.configure({ filter: {
             weights: { branchWeight: n => (n.depth * 31 + (n.parent ? n.parent.children.indexOf(n) : 0) * 17) % 11 + 1,
-                       angle: { minAngle: 359, keep: 1 } },
-            nodes: { filters: { branchWeight: bw, angle: hard } } } }), [branchWeight, HARD])
+                       angle: { minAngle: 359 } },
+            nodes: { keep: 1, filters: { branchWeight: bw, angle: hard } } } }), [branchWeight, HARD])
         await page.waitForTimeout(300)
         await draw(page)
         const r = await kept()
@@ -172,14 +172,14 @@ test('culling angle: the sweep keeps the heavier branch, whatever the filters ar
     expectNoErrors(errors)
 })
 
-// angle.keep: a fan of many leaves (a star) with the weight filter on, zoomed in step by step
+// nodes.keep: a fan of many leaves (a star) with the weight filter on, zoomed in step by step
 // (the filter admits leaves one after the other): with the preference the set of shown
 // children changes by additions only, no child is swapped for another in one step; without
 // it (keep 1) the sweep's chain shifts and children are swapped
 const STAR = `gen=star&childs=400&${S.filter({ nodes: { count: { visibleNodes: { min: 60, max: 120 } }, filters: { ...PLAIN, angle: { weight: 2 } } }, weights: { angle: { minAngle: 4 } } })}`
 
 const swapsWhileZooming = async (page, keep) => {
-    await page.evaluate(k => { harness.ht.configure({ filter: { weights: { angle: { keep: k } } } }); harness.ht.drawDetailFrame() }, keep)
+    await page.evaluate(k => { harness.ht.configure({ filter: { nodes: { keep: k } } }); harness.ht.drawDetailFrame() }, keep)
     await page.waitForTimeout(300)
     await page.evaluate(() => {
         const ht = harness.ht, root = ht.data
@@ -210,7 +210,7 @@ const swapsWhileZooming = async (page, keep) => {
     return page.evaluate(() => { window.stopTick = true; return sw })
 }
 
-test('culling angle.keep: the shown children of a fan stay while zooming; without it they are swapped', async ({ page }) => {
+test('culling nodes.keep: the shown children of a fan stay while zooming; without it they are swapped', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, STAR)
     await waitForStable(page)
@@ -224,16 +224,16 @@ test('culling angle.keep: the shown children of a fan stay while zooming; withou
     expectNoErrors(errors)
 })
 
-// angle.keep with the filter: a loser that stays visible is a survivor. The same view drawn
+// nodes.keep with the filter: a loser that stays visible is a survivor. The same view drawn
 // again selects the same children (until the evening of 2026-12-12 a visible loser was no
 // survivor: a newcomer came in beside it, the next frame swapped the two, and a fan showed
 // another set of children in every frame of a pan), and a slow pan swaps few of them
-test('culling angle.keep with filters.angle: the same frame again shows the same fan children; a pan swaps few', async ({ page }) => {
+test('culling nodes.keep with filters.angle: the same frame again shows the same fan children; a pan swaps few', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, STAR)
     await waitForStable(page)
     const draw = () => page.evaluate(() => harness.ht.drawDetailFrame()).then(() => page.waitForTimeout(200))
-    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { keep: 1.5 } } } }))
+    await page.evaluate(() => harness.ht.configure({ filter: { nodes: { keep: 1.5 } } }))
     await draw(); await draw()
     const children = () => page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.filter(n => n.parent === harness.ht.data).map(n => n.mergeId).sort())
     const a = await children()

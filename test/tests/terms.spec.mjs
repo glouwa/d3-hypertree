@@ -5,7 +5,8 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './hel
 // values, filter.nodes.filters and filter.labels.filters the weight and scale each enters with; the product
 // of the filters is the weight the culling compares and the priority the labels are ranked by.
 const COUNT = { visibleNodes: { min: 80, max: 160 } }
-const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: COUNT, filters: { centerDistance: null } } })}`
+// (keep 1: what is shown follows from the filters alone, not from what was shown before)
+const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: COUNT, keep: 1, filters: { centerDistance: null } } })}`
 
 const visible = page => page.evaluate(() => {
     const c = harness.ht.unitdisk.cache, nodes = c.unculledNodes
@@ -31,7 +32,7 @@ test('the filters stay data in ht.args (not functions of the node); the defaults
                  same: harness.ht.unitdisk.cache.unculledNodes.every(n => n.eff === n.precalc.cullingWeight) }
     })
     expect(r.branchType).toBe('object')
-    expect(r.nodes).toEqual({ branchWeight: { weight: 1 }, importance: null, relatedness: null, centerDistance: null })
+    expect(r.nodes).toEqual({ branchWeight: { weight: 1 }, importance: null, relatedness: null, centerDistance: null, angle: null })
     expect(r.labels).toEqual({ branchWeight: { weight: 1 }, importance: null, relatedness: null, centerDistance: { weight: 2 } })
     expect(r.weightsType).toBe('function')
     expect(r.importance).toBeNull()
