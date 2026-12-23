@@ -870,14 +870,10 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
         (ud.layerStack && ud.layerStack.layers['labels'] && !ud.layerStack.layers['labels'].args.hideOnDrag)) 
         doLabelStuff(ud, cache)        
 
-    /*
-    voro wrid gebraucht:
-    - mouse up: um click voro zu berechnen
-    - celllayer still enabled
-    - cellayer anitmation enabled        
-    */
-    if (!ud.view.hypertree.isAnimationRunning() || 
-        (ud.layerStack && ud.layerStack.layers['cells'] && !ud.layerStack.layers['cells'].args.hideOnDrag)) 
+    // the voronoi diagram: at rest always (hover and click find their node in it), while the
+    // view moves only for a cells layer that is drawn then
+    const cells = ud.layerStack && ud.layerStack.layers['cells']
+    if (!ud.view.hypertree.isAnimationRunning() || (cells && !cells.args.hidden && !cells.args.hideOnDrag))
         doVoronoiStuff(ud, cache)
     // (cache.images: filled with the nodes as they are accepted, acceptInto)
 

@@ -277,6 +277,8 @@ to one, and one word per thing:
   links pointed to the left of the view; they compete like all others now.
 - `layout.rootWedge.angle` of the whole circle (2π) put every node on one line; the tree
   spreads over the whole circle now.
+- A hidden `cells` layer (`hidden: true`) no longer costs time while dragging: its voronoi
+  diagram was still computed on every frame unless `hideOnDrag` was set too.
 
 ### Removed
 
@@ -290,4 +292,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-14
+Created 2026-12-04 · Last edit 2026-12-23

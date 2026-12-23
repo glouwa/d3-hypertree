@@ -487,7 +487,7 @@ for (const [type, opts] of Object.entries(layerOptions))
 // what a layer type draws
 const layerDocs = {
     'background':    'The background of the projection: the disk, the half-plane, the rectangle, the band. Drawn once, not per frame.',
-    'cells':         'The **voronoi cells** of the visible nodes: every point of the picture belongs to its nearest node.\n\nThey are always computed (hover and click find the node under the pointer with them); this layer only draws them. With `hover` on, the highlighted node\'s cell lights up (preset `highlight.cell`).',
+    'cells':         'The **voronoi cells** of the visible nodes: every point of the picture belongs to its nearest node.\n\nAt rest they are always computed (hover and click find the node under the pointer with them), while the view moves only when this layer is drawn then (neither `hidden` nor `hideOnDrag`). With `hover` on, the highlighted node\'s cell lights up (preset `highlight.cell`).',
     'focus':         'An indicator circle in the disk: a radius of the filter or the pointer, the zoom λ. Off by default; useful for understanding the filter and the zoom bounds.',
     'nodes':         'The disks of the nodes: by default the leaves, the root and nodes with hidden children (red, a little larger: zoom in there).',
     'arcs':          'The links of the tree, as curves of the projection (`draw.link.curvature`), thinner toward the rim and for small subtrees (`draw.link.strokeWidth`).',

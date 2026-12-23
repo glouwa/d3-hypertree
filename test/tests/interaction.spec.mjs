@@ -582,6 +582,34 @@ test('layers with hideOnDrag are hidden while dragging and come back afterwards'
     expectNoErrors(errors)
 })
 
+// The voronoi diagram while dragging is for the cells layer only: a hidden one needs none
+// (until 2026-12-23 only hideOnDrag was asked). At rest it is there for hover and click.
+for (const [cells, moving] of [
+    [{ hidden: false, hideOnDrag: false }, true],
+    [{ hidden: true,  hideOnDrag: false }, false],
+    [{ hidden: false, hideOnDrag: true  }, false],
+])
+    test(`cells ${JSON.stringify(cells)}: ${moving ? 'a' : 'no'} voronoi diagram while dragging, one at rest`, async ({ page }) => {
+        const errors = collectErrors(page)
+        await openTree(page, `gen=nTree&depth=5&childs=4&${S.layers({ cells })}`)
+        const state = () => page.evaluate(() => {
+            const ud = harness.ht.unitdisk, c = ud.cache, n = c.clickable[c.clickable.length >> 1]
+            const hit = c.voronoiDiagram.find(n.cache.re, n.cache.im)
+            return { dragging: !!ud.isDraging, computed: !!c.cellsOf, found: !!hit && hit.data === n }
+        })
+        expect(await state()).toEqual({ dragging: false, computed: true, found: true })
+        const box = await diskBox(page)
+        await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.45)
+        await page.mouse.down()
+        await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5, { steps: 6 })
+        await page.waitForTimeout(150)
+        expect(await state()).toMatchObject({ dragging: true, computed: moving })
+        await page.mouse.up()
+        await waitForStable(page)
+        expect(await state()).toEqual({ dragging: false, computed: true, found: true })
+        expectNoErrors(errors)
+    })
+
 // Regression: while dragging, only hideOnDrag was checked, so a hidden layer
 // with hideOnDrag false (the playground's emoji layer) appeared during a drag.
 test('hidden layers stay hidden while dragging', async ({ page }) => {
