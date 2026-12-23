@@ -573,7 +573,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     const factor = filterFunction(filters.angle)
     cache.angleCulled = 0
     if (!factor || !opt) return null
-    const angleOf = typeof opt === 'function' ? opt : ()=> opt
+    const angleOf = typeof opt === 'function' ? opt : ()=> <number>opt       // (a scale is a function by now: compileScales)
     // always stays: the start node and the center path. (From 2026-12-05 to 2026-12-14 also a
     // node in the focus circle or a child of one, filter.nodes.focus; the circle is removed,
     // step T3 of FILTER-STEPS.md.)

@@ -103,6 +103,7 @@ test('the filter\'s values as inputs: relatedness, the threshold, the angle cull
         const t = new hytMeta.NodeScale({ kind: 'nodeScale', output: 'color' })
         return {
             rels: [...new Set(vis.map(n => n.relatedness))], relOf: rel(n), rel10: 10 * n.relatedness, dsOf: ds(n), ds2: 2 * n.distScale,
+            rs: vis.every(n => Math.abs(Math.hypot(I.r.of(n), n.diskDistScale) - 1) < 1e-9),
             above, aboveSome, noCount: vis2.every(n => I.aboveThreshold.of(n) === undefined),
             losers: losers.length, gaps: losers.every(n => I.angleGap.of(n) < 3),
             factors: losers.every(n => Math.abs(I.angleFactor.of(n) - (I.angleGap.of(n) / 3) ** 2) < 1e-9),
@@ -112,6 +113,7 @@ test('the filter\'s values as inputs: relatedness, the threshold, the angle cull
             withDomain: t.check({ scale: 'sequential', input: 'eff', domain: [0, 1], interpolator: 'Viridis' }).length,
         }
     })
+    expect(r.rs).toBe(true)                              // r: the radius in the disk, distScale = √(1 − r²)
     expect(r.relOf).toBeCloseTo(r.rel10, 9)
     expect(r.dsOf).toBeCloseTo(r.ds2, 9)
     expect(r.aboveSome).toBeGreaterThan(10)

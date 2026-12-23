@@ -51,6 +51,7 @@ export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'num
     cullingWeight: { doc: 'its subtree\'s weight for the filters (filter.weights.branchWeight summed)', type: 'number', of: n=> n.precalc && n.precalc.cullingWeight },
     weightScale:   { doc: 'log of its subtree weight relative to the root\'s, 1 at the root, 0..1', type: 'number', of: n=> n.precalc && n.precalc.weightScale },
     distScale:     { doc: 'how far from the rim it is now: 1 in the middle, 0 at the rim (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], of: n=> n.distScale },
+    r:             { doc: 'its distance from the center of the disk now, before the projection: 0 in the middle, 1 at the rim (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], of: diskRadius },
     relatedness:   { doc: 'the relatedness ρ to the middle of the view (filter.weights.relatedness): 1 the reference\'s path, less the farther the relation; with a boost above 1 in the middle (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], needs: 'filter.weights.relatedness', of: n=> (<any>n).relatedness },
     value:         { doc: 'the number in its data\'s field value (data.value)', type: 'number', of: n=> n.data && typeof (<any>n.data).value === 'number' ? (<any>n.data).value : NaN },
     // the layout's preparation (once per tree and layout; Bergé)
@@ -70,6 +71,12 @@ export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'num
     angleGap:      { doc: 'the angle in degrees by which it lost to a heavier sibling in the angle culling (filter.nodes.filters.angle, the smallest one); undefined if it lost to none (changes with every movement)', type: 'number', dynamic: true, needs: 'filter.nodes.filters.angle', of: n=> n.angleSeen === n.seen ? n.angleGap : undefined },
     angleFactor:   { doc: 'the part of its culling weight it kept after losing to a sibling in the angle culling (filter.nodes.filters.angle), 0..1; undefined if it lost to none (changes with every movement)', type: 'number', dynamic: true, range: [0, 1], needs: 'filter.nodes.filters.angle', of: n=> n.angleSeen === n.seen ? n.angleFactor : undefined },
     labelScore:    { doc: 'its score in the label choice of this frame (filter.labels.filters combined); undefined for a node without a label (changes with every movement)', type: 'number', dynamic: true, of: n=> n.labelSeen === n.seen ? n.labelScore : undefined },
+}
+
+// the node's radius in the disk (cacheDisk: its place there after a projection moved n.cache)
+function diskRadius(n:N) : number {
+    const z = n.cacheDisk || n.cache
+    return z ? Math.sqrt(z.re * z.re + z.im * z.im) : NaN
 }
 
 // the number of leaves below a node, counted once per node

@@ -82,6 +82,14 @@ test('culling minAngle: no two visible siblings closer than the angle; the light
         return smallest
     })
     expect(perParent.outer).toBeGreaterThanOrEqual(3 - 1e-9)
+    // the same angles from a scale of r hide the same nodes as the function
+    const ids = () => page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.map(n => n.mergeId).sort().join())
+    await page.evaluate(() => harness.ht.configure({ filter: { weights: { angle: { minAngle: p => 6 * Math.min(1, Math.max(0, (p.cachep.r - .3) / .5)) } } } }))
+    await draw(page); await draw(page)
+    const byFunction = await ids(), culled = (await stats(page)).culled
+    await draw(page, { weights: { angle: { minAngle: { scale: 'linear', input: 'r', domain: [.8, .3], range: [6, 0], clamp: true } } } })
+    expect(culled).toBeGreaterThan(0)
+    expect(await ids()).toBe(byFunction)
     // off again: nothing culled
     await draw(page, { nodes: { filters: { angle: null } } })
     expect((await stats(page)).culled).toBe(0)

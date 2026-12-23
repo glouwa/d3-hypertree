@@ -382,9 +382,10 @@ export interface AngleOptions {
     // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
     // differ by less than this angle (degrees) look like one line: the lighter one (by the branch
     // weight, precalc.cullingWeight, whatever the filters are) loses weight by the filter
-    // nodes.filters.angle, which also switches it on and off. A function of the parent decides
-    // per parent (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
-    minAngle:       number | ((parent:N)=> number | null)
+    // nodes.filters.angle, which also switches it on and off. A function or a scale of the
+    // parent decides per parent (e.g. by its distance from the center: input 'r'); 0 or null:
+    // none there.
+    minAngle:       number | ((parent:N)=> number | null) | ScaleSpec
     // the siblings the angle culling kept in the last frame are placed first,
     // then the newcomers into the gaps wide enough; within the angle of a kept sibling a
     // newcomer displaces it only when heavier by this factor (1: no preference, one pass over
