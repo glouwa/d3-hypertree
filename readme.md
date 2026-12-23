@@ -404,7 +404,7 @@ new hyt.Hypertree(
             }
         }
         filter: {                                          // which nodes are drawn and which get a label
-            weights: {                                     // the values the filters read, and the angle culling
+            weights: {                                     // the values the filters read
                 branchWeight:   (n)=> number               // the own weight, summed over the subtree: the branch weight (precalc.cullingWeight; default leaves 1, inner nodes height²)
                 importance:     null | (n, reference?)=> number   // an importance per node, not summed (the culling reads the largest in the subtree); default null
                 relatedness:    null | {                   // experimental: a factor ρ per frame by the relation in the tree to the center node (default null)
@@ -418,23 +418,23 @@ new hyt.Hypertree(
                     boost?, boostRadius?: number           // the reference's subtree × boost in the middle of the view, fading to × 1 at boostRadius (instead of below)
                 }
                 angle: {                                   // siblings whose links leave their parent too close together
-                    minAngle:   null | number | (parent)=> number   // siblings closer than this angle (degrees) from their parent: the lighter keeps a part of its weight (factor; default null)
-                    keep:       number                     // a sibling shown in the last frame counts this much heavier against a newcomer (default 1.5; 1: none)
-                    factor:     (gap, minAngle)=> number          // the lighter sibling keeps this factor of its weight (gap in degrees) and goes only under the weight filter's threshold (default (gap / min) ** 2)
+                    minAngle:   number | (parent)=> number // closer than this angle (degrees) they look like one line (default 10); per parent also by a scale, e.g. { scale: 'linear', input: 'r', domain: [.4, .9], range: [0, 30], clamp: true }. On and off: nodes.filters.angle
                 }
+                centerDistance: (r)=> number               // what the distance from the center of the view counts, r in the disk: 0 the center, 1 the rim (default Math.sqrt(1 - r * r)); must not grow with r
             }
             nodes: {
                 radius:         number                     // nodes beyond it are hidden (default .99)
                 count:          null | {                   // the count controller; null: no culling by weight
                     visibleNodes: { min:number, max:number }   // number of visible nodes (target)
                     alpha:      number                       // adaptation step per update
-                    keep:       number                       // a node shown in the last frame hides only under threshold / keep (default 1: no preference)
                 }
+                keep:           number                     // against flicker: a node shown in the last frame counts this much heavier, at the threshold and against a sibling closer than minAngle (default 1.5; 1: no preference)
                 filters: {                                 // the weight the threshold compares: the product of the filters that are on. A filter: null (off) | { weight, scale? }: its value, through the scale where given (a scale description { scale: 'symlog' }, { scale: 'linear', domain, range, clamp }, or a function of the value), to the power of weight
                     branchWeight:   null | { weight, scale? }   // of precalc.cullingWeight, the branch weight (default { weight: 1 })
                     importance:     null | { weight, scale? }   // of the largest weights.importance in the subtree (default null)
                     relatedness:    null | { weight, scale? }   // of ρ (default null)
-                    centerDistance: null | { weight, scale? }   // of distScale = √(1 − r²), r the node's distance from the center of the disk (default: the middle up to ×10, { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 10], clamp: true } }); must not grow toward the rim
+                    centerDistance: null | { weight, scale? }   // of weights.centerDistance (default: the middle up to ×10, { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 10], clamp: true } })
+                    angle:          null | { weight, scale? }   // of the gap to a heavier sibling over weights.angle.minAngle, 0 … 1: the lighter one loses weight and is hidden only under the threshold (default null; { weight: 2 }: a quarter left at half the angle)
                 }
             }
             labels: {                                      // which nodes get a label, for every type of the label layer
@@ -442,7 +442,7 @@ new hyt.Hypertree(
                     branchWeight:   null | { weight, scale? }   // precalc.cullingWeight over the root's, through scale (default { weight: 1 })
                     importance:     null | { weight, scale? }   // weights.importance(n, reference) through scale (default null); undefined for a node: left out
                     relatedness:    null | { weight }           // ρ over its largest value (default null)
-                    centerDistance: null | { weight }           // distScale = √(1 − r²), r the node's distance from the center of the disk (default { weight: 2 }: the middle first; null: more labels at the rim)
+                    centerDistance: null | { weight }           // weights.centerDistance (default { weight: 2 }: the middle first; null: more labels at the rim)
                 }
                 combine:        'product' | ((n, values, weights)=> number)   // 'product' (default): the values to the power of their weights, multiplied; a function gets the plain values and the weights
                 spacing:        { on:boolean, em:number }  // experimental: the least distance between labels in em of the labels' font (default off, 2): a dense part of the tree gets a few, the places go around

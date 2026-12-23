@@ -41,20 +41,22 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `scale: 'length' | 'factor' | 'color'`.
 
 - `filter.nodes.filters.centerDistance`: a filter of the culling on the node's distance from
-  the center of the view (`distScale`, 1 in the center, 0 at the rim), so nodes near the rim
+  the center of the view (`filter.weights.centerDistance`, a function of its distance `r` in the
+  disk, by default `√(1 − r²)`; the labels' filter reads it too), so nodes near the rim
   weigh less and the count filter spends its nodes in the middle. Default: the middle of the
   view weighs up to 10 times more (rising from r .35 of the disk to its center), so the
   neighborhood of what you look at is complete, within the count.
-- `filter.weights.angle.factor`: with `minAngle`, the lighter of two siblings within the angle
-  keeps a part of its weight (a function of the gap in degrees and the angle) instead of
-  going; the weight filter's threshold decides whether it is drawn. Default
-  `(gap, min) => (gap / min) ** 2`; it can not be `null`: the angle no longer hides a sibling
-  whatever its weight (`minAngle` stays off by default). The lighter sibling is the one with
-  the smaller branch weight (`filter.weights.branchWeight` summed), whatever
-  `filter.nodes.filters` are.
-- `filter.nodes.count.keep`: a node shown in the last frame is hidden only under threshold /
-  keep, so the nodes at the threshold do not come and go with every step of the count filter.
-  Default `1`: as before.
+- `filter.nodes.filters.angle` with `filter.weights.angle.minAngle` (default 10 degrees): of two
+  siblings whose links leave their parent closer than the angle, which look like one line, the
+  lighter one loses weight: its gap over the angle to the power of the filter's `weight`. The
+  count filter's threshold decides whether it is drawn, so without the count filter the angle
+  hides nothing. Default `null`: off. `minAngle` is a number, a function of the parent or a
+  scale. The lighter sibling is the one with the smaller branch weight
+  (`filter.weights.branchWeight` summed), whatever the filters are.
+- `filter.nodes.keep`: a node shown in the last frame counts this much heavier, at the count
+  filter's threshold and against a sibling closer than `minAngle`, so nodes do not come and go
+  with every step of the filter. Default `1.5`; `1` as before.
+- The scale input `r`: a node's distance from the center of the disk.
 - `ht.api.suspendResize()` / `ht.api.resumeResize()`: the tree stops following its element's
   size (e.g. while a splitter is dragged) and follows it once at the end. A resize draws at
   most one frame per browser frame.
@@ -140,9 +142,6 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `labelPriority`, `DEFAULT_MAX_LABELS` are gone.
 - `interaction.inertia` (experimental) and the preset `inertia`: a fast drag or pinch goes on
   after the release and brakes softly, as on a map; a press stops it. The wheel is unchanged.
-- `filter.weights.angle.minAngle`: siblings at a smaller angle from their parent than this
-  (degrees) are drawn once: the lighter one is hidden. `keep` lets the siblings shown stay
-  against newcomers, `loser` keeps the lighter one at a part of its weight (above).
 
 ### Changed
 
@@ -154,8 +153,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   thousandths of the view's height of the exact curve).
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
-  `count`, `filters`); the
-  angle culling's options are `filter.weights.angle` (`minAngle`, `keep`, `loser`).
+  `count`, `keep`, `filters`).
 - The culling's terms are **filters** (`filter.nodes.filters`), shaped like the label
   filters: each is `null` (off) or `{ weight, scale? }`: the value to the power of `weight`,
   through `scale` first where one is given (a scale description or a function of the value).
@@ -215,7 +213,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
     every node.
   - A change of `filter.nodes.filters.branchWeight` / `importance` or
     `filter.labels.filters.branchWeight` / `combine` at runtime lays the tree out again.
-  - `cache.angleCulled` counts the siblings `filter.weights.angle.minAngle` hid, no longer the
+  - `cache.angleCulled` counts the siblings `filter.nodes.filters.angle` hid, no longer the
     nodes of their subtrees.
   - `n.layout.zp` is gone (use `n.layout.z`), and in the disk view `n.cachep.θ` is not
     computed any more (`NaN`; the angle is `Math.atan2(n.cache.im, n.cache.re)`).
@@ -275,7 +273,7 @@ to one, and one word per thing:
   it.
 - With the WebGL renderer, the hover and selection paths are clipped to the disk like the
   links.
-- `filter.weights.angle.minAngle`: two siblings closer than the angle both stayed when their
+- `filter.nodes.filters.angle`: two siblings closer than the angle both stayed when their
   links pointed to the left of the view; they compete like all others now.
 - `layout.rootWedge.angle` of the whole circle (2π) put every node on one line; the tree
   spreads over the whole circle now.
@@ -287,7 +285,7 @@ to one, and one word per thing:
   view); the default `filter.nodes.filters.centerDistance` weighs the middle instead.
 - `filter.culling.angleWeightRatio` and `angleRatioAbove` (two siblings within the angle
   whose weights were within a ratio both stayed): on real pages they changed a few per cent
-  of the nodes; `filter.weights.angle.factor` covers the case.
+  of the nodes; `filter.nodes.filters.angle` covers the case.
 - `n.layoutReference` (a copy of every node's layout at loading, used by nothing).
 
 ---

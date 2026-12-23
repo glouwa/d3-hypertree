@@ -257,10 +257,10 @@ ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curv
   `cullingWeight`, `weightScale`, `value`; the layout's `angleWeight`, `angleShare`, `fanRun`,
   `linkFactor`, `linkStretch`; the filter's `importanceMax`, `cullBase`, `labelBase`; or
   `data.<field>` (`SCALE_INPUTS`). Default `depth`. These change with every movement, for the
-  drawn nodes: `distScale`, `relatedness` (with `filter.weights.relatedness`), `eff` (the
+  drawn nodes: `r` (the distance from the center of the disk), `distScale`, `relatedness` (with `filter.weights.relatedness`), `eff` (the
   culling weight), `minWeight` (its threshold), `aboveThreshold` (`eff / minWeight`),
   `angleGap` and `angleFactor` (the angle culling's loss), `labelScore`. Without a `domain`
-  such a value takes its own range (`distScale`, `relatedness`, `angleFactor`: 0 … 1); the
+  such a value takes its own range (`r`, `distScale`, `relatedness`, `angleFactor`: 0 … 1); the
   others need a domain.
 - `unknown`: the value for an input the scale cannot take (a log of 0, an unknown category).
 
