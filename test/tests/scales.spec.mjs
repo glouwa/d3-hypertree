@@ -86,7 +86,7 @@ test('the filter\'s values as inputs: relatedness, the threshold, the angle cull
     await waitForStable(page)
     const r = await page.evaluate(() => {
         const ht = harness.ht
-        ht.configure({ filter: { weights: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1] }, angle: { minAngle: 3 } } } })
+        ht.configure({ filter: { weights: { relatedness: { up: [1, .6, .3], beyond: .1, below: [1] }, angle: { minAngle: 3 } }, nodes: { filters: { angle: { weight: 2 } } } } })
         ht.drawDetailFrame()
         const c = ht.unitdisk.cache, vis = c.unculledNodes, I = hyt.SCALE_INPUTS
         const free = vis.filter(n => !n.onCenterPath && n !== c.startNode)

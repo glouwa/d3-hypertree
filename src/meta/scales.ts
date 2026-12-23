@@ -29,6 +29,12 @@ export const SCALE_VALUES : { [name:string]: ScaleValue } = {
                      of: (n, m)=> m && typeof m.filter.weights.importance === 'function' ? m.filter.weights.importance(n) : undefined },
     relatedness:   { doc: 'the relatedness ρ to the middle of the view (`filter.weights.relatedness`), 0 … 1', dynamic: true, range: [0, 1],
                      of: n=> n.relatedness },
+    angleValue:    { doc: 'the gap to the heavier sibling it lost to over `filter.weights.angle.minAngle`, 0 … 1; 1 if it lost to none', dynamic: true, range: [0, 1],
+                     of: (n, m)=> {
+                         if (n.angleSeen !== n.seen) return 1
+                         const min = m && m.filter.weights.angle.minAngle, deg = typeof min === 'function' ? min(n.parent) : min
+                         return deg > 0 ? Math.min(1, n.angleGap / deg) : undefined
+                     } },
     distScale:     { doc: 'how far from the rim the node is drawn: `√(1 − r²)`, 1 in the middle, 0 at the rim', dynamic: true, range: [0, 1],
                      of: n=> n.distScale },
 }

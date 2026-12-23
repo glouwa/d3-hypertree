@@ -372,8 +372,8 @@ export interface WeightsOptions {
     // experimental: the relation in the tree to the center node as a factor ρ per frame
     // (RelatednessOptions); null: ρ is 1
     relatedness:    RelatednessOptions | null
-    // the angle between siblings seen from their parent (AngleOptions): the lighter of two
-    // siblings closer than minAngle (by the branch weight) keeps a part of its weight (factor)
+    // the angle between siblings seen from their parent (AngleOptions), read by the culling's
+    // filter nodes.filters.angle
     angle:          AngleOptions
 }
 
@@ -381,26 +381,16 @@ export interface WeightsOptions {
 export interface AngleOptions {
     // siblings whose links leave their parent (the drawn arcs, draw.link.curvature) in directions that
     // differ by less than this angle (degrees) look like one line: the lighter one (by the branch
-    // weight, precalc.cullingWeight, whatever the filters are) keeps only a part of its culling
-    // weight (factor) and is hidden with its subtree where the weight filter's
-    // threshold says so (its parent then has hidden children). null: off. The nodes on the way
-    // to the center node always stay. A function of the parent decides per parent
-    // (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
-    minAngle:       number | ((parent:N)=> number | null) | null
-    // with minAngle: the siblings the angle culling kept in the last frame are placed first,
+    // weight, precalc.cullingWeight, whatever the filters are) loses weight by the filter
+    // nodes.filters.angle, which also switches it on and off. A function of the parent decides
+    // per parent (e.g. by its distance from the center, p.cachep.r); 0 or null: none there.
+    minAngle:       number | ((parent:N)=> number | null)
+    // the siblings the angle culling kept in the last frame are placed first,
     // then the newcomers into the gaps wide enough; within the angle of a kept sibling a
     // newcomer displaces it only when heavier by this factor (1: no preference, one pass over
     // all). So the children shown stay, one comes or one goes; without it a fan showed another
     // set of its children on every zoom step
     keep:           number
-    // with minAngle: the lighter sibling within the angle keeps a part of its culling weight:
-    // the factor this function gives for the gap to its neighbour (degrees, 0 … the angle) and
-    // the angle of that parent. It is hidden only where the weight filter's threshold says so
-    // (its weight × the factor ≤ the threshold), so the count decides how many crowded siblings
-    // are drawn; without the count filter nothing but a factor 0 hides. Default (gap / min)²:
-    // two links on one line go, a sibling near the angle keeps almost all its weight. (Until
-    // 2026-12-14 null, the default, hid the lighter sibling whatever its weight.)
-    factor:         (gap:number, minAngle:number)=> number
 }
 
 /** The culling's filters: the product of the ones that are on is the weight compared with the threshold. */
@@ -418,6 +408,14 @@ export interface NodeFilters {
     // filter.nodes.focus, showed it outside the count; the same day ×100 first, then ×10,
     // the user's choice). null: off
     centerDistance: ScaledFilter | null
+    // of the gap to a heavier sibling over weights.angle.minAngle (0 … 1; 1: none within the
+    // angle), the angle between the two links at their parent: weight 2 leaves the lighter one
+    // a quarter of its weight at half the angle. It is hidden, with its subtree, only where the
+    // threshold says so, so the count decides how many crowded siblings are drawn, and
+    // without the count filter the angle hides nothing. The nodes on the way to the center
+    // node always stay. null (default): off. (Until 2026-12-23 weights.angle.factor, a function
+    // of the gap and the angle, on by weights.angle.minAngle.)
+    angle:          ScaledFilter | null
 }
 
 /** The label score's filters: the product of the ones that are on ranks the candidates. Each value is in 0 … 1. */
@@ -807,9 +805,8 @@ export const coreDefaults = () : HypertreeArgs => ({
             importance:     null,
             relatedness:    null,
             angle: {
-                minAngle:       null,
+                minAngle:       10,
                 keep:           1.5,
-                factor:         (gap, min)=> (gap / min) ** 2,
             },
         },
         nodes: {
@@ -826,6 +823,7 @@ export const coreDefaults = () : HypertreeArgs => ({
                 importance:     null,
                 relatedness:    null,
                 centerDistance: { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 10], clamp: true } },
+                angle:          null,
             },
         },
         labels: {
@@ -989,6 +987,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.nodes.filters':             'layout',
     'filter.nodes.filters.relatedness': 'frame',
     'filter.nodes.filters.centerDistance': 'frame',
+    'filter.nodes.filters.angle':       'frame',
     'filter.labels.filters.branchWeight':     'layout',
     'filter.labels.combine':            'layout',     // (an own function gets the subtree filter's plain value: precalc.labelBase again)
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again

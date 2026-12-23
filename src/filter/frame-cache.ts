@@ -24,7 +24,7 @@ export class TransformationCache
     // ones its pre-test dropped without transforming them (culling.ts abortfilter)
     visited?:       number
     skipped?:       number
-    // the siblings filter.weights.angle.minAngle hid in this frame (their subtrees are not walked; 0 or unset: none)
+    // the siblings filter.nodes.filters.angle hid in this frame (their subtrees are not walked; 0 or unset: none)
     angleCulled?:   number
     // the culling's weight of a node in this frame: the product of filter.nodes.filters
     // (precalc.cullBase times the relatedness term), built per pass (collectNodesByWeight); n.eff holds its value

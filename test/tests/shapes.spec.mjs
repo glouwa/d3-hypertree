@@ -8,7 +8,7 @@ import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } fr
 // initNodeFields cost 15 % of a phone's frame; every precalc object was in dictionary
 // mode). The key lists stand for the shapes here; the application's suite counts the real
 // ones (hypertree-of-life: npm run perf:shapes -- --check).
-const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: { visibleNodes: { min: 80, max: 160 } }, minAngle: 10 } })}`
+const TREE = `gen=nTree&depth=6&childs=3&labels=1&${S.filter({ nodes: { count: { visibleNodes: { min: 80, max: 160 } }, filters: { angle: { weight: 2 } } } })}`
 
 const keyLists = page => page.evaluate(() => {
     const all = harness.ht.data.descendants()

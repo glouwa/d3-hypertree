@@ -3,8 +3,8 @@
 // filter is `{ weight, scale? }` or null (off): its slot's value, through the scale where it
 // has one (a scale description or a function of the value), to the power of its weight. The
 // product of the filters that are on is the weight the culling compares with its threshold
-// (the subtree weight, the importance maximum, the relatedness ρ, the distance from the
-// center) and the score the labels are ranked by (the subtree weight, the importance, ρ, the
+// (the branch weight, the importance maximum, the relatedness ρ, the distance from the
+// center, the angle to a heavier sibling) and the score the labels are ranked by (the subtree weight, the importance, ρ, the
 // distance from the center of the view). (Until 2026-12-12 the culling's filters were terms,
 // a scale or null, and the label filters had `on`.)
 //

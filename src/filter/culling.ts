@@ -509,7 +509,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 
     // The walk from the start node: a node that stays is accepted, then all its children are
     // tested (abortfilter: weight and position), then the angle decides among those that
-    // passed (filter.weights.angle.minAngle, siblingCuller), and only the survivors' subtrees are
+    // passed (filter.nodes.filters.angle, siblingCuller), and only the survivors' subtrees are
     // walked. (Until 2026-12-05 the angle culling ran after the walk: the subtree of every
     // sibling it hid had been transformed for nothing, a quarter more nodes per frame on
     // the Tree of Life.) The order of unculledNodes stays the walk's: a parent before its
@@ -553,9 +553,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     return t1
 }
 
-// filter.weights.angle.minAngle: siblings whose links leave their parent in directions that differ by
-// less than the angle look like one line; the lighter one (its branch weight,
-// precalc.cullingWeight) is hidden
+// filter.nodes.filters.angle: siblings whose links leave their parent in directions that differ by
+// less than filter.weights.angle.minAngle look like one line; the lighter one (its branch weight,
+// precalc.cullingWeight) loses weight by the filter and is hidden under the threshold
 // with its subtree, its parent has hidden children. The nodes on the way to the center node
 // and the start node always stay. (An experiment, 2026-12-05: where two lines lay on each
 // other, one longer chain instead.) A function decides the angle per parent (0 or null: none
@@ -569,9 +569,10 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 // filter.nodes.count.keep; abortfilter wrote it for every sibling here), showAt takes the
 // magic at which a loser the threshold hid would show (as the walk's nextShowAt).
 function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
-    const angle = ud.args.model.filter.weights.angle, opt = angle.minAngle
+    const { weights: { angle }, nodes: { filters } } = ud.args.model.filter, opt = angle.minAngle
+    const factor = filterFunction(filters.angle)
     cache.angleCulled = 0
-    if (!opt || (typeof opt === 'number' && opt <= 0)) return null
+    if (!factor || !opt) return null
     const angleOf = typeof opt === 'function' ? opt : ()=> opt
     // always stays: the start node and the center path. (From 2026-12-05 to 2026-12-14 also a
     // node in the focus circle or a child of one, filter.nodes.focus; the circle is removed,
@@ -621,8 +622,8 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     // weight before any loss (e) and the smallest gap it lost by so far (gap, radians)
     type Sib = { n:N, a:number, w:number, e:number, gap:number }
     const wasShown = (n:N)=> n.shownAt === lastFrame
-    // filter.weights.angle.factor: the loser keeps a part of its weight, by its gap (radians here,
-    // degrees for the function) to the sibling it lost to, and goes only under the weight
+    // The filter's value is the loser's gap to the sibling it lost to over the angle (0 … 1): the
+    // loser keeps that part of its weight, and goes only under the weight
     // filter's threshold (it counts as hidden by the angle: n.isOutWeight stays false; where
     // it would show, as the walk's nextShowAt). (Until 2026-12-14 loser null, the default, hid
     // it whatever its weight: a hard decision the count filter could not see, the user removed
@@ -634,11 +635,10 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     // smallest gap the node lost by, once: a node between two heavier survivors is not reduced
     // twice (until that night it was, the losses multiplied, and the node went where a newcomer
     // beside it, reduced once by its smallest gap, stayed: the two swapped in every frame).
-    const factor = angle.factor
     const hide = (s:Sib, gap:number, deg:number) : boolean => {
         const n = s.n
         if (gap < s.gap) {
-            const d = gap * 180 / Math.PI, f = factor(d, deg)
+            const d = gap * 180 / Math.PI, f = factor(d / deg)
             s.gap = gap; n.eff = s.e * f
             // what the loss was, for a scale's input (SCALE_INPUTS angleGap, angleFactor): valid for this frame
             n.angleGap = d; n.angleFactor = f; n.angleSeen = cache.frameNo
