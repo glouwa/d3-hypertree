@@ -198,7 +198,7 @@ test('scale types: NodeScale and ValueScale from the catalog, their modes and st
     })
     expect(r.kinds).toEqual(['valueScale', 'nodeScale', 'nodeScale', null])
     expect(r.labelValues).toEqual(['cullingWeight', 'importance', 'importanceMax'])
-    expect([r.value, r.modes, r.colorModes]).toEqual(['distScale', ['none', 'function', 'scale', 'curve'], ['function', 'scale']])
+    expect([r.value, r.modes, r.colorModes]).toEqual(['centerDistance', ['none', 'function', 'scale', 'curve'], ['function', 'scale']])
     expect([r.startFn, r.startScale, r.none]).toEqual(['// was: {"scale":"symlog"}\n(value) => value', { scale: 'linear' }, null])
     expect([r.asIs, r.preset]).toEqual([[0, 0, 0], 0])
     expect(r.falls).toEqual(['falls from 10 at value 0 to 9.91 at value 0.01: must keep the order of the value'])

@@ -28,7 +28,7 @@ export class TransformationCache
     angleCulled?:   number
     // the culling's weight of a node in this frame: the product of filter.nodes.filters
     // (precalc.cullBase times the relatedness term), built per pass (collectNodesByWeight); n.eff holds its value
-    eff?:           (n:N, distScale:number)=> number
+    eff?:           (n:N, r:number)=> number
     // the weight filter's last selection (magic-filter.ts adjustMagic): the magic at
     // which the next visible node is hidden, the next hidden one shows (null: none)
     nextHideAt?:    number | null

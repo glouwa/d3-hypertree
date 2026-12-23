@@ -116,6 +116,11 @@ test('nodes.filters.centerDistance: a larger share of the drawn nodes in the mid
     expect(on.innerFull).toBe(true)
     expect(on.rimBelow).toBe(true)
     expect(on.rimUnder).toBeGreaterThan(0)
+    // weights.centerDistance is what the filter reads: a constant changes nothing, as the filter off
+    await page.evaluate(() => { harness.ht.configure({ filter: { weights: { centerDistance: () => 1 } } }); harness.ht.drawDetailFrame() })
+    await page.waitForTimeout(300)
+    const constant = await middle(page)
+    expect([constant.count, constant.inner, constant.rimUnder]).toEqual([off.count, off.inner, 0])
     await configure(page, { nodes: { filters: { centerDistance: null } } })
     const again = await middle(page)
     expect(again.count).toBe(off.count)

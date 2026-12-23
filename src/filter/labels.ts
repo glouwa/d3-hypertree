@@ -4,6 +4,7 @@ import { TransformationCache }      from './frame-cache'
 import { LabelQuota, LabelFilterValues, RelatednessOptions } from '../config/schema'
 import { relatednessFactor }        from './culling'
 import { valueScale, power }        from './terms'
+import { diskRadius }               from '../config/scale'
 import { areaTypes }                from './label-areas'
 import { diskPos }                  from '../geometry/cayley'
 import { shownLabel, Box, labelSize, restCenter, overlapping, labelSizeAt, labelFont, labelHeight, labelGap, paddingsFor, textScale, textMiddle } from '../layers/label-geometry'
@@ -99,6 +100,13 @@ export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
         if (m.relatedness === undefined) return 1
         return (rel.ancestors && m.relDown === 0 && m.relUp > 0 ? relatednessFactor(rel, m.relUp, 1) : m.relatedness) / ρmax
     }
+    // the distance from the center of the disk, times the projection's local scale (n.distScale
+    // over its value in the disk: 1 in the disk itself)
+    const distance = f.weights.centerDistance
+    const valueC = (n:N)=> {
+        const v = distance(diskRadius(n)) * n.distScale / n.diskDistScale
+        return v > 0 ? v : 0
+    }
     const combine = f.labels.combine
     if (typeof combine === 'function') {
         // (a filter that is off: its value 1 and its weight 0)
@@ -110,7 +118,7 @@ export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
             values.branchWeight = n.precalc.labelBase
             values.importance = importance ? valueI(n) : 1
             values.relatedness = rel ? valueR(n) : 1
-            values.centerDistance = center ? n.distScale : 1
+            values.centerDistance = center ? valueC(n) : 1
             return combine(n, values, weights)
         }
     }
@@ -119,7 +127,7 @@ export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
         let w = n.precalc.labelBase
         if (importance) { const v = valueI(n); w *= pi ? pi(v) : v }
         if (rel)        { const v = valueR(n); w *= pr ? pr(v) : v }
-        if (center)     { const v = n.distScale; w *= pc ? pc(v) : v }
+        if (center)     { const v = valueC(n); w *= pc ? pc(v) : v }
         return w
     }
 }

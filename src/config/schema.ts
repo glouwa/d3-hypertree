@@ -372,6 +372,11 @@ export interface WeightsOptions {
     // experimental: the relation in the tree to the center node as a factor ρ per frame
     // (RelatednessOptions); null: ρ is 1
     relatedness:    RelatednessOptions | null
+    // what a node's distance r from the center of the view counts (r in the disk: 0 the center, 1
+    // the rim), read by the filters centerDistance of the culling and of the labels. A function
+    // of r, not of the node: the culling drops a branch before its nodes have a position, with
+    // the least r they can have. It must not grow with r. Default √(1 − r²), the display scale
+    centerDistance: (r:number)=> number
     // the angle between siblings seen from their parent (AngleOptions), read by the culling's
     // filter nodes.filters.angle
     angle:          AngleOptions
@@ -393,12 +398,11 @@ export interface NodeFilters {
     branchWeight:   ScaledFilter | null              // of precalc.cullingWeight, the branch weight (default { weight: 1 })
     importance:     ScaledFilter | null              // of precalc.importanceMax (default null)
     relatedness:    ScaledFilter | null              // of ρ (default null)
-    // of the node's distScale, the display scale at its drawn position (1 in the center of
-    // the view, 0 at the rim; the value the labels' filter centerDistance reads, set per
-    // frame): a node weighs less the nearer the rim it is drawn, so the count filter spends
+    // of weights.centerDistance at the node's drawn position (1 in the center of the view, 0 at
+    // the rim): a node weighs less the nearer the rim it is drawn, so the count filter spends
     // its nodes in the middle of the view instead of on heavy groups at the rim. The filter
     // must not grow toward the rim (the walk's pre-test relies on it). The default weighs the
-    // middle: up to ×10 from r .35 inward (distScale .937 … 1), elsewhere 1, so the
+    // middle: up to ×10 from r .35 inward (√(1 − r²) .937 … 1), elsewhere 1, so the
     // neighborhood of the center shows within the count (until 2026-12-14 the focus circle,
     // filter.nodes.focus, showed it outside the count; the same day ×100 first, then ×10,
     // the user's choice). null: off
@@ -418,10 +422,8 @@ export interface LabelFilters {
     branchWeight:   ScaledFilter | null              // of precalc.cullingWeight over the root's (default { weight: 1 })
     importance:     ScaledFilter | null              // of weights.importance(n, reference), expected in 0 … 1 (default null)
     relatedness:    Filter | null                    // ρ over its largest value (default null)
-    // distScale = √(1 − r²), r the node's distance from the center of the disk (0 center,
-    // 1 rim; times the projection's local scale): how the distance from the center of the
-    // view lowers the score. Default weight 2: heavy nodes near the center first. No effect
-    // with the Euclidean transformation (distScale 1).
+    // of weights.centerDistance (times the projection's local scale): how the distance from the
+    // center of the view lowers the score. Default weight 2: heavy nodes near the center first.
     centerDistance: Filter | null
 }
 
@@ -802,6 +804,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             branchWeight:   (n:N)=> (isLeaf(n) ? 1 : n.height*n.height),
             importance:     null,
             relatedness:    null,
+            centerDistance: (r)=> Math.sqrt(1 - r * r),
             angle: {
                 minAngle:       10,
             },
@@ -979,6 +982,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     // (data/weights.ts); the relatedness is per frame
     'filter.weights':             'layout',
     'filter.weights.relatedness': 'frame',
+    'filter.weights.centerDistance': 'frame',
     // the filters of the subtree weight and the importance are applied once per node, with
     // the weights (precalc.cullBase, labelBase: data/weights.ts); the other filters per frame
     'filter.nodes.filters':             'layout',

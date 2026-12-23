@@ -317,7 +317,10 @@ test('quotas.selected and style: the selected nodes\' labels, boxed in the selec
 // beside its node like every other label (not moved in: the user, 2026-12-19, "so wie die
 // anderen labels"; until then its middle was moved inside the disk)
 test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size and beside its node also with the root at the rim', async ({ page }) => {
-    await open(page, 'labels-force', { filter: areas(5, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
+    // (2 other labels: with more, nodes 4 … 7 of this symmetric tree have the same score but for
+    // the last digit, and their order decides at the rim how far the crowd pushes the root's
+    // label: 0 to 34 px, 2026-12-23)
+    await open(page, 'labels-force', { filter: areas(2, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
     await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !n.parent || !!n.highlighted, fullSize: n => !n.parent } } } } }))
     await waitForStable(page)
     const root = () => page.evaluate(() => {

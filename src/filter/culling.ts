@@ -1,7 +1,7 @@
 import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../data/n'
 import { IUnitDisk }                from '../view/unitdisk'
 import { TransformationCache }      from './frame-cache'
-import { C, CassignC }              from '../geometry/hyperbolic-math'
+import { CassignC }              from '../geometry/hyperbolic-math'
 import { RelatednessOptions }       from '../config/schema'
 import { diskArc }                  from '../projection/bend'
 import { filterFunction }           from './terms'
@@ -347,13 +347,11 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const tr = rel ? filterFunction(model.filter.nodes.filters.relatedness) : null
     const base = tr ? (n:N)=> n.precalc.cullBase * tr((<any>n).relatedness === undefined ? 1 : (<any>n).relatedness)
                     : (n:N)=> n.precalc.cullBase
-    // The center distance filter (2026-12-12) of the node's distScale, the display scale at
-    // its drawn position (processNode stores it as n.distScale): a node weighs less the
-    // nearer the rim it is drawn. dsAt gives it for a transformed point, 1 without the filter
-    // (no square root per node then).
-    const td = filterFunction(model.filter.nodes.filters.centerDistance)
-    const dsAt:(p:C)=> number = td ? ud.args.transformation.transformDist : ()=> 1
-    const eff = td ? (n:N, ds:number)=> base(n) * td(ds) : (n:N, _ds:number)=> base(n)
+    // The center distance filter (2026-12-12) of filter.weights.centerDistance at the node's
+    // distance r from the center (n.cachep.r in the walk): a node weighs less the nearer the
+    // rim it is drawn.
+    const td = filterFunction(model.filter.nodes.filters.centerDistance), distance = model.filter.weights.centerDistance
+    const eff = td ? (n:N, r:number)=> base(n) * td(distance(r)) : (n:N, _r:number)=> base(n)
     cache.eff = eff
     const count = model.filter.nodes.count
     // the start node's ρ is 1 (it is on the path). (Until 2026-12-14 its weight without its
@@ -413,9 +411,6 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     const keepW = count === null ? 1 : model.filter.nodes.keep, lastShown = cache.frameNo - 1
     const frameNo = cache.frameNo
     let visited = 0, skipped = 0
-    // the pre-test's position for the center distance term: the near side of the bound
-    // (the term does not grow toward the rim, so the weight there is at least the node's)
-    const probe:C = { re: 0, im: 0 }
 
     // whether the weight and the position keep n (false: n and its subtree are not drawn)
     function abortfilter(n) {
@@ -441,8 +436,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
                     // computes ρ again for a node that stays)
                     const rb = rMin > 0 ? rMin : 0
                     if (rel) { setRelatedness(rel, n, relUps, near ? rb : 1); relDone = !near }
-                    probe.re = rb
-                    n.eff = eff(n, dsAt(probe))
+                    // (the center distance does not grow toward the rim: at the bound's near
+                    // side the weight is at least the node's)
+                    n.eff = eff(n, rb)
                     if (n.eff <= mw) {
                         skipped++
                         n.seen = frameNo
@@ -460,7 +456,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         }
         processNodeTransformation(ud, cache, n)
         if (rel && !relDone) setRelatedness(rel, n, relUps)
-        n.eff = eff(n, dsAt(n.cache))                      // the culling's weight: the filters' product
+        n.eff = eff(n, n.cachep.r)                      // the culling's weight: the filters' product
         processNode(ud, cache, n, mw, n.eff, R99)
         if (n !== startNode && !n.isOut99 && n.eff > 0 && n.isOut && n.isOutWeight) {   // hidden by its weight
             const at = 1 / n.eff
@@ -497,7 +493,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
         const root = <any>ud.args.data
         root.relUp = root.relDown = undefined; root.relatedness = 1      // an ancestor of every node
         processNodeTransformation(ud, cache, ud.args.data)
-        root.eff = eff(root, dsAt(root.cache))
+        root.eff = eff(root, root.cachep.r)
         processNode(ud, cache, ud.args.data, 0, root.eff)
         // root ist nicht in uncullednodes! (gut) Its emoji is drawn anyway; when it is the
         // start node, the walk below lists it (once: twice in the emoji layer's data, its
@@ -779,7 +775,7 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
         pathnodes.reverse().forEach(n=> {
             (<any>n).relatedness = 1                                     // drawn anyway (a selected path)
             processNodeTransformation(ud, cache, n)
-            n.eff = cache.eff ? cache.eff(n, ud.args.transformation.transformDist(n.cache)) : 1
+            n.eff = cache.eff ? cache.eff(n, n.cachep.r) : 1
             processNode(ud, cache, n, 0, n.eff)
             n.pathSeen = cache.frameNo
             acceptInto(cache, n)

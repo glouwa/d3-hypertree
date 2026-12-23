@@ -74,7 +74,7 @@ export const SCALE_INPUTS : { [name:string]: { doc:string, type:'integer' | 'num
 }
 
 // the node's radius in the disk (cacheDisk: its place there after a projection moved n.cache)
-function diskRadius(n:N) : number {
+export function diskRadius(n:N) : number {
     const z = n.cacheDisk || n.cache
     return z ? Math.sqrt(z.re * z.re + z.im * z.im) : NaN
 }

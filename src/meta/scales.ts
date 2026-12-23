@@ -35,8 +35,8 @@ export const SCALE_VALUES : { [name:string]: ScaleValue } = {
                          const min = m && m.filter.weights.angle.minAngle, deg = typeof min === 'function' ? min(n.parent) : min
                          return deg > 0 ? Math.min(1, n.angleGap / deg) : undefined
                      } },
-    distScale:     { doc: 'how far from the rim the node is drawn: `√(1 − r²)`, 1 in the middle, 0 at the rim', dynamic: true, range: [0, 1],
-                     of: n=> n.distScale },
+    centerDistance: { doc: '`filter.weights.centerDistance` at the node\'s distance from the center of the view (default `√(1 − r²)`: 1 in the middle, 0 at the rim)', dynamic: true, range: [0, 1],
+                      of: (n, m)=> m && typeof m.filter.weights.centerDistance === 'function' ? m.filter.weights.centerDistance(hyt.SCALE_INPUTS.r.of(n)) : undefined },
 }
 
 /** What a value of a scale option is: none (null), a function (or its source, a named mode), a scale description, a curve. */
