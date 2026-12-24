@@ -41,6 +41,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "filter.nodes.filters.centerDistance.scale": "ValueScale",
         "filter.nodes.filters.angle": "ScaledFilter | null",
         "filter.nodes.filters.angle.scale": "ValueScale",
+        "filter.icons": "IconChoiceOptions | null",
         "filter.labels": "LabelChoiceOptions",
         "filter.labels.filters": "LabelFilters",
         "filter.labels.filters.branchWeight": "ScaledFilter | null",

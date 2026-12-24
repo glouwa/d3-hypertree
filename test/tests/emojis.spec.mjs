@@ -116,3 +116,94 @@ test('an icon may be an image { href }: drawn once as a bitmap at an emoji\'s si
     expect(r.later.href).not.toBe(r.prepared.href)
     expectNoErrors(errors)
 })
+
+test('emoji-backgrounds: the whole disk is its node\'s for the pointer, also where another node lies nearer', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false, padding: 3 } })
+    await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    // a point on a disk whose nearest node is another one (overlapping disks: the one whose
+    // middle is nearest relative to its size)
+    const at = await page.evaluate(() => {
+        const ht = harness.ht, cache = ht.unitdisk.cache
+        const disks = [...document.querySelectorAll('[id="emoji-backgrounds"] > circle')].map(e => {
+            const r = e.getBoundingClientRect(), p = e.ownerSVGElement.createSVGPoint()
+            return { n: e.__data__, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2, m: e.parentNode.getScreenCTM().inverse(), p }
+        })
+        for (const d of disks.filter(d => d.n.parent)) for (let a = 0; a < 32; a++) {
+            const x = d.x + .9 * d.r * Math.cos(a * Math.PI / 16), y = d.y + .9 * d.r * Math.sin(a * Math.PI / 16)
+            const q = o => Math.hypot(o.x - x, o.y - y) / o.r
+            if (disks.some(o => o !== d && q(o) < q(d) + .05)) continue
+            d.p.x = x; d.p.y = y
+            const v = d.p.matrixTransform(d.m)
+            if (Math.hypot(v.x, v.y) > .95) continue
+            const near = cache.voronoiDiagram.find(v.x, v.y).data
+            if (near !== d.n) return { x, y, id: d.n.mergeId, near: near.mergeId }
+        }
+    })
+    expect(at, 'a disk reaching into another node\'s cell').toBeTruthy()
+    const highlighted = () => page.evaluate(() => harness.ht.highlighted && harness.ht.highlighted.mergeId)
+    await page.mouse.move(at.x - 3, at.y)
+    await page.mouse.move(at.x, at.y, { steps: 3 })
+    await expect.poll(highlighted).toBe(at.id)
+    // without the layer the nearest node, as before
+    await page.evaluate(() => harness.ht.configure({ layers: { options: { 'emoji-backgrounds': { hidden: true } } } }))
+    await page.mouse.move(at.x - 3, at.y)
+    await page.mouse.move(at.x, at.y, { steps: 3 })
+    await expect.poll(highlighted).toBe(at.near)
+    expectNoErrors(errors)
+})
+
+test('emoji-backgrounds: r, the same radius whatever the emoji; strokeDasharray, the border in dashes', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false } })
+    await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht
+        ht.configure({ layers: { options: { emojis: { scale: n => n.depth === 1 ? .5 : 1 },
+            'emoji-backgrounds': { r: n => n.depth ? 1.5 : undefined, strokeDasharray: n => n.depth ? 3 : undefined } } } })
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        return [...document.querySelectorAll('[id="emoji-backgrounds"] > circle')].map(e => ({ depth: e.__data__.depth, dash: e.style.strokeDasharray,
+            em: e.getBoundingClientRect().width / 2 / (e.__data__.dampedDiskDistScale ?? e.__data__.dampedDistScale) }))
+    })
+    const own = r.filter(d => d.depth), ems = own.map(d => d.em)
+    expect(own.length).toBeGreaterThan(20)
+    expect(Math.max(...ems) / Math.min(...ems)).toBeLessThan(1.03)
+    expect(own.every(d => d.dash.startsWith('3'))).toBe(true)
+    expect(r.filter(d => !d.depth).every(d => d.dash === '')).toBe(true)
+    expectNoErrors(errors)
+})
+
+test('filter.icons: only the icons with room, the highest priority first; a shown one holds on longer', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false } })
+    await openTree(page, `gen=nTree&depth=5&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, cache = () => ht.unitdisk.cache, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const all = cache().emojis.slice(), radius = ht.unitdisk.layerStack.layers['emoji-backgrounds'].radiusOf()
+        const share = (a, b) => 1 - Math.hypot(a.cache.re - b.cache.re, a.cache.im - b.cache.im) / (radius(a) + radius(b))
+        const priority = n => -n.depth
+        const choose = async icons => { ht.configure({ filter: { icons } }); await frame(); return cache().emojis.slice() }
+        const some = await choose({ priority, overlap: .1, keep: 0 })
+        const worst = Math.max(...some.flatMap((a, i) => some.slice(i + 1).map(b => share(a, b))))
+        // each one left out covers a kept one of at least its priority
+        const unfounded = all.filter(n => !some.includes(n) && !some.some(k => priority(k) >= priority(n) && share(n, k) > .1)).length
+        const drawn = document.querySelectorAll('[id="emojis"] > image').length
+        const stamped = all.filter(n => (n.iconAt === n.shownAt) !== some.includes(n)).length
+        // shown with a loose bound, then a strict one: with keep they stay, without they go
+        const loose = (await choose({ priority, overlap: .5, keep: 0 })).length
+        const kept = (await choose({ priority, overlap: .1, keep: .4 })).length
+        const strict = (await choose({ priority, overlap: .1, keep: 0 })).length
+        return { all: all.length, some: some.length, worst, unfounded, drawn, stamped, loose, kept, strict, off: (await choose(null)).length }
+    })
+    expect(r.some).toBeLessThan(r.all)
+    expect(r.some).toBeGreaterThan(5)
+    expect(r.worst).toBeLessThanOrEqual(.1 + 1e-9)
+    expect(r.unfounded).toBe(0)
+    expect(r.drawn).toBe(r.some)
+    expect(r.stamped).toBe(0)
+    expect(r.loose).toBeGreaterThan(r.some)
+    expect(r.kept).toBe(r.loose)
+    expect(r.strict).toBe(r.some)
+    expect(r.off).toBe(r.all)
+    expectNoErrors(errors)
+})

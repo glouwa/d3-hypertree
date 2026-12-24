@@ -998,3 +998,51 @@ test('labels-placed in the rectangular view: no overlaps', async ({ page }) => {
     expect(r.count).toBeGreaterThan(10)
     expect(r.overlaps).toBe(0)
 })
+
+test('quotas.pinned.avoidIcons false: a pinned label may lie over an icon, the spacing stays', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&icons=1&${S.FILTER_OFF}`)
+    const labeled = (avoidIcons, em) => page.evaluate(async ([avoidIcons, em]) => {
+        const ht = harness.ht, pin = n => n.depth === 3
+        ht.configure({ filter: { labels: { spacing: { on: true, em }, avoidIcons: { margin: 0 }, quotas: { highlighted: { max: 0 },
+            pinned: { max: 50, nodes: c => c.filter(pin), avoidIcons } } } } })
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const got = ht.unitdisk.cache.labels.filter(pin), px = em * ht.state.labelHeight / ht.args.draw.label.lineHeight
+        const near = got.filter(n => got.some(o => o !== n && Math.hypot(o.cache.re - n.cache.re, o.cache.im - n.cache.im) < px - 1e-9))
+        return { got: got.length, near: near.length }
+    }, [avoidIcons, em])
+    const off = await labeled(true, .5), over = await labeled(false, .5), apart = await labeled(false, 6)
+    expect(over.got).toBeGreaterThan(off.got)
+    expect(apart.got).toBeLessThan(over.got)
+    expect(apart.got).toBeGreaterThan(0)
+    expect(apart.near + over.near).toBe(0)
+    expectNoErrors(errors)
+})
+
+test('areas ringSectors: a label per direction around the rim; quotas.pinned.countInAreas takes places', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&${S.FILTER_OFF}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const at = n => { const r = Math.hypot(n.cache.re, n.cache.im), t = Math.atan2(n.cache.im, n.cache.re) / (2 * Math.PI)
+            return r < .6 ? 'in' + Math.floor((t < 0 ? t + 1 : t) * 2) : 'rim' + Math.floor((t < 0 ? t + 1 : t) * 8) }
+        const areas = { type: 'ringSectors', bounds: [.6], parts: [2, 8], max: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], unusedTo: null }
+        const run = async pinned => {
+            ht.configure({ filter: { labels: { spacing: { on: false }, quotas: { root: { max: 0 }, highlighted: { max: 0 }, focus: { max: 0 }, areas, pinned } } } }); await frame()
+            const count = {}
+            for (const n of ht.unitdisk.cache.labels) count[at(n)] = (count[at(n)] || 0) + 1
+            return count
+        }
+        const inside = n => at(n) === 'in0'
+        return { free: await run({ max: 0 }),
+                 counted: await run({ max: 2, nodes: c => c.filter(inside).slice(-1), countInAreas: true }),
+                 onTop:   await run({ max: 2, nodes: c => c.filter(inside).slice(-2), countInAreas: false }) }
+    })
+    expect(r.free.in0).toBe(1)
+    const rim = Object.entries(r.free).filter(([k]) => k.startsWith('rim'))
+    expect(rim.length).toBeGreaterThan(4)
+    expect(rim.every(([, n]) => n === 1)).toBe(true)
+    expect(r.counted).toEqual(r.free)
+    expect(r.onTop.in0).toBe(3)
+    expectNoErrors(errors)
+})

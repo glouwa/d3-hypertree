@@ -320,6 +320,15 @@ export class GLBatch
         else { d[i+7] = 0; d[i+8] = 0; d[i+9] = 0; d[i+10] = 0; d[i+11] = 0 }
         L.length = i + 12
     }
+    /** A circle's line in dashes, dash and gap each about this long (px; whole pairs around the circle), of this width (px: in css pixels). */
+    dashedCircle(x:number, y:number, r:number, dash:number, width:number, px:boolean, c:RGBA) {
+        if (!c || !(r > 0) || !(dash > 0)) return
+        const n = Math.max(3, Math.round(Math.PI * r / (dash * this.unitPerPx))), step = Math.PI / n
+        for (let i = 0; i < n; i++) {
+            const a = 2 * i * step, b = a + step
+            this.curve([x + r * Math.cos(a), y + r * Math.sin(a), x + r * Math.cos(b), y + r * Math.sin(b), x, y, step], width, px, c)
+        }
+    }
     /** A disk filled with a radial gradient (stops: offset 0..1 of the radius). */
     gradientDisk(x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[]) {
         if (r > 0 && stops.length) this.grads.push({ x, y, r, stops: stops.slice(0, 6) })

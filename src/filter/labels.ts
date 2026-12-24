@@ -29,6 +29,7 @@ export function doLabelStuff(ud:IUnitDisk, cache:TransformationCache) {
     cache.labelRanking = undefined
     cache.labels = undefined
     cache.labelsInView = undefined
+    cache.labelsOverIcons = undefined
 }
 
 /**
@@ -180,7 +181,7 @@ function iconCover(ud:IUnitDisk) : ((n:N)=> boolean) | undefined {
  *   pinned:  the nodes the application's function returns, in its order
  *   path:    the nodes on the path from the highlighted node to the root, nearest first
  *   focus, areas: the other candidates, the best score first, each into the middle or the
- *            area it lies in while that has a place left (areas.unusedTo: one area also
+ *            area it lies in while that has a place left (areas.unusedTo: these areas also
  *            takes the places the others leave)
  * A quota takes at most its max. With show 'evenIfNotVisible' (root … path) the label
  * layer keeps the label inside the view, and a node that is not visible gets its label too
@@ -226,7 +227,7 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     const d = spacingOf(ud), d2 = d > 0 ? d * d : 0
     const covers = iconCover(ud)
     const placed:N[] = []
-    const room = (n:N)=> {
+    const room = (n:N, icons = true)=> {
         // (the spacing first: the cheaper test)
         const p = n.cache
         if (d2)
@@ -234,16 +235,17 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
                 const o = placed[k].cache, dx = p.re - o.re, dy = p.im - o.im
                 if (dx * dx + dy * dy < d2) return false
             }
-        if (covers && covers(n)) return false
+        if (icons && covers && covers(n)) return false
         if (d2) placed.push(n)
         return true
     }
-    // up to limit of the nodes, in their order, each with room; the taken ones are marked
-    const take = (nodes:N[], limit:number) : N[] => {
+    // up to limit of the nodes, in their order, each with room (icons: off the icons
+    // too); the taken ones are marked
+    const take = (nodes:N[], limit:number, icons = true) : N[] => {
         const out:N[] = []
         for (let i = 0; i < nodes.length && out.length < limit; i++) {
             const n = nodes[i]
-            if (taken.has(n) || !room(n)) continue
+            if (taken.has(n) || !room(n, icons)) continue
             out.push(n)
             taken.add(n)
         }
@@ -255,7 +257,7 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     if (q.pinned.max > 0 && q.pinned.nodes) {
         const candidates = ranked(ud, rk).filter(n=> !taken.has(n))
         const nodes = q.pinned.nodes(candidates, cache.relReference, cache.centerNode) || []
-        pinned = take(nodes.filter(n=> n && eligible(n, q.pinned)), q.pinned.max)
+        pinned = take(nodes.filter(n=> n && eligible(n, q.pinned)), q.pinned.max, q.pinned.avoidIcons !== false)
     }
     // (a node that is not visible has its label somewhere inside the view, not at its place)
     placed.unshift(...selected.filter(visible), ...root.filter(visible), ...highlight)
@@ -279,22 +281,30 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
         const used = max.map(()=> 0)
         let usedFocus = 0
         const r2 = q.focus.r * q.focus.r
-        const to = type && typeof areas.unusedTo === 'number' && areas.unusedTo >= 0 && areas.unusedTo < count ? areas.unusedTo : -1
-        const waiting:N[] = []                 // of the area unusedTo: the candidates beyond its own max, by score
+        const to:number[] = !type || areas.unusedTo === null || areas.unusedTo === undefined ? [] : [].concat(areas.unusedTo)
+        const areaOf = (n:N)=> {           // -1: the middle, -2: outside it and no areas
+            if (!focusMax) return indexOf ? indexOf(n) : -2
+            const z = diskPos(n)
+            return z.re * z.re + z.im * z.im < r2 ? -1 : indexOf ? indexOf(n) : -2
+        }
+        // (quotas.pinned.countInAreas: the pinned labels take places where they lie)
+        if (q.pinned.countInAreas)
+            for (const n of pinned) {
+                const a = areaOf(n)
+                if (a === -2 || (a === -1 ? usedFocus >= focusMax : used[a] >= max[a])) continue
+                if (a === -1) usedFocus++; else used[a]++
+                left--
+            }
+        const waiting:N[] = []                 // of the areas unusedTo: the candidates beyond its own max, by score
         // (all candidates fit into one area and no spacing: their order does not matter, no sort)
         const list = !d2 && !covers && !focusMax && count === 1 && rk.candidates.length <= max[0] ? rk.candidates : ranked(ud, rk)
         for (let k = 0; k < list.length && left > 0; k++) {
             const n = list[k]
             if (taken.has(n)) continue
-            let a = -1                         // -1: the middle
-            if (focusMax) {
-                const z = diskPos(n)
-                if (z.re * z.re + z.im * z.im >= r2) a = indexOf ? indexOf(n) : -2
-            }
-            else a = indexOf(n)
+            const a = areaOf(n)
             if (a === -2) continue             // outside the middle and no areas
             if (a === -1 ? usedFocus >= focusMax : used[a] >= max[a]) {
-                if (a === to) waiting.push(n)
+                if (to.includes(a)) waiting.push(n)
                 continue
             }
             if (!room(n)) continue
@@ -327,6 +337,7 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     if (always(q.pinned)) pinned.forEach(keep)
     if (always(q.path)) path.forEach(keep)
     cache.labelsInView = kept
+    cache.labelsOverIcons = q.pinned.avoidIcons === false && pinned.length ? new Set(pinned) : undefined
     return cache.labels = labels
 }
 

@@ -1,3 +1,4 @@
+import { chooseIcons } from './icons'
 import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../data/n'
 import { IUnitDisk }                from '../view/unitdisk'
 import { TransformationCache }      from './frame-cache'
@@ -855,6 +856,9 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
         cache.emojis = cache.emojis.filter(inView)
         cache.spezialNodes = cache.spezialNodes.filter(inView)
     }
+
+    // the icons with room (filter.icons)
+    chooseIcons(ud, cache)
 
     // groups of nodes
     cache.links =      cache.unculledNodes.slice(1)

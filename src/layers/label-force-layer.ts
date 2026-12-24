@@ -218,6 +218,8 @@ export class LabelForceLayer implements ILayer
         const fading = labels.map(n=> this.transitions.fading(n))
         // (the root's label at the rim keeps its place: rootAt 'rim')
         const pinned = labels.map(n=> this.atRim(n))
+        // (filter.labels.quotas.pinned.avoidIcons false: these may lie over icons)
+        const over = this.view.cache.labelsOverIcons
         const margin = MARGIN * labelFont(this.view)
         const boxes = labels.map(n=> this.box(n))
         const outs = labels.map(n=> outward(n, proj))
@@ -259,7 +261,7 @@ export class LabelForceLayer implements ILayer
             // mids) goes along the axis of the smaller overlap, away from it
             if (icons)
                 for (let i = 0; i < labels.length; i++) {
-                    if (pinned[i]) continue
+                    if (pinned[i] || (over && over.has(labels[i]))) continue
                     const a = boxes[i], fa = labels[i].forcepoints, t = text
                     t.x = a.x; t.y = a.y + mids[i]; t.w = a.w; t.h = a.h
                     for (let j = 0; j < icons.length; j++) {

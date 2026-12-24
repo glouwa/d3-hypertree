@@ -102,6 +102,7 @@ export interface HypertreeArgs
     filter: {
         weights:            WeightsOptions
         nodes:              NodesOptions
+        icons:              IconChoiceOptions | null  // which icons are drawn; null: every kept node's
         labels:             LabelChoiceOptions
     }
     view:                   ViewOptions
@@ -476,6 +477,12 @@ export interface PinnedQuota extends LabelQuota {
     // weights.importance; center: the node in the center of the view (its ancestors: the
     // stem). null: none
     nodes:          ((candidates:N[], reference?:N, center?:N)=> N[]) | null
+    // whether they keep off the icons too (filter.labels.avoidIcons). false: they may lie over
+    // an icon (the spacing stays)
+    avoidIcons:     boolean
+    // whether they take places of the middle and the area they lie in (focus, areas), which
+    // then give so many labels fewer; false: they are on top
+    countInAreas:   boolean
 }
 /** The quota of the middle of the view: the candidates within r of the disk's center. */
 export interface FocusQuota {
@@ -486,7 +493,7 @@ export interface FocusQuota {
  * The quotas of the rest of the view by area, a typed option (config/typed.ts; the types
  * and the defaults of their members: filter/label-areas.ts areaTypes). Every type has
  *   max:      the labels per area
- *   unusedTo: the index of the area that also gets the places the middle (focus) and the
+ *   unusedTo: the index of the area (ringSectors: or areas) that also gets the places the middle (focus) and the
  *             other areas leave unused; null: unused places stay unused
  */
 export type LabelAreas = { inactive?: { [type:string]: { [member:string]: any } } } & (
@@ -497,6 +504,9 @@ export type LabelAreas = { inactive?: { [type:string]: { [member:string]: any } 
     // 0 is right, 90 down, 270 up, as layout.rootWedge.orientation) give n sectors, sector
     // i from bounds[i] to the next bound, the last one around to bounds[0]
     | { type: 'sectors', bounds: number[], max: number[], unusedTo: number | null }
+    // rings cut into sectors: bounds as for rings, parts[i] equal sectors in ring i from 0°
+    // (right) clockwise; the areas ring by ring, the innermost first
+    | { type: 'ringSectors', bounds: number[], parts: number[], max: number[], unusedTo: number | number[] | null }
 )
 
 /**
@@ -513,6 +523,16 @@ export interface LabelQuotas {
     path:           LabelQuota                       // the path from the highlighted node to the root, nearest first
     focus:          FocusQuota                       // the middle of the view
     areas:          LabelAreas | null                // the rest of the view; null: no labels by score there
+}
+
+/**
+ * Which kept nodes' icons are drawn (filter/icons.ts), so that they do not pile up: the ones with
+ * room, by priority. Needs a shown emoji-backgrounds layer: its disks are the icons' sizes.
+ */
+export interface IconChoiceOptions {
+    priority:       (n:N)=> number                   // the highest takes its place first
+    overlap:        number                           // 0 … 1: how much two may overlap, of the sum of their radii
+    keep:           number                           // one shown in the last frame may overlap this much more (against flicker)
 }
 
 /**
@@ -535,7 +555,8 @@ export interface LabelChoiceOptions {
     // experimental: labels keep off the icons the emoji layers draw (those not hidden): a
     // candidate whose label at its rest place would cover another node's icon is left out
     // and its place goes on to the next one (as with spacing: not the root's, the
-    // highlighted and the selected nodes' labels); the labels-force layer pushes its labels
+    // highlighted and the selected nodes' labels, nor the pinned ones with
+    // quotas.pinned.avoidIcons false); the labels-force layer pushes its labels
     // off the icons and sets a node's label beyond its own icon. margin: the free space
     // between a label and an icon, em of the labels' font. null: off
     avoidIcons:     { margin: number } | null
@@ -826,6 +847,7 @@ export const coreDefaults = () : HypertreeArgs => ({
                 angle:          null,
             },
         },
+        icons:          null,
         labels: {
             filters: {
                 branchWeight:   { weight: 1 },
@@ -840,7 +862,7 @@ export const coreDefaults = () : HypertreeArgs => ({
                 root:           { max: 1,  show: 'ifVisible' },
                 highlighted:    { max: 0,  show: 'ifVisible' },
                 selected:       { max: 0,  show: 'ifVisible' },
-                pinned:         { max: 5,  show: 'ifVisible', nodes: null },
+                pinned:         { max: 5,  show: 'ifVisible', nodes: null, avoidIcons: true, countInAreas: false },
                 path:           { max: 0,  show: 'ifVisible' },
                 focus:          { max: 0,  r: .35 },
                 // one ring, the whole view (the members' defaults: label-areas.ts areaTypes)

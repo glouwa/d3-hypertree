@@ -50,7 +50,9 @@ export class TransformationCache
     labelRanking?:  LabelRanking             // the frame's candidates, ranked once when the choice needs the order
     labels?:        N[]                      // the labels of the last choice (chooseLabels; undefined: none asked in this frame)
     labelsInView?:  Set<N>                   // of those the ones the label layer keeps inside the view (a quota's show 'evenIfNotVisible'; undefined: none)
+    labelsOverIcons?: Set<N>                 // of those the pinned ones that may lie over icons (quotas.pinned.avoidIcons false)
     emojis:         N[]
+    iconsAt?:       number                   // the pass (frameNo) that last chose the icons (icons.ts)
     images:         N[]
     // the kept nodes by what they are (n.flags), filled as the filter accepts them (culling.ts
     // acceptInto): the clickable ones (the voronoi diagram) and the candidates for a

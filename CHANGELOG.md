@@ -21,6 +21,16 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - An icon may be an image: `precalc.icon` (and `data.icons`) `{ href }` besides an emoji. The
   emojis layer draws it like an emoji: once as a bitmap at an emoji's size, prepared by
   `api.prepareImages`, in svg and WebGL, with its `emoji-backgrounds` disk. Type `Icon`.
+- The disk of the `emoji-backgrounds` layer belongs to its node for the pointer (hover, click,
+  hold), also where another node lies nearer to the pointer; its new options `r`, a
+  radius independent of the emoji's size, and `strokeDasharray`, the border in dashes.
+- `filter.icons`: only the icons with room are drawn, by an own `priority`, so they do not pile up
+  in a dense part of the tree; `keep` holds a shown one a little longer. Default off.
+- `filter.labels.quotas.areas` type `ringSectors`: rings cut into sectors, e.g. a label per
+  direction around the rim. `filter.labels.quotas.pinned.countInAreas`: the pinned labels take
+  places of the area they lie in.
+- `filter.labels.quotas.pinned.avoidIcons`: with `false` the pinned labels may lie over an icon
+  (`filter.labels.avoidIcons` holds for the others).
 - The emoji layer's option `fontFallback`: the emojis in the page's emoji font (class
   `caption-icon`) `'always'`, only when the system's font cannot draw one of the tree's emojis
   (`'missing'`, so a large emoji font is downloaded only where it is needed), or never (`null`);
@@ -292,4 +302,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-23
+Created 2026-12-04 · Last edit 2026-12-24

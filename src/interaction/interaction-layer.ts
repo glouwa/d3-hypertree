@@ -6,6 +6,7 @@ import { CktoCp, ArrtoC }         from '../geometry/hyperbolic-math'
 import { CsubC }                  from '../geometry/hyperbolic-math'
 import { e2h }                    from '../geometry/hyperbolic-math'
 import { diskPos }                from '../geometry/cayley'
+import { emojiDiskAt }            from '../layers/emoji-background-layer'
 import { showAt, showNode }       from '../navigation/origin'
 import { Pinch, createPinch }     from './pinch'
 import { INERTIA_DEFAULTS, InertiaOptions } from '../config/schema'
@@ -748,6 +749,8 @@ export class InteractionLayer2 implements ILayer
     private mousePosAsC = (e:MouseEvent | Touch)=> ArrtoC(d3.pointer(e, this.view.parent.node()))
 
     // The node at a view position (hover, click, hold):
+    //   0. the node of the emoji disk there (layer emoji-backgrounds): the whole disk is the
+    //      node's, also where a neighbor on the branch lies nearer
     //   1. a node drawn right there (within NODE_HIT_PX of its position on the screen)
     //   2. else, for a click or hold only (labelsToo), the node of a label there (a label
     //      sits beside its node, often in another node's cell: clicking it acts on its
@@ -756,6 +759,8 @@ export class InteractionLayer2 implements ILayer
     //      jumped the highlight between nodes while the mouse moved over the tree
     //   3. else the node of the voronoi cell (only inside the disk for hover)
     private nodeAt = (v:C, cellToo = true, labelsToo = true) : N | undefined=> {
+        const onDisk = emojiDiskAt(this.view.layerstack.layers, v)
+        if (onDisk) return onDisk
         const q = this.view.cache.voronoiDiagram && this.view.cache.voronoiDiagram.find(v.re, v.im)
         const cell:N = q ? q.data : undefined
         if (cell && cell.cache && this.screenDistance(v, cell.cache) <= NODE_HIT_PX) return cell

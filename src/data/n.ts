@@ -93,6 +93,7 @@ export interface NodeTransformation {
     // (culling.ts markCenterPath, set again only when the center node changes)
     isCenterNode?:        boolean,
     shownAt?:            number,    // the filter pass (cache.frameNo) that last kept the node: n.shownAt === cache.frameNo is "drawn in this frame" (culling.ts accept; angleKeep asks the pass before)
+    iconAt?:             number,    // the filter pass that last drew the node's icon (filter/icons.ts): n.iconAt === n.shownAt is "its icon is drawn in this frame"
     eff?:                 number,    // the culling's weight of the node in this frame: the product of its filters (filter.nodes.filters; culling.ts)
     flags?:               number,    // what the node is, as bits (F_CLICKABLE, F_LABEL, …; nodeFlags below)
     // the angle culling's loss (the smallest gap in degrees, the factor kept) and the label
@@ -173,6 +174,7 @@ export function initNodeFields(n:any) {
     n.onCenterPath = false
     n.isCenterNode = false
     n.shownAt = -1
+    n.iconAt = -2
     n.eff = 0
     // the marks of the relatedness (culling.ts referenceUps, majorityNode), each valid for its stamp
     n.relPathUp = 0

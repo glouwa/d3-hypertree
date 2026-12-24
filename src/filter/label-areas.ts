@@ -5,6 +5,7 @@
 //
 //   areas: { type: 'rings',   bounds: [.5, .8], max: [12, 8, 4] }     radii → rings, the innermost first
 //   areas: { type: 'sectors', bounds: [0, 180], max: [9, 12] }        degrees → sectors
+//   areas: { type: 'ringSectors', bounds: [.6], parts: [2, 8], max: [6, 6, 1, 1, …] }   rings cut into equal sectors
 //   areas: null                                                       no labels by score
 
 import { N }                   from '../data/n'
@@ -61,6 +62,22 @@ export const areaTypes : { [type:string]: LabelAreaType } = {
                 return i < 0 ? k - 1 : i
             }
         },
+    },
+}
+
+// rings (as above) cut into equal sectors from 0° clockwise: ring i into parts[i] of them (no
+// entry: 1). The areas ring by ring, the innermost first: labels spread around the rim
+// instead of the best ones all in one direction.
+areaTypes.ringSectors = {
+    defaults: { bounds: [.6], parts: [2, 8], max: [6, 6, 1, 1, 1, 1, 1, 1, 1, 1], unusedTo: null },
+    count:    a=> { let k = 0; for (let i = 0; i <= a.bounds.length; i++) k += Math.max(1, a.parts[i] || 1); return k },
+    index:    a=> {
+        const ring = areaTypes.rings.index(a), parts:number[] = [], first:number[] = []
+        for (let i = 0, k = 0; i <= a.bounds.length; i++) { first.push(k); parts.push(Math.max(1, a.parts[i] || 1)); k += parts[i] }
+        return n=> {
+            const i = ring(n), z = diskPos(n), turn = Math.atan2(z.im, z.re) / (2 * Math.PI)
+            return first[i] + Math.min(parts[i] - 1, Math.floor((turn < 0 ? turn + 1 : turn) * parts[i]))
+        }
     },
 }
 
