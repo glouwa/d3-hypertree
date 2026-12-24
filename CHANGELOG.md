@@ -255,6 +255,9 @@ to one, and one word per thing:
 
 ### Fixed
 
+- The node a `goto`, a click or a search moves to the middle is the center node
+  (`onCenterNodeChange`, `highlight.node` `'center'`): a neighbor passed on the way, less than .02 of
+  the disk's radius beside it, stayed the center before.
 - The root's stem with the root near the rim: it was not drawn, and its end (where the
   `labels-force` layer's `rootAt` puts the root's label) was about the root itself, outside
   `draw.stem.range`. A gap turned to the far edge counts as out of that range now.

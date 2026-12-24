@@ -538,11 +538,13 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // (and so the weight each branch is compared with). When two nodes are about
     // equally near the center, e.g. while dragging, the center switched between them
     // on every frame and branches showed and hid with it (flicker). The last center
-    // stays while it is visible and no node is clearly nearer.
+    // stays while it is visible and no node is clearly nearer. But a node in the very middle is
+    // the center: goto, a click or a search ended there, and a neighbor passed on the way, less
+    // than the margin beside it, stayed the center (its label, its path; until 2026-12-24)
     // (visible this frame: processed in this pass and kept; until 2026-12-02 a search in
     // unculledNodes, O(n) per frame)
-    const centerMargin = .02
-    if (lastCenter && cache.centerNode && lastCenter !== cache.centerNode
+    const centerMargin = .02, inTheMiddle = 1e-4
+    if (lastCenter && cache.centerNode && lastCenter !== cache.centerNode && cache.centerNode.cachep.r > inTheMiddle
      && lastCenter.seen === cache.frameNo && !lastCenter.isOut
      && lastCenter.cachep.r < cache.centerNode.cachep.r + centerMargin)
         cache.centerNode = lastCenter

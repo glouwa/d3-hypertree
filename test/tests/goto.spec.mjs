@@ -237,3 +237,29 @@ test('navigation.start view with a path: the node at P after the start, also dee
     expect(nowhere.d).toBeLessThan(1e-9)
     expectNoErrors(errors)
 })
+
+test('a node moved to the middle is the center node, also beside the last center (nearer than the hysteresis margin)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, NARY)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, out = []
+        ht.configure({ navigation: { zoom: { min: .001 } } })
+        const a = ht.data.children[1].children[1], b = a.children[1], center = () => ht.stats().centerNode
+        // (so small a zoom that a and b stand closer than .02, filter/culling.ts centerMargin)
+        await ht.api.goto({ node: a, λ: .01 })
+        for (const n of [b, a, b]) {
+            const from = center()
+            await ht.api.goto({ node: n })
+            await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+            out.push({ reached: center() === n, apart: Math.hypot(from.cache.re - n.cache.re, from.cache.im - n.cache.im), changed: from !== n })
+        }
+        return out
+    })
+    for (const x of r) {
+        expect(x.reached).toBe(true)
+        expect(x.changed).toBe(true)
+        expect(x.apart).toBeGreaterThan(.002)
+        expect(x.apart).toBeLessThan(.02)
+    }
+    expectNoErrors(errors)
+})
