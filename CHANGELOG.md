@@ -263,6 +263,8 @@ to one, and one word per thing:
 
 ### Fixed
 
+- With `interaction.highlight.node: 'center'` the center node is always drawn, also when the count
+  filter would hide it: its label (`filter.labels.quotas.highlighted`) is always there.
 - Dark theme: the labels' outline is 90 % opaque instead of fully. With the opaque one all labels
   flickered in Chrome on an Android phone while the tree was dragged.
 - The node a `goto`, a click or a search moves to the middle is the center node

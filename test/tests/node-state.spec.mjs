@@ -67,3 +67,25 @@ test('n.underMouse: the node under the mouse, with highlight.node center too; no
     await expect.poll(async () => (await state(page)).underMouse).toEqual([])
     expectNoErrors(errors)
 })
+
+// interaction.highlight.node 'center' (2026-12-25): the center node is drawn whatever its weight, and
+// has its label (filter.labels.quotas.highlighted)
+test('highlight.node center: the center node is drawn and labeled also where the count filter hides it', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=7&childs=3&labels=1&${S.model({ interaction: { highlight: { node: 'center' } },
+        filter: { nodes: { count: { visibleNodes: { min: 40, max: 60 } }, filters: { centerDistance: null } }, labels: { quotas: { highlighted: { max: 1 } } } } })}`)
+    await waitForStable(page)
+    const at = node => page.evaluate(async node => {
+        const ht = harness.ht
+        ht.configure({ interaction: { highlight: { node } } })
+        // a leaf, the lightest node, to the middle: the filter keeps 60 of 3280 nodes
+        await ht.api.gotoNode(ht.data.leaves()[1000])
+        ht.drawDetailFrame(); ht.drawDetailFrame()
+        const c = ht.unitdisk.cache, n = c.centerNode
+        return { leaf: !n.children, drawn: c.unculledNodes.includes(n), twice: c.unculledNodes.filter(m => m === n).length > 1,
+                 toRoot: n.ancestors().slice(0, 3).every(a => c.unculledNodes.includes(a)), label: (c.labels || []).includes(n), highlighted: n.highlighted, count: c.unculledNodes.length }
+    }, node)
+    const center = await at('center'), none = await at('none')
+    expect(none).toMatchObject({ leaf: true, drawn: false })                  // (what the filter does alone)
+    expect(center).toMatchObject({ leaf: true, drawn: true, twice: false, toRoot: true, highlighted: true, label: true })
+    expect(center.count).toBeLessThan(80)
+})

@@ -859,6 +859,12 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
 
     // add pathes to unculled nodes    
     ud.view.hypertree.state.pathes.forEach(p=> addPathToUnculled(ud, cache, p))   
+    // interaction.highlight.node 'center': the center node, the highlighted one, is always drawn,
+    // however light (this frame's: the highlight path still has the last frame's). The nearest
+    // node to the middle may be one the weight hides; its label (filter.labels.quotas.highlighted)
+    // was missing then (2026-12-25, the user; 6 of 72 pans on the phone ended so)
+    if (cache.centerNode && ud.args.model.interaction.highlight.node === 'center')
+        addPathToUnculled(ud, cache, { type: 'CenterPath', head: cache.centerNode })
 
     // the projection (view.projection): from here on the drawn positions are view
     // positions (the half-plane view maps them; the disk keeps them); the filter above
