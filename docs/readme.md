@@ -365,7 +365,7 @@ Events are callbacks in the configuration:
 
 | Option | Called |
 |---|---|
-| `interaction.click.onClick(n, m, layer)` | A click or tap. `n` is the node whose cell was hit (every point of the disk belongs to a node), `m` the point. |
+| `interaction.click.onClick(n, m, layer, button)` | A click or tap. `n` is the node whose cell was hit (every point of the disk belongs to a node), `m` the point, `button` the mouse's (0 left or a touch, 1 middle, 2 right). |
 | `interaction.hold.onHold(n, m, layer)` | Pressed for `hold.duration` ms without moving; no click follows. |
 | `interaction.highlight.onChange(n)` | The highlighted node changed; `undefined` when there is none. |
 | `interaction.selection.onChange(n, selected)` | A node was selected or deselected. |
@@ -377,8 +377,9 @@ A click can do something without code through `interaction.click.action`: `'sele
 (default). For anything that depends on your data, use `onClick`:
 
 ```js
-interaction: { click: { onClick: (n, m, layer)=> {
-    if (n.data.url) location.href = n.data.url
+interaction: { click: { onClick: (n, m, layer, button)=> {
+    if (n.data.url && button === 1) window.open(n.data.url, '_blank', 'noopener')
+    else if (n.data.url) location.href = n.data.url
     else layer.view.hypertree.api.gotoNode(n)
 } } }
 ```

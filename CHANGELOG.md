@@ -14,6 +14,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `interaction.click.onClick` gets the mouse button as its fourth argument (0 left or a touch, 1
+  middle, 2 right). A middle click is handled in its mouse event, so a window opened in it is a
+  tab in the background, as for a link; the click action `link` opens a new window for it.
 - `view.inset` `{ top, right, bottom, left }` (px, default 0): what the page covers of the tree's
   element at its edges, e.g. with links; the root's label at the rim (`labels-force`, `rootAt:
   'rim'`) stays clear of it.

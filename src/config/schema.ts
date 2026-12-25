@@ -309,7 +309,8 @@ export interface ClickOptions {
     // node to the center, 'link' follows the address in the node's data[field] (a node
     // without one: nothing) in this window, or in a new one with newWindow; 'none'
     action:         ClickAction
-    onClick:        (n:N, m:C, l:ILayer)=> void
+    // (button: the mouse's, as in the DOM: 0 left or a touch, 1 middle, 2 right)
+    onClick:        (n:N, m:C, l:ILayer, button?:number)=> void
 }
 export type ClickAction = { inactive?: { [type:string]: { [member:string]: any } } } & (
     | { type: 'select' | 'goto' | 'none' }

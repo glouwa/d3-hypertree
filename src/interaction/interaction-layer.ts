@@ -13,7 +13,8 @@ import { INERTIA_DEFAULTS, InertiaOptions } from '../config/schema'
 
 // a queued pointer event (enqueuePointerEvent): m in the disk, p in the view, t its time,
 // v the pointer's speed at a release (view units per ms)
-interface PointerEvent2 { name:string, pid, m:C, p:C, t:number, v?:C }
+// (button: the mouse's, as in the DOM; 0 for a touch)
+interface PointerEvent2 { name:string, pid, m:C, p:C, t:number, v?:C, button?:number }
 
 // A glide after a release (interaction.inertia): from (x, y) in the direction (ux, uy), the
 // speed v0 (view units per ms) falling to 0 in T ms from t0 as v0 · (1 − τ)^k, τ the share of
@@ -195,6 +196,10 @@ export class InteractionLayer2 implements ILayer
         if (InteractionLayer2.browserButton(e)) return
         this.mousedown = false
         this.fireMouseEvent(e, 'onPointerEnd')
+        // the middle button: its click in the event itself, not in the next frame. A browser
+        // opens a window (click.onClick, the action 'link') as a tab in the background, as for a
+        // link, only while it handles that button's event
+        if (e.button === 1) this.flushPointers()
     }
 
     //-----------------------------------------------------------------------------------------
@@ -203,7 +208,7 @@ export class InteractionLayer2 implements ILayer
         e.stopPropagation()
         e.preventDefault()
         const p = this.mousePosAsC(e)
-        this.enqueuePointerEvent(eventName, 'mouse', this.toDisk(p), p, e.timeStamp)
+        this.enqueuePointerEvent(eventName, 'mouse', this.toDisk(p), p, e.timeStamp, e.button)
     }
 
     // Pointer events are processed once per animation frame, in order; consecutive
@@ -216,14 +221,14 @@ export class InteractionLayer2 implements ILayer
     // other, 30-50 ms after they happened, and the speed measured by the handler's clock
     // came out as nothing)
     private pointerQueue : PointerEvent2[] = []
-    private enqueuePointerEvent(name:string, pid, m:C, p:C, time?:number) {
+    private enqueuePointerEvent(name:string, pid, m:C, p:C, time?:number, button = 0) {
         const t = time > 0 ? time : performance.now()
         const v = this.sampleAt(name, pid, p, t)
         const last = this.pointerQueue[this.pointerQueue.length - 1]
         if (name === 'onPointerMove' && last && last.name === name && last.pid === pid)
             { last.m = m; last.p = p; last.t = t }
         else
-            this.pointerQueue.push({ name, pid, m, p, t, v })
+            this.pointerQueue.push({ name, pid, m, p, t, v, button })
         this.view.hypertree.frames.beforeFrame(this.flushPointers)
     }
     private flushPointers = ()=> {
@@ -513,7 +518,7 @@ export class InteractionLayer2 implements ILayer
 
             if (!this.moved && this.dist(this.panStart, m) < .006 && this.nopinch && !this.startedBeyond && !this.stoppedGlide) {
                 if (CktoCp(m).r < 1) {
-                    this.click(m)
+                    this.click(m, e ? e.button : 0)
                     return false
                 }
             }
@@ -721,7 +726,7 @@ export class InteractionLayer2 implements ILayer
         }
     }
 
-    private click(m:C) {
+    private click(m:C, button = 0) {
         const v = this.toViewPos(m)              // the voronoi cells are in view coordinates
         const n = this.nodeAt(v)
 
@@ -730,10 +735,10 @@ export class InteractionLayer2 implements ILayer
             if (n && a.type === 'select') this.view.hypertree.api.toggleSelection(n)
             if (n && a.type === 'goto')   this.view.hypertree.api.gotoNode(n)
             if (n && a.type === 'link' && n.data && typeof n.data[a.field] === 'string') {
-                if (a.newWindow) window.open(n.data[a.field], '_blank', 'noopener')
+                if (a.newWindow || button === 1) window.open(n.data[a.field], '_blank', 'noopener')
                 else window.location.assign(n.data[a.field])     // like a link: in this window
             }
-            click.onClick(n, v, this)        // v: where it is drawn (e.g. for ripple)
+            click.onClick(n, v, this, button)   // v: where it is drawn (e.g. for ripple)
         }
     }
 

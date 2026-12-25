@@ -31,6 +31,30 @@ test.describe('callbacks: mouse', () => {
         expectNoErrors(errors)
     })
 
+    // (the middle one within its mouse event: a window opened in it is a tab in the background)
+    test('click.onClick: the mouse button is the fourth argument; a middle click comes in its event', async ({ page }) => {
+        const [a] = await bigNodes(page)
+        await page.evaluate(() => {
+            window.clicks = []
+            let event = null
+            addEventListener('mouseup', () => event = 'mouseup', true)
+            addEventListener('auxclick', () => event = null, true)
+            ht.configure({ interaction: { click: { onClick: (n, m, l, button) => clicks.push({ id: n.mergeId, button, event }) } } })
+        })
+        await page.mouse.click(a.x, a.y, { button: 'middle' })
+        expect(await page.evaluate(() => clicks)).toEqual([{ id: a.id, button: 1, event: 'mouseup' }])
+        await page.mouse.click(a.x, a.y)
+        await page.waitForFunction(() => clicks.length === 2)
+        expect(await page.evaluate(() => [clicks[1].id, clicks[1].button])).toEqual([a.id, 0])
+        // dragged with the middle button: no click, as with the left one
+        await page.mouse.move(a.x, a.y)
+        await page.mouse.down({ button: 'middle' })
+        await page.mouse.move(a.x + 60, a.y + 30, { steps: 5 })
+        await page.mouse.up({ button: 'middle' })
+        await page.waitForTimeout(200)
+        expect(await page.evaluate(() => clicks.length)).toBe(2)
+    })
+
     test('onNodeClick: dragging is not a click', async ({ page }) => {
         const [a] = await bigNodes(page)
         await page.mouse.move(a.x, a.y)

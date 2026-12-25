@@ -581,8 +581,8 @@ new hyt.Hypertree(
             click: {
                 action:                                      // besides onClick (default { type: 'none' })
                       { type: 'select' | 'goto' | 'none' }
-                    | { type: 'link', field: string, newWindow: boolean }   // follows n.data[field] (default 'href') like a link, in this window unless newWindow
-                onClick:        (n:N, m:C, l:ILayer)=> void
+                    | { type: 'link', field: string, newWindow: boolean }   // follows n.data[field] (default 'href') like a link, in this window unless newWindow (or the middle button)
+                onClick:        (n:N, m:C, l:ILayer, button)=> void   // button: the mouse's (0 left or a touch, 1 middle, 2 right)
             }
             onCenterNodeChange: (n:N)=> void 
             onZoomChange:   (λ:number, zoom:{ min, max, atMin, atMax })=> void   // λ or the zoom bounds changed (after the frame; once after the first)
