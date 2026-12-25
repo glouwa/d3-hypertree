@@ -44,7 +44,9 @@ $nodeStroke:    #90caf9;
             font-weight:400;
             fill: #b5b5b5;
             paint-order:stroke;
-            stroke: rgba(#000, 1);
+            // not fully opaque: Chrome on an Android phone flickers with an opaque outline while the
+            // tree is dragged, all labels at once (seen on a phone, 2026-12-25; not at .9)
+            stroke: rgba(#000, .9);
             stroke-width: .2em;       // relative to the label's font: the same on every disk size
             font-weight: 400;
             //stroke-linecap: butt;

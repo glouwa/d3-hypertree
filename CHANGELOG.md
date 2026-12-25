@@ -255,6 +255,8 @@ to one, and one word per thing:
 
 ### Fixed
 
+- Dark theme: the labels' outline is 90 % opaque instead of fully. With the opaque one all labels
+  flickered in Chrome on an Android phone while the tree was dragged.
 - The node a `goto`, a click or a search moves to the middle is the center node
   (`onCenterNodeChange`, `highlight.node` `'center'`): a neighbor passed on the way, less than .02 of
   the disk's radius beside it, stayed the center before.
