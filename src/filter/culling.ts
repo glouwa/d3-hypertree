@@ -3,9 +3,10 @@ import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../d
 import { IUnitDisk }                from '../view/unitdisk'
 import { TransformationCache }      from './frame-cache'
 import { CassignC }              from '../geometry/hyperbolic-math'
-import { RelatednessOptions }       from '../config/schema'
+import { NodeFilters, RelatednessOptions } from '../config/schema'
 import { diskArc }                  from '../projection/bend'
-import { filterFunction }           from './terms'
+import { filterFunction, above, Values } from './terms'
+import { importanceMaximum }        from '../data/weights'
 
 import { doVoronoiStuff }           from './labels'
 import { doLabelStuff }             from './labels'
@@ -329,6 +330,7 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 
     // for adjustMagic: where the next node is hidden / shows (1 / w, see adjustMagic)
     let nextHideAt:number|null = null, nextShowAt:number|null = null
+    cache.angleCulled = 0
     // the thresholds of all visible nodes magic can hide (adjustMagic's jump, jumpDown)
     const hideAts:number[] = []
 
@@ -345,14 +347,30 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // tree and configuration, data/weights.ts); per frame only the relatedness filter of
     // n.relatedness, set in the walk before it (setRelatedness). (Until 2026-12-05 the
     // whole product per visited node and frame through three getters: 4 ms of a phone's frame.)
-    const tr = rel ? filterFunction(model.filter.nodes.filters.relatedness) : null
+    // A function in place of the filters (2026-12-25) gets the values and computes the weight
+    // itself; at: the angle's value (siblingCuller), 1 before the siblings are compared.
+    const own = typeof model.filter.nodes.filters === 'function' ? model.filter.nodes.filters : null
+    const filters = <NodeFilters>(own ? {} : model.filter.nodes.filters)
+    const tr = rel ? filterFunction(filters.relatedness) : null
     const base = tr ? (n:N)=> n.precalc.cullBase * tr((<any>n).relatedness === undefined ? 1 : (<any>n).relatedness)
                     : (n:N)=> n.precalc.cullBase
     // The center distance filter (2026-12-12) of filter.weights.centerDistance at the node's
     // distance r from the center (n.cachep.r in the walk): a node weighs less the nearer the
     // rim it is drawn.
-    const td = filterFunction(model.filter.nodes.filters.centerDistance), distance = model.filter.weights.centerDistance
-    const eff = td ? (n:N, r:number)=> base(n) * td(distance(r)) : (n:N, _r:number)=> base(n)
+    const td = filterFunction(filters.centerDistance), distance = model.filter.weights.centerDistance
+    const importance = model.filter.weights.importance, tree = ud.args.data
+    const values = own ? new Values(importance ? n=> importanceMaximum(tree, importance, n) : null) : null
+    const ownWeight = (n:N, r:number, at:number)=> {
+        values.node = n
+        values.branchWeight = n.precalc.cullingWeight
+        const ρ = (<any>n).relatedness
+        values.relatedness = rel && ρ !== undefined ? ρ : 1
+        values.centerDistance = distance(r)
+        values.angle = at
+        return above(own(values, n))
+    }
+    const eff = own ? (n:N, r:number)=> ownWeight(n, r, 1)
+              : td  ? (n:N, r:number)=> base(n) * td(distance(r)) : (n:N, _r:number)=> base(n)
     cache.eff = eff
     const count = model.filter.nodes.count
     // the start node's ρ is 1 (it is on the path). (Until 2026-12-14 its weight without its
@@ -391,11 +409,12 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // can have (relatednessFactor does not grow with r for boost >= 1, and does not depend on
     // r off the reference's subtree), so the bound decides there too, as long as the
     // relatedness filter does not fall with ρ (no scale of its own, a weight >= 0). Else only
-    // beyond boostRadius, as before. (Coleoptera pinch: 2 636 of 4 197 nodes per frame inside
+    // beyond boostRadius, as before. (A function in place of the filters: its weight must not
+    // fall when a value rises, schema.ts FilterFunction.) (Coleoptera pinch: 2 636 of 4 197 nodes per frame inside
     // it were placed only to be dropped.)
-    const relFilter = model.filter.nodes.filters.relatedness
-    const nearBound = !rel || !rel.boostRadius || !tr
-                   || ((rel.boost || 1) >= 1 && !(<any>relFilter).scale && relFilter.weight >= 0)
+    const relFilter = filters.relatedness
+    const nearBound = !rel || !rel.boostRadius || (own ? (rel.boost || 1) >= 1 : !tr)
+                   || (!own && (rel.boost || 1) >= 1 && !(<any>relFilter).scale && relFilter.weight >= 0)
     const rOut99 = Math.min(R99 + EPS, RIM), rIn99 = Math.min(Math.max(R99 - EPS, 0), RIM)
     const ht = ud.view.hypertree, λ = ud.args.transformation.state.λ
     const layout = ht.layout, knowsLinkRadius = !!(layout && layout.linkRadius)
@@ -511,7 +530,10 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // sibling it hid had been transformed for nothing, a quarter more nodes per frame on
     // the Tree of Life.) The order of unculledNodes stays the walk's: a parent before its
     // children, siblings in the order of the children.
-    const cullSiblings = startNode ? siblingCuller(ud, cache, startNode, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
+    // (the part of its weight e a node keeps that lost by the angle's value at)
+    const angle = filterFunction(filters.angle)
+    const keepsOf = own ? (n:N, e:number, at:number)=> ownWeight(n, n.cachep.r, at) / e : angle ? (_n:N, _e:number, at:number)=> angle(at) : null
+    const cullSiblings = startNode && keepsOf ? siblingCuller(ud, cache, startNode, keepsOf, at=> { if (nextShowAt === null || at < nextShowAt) nextShowAt = at }) : null
     const pool:N[][] = []                    // the children that passed, one list per depth of the recursion
     let level = 0
     const visit = (n:N)=> {
@@ -567,11 +589,9 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
 // of this pass is n.minWeight (the weight filter's, lower for a node shown in the last frame:
 // filter.nodes.keep; abortfilter wrote it for every sibling here), showAt takes the
 // magic at which a loser the threshold hid would show (as the walk's nextShowAt).
-function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
+function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, keepsOf:(n:N, e:number, at:number)=> number, showAt:(at:number)=> void) : ((p:N, list:N[])=> void) | null {
     const { weights, nodes } = ud.args.model.filter, opt = weights.angle.minAngle
-    const factor = filterFunction(nodes.filters.angle)
-    cache.angleCulled = 0
-    if (!factor || !opt) return null
+    if (!opt) return null
     const angleOf = typeof opt === 'function' ? opt : ()=> <number>opt       // (a scale is a function by now: compileScales)
     // always stays: the start node and the center path. (From 2026-12-05 to 2026-12-14 also a
     // node in the focus circle or a child of one, filter.nodes.focus; the circle is removed,
@@ -637,7 +657,7 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, showAt:
     const hide = (s:Sib, gap:number, deg:number) : boolean => {
         const n = s.n
         if (gap < s.gap) {
-            const d = gap * 180 / Math.PI, f = factor(d / deg)
+            const d = gap * 180 / Math.PI, f = keepsOf(n, s.e, d / deg)
             s.gap = gap; n.eff = s.e * f
             // what the loss was, for a scale's input (SCALE_INPUTS angleGap, angleFactor): valid for this frame
             n.angleGap = d; n.angleFactor = f; n.angleSeen = cache.frameNo

@@ -15,7 +15,8 @@
 // of 1) or NaN.
 
 import { isScaleSpec, valueScaleOf }           from '../config/scale'
-import type { Filter, ScaledFilter, ValueScale } from '../config/schema'
+import type { Filter, ScaledFilter, ValueScale, FilterValues } from '../config/schema'
+import type { N }                              from '../data/n'
 
 const FLOOR = 1e-9
 type Fn = (x:number)=> number
@@ -46,7 +47,7 @@ export function valueScale(t:ValueScale | null | undefined) : Fn {
     return b.f
 }
 
-const above = (v:number)=> v > FLOOR ? v : FLOOR
+export const above = (v:number)=> v > FLOOR ? v : FLOOR
 // no scale, the default of the subtree filters: the value as it is
 const identity = (x:number)=> above(x)
 
@@ -54,3 +55,18 @@ const identity = (x:number)=> above(x)
 // data/weights.ts precalc.cullBase and labelBase; the culling and the label ranking multiply
 // the per-frame filters onto them. Until 2026-12-05 a function termProduct built the whole
 // product per frame and called a getter per slot and node.)
+
+/**
+ * What a function in place of the filters gets (filter.nodes.filters, filter.labels.filters;
+ * 2026-12-25): one object per frame, its plain numbers set for every node before the call. The
+ * importance alone is a getter: the application's function, called only when the filter reads it.
+ */
+export class Values implements FilterValues {
+    branchWeight = 1
+    relatedness = 1
+    centerDistance = 1
+    angle = 1
+    node:N = <any>undefined
+    constructor(private importanceOf:((n:N)=> number) | null) {}
+    get importance() { return this.importanceOf ? this.importanceOf(this.node) : 1 }
+}

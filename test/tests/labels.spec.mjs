@@ -981,23 +981,31 @@ test('filters.centerDistance off: the weight alone decides, more labels toward t
     expect(far.meanScale).toBeLessThan(near.meanScale)       // further out on average
 })
 
-// filter.labels.combine: an own function gets each filter's plain value and its weight
-test('filter.labels.combine as a function: the score from the filters\' values and weights', async ({ page }) => {
+// a function in place of the filters (2026-12-25, until then filter.labels.combine): the plain values and the node
+test('filter.labels.filters as a function: the score from the values; the same formula gives the same labels', async ({ page }) => {
     const errors = collectErrors(page)
     await open(page, 'labels-fixed', { filter: areas(8) })
     await waitForStable(page)
     const r = await page.evaluate(() => {
-        const ud = harness.ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
-        const product = hyt.labelScore(ud, n)
+        const ht = harness.ht, ud = ht.unitdisk, n = ud.cache.unculledNodes.find(n => n.parent && n.distScale < .9)
+        const labels = () => { ht.drawDetailFrame(); return [...document.querySelectorAll('[id="labels"] text')].map(t => t.__data__.mergeId).sort().join() }
+        const filters = f => ht.configure({ filter: { labels: { filters: f } } })
+        const product = hyt.labelScore(ud, n), byObject = labels()
+        filters(({ branchWeight, centerDistance }) => branchWeight * centerDistance ** 2)          // the default's product
+        const same = hyt.labelScore(ud, n), byFunction = labels()
         let seen
-        harness.ht.configure({ filter: { labels: { combine: (n, values, weights) => { seen = { values, weights }; return 7 } } } })
-        const own = hyt.labelScore(ud, n)
-        return { product, own, keys: Object.keys(seen.values).sort(), weights: seen.weights, d: n.distScale }
+        filters((v, node) => { seen = { ...v, importance: v.importance, node: node === n }; return node === n ? 7 : NaN })
+        const own = hyt.labelScore(ud, n), nan = hyt.labelScore(ud, n.parent)
+        filters({ branchWeight: { weight: 1 }, centerDistance: { weight: 2 } })                    // an object again
+        return { product, same, byObject, byFunction, own, nan, importance: seen.importance, back: hyt.labelScore(ud, n) }
     })
     expect(r.product).toBeGreaterThan(0)
+    expect(r.same).toBeCloseTo(r.product, 12)
+    expect(r.byFunction).toBe(r.byObject)
     expect(r.own).toBe(7)
-    expect(r.keys).toEqual(expect.arrayContaining(['centerDistance', 'branchWeight']))
-    expect(r.weights).toMatchObject({ centerDistance: 2 })
+    expect(r.nan).toBeGreaterThan(0)                          // (no number: next to nothing, never NaN)
+    expect(r.importance).toBe(1)                              // (no weights.importance)
+    expect(r.back).toBeCloseTo(r.product, 12)
     expectNoErrors(errors)
 })
 

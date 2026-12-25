@@ -11,7 +11,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
     const r = await page.evaluate(() => Object.fromEntries([
         'layout.fan', 'layout.type', 'layout.rootWedge.angle', 'data.initBFS', 'data.loader', 'lang.initBFS',
         'filter.nodes.count', 'filter.nodes.count.visibleNodes', 'filter.nodes.filters.branchWeight', 'filter.nodes.filters.relatedness',
-        'filter.labels.filters.branchWeight', 'filter.labels.filters.centerDistance', 'filter.labels.combine', 'filter.labels.quotas.areas', 'navigation.start', 'navigation.zoom.minFill',
+        'filter.labels.filters.branchWeight', 'filter.labels.filters.centerDistance', 'filter.labels.filters', 'filter.labels.quotas.areas', 'navigation.start', 'navigation.zoom.minFill',
         'draw.label.fontSize', 'view.projection', 'layout.inactive.berge.fan',
     ].map(p => [p, hyt.effectsOf(p).join(' ')])))
     expect(r).toEqual({
@@ -28,7 +28,7 @@ test('effectsOf: an effect with everything it implies, in the order they are app
         'filter.nodes.filters.relatedness':       'frame',
         'filter.labels.filters.branchWeight':          'layout bounds start frame',
         'filter.labels.filters.centerDistance':   'frame',
-        'filter.labels.combine':                  'layout bounds start frame',
+        'filter.labels.filters':                  'layout bounds start frame',
         'filter.labels.quotas.areas':             'frame',
         'navigation.start':                       'start',
         'navigation.zoom.minFill':                'bounds frame',

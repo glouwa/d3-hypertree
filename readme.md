@@ -429,7 +429,8 @@ new hyt.Hypertree(
                     alpha:      number                       // adaptation step per update
                 }
                 keep:           number                     // against flicker: a node shown in the last frame counts this much heavier, at the threshold and against a sibling closer than minAngle (default 1.5; 1: no preference)
-                filters: {                                 // the weight the threshold compares: the product of the filters that are on. A filter: null (off) | { weight, scale? }: its value, through the scale where given (a scale description { scale: 'symlog' }, { scale: 'linear', domain, range, clamp }, or a function of the value), to the power of weight
+                filters: {                                 // (or a function in place of the object: (values, n)=> number, the weight from the plain values { branchWeight, importance, relatedness, centerDistance, angle }, never falling when one rises)
+                                                           // the weight the threshold compares: the product of the filters that are on. A filter: null (off) | { weight, scale? }: its value, through the scale where given (a scale description { scale: 'symlog' }, { scale: 'linear', domain, range, clamp }, or a function of the value), to the power of weight
                     branchWeight:   null | { weight, scale? }   // of precalc.cullingWeight, the branch weight (default { weight: 1 })
                     importance:     null | { weight, scale? }   // of the largest weights.importance in the subtree (default null)
                     relatedness:    null | { weight, scale? }   // of ρ (default null)
@@ -438,13 +439,12 @@ new hyt.Hypertree(
                 }
             }
             labels: {                                      // which nodes get a label, for every type of the label layer
-                filters: {                                 // the score: each filter that is on gives a value 0 … 1, to the power of its weight; null: off
+                filters: {                                 // the score: each filter that is on gives a value 0 … 1, to the power of its weight, multiplied; null: off (or a function in place of the object, as nodes.filters)
                     branchWeight:   null | { weight, scale? }   // precalc.cullingWeight over the root's, through scale (default { weight: 1 })
                     importance:     null | { weight, scale? }   // weights.importance(n, reference) through scale (default null); undefined for a node: left out
                     relatedness:    null | { weight }           // ρ over its largest value (default null)
                     centerDistance: null | { weight }           // weights.centerDistance (default { weight: 2 }: the middle first; null: more labels at the rim)
                 }
-                combine:        'product' | ((n, values, weights)=> number)   // 'product' (default): the values to the power of their weights, multiplied; a function gets the plain values and the weights
                 spacing:        { on:boolean, em:number }  // experimental: the least distance between labels in em of the labels' font (default off, 2): a dense part of the tree gets a few, the places go around
                 avoidIcons:     null | { margin }          // experimental: labels keep off the emoji layers' icons, margin in em (default null): a label that would cover an icon gives its place to another; labels-force pushes labels off icons
                 quotas: {                                  // where labels are and how many: served from top to bottom, a node counts in the first quota it belongs to; their sum is the most labels a frame shows

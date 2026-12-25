@@ -435,11 +435,20 @@ export interface LabelFilters {
     centerDistance: Filter | null
 }
 
-/** A number per label filter: the values or the weights an own combine function gets. */
-export interface LabelFilterValues { branchWeight:number, importance:number, relatedness:number, centerDistance:number }
-
-/** filter.labels.combine as a function: the score of a node from the filters' values (1 for a filter that is off) and weights. */
-export type LabelCombine = (n:N, values:LabelFilterValues, weights:LabelFilterValues)=> number
+/**
+ * The values of a node a function in place of the filters gets: the same numbers the filters
+ * read, without a scale or a weight. One without its source is 1 (no weights.importance, no
+ * weights.relatedness, no sibling within weights.angle.minAngle, the labels' angle).
+ */
+export interface FilterValues { readonly branchWeight:number, readonly importance:number, readonly relatedness:number, readonly centerDistance:number, readonly angle:number }
+/**
+ * filter.nodes.filters or filter.labels.filters as a function (2026-12-25): the weight or the
+ * score of a node from its values, e.g. `({ branchWeight, centerDistance })=> branchWeight * centerDistance ** 2`.
+ * Called for every node a frame looks at: plain arithmetic, a small power as multiplications
+ * (`x ** 4` per node was measurable on a phone). For the culling the result must not
+ * fall when a value rises (the walk drops a branch by the most a node can have).
+ */
+export type FilterFunction = (values:FilterValues, n:N)=> number
 
 /** What is culled (filter/culling.ts): beyond a radius, by weight (the terms) and by angle. */
 export interface NodesOptions {
@@ -458,7 +467,8 @@ export interface NodesOptions {
     // one only when heavier by keep, so a fan does not show another set of its children on every
     // zoom step. (Until 2026-12-23 two options, count.keep, default 1, and weights.angle.keep, 1.5.)
     keep:           number
-    filters:        NodeFilters                      // the weight the threshold compares: the product of the filters that are on
+    // the weight the threshold compares: the product of the filters that are on, or an own function
+    filters:        NodeFilters | FilterFunction
 }
 
 /** filter.labels.quotas.*.show: whether a quota's node needs to be drawn to get its label. */
@@ -548,11 +558,9 @@ export interface IconChoiceOptions {
  */
 export interface LabelChoiceOptions {
     // the score of a candidate: each filter that is on gives a value in 0 … 1. The center of
-    // the view (centerDistance) is a point of the picture, not the center node.
-    filters:        LabelFilters
-    // how the filters' values become the score: 'product', the product of value ^ weight;
-    // or an own function of the node, the values and the weights
-    combine:        'product' | LabelCombine
+    // the view (centerDistance) is a point of the picture, not the center node. The score is
+    // their product, or an own function (until 2026-12-25 `combine` beside the filters)
+    filters:        LabelFilters | FilterFunction
     // the least distance between two labels (em of the labels' font, between their nodes:
     // the same on every disk size): a candidate nearer to a label already taken is left out
     // and its place goes on to the next one. The root's, the highlighted and the selected
@@ -862,7 +870,6 @@ export const coreDefaults = () : HypertreeArgs => ({
                 relatedness:    null,
                 centerDistance: { weight: 2 },
             },
-            combine:        'product',
             spacing:        { on: false, em: 2 },
             avoidIcons:     null,
             quotas: {
@@ -1019,8 +1026,10 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.nodes.filters.relatedness': 'frame',
     'filter.nodes.filters.centerDistance': 'frame',
     'filter.nodes.filters.angle':       'frame',
-    'filter.labels.filters.branchWeight':     'layout',
-    'filter.labels.combine':            'layout',     // (an own function gets the subtree filter's plain value: precalc.labelBase again)
+    'filter.labels.filters':            'layout',     // (precalc.labelBase: a function gets the branch weight's plain value)
+    'filter.labels.filters.importance': 'frame',
+    'filter.labels.filters.relatedness': 'frame',
+    'filter.labels.filters.centerDistance': 'frame',
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
     'view.inset':                 'none',       // configure measures ht.state.visibleBox (layers/caption-px.ts)
     'layers':                     'layers',

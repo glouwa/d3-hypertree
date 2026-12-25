@@ -6,7 +6,7 @@
 // importance term) and the weight scale of the drawing.
 
 import { N }               from './n'
-import { HypertreeArgs }   from '../config/schema'
+import { HypertreeArgs, ScaledFilter } from '../config/schema'
 import { Layout }          from '../layout/layout-types'
 import { filterFunction, valueScale, power } from '../filter/terms'
 
@@ -33,26 +33,24 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
     // counts as nothing
     // (only when the culling's importance filter reads it: the importance is the application's
     // function, called once per node here; until 2026-12-05 also with the filter off)
-    const filters = model.filter.nodes.filters
+    // (a function in their place reads the maximum when it asks for it: importanceMaximum)
+    const own = model.filter.nodes.filters, filters = typeof own === 'function' ? OWN_NODES : own
     const ts = filterFunction(filters.branchWeight), ti = filterFunction(filters.importance)
     const importance = ti ? model.filter.weights.importance : null
-    ;(<any>root).eachAfter((n:N)=> {
-        if (!importance) { n.precalc.importanceMax = undefined; return }
-        const own = importance(n)
-        let m = typeof own === 'number' && !isNaN(own) ? own : -Infinity
-        if (n.children) for (const c of n.children) { const v = c.precalc.importanceMax; if (v !== undefined && v > m) m = v }
-        n.precalc.importanceMax = m === -Infinity ? undefined : m
-    })
+    withMaxima.delete(root)
+    if (importance) sumMaxima(root, importance)
+    else root.each((n:N)=> { n.precalc.importanceMax = undefined })
     // the static part of the filters' products, once per node (filter/culling.ts eff,
     // filter/labels.ts labelScorer): what depends on the tree and the configuration only is
     // not computed per frame, however elaborate a filter's scale is
     // the labels' subtree filter (filter.labels.filters.branchWeight): its scale of the subtree
-    // weight over the root's (the largest: 0 … 1), to the power of its weight; with an own
-    // combine function the value alone (the function gets the weights)
-    const sub = model.filter.labels.filters.branchWeight
+    // weight over the root's (the largest: 0 … 1), to the power of its weight; for a function
+    // in place of the filters the value as it is
+    const ownLabels = model.filter.labels.filters
+    const sub = typeof ownLabels === 'function' ? AS_IS : ownLabels.branchWeight
     const tl = sub ? valueScale(sub.scale) : null
     const top = tl ? tl(root.precalc.cullingWeight || 1) : 1
-    const pw = sub && typeof model.filter.labels.combine !== 'function' ? power(sub.weight) : null
+    const pw = sub ? power(sub.weight) : null
     root.each((n:N)=> {
         const p = n.precalc
         p.cullBase = (ts ? ts(p.cullingWeight) : 1) * (ti ? ti(p.importanceMax === undefined ? 1 : p.importanceMax) : 1)
@@ -67,4 +65,26 @@ export function computeWeights(root:N, model:HypertreeArgs, layout:Layout) : voi
     // second sum of the layout weight, visWeight)
     root.each((n:N)=> n.precalc.weightScale = (Math.log2(n.precalc.layoutWeight) || 1)
         / (Math.log2(root.precalc.layoutWeight || root.children.length) || 1))
+}
+
+// the filters a function stands in for: the static part is the branch weight, as it is
+const AS_IS:ScaledFilter = { weight: 1 }
+const OWN_NODES = { branchWeight: AS_IS, importance: null }
+
+// the trees whose precalc.importanceMax is that of their configuration
+const withMaxima = new WeakSet<object>()
+function sumMaxima(root:N, importance:(n:N)=> number) {
+    ;(<any>root).eachAfter((n:N)=> {
+        const own = importance(n)
+        let m = typeof own === 'number' && !isNaN(own) ? own : -Infinity
+        if (n.children) for (const c of n.children) { const v = c.precalc.importanceMax; if (v !== undefined && v > m) m = v }
+        n.precalc.importanceMax = m === -Infinity ? undefined : m
+    })
+    withMaxima.add(root)
+}
+/** The largest importance in a node's subtree, summed up for the tree when first asked for (a function as filter.nodes.filters). */
+export function importanceMaximum(root:N, importance:(n:N)=> number, n:N) : number {
+    if (!withMaxima.has(root)) sumMaxima(root, importance)
+    const m = n.precalc.importanceMax
+    return m === undefined ? 1 : m
 }

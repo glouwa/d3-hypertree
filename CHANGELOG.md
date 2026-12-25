@@ -14,6 +14,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `filter.nodes.filters` and `filter.labels.filters` take a function in place of the object: `({
+  branchWeight, importance, relatedness, centerDistance, angle }, n)=> number`, the weight or the score
+  computed from the plain values. The same form for both; it replaces `filter.labels.combine`.
 - `interaction.click.onClick` gets the mouse button as its fourth argument (0 left or a touch, 1
   middle, 2 right). A middle click is handled in its mouse event, so a window opened in it is a
   tab in the background, as for a link; the click action `link` opens a new window for it.
@@ -143,7 +146,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
     shows; `max: 0` switches a quota off; `show: 'evenIfNotVisible'` shows the label also
     while its node is not visible.
   - `filters` (`subtree`, `importance`, `relatedness`, `centerDistance`, each `{ on, weight }`)
-    and `combine` (`'product'` or a function) give the score.
+    give the score, multiplied, or a function in their place.
   - Replaces the label layers' `maxLabels`, `rootLabel`, `rootLabelHighlight`,
     `highlightLabel`, `highlightPathLabels`, `highlightPathMax`, `selectionLabels` and
     `filter.labels.terms`, `rings`, `pinned`.
@@ -177,7 +180,6 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - The label filters (`filter.labels.filters`) have no `on`: `null` switches a filter off
   (`importance: null`), an object switches it on (`importance: { weight: 1 }`). The defaults
   `subtree: { weight: 1 }`, `centerDistance: { weight: 2 }`, the others `null`, as before.
-  A `combine` function gets the weight `0` for a filter that is off.
 
 - The label layer's types `labels-force` and `labels-placed` (option `transition`): a label
   that appears fades in and one that disappears fades out, at its full size, with its box
@@ -228,7 +230,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   - Fields of your own in `n.precalc` are set by name, the same ones in the same order for
     every node.
   - A change of `filter.nodes.filters.branchWeight` / `importance` or
-    `filter.labels.filters.branchWeight` / `combine` at runtime lays the tree out again.
+    `filter.labels.filters.branchWeight` at runtime lays the tree out again.
   - `cache.angleCulled` counts the siblings `filter.nodes.filters.angle` hid, no longer the
     nodes of their subtrees.
   - `n.layout.zp` is gone (use `n.layout.z`), and in the disk view `n.cachep.θ` is not

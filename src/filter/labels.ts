@@ -1,9 +1,9 @@
 import { N }                        from '../data/n'
 import { IUnitDisk }                from "../view/unitdisk"
 import { TransformationCache }      from './frame-cache'
-import { LabelQuota, LabelFilterValues, RelatednessOptions } from '../config/schema'
+import { LabelFilters, LabelQuota, RelatednessOptions } from '../config/schema'
 import { relatednessFactor }        from './culling'
-import { valueScale, power }        from './terms'
+import { valueScale, power, above, Values } from './terms'
 import { diskRadius }               from '../config/scale'
 import { areaTypes }                from './label-areas'
 import { diskPos }                  from '../geometry/cayley'
@@ -67,25 +67,27 @@ export function relatednessMax(rel:RelatednessOptions) : number {
 }
 
 /**
- * The score function of a frame (filter.labels.filters, combine): what is the same for
+ * The score function of a frame (filter.labels.filters): what is the same for
  * every node (the filters that are on, i.e. not null, their scales and weights, the
  * relatedness options and their largest ρ, the reference of the importance) is read once here.
  *
  * The subtree filter's value is precalc.labelBase, computed once per tree (data/weights.ts):
- * with the weight applied for 'product', the plain value for an own combine function.
+ * with the weight applied, the plain value for a function in place of the filters.
  * An importance that is undefined, null or NaN for a node leaves its filter out (1).
  *
  * The result is the score of a node in the label choice and when placed labels compete for
- * room: 'product' the product of the values of the filters that are on, each to the power
+ * room: the product of the values of the filters that are on, each to the power
  * of its weight: the subtree weight, the importance, the relatedness ρ over its largest
  * value, the display scale (1 at the center, 0 at the rim). Valid for the frame it was
  * asked in.
  */
 export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
-    const f = ud.args.model.filter, fl = f.labels.filters
-    const importance = fl.importance ? f.weights.importance : null
-    const scaleI = valueScale(importance ? fl.importance.scale : undefined)
-    const rel = fl.relatedness ? f.weights.relatedness : null
+    const f = ud.args.model.filter
+    const own = typeof f.labels.filters === 'function' ? f.labels.filters : null
+    const fl = <LabelFilters>(own ? OFF : f.labels.filters)
+    const importance = own || fl.importance ? f.weights.importance : null
+    const scaleI = valueScale(fl.importance ? fl.importance.scale : undefined)
+    const rel = own || fl.relatedness ? f.weights.relatedness : null
     const ρmax = rel ? relatednessMax(rel) : 1
     const center = fl.centerDistance
     const ref = ud.cache ? ud.cache.relReference : undefined
@@ -108,19 +110,14 @@ export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
         const v = distance(diskRadius(n)) * n.distScale / n.diskDistScale
         return v > 0 ? v : 0
     }
-    const combine = f.labels.combine
-    if (typeof combine === 'function') {
-        // (a filter that is off: its value 1 and its weight 0)
-        const weightOf = (x:{ weight:number } | null)=> x ? x.weight : 0
-        const weights:LabelFilterValues = { branchWeight: weightOf(fl.branchWeight), importance: weightOf(fl.importance),
-                                           relatedness: weightOf(fl.relatedness), centerDistance: weightOf(center) }
-        const values:LabelFilterValues = { branchWeight: 1, importance: 1, relatedness: 1, centerDistance: 1 }   // one object for all nodes
+    if (own) {
+        const values = new Values(importance ? valueI : null)
         return n=> {
+            values.node = n
             values.branchWeight = n.precalc.labelBase
-            values.importance = importance ? valueI(n) : 1
             values.relatedness = rel ? valueR(n) : 1
-            values.centerDistance = center ? valueC(n) : 1
-            return combine(n, values, weights)
+            values.centerDistance = valueC(n)
+            return above(own(values, n))
         }
     }
     const pi = importance ? power(fl.importance.weight) : null, pr = rel ? power(fl.relatedness.weight) : null, pc = center ? power(center.weight) : null
@@ -132,6 +129,9 @@ export function labelScorer(ud:IUnitDisk) : (n:N)=> number {
         return w
     }
 }
+
+// (what the filters a function stands in for would be)
+const OFF:LabelFilters = { branchWeight: null, importance: null, relatedness: null, centerDistance: null }
 
 /** The score of one node in the label choice (labelScorer for many nodes of a frame). */
 export function labelScore(ud:IUnitDisk, n:N) : number {

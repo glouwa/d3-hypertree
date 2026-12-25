@@ -165,3 +165,42 @@ test('filter.labels.filters.centerDistance off: labels farther from the center t
     expect(far).toBeLessThan(near)                        // a lower display scale: farther out
     expectNoErrors(errors)
 })
+
+// a function in place of the filters (2026-12-25): the same formula, the same nodes; every value
+// is there, the angle too; the importance only when the function reads it
+test('filter.nodes.filters as a function: the same formula hides the same nodes as the object', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    await waitForStable(page)
+    const weights = { angle: { minAngle: 80 }, relatedness: { up: [1, .8, .6, .4], beyond: .3, min: .05, below: [1], boost: 2, boostRadius: .5 } }
+    await configure(page, { weights, nodes: { filters: { relatedness: { weight: 1 }, centerDistance: { weight: 1.5 }, angle: { weight: 6 } } } })
+    const byObject = await visible(page), culled = await page.evaluate(() => harness.ht.unitdisk.cache.angleCulled)
+    await page.evaluate(() => {
+        harness.ht.configure({ filter: { nodes: { filters: ({ branchWeight, relatedness, centerDistance, angle }) => branchWeight * relatedness * centerDistance ** 1.5 * angle ** 6 } } })
+        harness.ht.drawDetailFrame()
+    })
+    await waitForStable(page)
+    const byFunction = await visible(page)
+    expect(culled).toBeGreaterThan(0)
+    expect(byFunction.ids).toBe(byObject.ids)
+    byFunction.effs.forEach((e, i) => expect(e / byObject.effs[i]).toBeCloseTo(1, 9))
+    expect(await page.evaluate(() => harness.ht.unitdisk.cache.angleCulled)).toBe(culled)
+
+    // the object again
+    await configure(page, { nodes: { filters: { branchWeight: { weight: 1 }, relatedness: { weight: 1 }, centerDistance: { weight: 1.5 }, angle: { weight: 6 } } } })
+    expect((await visible(page)).ids).toBe(byObject.ids)
+
+    const calls = await page.evaluate(() => {
+        let calls = 0
+        const ht = harness.ht, draw = f => { ht.configure({ filter: f }); ht.drawDetailFrame() }
+        draw({ weights: { importance: n => { calls++; return n.children ? 0 : n.mergeId % 7 } } })
+        const unread = calls
+        draw({ nodes: { filters: ({ branchWeight, importance }) => branchWeight * (1 + importance) } })
+        const first = calls, nodes = ht.data.descendants().length
+        ht.drawDetailFrame()
+        const max = n => Math.max(n.children ? 0 : n.mergeId % 7, ...(n.children || []).map(max))
+        return { unread, first, again: calls, nodes, right: ht.unitdisk.cache.unculledNodes.every(n => n.eff === n.precalc.cullingWeight * (1 + max(n))) }
+    })
+    expect(calls).toEqual({ unread: 0, first: calls.nodes, again: calls.nodes, nodes: calls.nodes, right: true })
+    expectNoErrors(errors)
+})
