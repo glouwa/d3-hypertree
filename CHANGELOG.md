@@ -14,6 +14,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `view.inset` `{ top, right, bottom, left }` (px, default 0): what the page covers of the tree's
+  element at its edges, e.g. with links; the root's label at the rim (`labels-force`, `rootAt:
+  'rim'`) stays clear of it.
 - The `labels-force` layer's option `rootAt`: the root's label beside the root (`'node'`, as
   before), at the other end of the root's stem, at the rim (`'stemEnd'`), or centered where the
   line from the middle through the stem's end meets the rim, inside the window (`'rim'`; the

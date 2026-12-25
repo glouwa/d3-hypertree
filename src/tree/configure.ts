@@ -109,6 +109,7 @@ export function configure(ht:Hypertree, overlay:ModelOverlay) : Effect {
     if (anchor && effect !== 'data') ht.keepAt(anchor.n, anchor.at)
     // the labels in screen pixels: measured in the SVG (layers/caption-px.ts)
     if (ht.data && paths.some(p=> p === 'draw.label.fontSize' || p === 'draw.label.lineHeight')) sizeCaptions(ht, true)
+    else if (ht.data && paths.some(p=> p.startsWith('view.inset'))) sizeCaptions(ht)
     if (effect !== 'data') ht.validateView(paths)
     return effect
 }

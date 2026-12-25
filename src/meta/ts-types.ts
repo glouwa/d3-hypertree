@@ -67,6 +67,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "view": "ViewOptions",
         "view.projection.type": "ProjectionName | Projection",
         "view.growth": "Growth | 'auto'",
+        "view.inset": "ViewInset",
         "view.renderer": "Renderer",
         "view.webgl": "WebGLOptions",
         "view.webgl.nodes": "WebGLNodes",

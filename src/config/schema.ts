@@ -231,6 +231,9 @@ export interface ViewOptions {
     growth:         Growth | 'auto'
     diskSize:       number                           // the diameter of the disk in the square view (.96); > 1: beyond the view
     clipRadius:     number                           // the radius of the clip circle of the disk
+    // px at the edges of the tree's element that the page covers (buttons, links over the tree): the
+    // root's label at the rim (labels-force rootAt 'rim') stays clear of them. Not the tree itself
+    inset:          ViewInset
     // how the layers are drawn: 'svg' every layer an svg group (default); 'webgl' one
     // canvas under the svg for the layers that can (background, cells, links, paths, stem,
     // nodes, emoji disks, emojis), the others (labels, the highlight marker, the mouse)
@@ -238,6 +241,9 @@ export interface ViewOptions {
     renderer:       Renderer
     webgl:          WebGLOptions
 }
+
+/** px at the edges of the tree's element (view.inset). */
+export interface ViewInset { top:number, right:number, bottom:number, left:number }
 
 /** The WebGL renderer (view.renderer 'webgl'). */
 export interface WebGLOptions {
@@ -877,6 +883,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         renderer:           'svg',
         webgl:              { nodes: 'filtered' },
         clipRadius:         1,
+        inset:              { top: 0, right: 0, bottom: 0, left: 0 },
     },
     draw: {
         node: {
@@ -1014,6 +1021,7 @@ export const affects : { [pathPrefix:string]: Effect } = {
     'filter.labels.filters.branchWeight':     'layout',
     'filter.labels.combine':            'layout',     // (an own function gets the subtree filter's plain value: precalc.labelBase again)
     'view':                       'layers',     // the projection created again (turned, sized, clipped), the unit disk built again
+    'view.inset':                 'none',       // configure measures ht.state.visibleBox (layers/caption-px.ts)
     'layers':                     'layers',
     'draw':                       'frame',
     'draw.label.fontFamily':          'labels',

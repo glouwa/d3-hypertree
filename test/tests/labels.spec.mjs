@@ -399,6 +399,18 @@ test('labels-force rootAt: the root\'s label beside the root, at the end of its 
     expect(atRim.rim).toBeGreaterThan(.93)
     expect(atRim.below).toBeGreaterThan(.6 * atRim.R)
     expect(atRim.line).toBe(false)
+    // view.inset: the page covers 80 px at the bottom, the label above them (live, and back)
+    const bottom = () => page.evaluate(() => {
+        const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)
+        return Math.min(innerHeight, document.querySelector('.unitDisc').ownerSVGElement.getBoundingClientRect().bottom) - t.getBoundingClientRect().bottom
+    })
+    const free = await bottom()
+    expect(free).toBeLessThan(40)
+    await configure(page, { view: { inset: { bottom: 80 } } })
+    expect(await bottom()).toBeGreaterThanOrEqual(80)
+    expect(await bottom()).toBeLessThan(100)
+    await configure(page, { view: { inset: { bottom: 0 } } })
+    expect(await bottom()).toBeCloseTo(free, 0)
     // the root moved off the middle: the label's middle still on the line through the stem's end, at the rim
     await page.evaluate(() => harness.ht.api.goto({ path: [], P: { re: .35, im: -.25 }, λ: harness.ht.state.transformation.state.λ }))
     await waitForStable(page)

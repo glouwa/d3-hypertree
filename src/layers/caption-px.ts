@@ -11,6 +11,7 @@
 // when caption.size changes (configure). Until 2026-11-29 draw.label.px, a number.
 
 import { N } from '../data/n'
+import type { ViewInset } from '../config/schema'
 
 /**
  * The second argument of draw.label.fontSize as a function: var(name, fallback) is a CSS
@@ -26,7 +27,7 @@ export type LabelFontSize = string | ((n:N, css:CaptionCss)=> string)
 export interface CaptionHost {
     data?:     N
     view_:     { parent:HTMLElement, html?:HTMLElement }
-    args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } } }
+    args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } }, view: { inset: ViewInset } }
     state:     { labelHeight:number, visibleBox:{ x0:number, y0:number, x1:number, y1:number } | null }
     remeasureLabels: (later?:boolean)=> void   // the labels measured again and a frame (later: asked of the scheduler)
     frames:    { beforeFrame(task:()=> void): void }
@@ -136,7 +137,7 @@ export function sizeCaptions(ht:CaptionHost, changed = false, later = false) : v
     const em = parseFloat(getComputedStyle(probe).fontSize) / BIG
     const scale = m ? Math.hypot(m.a, m.b) : 0                // screen pixels per unit of the disk
     ud.removeChild(probe)
-    const box = m ? visibleBox(svg, m) : null
+    const box = m ? visibleBox(svg, m, ht.args.view.inset) : null
     const boxChanged = JSON.stringify(box) !== JSON.stringify(ht.state.visibleBox)
     ht.state.visibleBox = box
     if (!(em > 0) || !(scale > 0)) { svg.style.fontSize = before; return }
@@ -153,12 +154,12 @@ export function sizeCaptions(ht:CaptionHost, changed = false, later = false) : v
 /**
  * The part of the view inside the browser window (ht.state.visibleBox): the svg's box cut by
  * the window, its corners in the units of the disk (m: the disk group's screen matrix), as a
- * box; null when nothing of it is in the window.
+ * box; null when nothing of it is in the window. Without what the page covers (view.inset, px).
  */
-function visibleBox(svg:SVGSVGElement, m:DOMMatrix | SVGMatrix) : { x0:number, y0:number, x1:number, y1:number } | null {
+function visibleBox(svg:SVGSVGElement, m:DOMMatrix | SVGMatrix, inset:ViewInset) : { x0:number, y0:number, x1:number, y1:number } | null {
     const s = svg.getBoundingClientRect()
-    const x0 = Math.max(s.left, 0), y0 = Math.max(s.top, 0)
-    const x1 = Math.min(s.right, window.innerWidth), y1 = Math.min(s.bottom, window.innerHeight)
+    const x0 = Math.max(s.left + inset.left, 0), y0 = Math.max(s.top + inset.top, 0)
+    const x1 = Math.min(s.right - inset.right, window.innerWidth), y1 = Math.min(s.bottom - inset.bottom, window.innerHeight)
     if (!(x1 > x0 && y1 > y0)) return null
     const i = m.inverse()
     const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y])=> [i.a * x + i.c * y + i.e, i.b * x + i.d * y + i.f])

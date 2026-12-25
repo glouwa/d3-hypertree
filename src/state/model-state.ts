@@ -36,7 +36,7 @@ export interface HypertreeState
     // before. (Until 2026-11-29 the option draw.label.height, overwritten by the measure.)
     labelHeight:   number
     // the part of the view the browser window shows, in the units of the disk (the view's
-    // coordinates): the svg's box cut by the window, measured with labelHeight (sizeCaptions:
+    // coordinates): the svg's box without view.inset, cut by the window, measured with labelHeight (sizeCaptions:
     // after loading and on a resize of the tree's element); null before. A label pinned to the
     // rim is kept inside it (labels-force rootAt 'rim').
     visibleBox:    VisibleBox | null
