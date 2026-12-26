@@ -229,3 +229,30 @@ test(`poincare: the stem layer's curvature −1 draws the arc to the same end, b
     expect(r.plus.e.y).toBeCloseTo(r.minus.e.y, 3)
     expect(r.plus.side).toBe(-r.minus.side)
 })
+
+// deep in a tree the root lies at the rim to the last digit (radius 1): the rectangle's map took the
+// other branch there on one side and the stem went to the top edge, the root's label with it (the
+// user, 2026-12-18 and 2026-12-26: "ich hab den bug mit den root label oben wieder gefunden")
+test('schwarz-christoffel: the stem stays at the bottom edge with the root at the rim to the last digit', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=4&childs=3&size=1200x600&${S.view({ projection: 'schwarz-christoffel' })}&${S.draw({ stem: { range: .8 } })}&${ROOT_ORIGIN}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, p = ht.projection, t = ht.unitdisk.args.transformation, o = ht.args.layout.rootWedge.orientation + Math.PI
+        const bottom = p.height / 2, ends = [], rim = []
+        for (const d of [1e-3, 1e-7, 1e-9, 1e-12, 1e-15]) for (const a of [-1.2, -.6, -.2, 0, .2, .6, 1.2]) {
+            t.state.P = { re: (1 - d) * Math.cos(o + a), im: (1 - d) * Math.sin(o + a) }; t.state.θ = { re: 1, im: 0 }
+            ht.update.transformation()
+            await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
+            const path = document.querySelector('[id="stem-link"] path')
+            ends.push({ d, a, y: path.getPointAtLength(path.getTotalLength()).y - bottom })
+        }
+        // a point on the rim (and beyond it by rounding) as one just inside it
+        for (let i = 0; i < 360; i++) for (const r of [1, 1 + 2e-16, 1 + 1e-12]) {
+            const φ = (i + .5) * Math.PI / 180, at = r => p.toView({ re: r * Math.cos(φ), im: r * Math.sin(φ) }), a = at(r), b = at(1 - 1e-12)
+            rim.push(Math.hypot(a.re - b.re, a.im - b.im))
+        }
+        return { ends, rim: Math.max(...rim) }
+    })
+    for (const e of r.ends) expect(Math.abs(e.y), JSON.stringify(e)).toBeLessThan(1e-3)
+    expect(r.rim).toBeLessThan(1e-5)
+    await waitForStable(page)
+})

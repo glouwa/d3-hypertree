@@ -75,6 +75,7 @@ export function carlsonRF(x:C, y:C, z:C) : C {
 }
 
 const THETA_TERMS = 8
+const ABOVE = 1e-15            // the least height of a half-plane point over the real axis (RectangleMap.zeta)
 
 /** The map of the disk onto the rectangle of an aspect ratio (width : height). */
 export class RectangleMap
@@ -101,10 +102,15 @@ export class RectangleMap
         this.a = 1 / Math.sqrt(this.k)
     }
 
-    /** The half-plane point of a disk point: ζ = i·a·(1 + z) / (1 − z). */
+    /**
+     * The half-plane point of a disk point: ζ = i·a·(1 + z) / (1 − z). Always above the real axis:
+     * a point on the rim, or by rounding beyond it, would lie on the axis or below, where the map's
+     * square roots take the other branch on one side (y −3 for a point of the bottom edge: deep in a
+     * tree, with the root at radius 1, its stem and label went to the top; the user, 2026-12-26).
+     */
     private zeta(z:C) : C {
         const d = (1 - z.re) * (1 - z.re) + z.im * z.im
-        return { re: -2 * this.a * z.im / d, im: this.a * (1 - z.re * z.re - z.im * z.im) / d }
+        return { re: -2 * this.a * z.im / d, im: Math.max(ABOVE, this.a * (1 - z.re * z.re - z.im * z.im) / d) }
     }
 
     /** A disk point into the rectangle: x ∈ [−1, 1], y ∈ ±K'/2K (y grows toward the edge that z = 1 maps to). */
