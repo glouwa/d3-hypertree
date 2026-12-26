@@ -1,0 +1,43 @@
+import { N }                          from '../data/n'
+import { C }                           from '../geometry/hyperbolic-math'
+import { Projection, ArcCurvature, ViewBox } from './projection'
+import { line, diskArc, arcPath }     from './bend'
+
+// The Poincaré disk as it is: view positions are the disk positions, geodesics are
+// circular arcs orthogonal to the rim (hyperbolic-math.ts arcCenter).
+export class PoincareProjection implements Projection
+{
+    readonly kind = 'poincare'
+    readonly followsSize = false
+
+    project(nodes:N[]) : N[] { return nodes }      // n.cache is the view position already
+    toDisk(view:C) : C { return view }
+    toView(disk:C) : C { return disk }
+
+    geodesic(a:C, b:C, curvature:ArcCurvature) : string {
+        // the circle for the curvature (1: the geodesic; projection/bend.ts)
+        const arc = diskArc(a, b, curvature)
+        return arc ? arcPath(a, b, arc.c, arc.r) : line(a, b)
+    }
+
+    circle(center:C, r:number) { return { cx: center.re, cy: center.im, r } }
+
+    outward(view:C) : C {
+        const r = Math.hypot(view.re, view.im)
+        return r > 1e-9 ? { re: view.re / r, im: view.im / r } : { re: 0, im: -1 }
+    }
+    rim(view:C) : number { return Math.hypot(view.re, view.im) }
+
+    // view.diskSize: the diameter of the disk in the square view (.96); above 1 it
+    // reaches beyond the view (cut at its edges, e.g. on a phone)
+    viewBox(width:number, height:number, diskSize:number) : ViewBox {
+        return { viewBox: '0 0 1000 1000', transform: `translate(500,500) scale(${500 * diskSize})` }
+    }
+    clip(clipPath:any, clipRadius:number) { clipPath.append('circle').attr('r', clipRadius) }
+    voronoiExtent() : [[number, number], [number, number]] { return [[-2, -2], [2, 2]] }
+    background() {
+        return { elementType: 'circle', className: 'background-circle',
+                 create: (s:any)=> s.attr('r', 1).attr('fill', 'url(#exampleGradient)') }
+    }
+    overviewClamp(P:C) : C { return P }
+}
