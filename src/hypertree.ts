@@ -273,10 +273,13 @@ export class Hypertree
          * The view, serializable: the node at the center of the layout's coordinates (the
          * origin; at rest the node in the middle) as its path of child indices, where it is
          * shown (P) and the zoom. goto(view) goes back to it, also in another session with the
-         * same data.
+         * same data. With a node drawn in this frame: the same view as that node's path and the
+         * disk position it is shown at (e.g. navigation.start 'node' with P on another page of
+         * the same tree, so the node stays where it was).
          */
-        view: () : animation.TreeView=> {
+        view: (n?:N) : animation.TreeView=> {
             const s = this.state.transformation.state
+            if (n) { const z = n.cacheDisk || n.cache; return { path: pathOf(n), P: { re: z.re, im: z.im }, λ: s.λ } }
             return { path: pathOf(originOf(this)), P: { re: s.P.re, im: s.P.im }, λ: s.λ }
         },
         /** The path of child indices from the root to n, in the order the data gave ([]: the root). */

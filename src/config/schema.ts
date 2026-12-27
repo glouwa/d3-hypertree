@@ -663,8 +663,8 @@ export interface StartBase {
 export const startTypes : { [type:string]: { [member:string]: any } } = {
     fit:      { size: .97, position: null },
     overview: {},
-    view:     { P: { re: 0, im: 0 }, λ: .3, path: [] },
-    node:     { find: null, λ: .3 },
+    view:     { P: { re: 0, im: 0 }, λ: .3, path: [], animate: true },
+    node:     { find: null, λ: .3, P: { re: 0, im: 0 }, animate: true },
 }
 registerTypedFamily('navigation.start', {
     base:        [],
@@ -674,7 +674,8 @@ registerTypedFamily('navigation.start', {
 /**
  * Where the navigation starts, a typed option (config/typed.ts; the types' defaults in
  * startTypes): 'fit' the tree as loaded, no animation; 'overview', 'view' and 'node' a
- * start view: the tree zooms up to it and moves there, api.gotoStart() goes back.
+ * start view: the tree zooms up to it and moves there, api.gotoStart() goes back. With
+ * animate false ('view', 'node') the first frame shows the start view, nothing moves.
  */
 export type StartOptions = StartBase & (
     | { type: 'fit',      size: number, position: C | null }  // the outermost visible node within size of the disk radius; position the initial translation
@@ -682,10 +683,11 @@ export type StartOptions = StartBase & (
     // a given view: the node at path (child indices from the root in the data's order,
     // api.pathOf; [] the root) shown at P, e.g. api.view() of a shared link; a path that
     // names no node: as 'overview'
-    | { type: 'view',     P: C, λ: number, path: number[] }
-    // the first node for which find returns true in the middle, at zoom λ (e.g. a node named
-    // in a shared link); no such node (or find null): as 'overview'
-    | { type: 'node',     find: ((n:N)=> boolean) | null, λ: number })
+    | { type: 'view',     P: C, λ: number, path: number[], animate: boolean }
+    // the first node for which find returns true shown at P (default the middle), at zoom λ
+    // (e.g. a node named in a shared link, or one clicked on another page of the same tree:
+    // api.view(n) gives its P); no such node (or find null): as 'overview'
+    | { type: 'node',     find: ((n:N)=> boolean) | null, λ: number, P: C, animate: boolean })
 
 /** The highlighted node (n.highlighted, the highlight path and label; state/highlight.ts). */
 export interface HighlightOptions {

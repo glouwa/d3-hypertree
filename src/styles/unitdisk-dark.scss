@@ -116,6 +116,9 @@ $nodeStroke:    #90caf9;
         //.selected-path-nav.arc { stroke: rgba($selectedcolor, 1);                                                       }
         .selected.cell     { stroke: rgba($selectedcolor, .2);           fill: rgba(lighten($selectedcolor, 0%), .1); }
         .selected.node     { stroke: darken($selectedcolor, 5%);                                                       }
+        // the mark in a node's shape (layer nodes, option symbol): dark in the light disks
+        .node-symbol       { fill: #222; stroke: #222; stroke-width: 0; pointer-events: none;                           }
+        .node-symbol.on-root { fill: orange; stroke: orange;                                                            }
         
         .center-node {
             //fill: rgba(#fff, .15);

@@ -15,6 +15,7 @@ import { createLayout }        from '../layout/layout-types'
 import { applyλBounds, findInitλ } from '../layout/fit'
 import { measureLabels }       from '../layers/label-measure'
 import { MAGIC_START, startMagic } from '../state/model-state'
+import { startAnimates }       from './animation'
 import type { Hypertree, NamedOverlay } from '../hypertree'
 
 let globelhtid = 0
@@ -190,7 +191,8 @@ function initDataSteps(ht:Hypertree, d3h, t0, t1, dl) : Step[] {
         zoom[1]()
         // with a start view the tree starts as a point (playStart zooms it up): already
         // the first frame, else it showed the tree at the initial zoom for a moment
-        if (ht.args.navigation.start.type !== 'fit') {
+        // (animate false: no point, playStart shows the start view)
+        if (startAnimates(ht)) {
             ht.growTo = ht.initλ
             ht.state.transformation.state.λ = .001
         }

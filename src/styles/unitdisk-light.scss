@@ -118,6 +118,10 @@ $nodeStroke:    #90caf9;
         //.selected-path-nav.arc { stroke: rgba($selectedcolor, 1);                                                       }
         .selected.cell  { stroke: rgba($selectedcolor, .2);          fill: rgba(lighten($selectedcolor, 0%), .1); }
         .selected.node  { stroke: darken($selectedcolor, 5%);                                                     }
+        // the mark in a node's shape (layer nodes, option symbol): fill its color, stroke for
+        // the drawings made of lines
+        .node-symbol    { fill: #fff; stroke: #fff; stroke-width: 0; pointer-events: none;                        }
+        .node-symbol.on-root { fill: #EF6C00; stroke: #EF6C00;                                                    }
 
         .center-node {
             fill: rgba(#000, .25);

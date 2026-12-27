@@ -14,6 +14,15 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- The layer `nodes` options `shape` (`disk`, `square`, `diamond`, `triangle`) and `symbol` (`arrow`,
+  `plus`, `minus`, `cross`, `star`, painted into the shape in the color of the class `node-symbol`):
+  a name, a drawing `{ d }`, `null` or a function of the node; own drawings by name in
+  `nodeShapes` and `nodeSymbols`. In svg and WebGL. Default: a star on the root, as before.
+- Another page of the same tree can open on a node where it stood: `ht.api.view(n)` gives a drawn
+  node's `{ path, P, λ }`, and `navigation.start` `node` takes `P` and `animate: false` (also
+  `view`): the first frame shows the node there, without the start animation.
+- The layer `nodes` method `nodeAt(v, minPx)`: the node whose disk is under a view position (e.g.
+  `onClick`'s), at least `minPx` css px around its middle; in svg and WebGL.
 - `filter.nodes.filters` and `filter.labels.filters` take a function in place of the object: `({
   branchWeight, importance, relatedness, centerDistance, angle }, n)=> number`, the weight or the score
   computed from the plain values. The same form for both; it replaces `filter.labels.combine`.
@@ -263,6 +272,9 @@ to one, and one word per thing:
 
 ### Fixed
 
+- `d3-hypertree/meta` `resolveNamed`: source text is compiled also for an option that takes a name or
+  a function (`nodes.show`, `nodes.shape`, `nodes.symbol`, `layout.squeeze.at`) and for a member of a
+  typed option (`navigation.start.find`, `layout.squeeze.at`); before, it reached the tree as text.
 - With `interaction.highlight.node: 'center'` the center node is always drawn, also when the count
   filter would hide it: its label (`filter.labels.quotas.highlighted`) is always there.
 - Dark theme: the labels' outline is 90 % opaque instead of fully. With the opaque one all labels
@@ -307,6 +319,8 @@ to one, and one word per thing:
 
 ### Removed
 
+- The layer `symbols` (a star on the root and the filter's start node, svg only): the layer
+  `nodes` option `symbol` draws it now, also with WebGL (class `node-symbol on-root`).
 - The focus circle (`filter.focus`, inside which nothing was hidden) and its indicator layer
   `focus-r`: its nodes were drawn beyond `visibleNodes` (a fan near the center filled the
   view); the default `filter.nodes.filters.centerDistance` weighs the middle instead.

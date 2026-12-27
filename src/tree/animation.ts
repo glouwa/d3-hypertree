@@ -34,17 +34,32 @@ export function startView(ht:Hypertree) : StartView {
         const node = s.path && s.path.length ? nodeAt(ht.data, s.path) : ht.data
         v = node ? { node: node === ht.data ? undefined : node, P: s.P, λ: s.λ } : ht.api.overview()
     }
-    else if (s.type === 'node') v = nodeView(ht, s.find, s.λ)
+    else if (s.type === 'node') v = nodeView(ht, s.find, s.λ, s.P)
     else v = { P: (s.type === 'fit' && s.position) || { re: 0, im: 0 }, λ: ht.initλ }
     return ht.startView_ = { node: v.node, P: { re: v.P.re, im: v.P.im }, λ: ht.clampλ(v.λ) }
 }
 
-// navigation.start 'node': the first node find accepts, in the middle at λ; none: the overview
-function nodeView(ht:Hypertree, find:((n:N)=> boolean) | null, λ:number) : { node?:N, P:C, λ:number } {
+// navigation.start 'node': the first node find accepts, at P (default the middle) at λ; none: the overview
+function nodeView(ht:Hypertree, find:((n:N)=> boolean) | null, λ:number, P:C | undefined) : { node?:N, P:C, λ:number } {
     let found:N | null = null
     if (find && ht.data) ht.data.each((n:N)=> { if (!found && find(n)) found = n })
     if (!found) return ht.api.overview()
-    return { node: found, P: { re: 0, im: 0 }, λ }
+    return { node: found, P: P ? { re: P.re, im: P.im } : { re: 0, im: 0 }, λ }
+}
+
+/** Whether the start zooms up from a point and moves to its view (navigation.start; not 'fit', not animate false). */
+export function startAnimates(ht:Hypertree) : boolean {
+    const s = ht.args.navigation.start
+    return s.type !== 'fit' && (<any>s).animate !== false
+}
+
+// navigation.start with animate false: the start view at once, as the next frame draws it
+function showStart(ht:Hypertree) : void {
+    const v = ht.startView(), s = ht.state.transformation.state
+    ht.growTo = null
+    s.λ = v.λ
+    showNode(ht, v.node || ht.data, v.P)                 // (no node: the root at P)
+    ht.update.transformation()
 }
 
 /** Animates to a start view (startView(), api.gotoStart): the node at P, or the root at P. */
@@ -61,6 +76,8 @@ export function animateToStart(ht:Hypertree, resolve, reject, v:StartView, λ:nu
  */
 export function showStartPoint(ht:Hypertree) : void {
     if (ht.args.navigation.start.type === 'fit' || !ht.data) return
+    // (animate false: the start view itself is the first visible frame)
+    if (!startAnimates(ht)) { showStart(ht); return }
     ht.growTo = ht.clampλ(ht.startView().λ)
     ht.state.transformation.state.λ = .001
     ht.update.transformation()
@@ -68,6 +85,7 @@ export function showStartPoint(ht:Hypertree) : void {
 
 export function playStart(ht:Hypertree) : Promise<void> {
     if (ht.args.navigation.start.type === 'fit' || !ht.data) return Promise.resolve()
+    if (!startAnimates(ht)) { showStart(ht); return Promise.resolve() }
     const v = ht.startView()
     ht.state.transformation.state.λ = v.λ
     return new Promise<void>((ok, err)=> ht.animateUp(ok, err))

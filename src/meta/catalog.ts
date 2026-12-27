@@ -21,7 +21,7 @@ export interface OptionInfo {
     unit?:      string
     values?:    any[]                           // enum: the values
     valueDocs?: { [value:string]: string }
-    returns?:   string                          // function: what it returns ('number', 'color', 'string', 'boolean', 'point'; a callback 'void')
+    returns?:   string                          // function: what it returns ('number', 'color', 'string', 'boolean', 'point'; a callback 'void'); an enum with returns also takes a function (its params, giving one of the values)
     params?:    string[]                        // function, callback: its parameters as TypeScript writes them, e.g. ['n: N'], ['t: number']
     output?:    'length' | 'factor' | 'color'   // nodeScale (scales.ts NodeScale): what it puts out
     value?:     string                          // valueScale (scales.ts ValueScale): the value it reads, a name of SCALE_VALUES
@@ -138,7 +138,7 @@ const options : { [path:string]: OptionInfo } = {
                                   types: {
                                       angle: '**Angle**: a wider part of the parent\'s wedge; the big child\'s part gets narrower.',
                                       link:  '**Link**: the parts stay in proportion (the angles as without compensation) and the child\'s link gets longer instead, which widens its own wedge by the same gain: room further out, the forks unchanged; its first stretch leaves the parent at the narrow angle.' } },
-    'layout@berge.squeeze.at': { kind: 'enum', values: ['all', 'dominant'], doc: 'Where the squeeze compensation applies: the common choices by name, in code also a function of the node (`n => …`: the nodes where it applies as with `all`).\n\n`dominant` helps the small branches beside one big one, and leaves the forks of similar branches as they are.',
+    'layout@berge.squeeze.at': { kind: 'enum', values: ['all', 'dominant'], params: ['n: N'], returns: 'boolean', doc: 'Where the squeeze compensation applies: the common choices by name, in code also a function of the node (`n => …`: the nodes where it applies as with `all`).\n\n`dominant` helps the small branches beside one big one, and leaves the forks of similar branches as they are.',
                                   valueDocs: { all: 'at every node, to each child (the fan as one child); default', dominant: 'only at a node where one child weighs more than all its siblings together: that child against the others as one group; inside the group, and at every other node, in proportion' } },
     'layout@berge.squeeze.exponent': { kind: 'number', min: .2, max: 1, step: .05, doc: 'How much room the small children get: their room as if the children shared their parent\'s wedge by their angle weight to this power.\n\n- `1`: none, in proportion to their size; a big child takes nearly all, its small siblings are thin slivers\n- below `1`: the small siblings get more than their size (`.5`: the square root); the fan of a node (its leaves, and many tiny subtrees) counts together as one child\n\nIn code also a function of the node (`n => …`): the exponent at that node, for its children\'s parts (read once when the layout is prepared). Default `.75`.' },
     'layout@buchheim.cousinSeparation': { kind: 'number', min: 1, max: 4, step: .1, doc: 'The gap between neighboring subtrees with different parents, in siblings\' gaps (siblings have `1`).\n\nLarger: families stand apart more clearly, the tree gets wider. Default `2`, as in `d3.tree`.' },
@@ -158,6 +158,9 @@ const options : { [path:string]: OptionInfo } = {
     'navigation.start@view.λ':       { kind: 'number', min: .005, max: .6, step: .005, doc: 'The zoom of the start view: the link length λ (larger: zoomed in, longer links).\n\nKept within `navigation.zoom` bounds. Default `.3`.' },
     'navigation.start@node.find':    { kind: 'function', returns: 'boolean', nullable: true, doc: 'Which node the start view puts in the middle: the first node for which it returns `true`, e.g. `n => n.data.id === idFromTheLink` (a node named in a shared link).\n\nOff (default) or no such node: the start is the overview.' },
     'navigation.start@node.λ':       { kind: 'number', min: .005, max: .6, step: .005, doc: 'The zoom of the start view on the node: the link length λ (larger: zoomed in).\n\nKept within `navigation.zoom` bounds. Default `.3`.' },
+    'navigation.start@node.P':       { kind: 'point', min: -.95, max: .95, step: .005, doc: 'Where the start view shows the node in the disk (`re` to the right, `im` down; the rim at 1). Default the middle.\n\n`api.view(n).P` is where a node stands now: a page of the same tree that opens another one on a node passes it, so the node stays where it was.' },
+    'navigation.start@node.animate': { kind: 'boolean', doc: 'Whether the tree zooms up from a point and moves to the start view (default), or shows it at once: the first frame is the start view, nothing moves (e.g. another page of the same tree opened on the clicked node).' },
+    'navigation.start@view.animate': { kind: 'boolean', doc: 'Whether the tree zooms up from a point and moves to the start view (default), or shows it at once.' },
     'layout.rootWedge.orientation': { kind: 'angle', min: 0, max: 2 * π, step: π / 180, doc: 'The direction of the root wedge: where the root\'s children go, in radians.\n\nDefault `3π/2` (270°): the tree grows upward from the root. The stem leaves the root in the opposite direction, through the wedge\'s gap.' },
     'layout.rootWedge.angle':   { kind: 'angle', min: π / 18, max: 2 * π, step: π / 180, doc: 'The opening angle of the root wedge: how much of the circle around the root the tree may use.\n\n- default `3π/2` (270°): the gap of 90° opposite is where the stem goes\n- `2π`: the full circle, no gap, no room for the stem\n- small angles: a narrow tree, as on the app\'s main page' },
 
@@ -358,7 +361,7 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         center: { kind: 'function', returns: 'point', doc: 'The center of the circle in disk coordinates: a function of the layer context (default the disk\'s center).' },
     },
     'nodes': {
-        show:        { kind: 'enum', values: ['innerleaves', 'leaves', 'all'], doc: 'Which nodes get a disk: the common choices by name, in code also a function of the node for anything else, e.g. `n => n.depth < 3`.\n\n`innerleaves` (default) keeps the picture calm: inner nodes are visible as the forks of their links, the ends of the drawn tree get a disk.',
+        show:        { kind: 'enum', values: ['innerleaves', 'leaves', 'all'], params: ['n: N'], returns: 'boolean', doc: 'Which nodes get a disk: the common choices by name, in code also a function of the node for anything else, e.g. `n => n.depth < 3`.\n\n`innerleaves` (default) keeps the picture calm: inner nodes are visible as the forks of their links, the ends of the drawn tree get a disk.',
                        valueDocs: { innerleaves: 'the ends of the tree as drawn: the leaves, the root and the nodes whose children the filter hid (their disk says: there is more here, zoom in); default', leaves: 'only the leaves of the data', all: 'every node' } },
         r:           { kind: 'function', returns: 'number', min: .002, max: .06, step: .001, doc: 'The radius of a disk, in disk units. Default: `draw.node.r` (relative to the link width).' },
         transform:   { kind: 'function', returns: 'string', doc: 'The SVG transform of a disk. Default: the node\'s position, scaled by `draw.node.scale` (smaller toward the rim).' },
@@ -368,6 +371,10 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
         highlight:       Object.assign({ doc: 'How the highlighted node is shown in this layer: its disk, its whole path to the root, or not at all.', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)' }, stateDisplay),
         selection:   Object.assign({ doc: 'How the selected nodes are shown in this layer.', when: selecting, note: 'nothing can be selected (interaction.selection.mode none)' }, stateDisplay),
         lazyScale:   { kind: 'number', min: 1, max: 3, step: .1, when: countOn, note: 'the count filter is off: no node has hidden children', doc: 'Nodes with hidden children (class `lazy`, red in the themes) are drawn this much larger (default `1.2`): they say "zoom in here, there is more".' },
+        shape:       { kind: 'enum', values: ['disk', 'square', 'diamond', 'triangle'], nullable: true, params: ['n: N'], returns: 'NodeDrawingValue', doc: 'The outline of a node: a name of `nodeShapes`, in code also a drawing `{ d }` or a function of the node giving one, e.g. `n => n.children ? \'square\' : \'disk\'`. Default `null`: the disk.',
+                       valueDocs: { disk: 'the disk (as `null`)', square: 'a square', diamond: 'a square on its corner', triangle: 'a triangle, point up' } },
+        symbol:      { kind: 'enum', values: ['arrow', 'plus', 'minus', 'cross', 'star'], nullable: true, params: ['n: N'], returns: 'NodeDrawingValue', doc: 'A mark painted into the node\'s shape, in the color of the class `node-symbol`: a name of `nodeSymbols`, in code also a drawing `{ d }` or a function of the node, e.g. `n => n.hasOutChildren ? \'plus\' : null`. `null`: none. Default: a star on the root and on the filter\'s start node.',
+                       valueDocs: { arrow: 'an arrow up to the right: it goes on elsewhere', plus: 'a plus: there is more', minus: 'a minus', cross: 'a cross', star: 'a five-pointed star' } },
     },
     'arcs': {
         role:        { kind: 'enum', values: ['links', 'paths'], internal: true, doc: 'What the layer draws.',
@@ -381,11 +388,6 @@ const layerOptions : { [layerType:string]: { [option:string]: OptionInfo } } = {
     'stem': {
         curvature: Object.assign({ doc: 'The curvature of the stem.\n\n- `1`: the geodesic into the gap of the root wedge\n- `0`: a straight line\n- other values: the projection\'s arc for that curvature to the same end (`-1` a sphere\'s great circle, bent to the other side)\n\nDefault: `draw.link.curvature`. The app\'s disk view uses `-1`.' }, curvature),
         strokeWidth: { kind: 'function', returns: 'number', min: .001, max: .05, step: .0005, doc: 'The width of the stem, in disk units. Default: `draw.link.strokeWidth` of the root (the thickest link).' },
-    },
-    'symbols': {
-        transform: { kind: 'function', returns: 'string', doc: 'The SVG transform of a symbol (default: at the node, scaled like its disk).' },
-        highlight:     Object.assign({ doc: 'How the highlighted node is shown in this layer.', when: highlighting, note: 'nothing is highlighted (interaction.highlight.node none)' }, stateDisplay),
-        selection: Object.assign({ doc: 'How the selected nodes are shown in this layer.', when: selecting, note: 'nothing can be selected (interaction.selection.mode none)' }, stateDisplay),
     },
     'images': {
         width:     { kind: 'number', min: .01, max: .3, step: .005, doc: 'The width of an image, in disk units (scaled toward the rim like the nodes).' },
@@ -514,11 +516,10 @@ const layerDocs = {
     'background':    'The background of the projection: the disk, the half-plane, the rectangle, the band. Drawn once, not per frame.',
     'cells':         'The **voronoi cells** of the visible nodes: every point of the picture belongs to its nearest node.\n\nAt rest they are always computed (hover and click find the node under the pointer with them), while the view moves only when this layer is drawn then (neither `hidden` nor `hideOnDrag`). With `hover` on, the highlighted node\'s cell lights up (preset `highlight.cell`).',
     'focus':         'An indicator circle in the disk: a radius of the filter or the pointer, the zoom λ. Off by default; useful for understanding the filter and the zoom bounds.',
-    'nodes':         'The disks of the nodes: by default the leaves, the root and nodes with hidden children (red, a little larger: zoom in there).',
+    'nodes':         'The disks of the nodes: by default the leaves, the root and nodes with hidden children (red, a little larger: zoom in there). Another outline per node with `shape`, a mark in it with `symbol` (by default a star on the root).',
     'arcs':          'The links of the tree, as curves of the projection (`draw.link.curvature`), thinner toward the rim and for small subtrees (`draw.link.strokeWidth`).',
     'paths':         'The hover and selection paths, drawn over the links: thicker, in the path\'s color, from the node up to the root.',
     'stem':          'The root\'s stem: from the root into the gap of the root wedge, toward the edge (`draw.stem.range`). It shows where the root of the tree is when the root itself is far away.',
-    'symbols':       'A star for the root and for the start node of the filter\'s path.',
     'images':        'Images of the nodes with `precalc.imageHref`, centered on the node.',
     'labels-fixed':  'The labels the label choice gives (`filter.labels`), at their node, without placing them against each other: the fastest type of the label layer, overlaps possible.',
     'emojis':        'The icons (`precalc.icon`: an emoji, or an image `{ href }`) centered on their node, as cached bitmaps, **twice the label size** in screen pixels. The most expensive layer to render.',

@@ -325,6 +325,21 @@ the data gave, whatever `layout.childOrder` does; `[]` the root), `ht.api.nodeAt
 node (`null` when there is none), `ht.api.find(n => …)` the first node a test accepts (it walks
 the whole tree).
 
+`ht.api.view(n)` is the same view as a drawn node `n`'s path and the disk position it is
+shown at. Another page of the same tree (other data, the same nodes) can open on that node
+where it stood, without an animation:
+
+```js
+const { P, λ } = ht.api.view(n)            // on the first page, e.g. in onClick
+// on the other page, the node found by an id both trees share:
+navigation: { start: { type: 'node', find: m => m.data.id === id, P, λ, animate: false } }
+```
+
+The other page lays its tree out by its own data: around the node it may look different.
+
+With `animate: false` (`view`, `node`) the first frame shows the start view; without it the
+tree zooms up from a point and moves there.
+
 A node far out of view is reached as `interaction.animation.far` says: `'stages'` (default,
 along the tree path, one node in view after the other to the middle) or `'geodesic'` (the
 middle of the view on the straight way toward it). Both are exact at any depth.
@@ -396,8 +411,8 @@ animating, for the frame rate).
 | `link-arcs` | ✓ | the links |
 | `path-arcs` | ✓ | the hover and selection paths |
 | `stem-arc` | ✓ | the root's stem to the rim |
-| `nodes` | ✓ | a disk per node (`show`: which nodes) |
-| `symbols`, `images` | ✓ | a symbol or `n.precalc.imageHref`, for the nodes that have one |
+| `nodes` | ✓ | a disk per node (`show`: which nodes), or another shape, with a symbol in it ([below](#node-drawings)); by default a star on the root |
+| `images` | ✓ | `n.precalc.imageHref`, for the nodes that have one |
 | `emojis` | ✓ | `n.precalc.icon` (an emoji, or an image `{ href }` at an emoji's size), centered on the node, each drawn once as a bitmap; `fontFallback`: in the page's emoji font (class `caption-icon`) `'always'`, or only when the system's cannot draw one of the tree's emojis (`'missing'`) |
 | `emoji-backgrounds` | | a background behind each emoji |
 | `labels` | ✓ | a label for each node that gets one (`filter.labels`); its option `type`: `labels-fixed` beside the node (default), `labels-force` kept apart by a force layout, `labels-placed` placed without overlap |
@@ -422,6 +437,53 @@ filter: { labels: { quotas: { highlighted: { max: 1 }, path: { max: 3 }, areas: 
 
 `layers.stack` replaces the stack itself: a list of `{ type, name, options }`;
 `hyt.defaultLayers()` is the default one.
+
+### <a name="node-drawings"></a> Node shapes and symbols
+
+The layer `nodes` draws every node as a disk unless `shape` gives another outline, and
+paints `symbol` into it. Both take a name, a drawing `{ d }`, `null`, or a function of
+the node that gives one of them. Fill, border, size, highlight and selection stay those
+of the node; a symbol has the color of the class `node-symbol` (the theme's fill) and
+is left out where the node is too small to read it.
+
+| Option | Names | Default |
+|---|---|---|
+| `shape` | `disk`, `square`, `diamond`, `triangle` | `null` (the disk) |
+| `symbol` | `arrow`, `plus`, `minus`, `cross`, `star` | a `star` on the root and on the filter's start node |
+
+```js
+layers: { options: {
+    nodes: {
+        show:   'all',
+        shape:  n=> n.data.type === 'folder' ? 'square' : 'disk',
+        symbol: n=> n.hasOutChildren ? 'plus' : null,     // null: none, also no star on the root
+    },
+} }
+```
+
+A drawing is an svg path in the square −1 … 1 (y down; the node's radius is 1), filled,
+or with `strokeWidth` drawn as a line of that width (round ends). Added to
+`hyt.nodeShapes` or `hyt.nodeSymbols`, its name works like the built-in ones:
+
+```js
+hyt.nodeSymbols.check = { d: 'M-.45 0L-.1 .35L.5-.35', strokeWidth: .22 }
+hyt.nodeShapes.house = { d: 'M-1 1V-.2L0-1L1-.2V1Z' }
+```
+
+With `view.webgl.nodes: 'all'` (below) the nodes drawn on the GPU stay disks without
+symbols.
+
+The layer's `nodeAt(position, minPx)` is the node whose drawing lies at a position
+(`onClick`'s second argument), within its radius but at least `minPx` screen pixels around
+its middle, for a finger; e.g. a click on a symbol:
+
+```js
+interaction: { click: { onClick: (n, m, layer)=> {
+    const hit = layer.view.layerstack.layers['nodes'].nodeAt(m, 12)
+    if (hit && hit.data.more) openMore(hit)
+    else if (n) ht.api.gotoNode(n)
+} } }
+```
 
 ### The WebGL renderer
 
@@ -483,6 +545,7 @@ scale)` build such functions for single options.
 | projections | `PROJECTION_NAMES`, `createProjection`, the projection classes |
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
 | layers | `layerTypes`, `defaultLayers`, `layerTypeName(spec, options)` (the type a layer is made of: its option `type` over the stack's), `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
+| node drawings ([below](#node-drawings)) | `nodeShapes`, `nodeSymbols` (the tables of the layer `nodes`' options `shape` and `symbol`; add own entries), the types `NodeDrawing`, `NodeDrawingValue`, `NodeDrawingOption` |
 | labels | `chooseLabels(ud)` (the labels of a frame, by `filter.labels.quotas`), `labelScore(ud, n)`, `labelScorer(ud)` (the score function of a frame), `keptInView(cache, n)`, `registerLabelAreas(name, type)` (an own geometry of `quotas.areas`; the type `LabelAreaType`), `defaultLabelStyle()` (the type `LabelStyle`), `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
 | types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `Icon` (a node's icon: an emoji or an image `{ href }`), `HypertreeState`, `Effect`, `Projection`, `LayoutFunction`, `TreeView` (`api.view()`), `ViewTarget` (what `api.goto` takes), `StartView` (`ht.startView()`) |
 

@@ -101,7 +101,6 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "arcs": "ArcLayerArgs",
         "paths": "ArcLayerArgs",
         "stem": "StemLayerArgs",
-        "symbols": "SymbolLayerArgs",
         "images": "ImageLayerArgs",
         "emojis": "EmojiLayerArgs",
         "emoji-backgrounds": "EmojiBackgroundLayerArgs",
@@ -129,7 +128,9 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "data": "LayerData",
             "highlight": "StateDisplay",
             "selection": "StateDisplay",
-            "show": "NodeShow"
+            "show": "NodeShow",
+            "shape": "NodeDrawingOption",
+            "symbol": "NodeDrawingOption"
         },
         "arcs": {
             "plane": "Plane",
@@ -151,12 +152,6 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "plane": "Plane",
             "data": "LayerData",
             "curvature": "ArcCurvature"
-        },
-        "symbols": {
-            "plane": "Plane",
-            "data": "LayerData",
-            "highlight": "StateDisplay",
-            "selection": "StateDisplay"
         },
         "images": {
             "plane": "Plane",

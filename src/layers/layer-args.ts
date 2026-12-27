@@ -25,7 +25,7 @@ export interface LabelLayerBaseArgs extends ILayerArgs
     style?:           LabelStyle
 }
 
-/** A layer that shows the node state n.highlighted / n.selected: nodes, symbols, the arc layers. */
+/** A layer that shows the node state n.highlighted / n.selected: nodes, the arc layers. */
 export interface StateLayerArgs extends ILayerArgs
 {
     highlight?:           StateDisplay   // how hover is shown: 'path' (default), 'node' or false

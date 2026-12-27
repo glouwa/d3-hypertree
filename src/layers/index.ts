@@ -13,7 +13,6 @@ import { FocusLayer }           from './focus-layer'
 import { NodeLayer }            from './node-layer'
 import { ArcLayer }             from './link-layer'
 import { StemLayer }            from './stem-layer'
-import { SymbolLayer }          from './symbol-layer'
 import { ImageLayer }           from './image-layer'
 import { LabelLayer }           from './label-layer'
 import { EmojiLayer }           from './emoji-layer'
@@ -32,7 +31,6 @@ export const layerTypes : { [type:string]: LayerType } = {
     'arcs':           ArcLayer.links,
     'paths':          ArcLayer.paths,
     'stem':           StemLayer.type,
-    'symbols':        SymbolLayer.type,
     'images':         ImageLayer.type,
     'emojis':         EmojiLayer.type,
     'emoji-backgrounds': EmojiBackgroundLayer.type,
@@ -67,13 +65,12 @@ export const defaultLayers = () : LayerSpec[] => [
                                                          r:      (ctx:LayerContext)=> ctx.hypertree.state.transformation.state.λ,
                                                          center: (ctx:LayerContext)=> ctx.unitdisk.pinchcenter || { re: 0, im: 0 } } },
     { type: 'focus',      name: '(0,0)',      options: { hidden: false, hideOnDrag: false, className: 'zerozero-circle', r: ()=> .004 } },
-    { type: 'nodes',      name: 'center-node', options: { hidden: true, hideOnDrag: true, className: 'center-node', r: ()=> .1,
+    { type: 'nodes',      name: 'center-node', options: { hidden: true, hideOnDrag: true, className: 'center-node', r: ()=> .1, symbol: null,
                                                           data: (layer)=> layer.view.cache.centerNode ? [layer.view.cache.centerNode] : [] } },
     { type: 'paths',      name: 'path-arcs' },
     { type: 'arcs',       name: 'link-arcs' },
     { type: 'stem',       name: 'stem-arc' },
     { type: 'nodes',      name: 'nodes' },
-    { type: 'symbols',    name: 'symbols' },
     // a disk on the highlighted node that moves along the tree (off by default)
     { type: 'highlight-marker', name: 'highlight-marker' },
     { type: 'images',     name: 'images' },

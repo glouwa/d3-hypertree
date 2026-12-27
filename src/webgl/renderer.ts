@@ -15,6 +15,7 @@
 import { StyleResolver, RGBA, Paint } from './styles'
 import { CURVE_VS, CURVE_SEGMENTS, CURVE_VERTICES, GPU_DISK_VS } from './gpu-tree'
 import { Curve, curveLength } from './path-points'
+import { DrawingAtlas, CELL, EXTENT, PER_ROW } from './drawing-atlas'
 
 export type { RGBA, Paint }
 
@@ -115,6 +116,45 @@ void main() {
     if (o.a <= 0.0) discard;
 }`
 
+// a node with a drawing (layers/node-drawings.ts): its shape, from the drawings' distance
+// texture (drawing-atlas.ts; a_draw.x < 0: the disk), filled and stroked as the disk, and a
+// symbol painted into it (a_draw.y < 0: none) in its own color, faded out below a few pixels
+const MARK_VS = VS_HEAD + `
+in vec2 a_corner;
+in vec2 a_c; in float a_r; in vec4 a_fill; in vec4 a_stroke; in float a_sw; in vec2 a_draw; in vec4 a_sym;
+out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw; out vec2 v_draw; out vec4 v_sym;
+void main() {
+    float e = a_r * ${EXTENT.toFixed(2)} + a_sw * 0.5 + 1.5 / u_px;
+    vec2 p = a_c + a_corner * e;
+    v_p = p; v_c = a_c; v_r = a_r; v_fill = a_fill; v_stroke = a_stroke; v_sw = a_sw; v_draw = a_draw; v_sym = a_sym;
+    gl_Position = vec4((u_m * vec3(p, 1.0)).xy, 0.0, 1.0);
+}`
+const MARK_FS = FS_HEAD + `
+in vec2 v_p; in vec2 v_c; in float v_r; in vec4 v_fill; in vec4 v_stroke; in float v_sw; in vec2 v_draw; in vec4 v_sym;
+uniform sampler2D u_tex;
+uniform vec2 u_cells;      // cells per row, rows
+// the signed distance of the drawing in cell i at q (its units)
+float sdf(float i, vec2 q) {
+    vec2 cell = vec2(mod(i, u_cells.x), floor(i / u_cells.x));
+    vec2 t = clamp(q / ${EXTENT.toFixed(2)} * 0.5 + 0.5, 0.5 / ${CELL}.0, 1.0 - 0.5 / ${CELL}.0);
+    return texture(u_tex, (cell + t) / u_cells).r;
+}
+void main() {
+    if (outside(v_p)) discard;
+    vec2 q = (v_p - v_c) / v_r;
+    float r = v_r * u_px, sw = v_sw * u_px;
+    float d = (v_draw.x < 0.0 ? length(q) - 1.0 : sdf(v_draw.x, q)) * r;
+    float fa = clamp(0.5 - d, 0.0, 1.0) * v_fill.a;
+    float sa = sw > 0.0 ? clamp(max(sw * 0.5, 0.5) - abs(d) + 0.5, 0.0, 1.0) * min(1.0, sw) * v_stroke.a : 0.0;
+    vec4 f = vec4(v_fill.rgb * fa, fa), s = vec4(v_stroke.rgb * sa, sa);
+    if (v_draw.y >= 0.0) {
+        float ya = clamp(0.5 - sdf(v_draw.y, q) * r, 0.0, 1.0) * clamp((r - 2.0) * 0.5, 0.0, 1.0) * v_sym.a;
+        f = vec4(v_sym.rgb * ya, ya) + f * (1.0 - ya);
+    }
+    o = s + f * (1.0 - sa);
+    if (o.a <= 0.0) discard;
+}`
+
 // convex polygons (triangle fans, flattened): per-vertex color, no antialiasing
 const POLY_VS = VS_HEAD + `
 in vec2 a_p; in vec4 a_color;
@@ -162,6 +202,8 @@ export type Program = { p:WebGLProgram, u:{ [name:string]: WebGLUniformLocation 
 
 /** Floats per curve instance (GLBatch.curves, the GPU tree's links). */
 export const CURVE_STRIDE = 13
+/** Floats per node with a drawing (GLBatch.marks). */
+const MARK_STRIDE = 18
 
 /**
  * A growing Float32Array: the batch's data, written in place and uploaded as a view, the
@@ -197,15 +239,18 @@ export class GLBatch
     segs = new FloatList()          // x0, y0, x1, y1, hw, r, g, b, a
     curves = new FloatList()        // ax, ay, bx, by, cx, cy, sweep, segments, hw, r, g, b, a (CURVE_STRIDE)
     disks = new FloatList()         // x, y, r, fill rgba, stroke rgba, sw
+    marks = new FloatList()         // x, y, r, fill rgba, stroke rgba, sw, shape cell, symbol cell, symbol rgba (MARK_STRIDE)
     grads:{ x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[] }[] = []
     sprites = new Map<string, FloatList>()   // href -> x, y, w, h per sprite (the lists kept, emptied per frame)
+    /** The nodes' drawings (shapes and symbols) as distance fields, kept between frames. */
+    readonly atlas = new DrawingAtlas()
     /** view units per css pixel (for widths given in pixels) */
     unitPerPx = 1
 
-    clear() { this.polys.clear(); this.segs.clear(); this.curves.clear(); this.disks.clear(); this.grads.length = 0; for (const l of this.sprites.values()) l.clear() }
+    clear() { this.polys.clear(); this.segs.clear(); this.curves.clear(); this.disks.clear(); this.marks.clear(); this.grads.length = 0; for (const l of this.sprites.values()) l.clear() }
     /** Nothing to draw (a group with an opacity then needs no texture: layerstack.ts). */
     get empty() : boolean {
-        if (this.polys.length || this.segs.length || this.curves.length || this.disks.length || this.grads.length) return false
+        if (this.polys.length || this.segs.length || this.curves.length || this.disks.length || this.marks.length || this.grads.length) return false
         for (const l of this.sprites.values()) if (l.length) return false
         return true
     }
@@ -320,6 +365,22 @@ export class GLBatch
         else { d[i+7] = 0; d[i+8] = 0; d[i+9] = 0; d[i+10] = 0; d[i+11] = 0 }
         L.length = i + 12
     }
+    /**
+     * A node with a drawing: as disk, with the shape's and the symbol's cell of the atlas
+     * (-1: the disk, no symbol) and the symbol's color.
+     */
+    mark(x:number, y:number, r:number, fill:RGBA, stroke:RGBA, sw:number, px:boolean, shape:number, symbol:number, sym:RGBA) {
+        if (!(r > 0) || (!fill && !stroke && !sym)) return
+        const L = this.marks, i = L.reserve(MARK_STRIDE)
+        const d = L.data
+        d[i] = x; d[i+1] = y; d[i+2] = r
+        if (fill) { d[i+3] = fill[0]; d[i+4] = fill[1]; d[i+5] = fill[2]; d[i+6] = fill[3] } else { d[i+3] = 0; d[i+4] = 0; d[i+5] = 0; d[i+6] = 0 }
+        if (stroke) { d[i+7] = stroke[0]; d[i+8] = stroke[1]; d[i+9] = stroke[2]; d[i+10] = stroke[3]; d[i+11] = px ? sw * this.unitPerPx : sw }
+        else { d[i+7] = 0; d[i+8] = 0; d[i+9] = 0; d[i+10] = 0; d[i+11] = 0 }
+        d[i+12] = shape; d[i+13] = sym ? symbol : -1
+        if (sym) { d[i+14] = sym[0]; d[i+15] = sym[1]; d[i+16] = sym[2]; d[i+17] = sym[3] } else { d[i+14] = 0; d[i+15] = 0; d[i+16] = 0; d[i+17] = 0 }
+        L.length = i + MARK_STRIDE
+    }
     /** A circle's line in dashes, dash and gap each about this long (px; whole pairs around the circle), of this width (px: in css pixels). */
     dashedCircle(x:number, y:number, r:number, dash:number, width:number, px:boolean, c:RGBA) {
         if (!c || !(r > 0) || !(dash > 0)) return
@@ -413,6 +474,7 @@ export class WebGLRenderer
         if (typeof ResizeObserver !== 'undefined') { this.resize = new ResizeObserver(()=> { this.sized = false; this.onNeedsFrame() }); this.resize.observe(canvas) }
         this.progs.seg = this.program(SEGMENT_VS, SEGMENT_FS)
         this.progs.disk = this.program(DISK_VS, DISK_FS)
+        this.progs.mark = this.program(MARK_VS, MARK_FS)
         this.progs.poly = this.program(POLY_VS, POLY_FS)
         this.progs.grad = this.program(GRAD_VS, GRAD_FS)
         this.progs.sprite = this.program(SPRITE_VS, SPRITE_FS)
@@ -571,6 +633,13 @@ export class WebGLRenderer
                                        ()=> { this.identityMap(this.progs.curve); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CURVE_VERTICES, b.curves.length / CURVE_STRIDE) })
         if (b.disks.length) this.draw('disk', b.disks, 12, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_c', 2, 48, 0, 1); this.attr(p, 'a_r', 1, 48, 8, 1); this.attr(p, 'a_fill', 4, 48, 12, 1); this.attr(p, 'a_stroke', 4, 48, 28, 1); this.attr(p, 'a_sw', 1, 48, 44, 1) },
                                       ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.disks.length / 12))
+        if (b.marks.length) {
+            const s = MARK_STRIDE * 4
+            gl.activeTexture(gl.TEXTURE0)
+            gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture())
+            this.draw('mark', b.marks, MARK_STRIDE, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_c', 2, s, 0, 1); this.attr(p, 'a_r', 1, s, 8, 1); this.attr(p, 'a_fill', 4, s, 12, 1); this.attr(p, 'a_stroke', 4, s, 28, 1); this.attr(p, 'a_sw', 1, s, 44, 1); this.attr(p, 'a_draw', 2, s, 48, 1); this.attr(p, 'a_sym', 4, s, 56, 1) },
+                      ()=> { gl.uniform2f(this.progs.mark.u.u_cells, PER_ROW, Math.max(1, b.atlas.rows)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.marks.length / MARK_STRIDE) })
+        }
         for (const g of b.grads) {
             const p = this.use('grad', clip)
             gl.uniform3f(p.u.u_disk, g.x, g.y, g.r)
@@ -696,6 +765,24 @@ export class WebGLRenderer
         if (!todo.length) { if (onProgress) onProgress(1); return Promise.resolve() }
         let done = 0
         return Promise.all(todo.map(h=> this.load(h).then(()=> { done++; if (onProgress) onProgress(done / todo.length) }))).then(()=> {})
+    }
+
+    // the drawings' distance texture (GLBatch.atlas), uploaded again when a drawing was added
+    private atlasTex:WebGLTexture | null = null
+    private atlasVersion = -1
+    private atlasTexture() : WebGLTexture {
+        const gl = this.gl, a = this.batch.atlas
+        if (!this.atlasTex) this.atlasTex = gl.createTexture()!
+        gl.bindTexture(gl.TEXTURE_2D, this.atlasTex)
+        if (a.version !== this.atlasVersion) {
+            this.atlasVersion = a.version
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, PER_ROW * CELL, Math.max(1, a.rows) * CELL, 0, gl.RED, gl.FLOAT,
+                          a.rows ? a.data : new Float32Array(PER_ROW * CELL * CELL).fill(EXTENT))
+            for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+                gl.texParameteri(gl.TEXTURE_2D, p, v)
+        }
+        return this.atlasTex
     }
 
     // an image's texture, loaded once; until it is there nothing is drawn for it

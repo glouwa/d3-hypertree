@@ -1,4 +1,5 @@
 import { N, F_EXIT }       from '../data/n'
+import type { C }          from '../geometry/hyperbolic-math'
 import { ILayer, LayerContext, LayerType, layerData }             from '../view/layer'
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
@@ -6,6 +7,15 @@ import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
 import { showsState }               from './state-display'
 import { GLContext, widthOf, translateScale } from '../webgl/draw'
 import type { GPUNodeStyle } from '../webgl/gpu-tree'
+import { select as d3select } from 'd3'
+import { NodeDrawing, NodeDrawingOption, nodeShapes, nodeSymbols, drawingOf, scaledPath } from './node-drawings'
+
+// the class of a symbol's path (its fill the symbol's color, the theme's), on the root with
+// on-root (the themes: the root's color, the root's disk is light)
+const SYMBOL_CLASS = 'node-symbol', ROOT_SYMBOL_CLASS = 'node-symbol on-root'
+const symbolClass = (d:N)=> d.parent ? SYMBOL_CLASS : ROOT_SYMBOL_CLASS
+// a group of the layer's drawings (svg), attached by updateMarks while it has some
+const markGroup = (c:string)=> { const e = <SVGGElement>document.createElementNS('http://www.w3.org/2000/svg', 'g'); e.setAttribute('class', c); return e }
 
 export interface NodeLayerArgs extends StateLayerArgs
 {
@@ -23,6 +33,13 @@ export interface NodeLayerArgs extends StateLayerArgs
     // lazy, red in the themes) are drawn this much larger (the only factor for them: until
     // 2026-11-29 1.5 here and × .8 in draw.node.scale's default)
     lazyScale?:  number,
+    // the outline of a node: 'disk' or null (default), 'square', 'diamond', 'triangle', a
+    // name of nodeShapes, a drawing { d }, or a function of the node giving one of them
+    shape?:      NodeDrawingOption,
+    // a mark painted into the shape (class node-symbol, its fill the color): null (none),
+    // 'arrow', 'plus', 'minus', 'cross', 'star', a name of nodeSymbols, a drawing { d }, or a
+    // function of the node. Default: a star on the root and on the filter's start node.
+    symbol?:     NodeDrawingOption,
 }
 
 /**
@@ -69,6 +86,9 @@ export class NodeLayer implements ILayer
             highlight:       'path',
             selection:   'path',
             lazyScale:   1.2,
+            shape:       null,
+            // (the root and the filter's start node: cache.spezialNodes, at most two)
+            symbol:      (n:N)=> ctx.cache.spezialNodes.includes(n) ? 'star' : null,
         }),
         create: (ctx, name, args)=> new NodeLayer(ctx, name, args),
     }
@@ -80,9 +100,9 @@ export class NodeLayer implements ILayer
     needs = <const>['data', 'transform', 'style']
     update = {
         parent:         ()=> this.attach(),
-        data:           ()=> this.d3updatePattern.update.data(),
-        transformation: ()=> this.d3updatePattern.update.transformation(),
-        style:          ()=> this.d3updatePattern.update.style()
+        data:           ()=> { this.d3updatePattern.update.data(); this.updateMarks() },
+        transformation: ()=> { this.d3updatePattern.update.transformation(); this.updateMarks() },
+        style:          ()=> { this.d3updatePattern.update.style(); this.updateMarks() },
     }
 
     constructor(view:LayerContext, name:string, args:NodeLayerArgs) {
@@ -176,8 +196,16 @@ export class NodeLayer implements ILayer
             const lc = d.pathes && d.pathes.labelcolor
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(d), lc || this.args.stroke(d), lc || this.args.strokeWidth(d))
             const sw = widthOf(paint.width, 1)
+            const shape = this.shapeOf(d), symbol = this.symbolOf(d)
+            if (shape || symbol) {
+                const t = this.defaultTransform() ? null : this.place(d)
+                const s = t ? t.s : this.view.model.draw.node.scale(d)
+                const sym = symbol ? gl.styles.paint(g, 'path', symbolClass(d)).fill : null
+                b.mark(t ? t.tx : d.cache.re, t ? t.ty : d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px,
+                       shape ? b.atlas.cell(shape) : -1, symbol ? b.atlas.cell(symbol) : -1, sym)
+            }
             // (the default transform: the numbers directly, no object per node and frame)
-            if (this.defaultTransform()) {
+            else if (this.defaultTransform()) {
                 const s = this.view.model.draw.node.scale(d)
                 b.disk(d.cache.re, d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px)
             }
@@ -205,6 +233,79 @@ export class NodeLayer implements ILayer
             return { r0: r, fill: paint.fill, stroke: paint.stroke, sw0: paint.px ? sw * gl.batch.unitPerPx : sw * s }
         }
         f.tree.drawNodes(f.root, style, gl.reason !== 'transform', f.P, f.θ, f.proj)
+    }
+
+    /**
+     * The node whose drawing lies at a view position (v: as interaction.click.onClick's
+     * position), for the pointer: within its radius, at least minPx css pixels around its
+     * middle (a finger); of several the nearest middle. Only the drawn nodes of this frame.
+     */
+    public nodeAt(v:C, minPx = 0) : N | undefined {
+        const plane = this.view.parent && this.view.parent.node && <SVGGraphicsElement>this.view.parent.node()
+        const m = plane && plane.getScreenCTM && plane.getScreenCTM()
+        const unitPerPx = m ? 1 / (Math.hypot(m.a, m.b) || 1) : 0
+        let best:N | undefined, nearest = Infinity
+        if (this.args.hidden) return undefined
+        // (the layer's nodes of the frame: also with WebGL, where the svg join is not updated)
+        for (const d of this.data()) {
+            const t = this.defaultTransform() ? null : this.place(d)
+            const x = t ? t.tx : d.cache.re, y = t ? t.ty : d.cache.im
+            const r = Math.max(this.radius(d) * (t ? t.s : this.view.model.draw.node.scale(d)), minPx * unitPerPx)
+            const q = Math.hypot(x - v.re, y - v.im)
+            if (q <= r && q < nearest) { nearest = q; best = d }
+        }
+        return best
+    }
+
+    // a node's shape and symbol (null: the disk, none)
+    private shapeOf(d:N) : NodeDrawing | null { return this.args.shape === null ? null : drawingOf(this.args.shape, nodeShapes, d, 'shape') }
+    private symbolOf(d:N) : NodeDrawing | null { return this.args.symbol === null ? null : drawingOf(this.args.symbol, nodeSymbols, d, 'symbol') }
+
+    // svg: the nodes with a shape as paths in a group of their own (their circle hidden), the
+    // symbols in one above it; both groups after the circles (a highlighted circle moved to
+    // the end of the layer's group goes below them again), each only while it has a path
+    private shapesGroup = markGroup('node-shapes')
+    private symbolsGroup = markGroup('node-symbols')
+    private updateMarks() {
+        const group = this.d3updatePattern.group, nodes:N[] = this.d3updatePattern.data || []
+        const withShape:[N, NodeDrawing][] = [], withSymbol:[N, NodeDrawing][] = []
+        if (this.args.shape !== null || this.args.symbol !== null)
+            for (const d of nodes) {
+                const sh = this.shapeOf(d), sy = this.symbolOf(d)
+                if (sh) withShape.push([d, sh])
+                if (sy) withSymbol.push([d, sy])
+            }
+        const shapes = this.shapesGroup, symbols = this.symbolsGroup
+        for (const [g, items] of <[SVGGElement, any[]][]>[[shapes, withShape], [symbols, withSymbol]])
+            if (!items.length && g.parentNode) g.remove()
+        // (in this order at the end: the shapes, then the symbols)
+        if (withShape.length && (shapes.parentNode !== group || (shapes.nextSibling !== null && shapes.nextSibling !== symbols))) group.appendChild(shapes)
+        if (withSymbol.length && (symbols.parentNode !== group || symbols.nextSibling !== null)) group.appendChild(symbols)
+        const $this = this
+        const join = (parent:SVGGElement, items:[N, NodeDrawing][], each:(e:Element, d:N, dr:NodeDrawing, r:number)=> void)=>
+            items.length && (<any>d3select(parent)).selectAll('path').data(items, (it:[N, NodeDrawing])=> it[0].mergeId)
+                .join('path')
+                .each(function(this:Element, it:[N, NodeDrawing]) {
+                    const [d, dr] = it, r = $this.radius(d)
+                    setAttr(this, 'transform', $this.args.transform(d))
+                    setAttr(this, 'd', scaledPath(dr, r))
+                    each(this, d, dr, r)
+                })
+        join(shapes, withShape, (e, d)=> {
+            setAttr(e, 'class', this.classesOf(d, true))
+            const lc = d.pathes && d.pathes.labelcolor
+            setStyle(e, 'fill', lc || this.args.fill(d))
+            setStyle(e, 'stroke', lc || this.args.stroke(d))
+            setStyle(e, 'stroke-width', lc || this.args.strokeWidth(d))
+        })
+        // (a drawing of lines: no fill, its width scaled with the node, the class's stroke color)
+        join(symbols, withSymbol, (e, d, dr, r)=> {
+            setAttr(e, 'class', symbolClass(d))
+            setStyle(e, 'fill', dr.strokeWidth ? 'none' : null)
+            setStyle(e, 'stroke-width', dr.strokeWidth ? `${dr.strokeWidth * r}px` : null)     // (a css length needs its unit; px: the svg's units)
+            setStyle(e, 'stroke-linecap', dr.strokeWidth ? 'round' : null)
+            setStyle(e, 'stroke-linejoin', dr.strokeWidth ? 'round' : null)
+        })
     }
 
     private radius(d:N) {
@@ -237,6 +338,8 @@ export class NodeLayer implements ILayer
                                     // the radius may follow the hover (draw.node.r with
                                     // n.highlighted), and the highlighted node lies above the others
                                     setAttr(this, 'r', $this.radius(d))
+                                    // (a node with a shape: drawn as its path, updateMarks)
+                                    setStyle(this, 'display', $this.args.shape !== null && $this.shapeOf(d) ? 'none' : null)
                                     if (d.highlighted && this.parentNode && this.parentNode.lastChild !== this) this.parentNode.appendChild(this)
                                 }),
 

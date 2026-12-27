@@ -53,6 +53,24 @@ test('source text becomes a function only through the caller\'s compile', async 
     expect(r.plain).toBe('function')
 })
 
+test('an enum that also takes a function (the catalog\'s returns) and a typed option\'s member: a name stays, source text is compiled', async ({ page }) => {
+    await page.goto('harness.html?gen=data')
+    await page.waitForFunction(() => window.harness && window.hytMeta)
+    const r = await page.evaluate(() => {
+        const compile = src => new Function(`return (${src})`)()
+        const o = hytMeta.resolveNamed({
+            layout: { squeeze: { at: 'n => n.depth > 1' } },
+            layers: { options: { nodes: { symbol: "n => n.depth === 2 ? 'plus' : null", shape: 'square', show: 'all' } } },
+            view: { renderer: 'svg' }, navigation: { start: { type: 'node', find: 'n => n.depth === 3' } },
+        }, undefined, compile)
+        const nodes = o.layers.options.nodes
+        return { symbol: typeof nodes.symbol, plus: nodes.symbol({ depth: 2 }), shape: nodes.shape, show: nodes.show,
+                 at: typeof o.layout.squeeze.at, deep: o.layout.squeeze.at({ depth: 2 }), renderer: o.view.renderer, find: o.navigation.start.find({ depth: 3 }),
+                 info: ['nodes.symbol', 'nodes.shape', 'nodes.show'].map(p => !!hytMeta.layerOptionInfo('nodes', p.split('.')[1]).returns) }
+    })
+    expect(r).toEqual({ symbol: 'function', plus: 'plus', shape: 'square', show: 'all', at: 'function', deep: true, renderer: 'svg', find: true, info: [true, true, true] })
+})
+
 test('registered presets: named by stack entries, listed by their group, with their docs', async ({ page }) => {
     await page.goto('harness.html?gen=data')
     await page.waitForFunction(() => window.harness && window.hytMeta)

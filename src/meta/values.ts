@@ -7,7 +7,7 @@
 // 2026-12-01 its own scales { "@scale": { value, scale, interpolator, opacity | range } }.)
 import * as hyt from 'd3-hypertree'
 import * as chromatic from 'd3-scale-chromatic'
-import { optionInfo, layerOptionInfo } from './catalog'
+import { options as catalogOptions, optionInfo, layerOptionInfo } from './catalog'
 import { takesFunction } from './scales'
 
 // ---------------------------------------------------------------------------------
@@ -95,6 +95,24 @@ const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) &&
  */
 function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = () => undefined, compile?:Compile) {
     const typeOf = name => layerTypeOf(name) || defaultTypeOf(name)
+    // the type an overlay gives a typed option (its member type), e.g. layout.type
+    const typeAt = (family:string) => {
+        let o = overlay
+        for (const k of family.split('.')) o = isPlain(o) ? o[k] : undefined
+        return isPlain(o) && typeof o.type === 'string' ? o.type : undefined
+    }
+    // the descriptor of a typed option's member ('layout@berge.squeeze.at' for layout.squeeze.at):
+    // by the type the overlay gives, else the one type that has the member
+    const typedInfo = (p:string) => {
+        const segs = p.split('.')
+        for (let i = segs.length - 1; i >= 1; i--) {
+            const family = segs.slice(0, i).join('.'), rest = segs.slice(i).join('.'), t = typeAt(family)
+            if (t) { if (catalogOptions[`${family}@${t}.${rest}`]) return catalogOptions[`${family}@${t}.${rest}`]; continue }
+            const keys = Object.keys(catalogOptions).filter(k => k.startsWith(family + '@') && k.endsWith('.' + rest) && !k.slice(family.length + 1, -rest.length - 1).includes('.'))
+            if (keys.length === 1) return catalogOptions[keys[0]]
+        }
+        return undefined
+    }
     const walk = (node, path) => {
         if (!isPlain(node)) return node
         const out:any = {}
@@ -102,9 +120,9 @@ function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = 
             const p = path ? `${path}.${k}` : k
             if (p === 'layers.stack' && Array.isArray(v)) { out[k] = v.map(resolveSpec); continue }
             if (path === 'layers.options' && isPlain(v)) { out[k] = resolveLayerOptions(v, typeOf(k), p); continue }
-            const info = optionInfo(p)
+            const info = typedInfo(p) || optionInfo(p)
             out[k] = takesFunction(info) ? resolveValue(p, v, info, compile)
-                : info && info.kind === 'callback' && isSource(v) ? fromSource(v as string, compile)
+                : info && (info.kind === 'callback' || (info.kind === 'enum' && !!info.returns)) && isSource(v) ? fromSource(v as string, compile)
                 : isScaleSpec(v) ? resolveValue(p, v, info, compile)
                 : walk(v, p)
         }
@@ -114,8 +132,10 @@ function resolveNamed(overlay, layerTypeOf:(name:string)=> string | undefined = 
         // (the layer's option type over the type given: the label layer's placement)
         const t = type ? hyt.layerTypeName(<any>{ type }, opts) : type
         // an object with described members (the labels' style): each member by its descriptor
+        // (an enum with returns takes a function too, catalog.ts: its source compiled)
         const resolve = (v, info, p) =>
             takesFunction(info) || isScaleSpec(v) || (!info && typeof v === 'string' && (v.startsWith('@') || isSource(v))) ? resolveValue(p, v, info, compile)
+            : info && info.kind === 'enum' && info.returns && isSource(v) ? fromSource(v, compile)
             : info && info.kind === 'object' && info.members && isPlain(v) ? Object.fromEntries(Object.entries(v).map(([m, x]) => [m, resolve(x, info.members[m], `${p}.${m}`)]))
             : v
         const out:any = {}

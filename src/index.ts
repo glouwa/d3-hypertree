@@ -52,6 +52,8 @@ export { voronoiLayout }             from './filter/voronoi'
 export { chooseLabels, labelScore, labelScorer, keptInView } from './filter/labels'
 export { registerLabelAreas }        from './filter/label-areas'
 export type { LabelAreaType }        from './filter/label-areas'
+export { nodeShapes, nodeSymbols }   from './layers/node-drawings'
+export type { NodeDrawing, NodeDrawingValue, NodeDrawingOption } from './layers/node-drawings'
 export { defaultLabelStyle }         from './layers/label-style'
 export type { LabelStyle }           from './layers/label-style'
 export { bboxCenter, bboxOval, labelOffset, labelFont, sizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
@@ -60,7 +62,6 @@ import * as cell from './layers/cell-layer'
 import * as arc  from './layers/link-layer'
 import * as node from './layers/node-layer'
 import * as img  from './layers/image-layer'
-import * as sym  from './layers/symbol-layer'
 import * as text from './layers/label-layer'
 import * as emo  from './layers/emoji-layer'
 import * as textf from './layers/label-force-layer'
@@ -80,8 +81,6 @@ export namespace layers
     export type NodeLayerArgs        = node.NodeLayerArgs
     export const ImageLayer = img.ImageLayer
     export type ImageLayerArgs       = img.ImageLayerArgs
-    export const SymbolLayer = sym.SymbolLayer
-    export type SymbolLayerArgs      = sym.SymbolLayerArgs
     export const LabelLayer = text.LabelLayer
     export type LabelLayerArgs       = text.LabelLayerArgs
     export const EmojiLayer = emo.EmojiLayer

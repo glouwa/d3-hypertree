@@ -10,7 +10,7 @@ const ALWAYS = ['interaction']
 test.describe('each layer on its own', () => {
     // layer names as configured by the default layer set
     const layers = ['background', 'cells', 'culling-r', 'mouse-r', 'λ', '(0,0)',
-        'center-node', 'path-arcs', 'link-arcs', 'stem-arc', 'nodes', 'symbols', 'highlight-marker', 'images', 'emoji-backgrounds', 'emojis',
+        'center-node', 'path-arcs', 'link-arcs', 'stem-arc', 'nodes', 'highlight-marker', 'images', 'emoji-backgrounds', 'emojis',
         'labels', 'traces']
     const safe = name => name.replace(/[^a-z0-9-]/gi, c => ({ '(': '', ')': '', ',': '-', 'λ': 'lambda', '𝐖': 'W' })[c] ?? '_')
 

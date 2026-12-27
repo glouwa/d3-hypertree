@@ -391,8 +391,8 @@ new hyt.Hypertree(
             start:                                         // where the tree starts (default { type: 'fit' })
                   { type: 'fit', size: number, position: C | null }   // as loaded: fits into size (default .97), the root at position
                 | { type: 'overview' }                     // zooms up to api.overview(); api.gotoStart() goes back
-                | { type: 'view', P: C, λ: number, path: number[] }   // zooms up to that view: the node at path (default [] the root) at P (ht.api.view())
-                | { type: 'node', find: (n)=> boolean, λ: number }   // zooms up to the first node find accepts, in the middle (none: the overview)
+                | { type: 'view', P: C, λ: number, path: number[], animate: boolean }   // zooms up to that view: the node at path (default [] the root) at P (ht.api.view()); animate false: shown at once
+                | { type: 'node', find: (n)=> boolean, λ: number, P: C, animate: boolean }   // zooms up to the first node find accepts, at P (default the middle; ht.api.view(n).P), none: the overview; animate false: shown at once
             zoom: {                                        // where λ may be: the start zoom, the wheel, pinch and gotoλ stay inside
                 min:            number                     // how far out (default 1/40)
                 max:            number                     // how far in: the longest link in the middle (default .65)
@@ -513,6 +513,8 @@ new hyt.Hypertree(
                     fill:              (n:N)=> color
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
+                    shape:             'disk' | 'square' | 'diamond' | 'triangle' | { d } | null | (n:N)=> …   // the outline (default null: the disk; own ones in hyt.nodeShapes)
+                    symbol:            'arrow' | 'plus' | 'minus' | 'cross' | 'star' | { d } | null | (n:N)=> …   // a mark in it, class node-symbol (default: a star on the root; own ones in hyt.nodeSymbols)
                 },
                 labels: {                                        // the one label layer; which nodes: filter.labels
                     type:              'labels-fixed' | 'labels-force' | 'labels-placed'   // how the labels are placed: beside their node (default), kept apart by a force layout, placed without overlap
@@ -536,7 +538,7 @@ new hyt.Hypertree(
                 /*
                 'cells',
                 'culling-r', 'mouse-r', 'λ', 'zerozero-circle',
-                'center-node', 'path-arcs', 'stem-arc', 'nodes', 'symbols', 'images', 'emojis',
+                'center-node', 'path-arcs', 'stem-arc', 'nodes', 'images', 'emojis',
                 'labels',
                 'traces',
                 */
