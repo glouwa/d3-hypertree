@@ -229,3 +229,28 @@ test('childOrder "alternating": as given on odd heights, reversed on even ones; 
     expect(r.data.ok).toBe(true)
     expect(r.again.ok).toBe(true)
 })
+
+// d3-hypertree/layout childOrderOf: the order of layout.childOrder without a hypertree, for a tool
+// that writes it into the data; it is the order the hypertree gives the same tree when it loads it
+for (const mode of ['balanced', 'balanced-leaves-outside', 'balanced-leaves-inside', 'alternating']) {
+    test(`childOrderOf: the order the hypertree gives the tree with childOrder "${mode}"`, async ({ page }) => {
+        await open(page, mode)
+        await waitForStable(page)
+        const r = await page.evaluate(mode => {
+            const ht = harness.ht, order = hytLayout.childOrderOf(ht.data.data, mode)
+            let nodes = 0, same = 0, moved = 0
+            ht.data.each(n => {
+                if (!n.children || n.children.length < 2) return
+                nodes++
+                const o = order.get(n.data)
+                if (o && o.length === n.children.length && n.children.every((c, i) => c.data === o[i])) same++
+                if (n.children.some((c, i) => c.data !== n.data.children[i])) moved++
+            })
+            return { nodes, same, moved, size: order.size }
+        }, mode)
+        expect(r.nodes).toBeGreaterThan(10)
+        expect(r.moved).toBeGreaterThan(0)          // the mode changes the order: the comparison means something
+        expect(r.size).toBe(r.nodes)
+        expect(r.same).toBe(r.nodes)
+    })
+}

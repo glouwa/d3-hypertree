@@ -12,7 +12,7 @@ import { N }                   from '../data/n'
 import { LoaderFunction }      from '../data/loaders'
 import { LayoutFunction }      from '../layout/layout-types'
 import { registerTypedFamily } from './typed'
-import { FAN_DEFAULTS }        from '../data/fan-weight'
+import { FAN_DEFAULTS, leafWeight } from '../data/fan-weight'
 import { C, sigmoid01 }        from '../geometry/hyperbolic-math'
 import { TransformationFactory } from '../navigation/transformation'
 export type { TransformationFactory }
@@ -816,7 +816,7 @@ export const coreDefaults = () : HypertreeArgs => ({
             step:           FAN_DEFAULTS.step,
             runDivisor:     FAN_DEFAULTS.runDivisor,
         },
-        weight:             (n:N)=> (isLeaf(n) ? 1 : 0),
+        weight:             leafWeight,
         childOrder:         'data',
         rootWedge: {
             orientation:    3*π/2,

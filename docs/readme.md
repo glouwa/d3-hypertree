@@ -18,6 +18,7 @@ run time, and extending it. The complete list of options with their types is the
 - [Extending](#extending)
 - [Other exports](#exports)
 - [For layouts and projections: `d3-hypertree/math`](#math)
+- [For layouts and data tools: `d3-hypertree/layout`](#layout)
 - [For tools: `d3-hypertree/meta`](#meta)
 
 ## <a name="install"></a> Install
@@ -35,6 +36,7 @@ The package contains `dist/`:
 | `d3-hypertree-light.css`, `d3-hypertree-dark.css` | the themes; load exactly one |
 | `d/` | TypeScript declarations |
 | `d3-hypertree-math.mjs`, `d3-hypertree-math.js` | the hyperbolic geometry, `import … from 'd3-hypertree/math'` ([below](#math)). For those who write layouts or projections. |
+| `d3-hypertree-layout.mjs`, `d3-hypertree-layout.js` | the layout functions and the child order, `import … from 'd3-hypertree/layout'` ([below](#layout)), also in Node. For those who write layouts and for tools that prepare a tree's data. |
 | `d3-hypertree-meta.mjs`, `d3-hypertree-meta.js` | a second entry for tools, `import … from 'd3-hypertree/meta'` (as a script: the global `hytMeta`): the catalog of all options with their bounds and docs, and configurations written as data ([below](#meta)). Applications do not need it. |
 
 Both bundles contain their dependencies (d3). Without a bundler:
@@ -555,7 +557,7 @@ else.
 ## <a name="math"></a> For layouts and projections: `d3-hypertree/math`
 
 ```js
-import { CaddC, CmulR, h2e, compose, shift, toHalfPlane, RectangleMap, layoutBergé } from 'd3-hypertree/math'
+import { CaddC, CmulR, h2e, compose, shift, toHalfPlane, RectangleMap } from 'd3-hypertree/math'
 ```
 
 The hyperbolic geometry the library is built on, as pure functions: complex numbers
@@ -564,10 +566,24 @@ and Möbius transformations (`CaddC`, `CsubC`, `CmulR`, `CktoCp`, `CptoCk`, `h2e
 model for barycenters (`toHyperboloid`, `fromHyperboloid`, `minkowski`, `hyperboloidWeights`,
 `hyperboloidMix`; since 2026-12-02), the half-plane and the view (`toHalfPlane`,
 `toView`, `viewToDisk`, `viewScale`, `infinityOf`, `circleToView`), the rectangle
-(`RectangleMap`, `ellipticK`, `carlsonRF`) and the layout functions (`layoutBergé`,
-`layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`, `layoutUnitVectors`, `setZ`). The
-types of points (`C`, `Ck`, `Cp`, `T`) are in the main entry too. As a script:
-`d3-hypertree-math.js`, the global `hytMath`.
+(`RectangleMap`, `ellipticK`, `carlsonRF`). The types of points (`C`, `Ck`, `Cp`, `T`) are in
+the main entry too. As a script: `d3-hypertree-math.js`, the global `hytMath`.
+
+## <a name="layout"></a> For layouts and data tools: `d3-hypertree/layout`
+
+```js
+import { layoutBergé, childOrderOf } from 'd3-hypertree/layout'
+```
+
+The layout functions (`layoutBergé`, `layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`,
+`layoutUnitVectors`, `layoutLamping`, `setZ`; in `d3-hypertree/math` until 2026-12-27) and the
+child order without a tree: `childOrderOf(data, childOrder, { weight, fan })` gives every node of a
+data tree with at least two children (its object) and its children's objects in the order
+`layout.childOrder` gives them when the tree is loaded, with the same weights (`layout.weight`,
+`layout.fan`; both default to the library's). A tool can write that order into the data and draw
+it with `layout.childOrder: 'data'`, e.g. so that several trees that share nodes order them the
+same way. Pure functions, also in Node. As a script: `d3-hypertree-layout.js`, the global
+`hytLayout`.
 
 ## <a name="meta"></a> For tools: `d3-hypertree/meta`
 

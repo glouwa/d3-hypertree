@@ -1,6 +1,7 @@
 // d3-hypertree: the public API, name by name (docs/readme.md is its reference).
 // Everything else in src/ is internal. Other entries of the package:
 //   d3-hypertree/math   the hyperbolic geometry, for those who write layouts or projections
+//   d3-hypertree/layout the layout functions and the child order, for layouts and data tools
 //   d3-hypertree/meta   the option catalog and the stack format, for tools
 
 // --- the tree -------------------------------------------------------------------------

@@ -14,6 +14,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- A fourth entry, `d3-hypertree/layout`: the layout functions (until now in `d3-hypertree/math`) and
+  `childOrderOf(data, childOrder)`, the order `layout.childOrder` gives a tree's children, without a
+  tree and also in Node: to write it into the data and draw it with `childOrder: 'data'`.
 - The layer `nodes` options `shape` (`disk`, `square`, `diamond`, `triangle`) and `symbol` (`arrow`,
   `plus`, `minus`, `cross`, `star`, painted into the shape in the color of the class `node-symbol`):
   a name, a drawing `{ d }`, `null` or a function of the node; own drawings by name in
@@ -173,6 +176,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- The layout functions (`layoutBergé`, `layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`,
+  `layoutUnitVectors`, `layoutLamping`, `setZ`) moved from `d3-hypertree/math` to `d3-hypertree/layout`.
 - Labels kept by `show: 'evenIfNotVisible'` stand beside their node like every other label; they
   are no longer moved toward the middle.
 

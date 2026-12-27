@@ -1,5 +1,7 @@
+import { hierarchy } from 'd3'
 import { N } from './n'
-import { fanChildren } from './fan-weight'
+import { fanChildren, angleWeights, leafWeight, FAN_DEFAULTS, FanOptions } from './fan-weight'
+import type { ChildOrder } from '../config/schema'
 
 // layout.childOrder 'balanced': the children of every node ordered so that the tree
 // looks like a spruce.
@@ -48,6 +50,34 @@ export function orderChildren(root:N, mode:'data' | 'balanced' | 'balanced-leave
     if (mode === 'balanced') balanceChildren(root)
     if (mode === 'balanced-leaves-outside') balanceChildren(root, 'outside')
     if (mode === 'balanced-leaves-inside') balanceChildren(root, 'inside')
+}
+
+/**
+ * The order layout.childOrder gives the children of every node of a tree, computed as the
+ * library computes it when it loads the tree, but without a hypertree: for a tool that writes
+ * the order into the data, which layout.childOrder 'data' then draws (one order on several
+ * pages, whatever part of the tree each shows). The weights as the library's: layout.weight
+ * (a function of the node, as in the configuration; default a leaf 1) summed over the subtree,
+ * and with layout.fan (Bergé's typed entry 'multirow', default; null: none) the angle weights.
+ * data: a tree of objects with children (not changed). Returns every node with at least two
+ * children (its object) and its children's objects in that order.
+ */
+export function childOrderOf<D extends { children?:D[] }>(data:D, childOrder:ChildOrder,
+        o:{ weight?:(n:N)=> number, fan?:({ type:'multirow' } & Partial<FanOptions>) | null } = {}) : Map<D, D[]> {
+    const root = <N><any>hierarchy(data, d=> d.children)
+    const weight = o.weight || leafWeight
+    const fan = o.fan === undefined ? FAN_DEFAULTS : o.fan && o.fan.type === 'multirow' ? { ...FAN_DEFAULTS, ...o.fan } : null
+    root.each((n:N)=> { n.precalc = <any>{} })
+    ;(<any>root).eachAfter((n:N)=> {
+        let sum = +weight(n) || 0
+        if (n.children) for (const c of n.children) sum += c.precalc.layoutWeight
+        n.precalc.layoutWeight = sum
+    })
+    angleWeights(root, weight, fan)
+    orderChildren(root, childOrder)
+    const order = new Map<D, D[]>()
+    root.each((n:N)=> { if (n.children && n.children.length > 1) order.set(n.data, n.children.map(c=> c.data)) })
+    return order
 }
 
 /** n's children in the order the data gave (after data.initBFS), whatever layout.childOrder made of them. */

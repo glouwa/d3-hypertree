@@ -22,6 +22,9 @@ import { N } from './n'
  * staircase, k / ln k / runDivisor leaves per run, every further row step link lengths out.
  */
 export interface FanOptions { min:number, runDivisor:number, step:number }
+
+/** layout.weight's default: a leaf weighs 1, an inner node 0 (summed: the leaves below a node). */
+export const leafWeight = (n:{ children?:unknown[] })=> (!n.children || !n.children.length ? 1 : 0)
 export const FAN_DEFAULTS : FanOptions = { min: 3, runDivisor: 2, step: .15 }
 
 /**
