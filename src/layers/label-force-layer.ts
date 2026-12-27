@@ -4,6 +4,8 @@ import { LabelLayerBaseArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, setAttr, attrs, styles }  from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
+import { labelCells }      from './label-measure'
+import { TextPaint }       from '../webgl/styles'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
 import { Box, outward, labelSize, restCenter, stemEndCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont, labelGap, textMiddle } from './label-geometry'
@@ -360,7 +362,7 @@ export class LabelForceLayer implements ILayer
             const k = this.size(d), a = this.transitions.opacity(d), len = this.labellen(d)
             const x = d.forcepoints.x - len / 2 * k, y = d.forcepoints.y
             const classes = this.args.className + (d.highlighted ? ' caption-highlighted' : '') + (look.box ? ' caption-boxed' : '') + (look.className ? ' ' + look.className : '')
-            const paint = gl.styles.text(g, font, classes, look.fill, captionHalo(this.view, d))
+            const halo = captionHalo(this.view, d), paint = gl.styles.text(g, font, classes, look.fill, halo)
             const lines = text.split('\n').length
             // the background (option background) and the box (style box): in the text's own
             // units, placed and scaled with it (d3-join.ts addTextBackgroundRects, label-style.ts boxFor)
@@ -386,11 +388,22 @@ export class LabelForceLayer implements ILayer
             // bitmap pixel on one device pixel (sharp as the svg); until it is made, the step's.
             const full = captionFactor(<any>ht, d) || k
             const step = Math.max(0, Math.floor(Math.log2(full / k) * 4))
-            const fontPx = Math.round(paint.size * full * Math.pow(2, -step / 4) / devPx * 4) / 4
-            const exactPx = atRest ? Math.round(paint.size * k / devPx * 64) / 64 : 0
-            const exact = exactPx ? atlas.get(text, paint, exactPx) : null
-            const t = exact || atlas.get(text, paint, fontPx)
-            if (t) textQuad(b, t, x, y, exact ? devPx : k * paint.size / fontPx, a * paint.opacity)
+            const put = (s:string, p:TextPaint, dx:number, dy:number)=> {
+                const fontPx = Math.round(p.size * full * Math.pow(2, -step / 4) / devPx * 4) / 4
+                const exactPx = atRest ? Math.round(p.size * k / devPx * 64) / 64 : 0
+                const exact = exactPx ? atlas.get(s, p, exactPx) : null
+                const t = exact || atlas.get(s, p, fontPx)
+                if (t) textQuad(b, t, x + dx, y + dy, exact ? devPx : k * p.size / fontPx, a * p.opacity)
+            }
+            // a text with cells ('\t', label-cells.ts): a bitmap per cell at its column and line (the
+            // lines 1.2 em apart, as the svg's tspans), each in its own color where the style gives one
+            const cells = labelCells(ht, text)
+            if (!cells) { put(text, paint, 0, 0); return }
+            for (const c of cells) {
+                const fill = (look.fillOf && look.fillOf(c)) || look.fill
+                const p = fill === look.fill ? paint : gl.styles.text(g, font, classes, fill, halo)
+                put(c.text, p, c.x * k, c.line * 1.2 * p.size * k)
+            }
         }
         for (const d of this.drawn) {
             const look = this.look(d)
@@ -446,14 +459,14 @@ export class LabelForceLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
-                                    .call(s=> setLabelText(s, shownLabel)),
+                                    .call(s=> setLabelText(s, shownLabel, t=> labelCells(this.view.hypertree, t))),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) { setStyle(this, 'stroke-width', captionHalo(T.view, d)) })
                                     .call(styleLabels, T, lookOf),
             // (the opacity before styleLabels: the label's box takes it from the text)
             updateTransform:   s=> attrs(s, "transform", calctransform)
                                     .call(s=> styles(s, 'opacity', (d:N)=> T.transitions.opacityStyle(d)))
-                                    .call(s=> setLabelText(s, shownLabel))
+                                    .call(s=> setLabelText(s, shownLabel, t=> labelCells(this.view.hypertree, t)))
                                     .call(styleLabels, T, lookOf)
         })
 

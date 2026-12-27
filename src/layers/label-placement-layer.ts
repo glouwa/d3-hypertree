@@ -5,6 +5,7 @@ import { LabelLayerBaseArgs, LeaderLines } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, styles }           from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
+import { labelCells }      from './label-measure'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
 import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
@@ -224,7 +225,7 @@ export class LabelPlacementLayer implements ILayer
             name:              this.name,
             className:         this.args.className,
             elementType:       'text',
-            create:            s=> s.call(s=> setLabelText(s, shownLabel)),
+            create:            s=> s.call(s=> setLabelText(s, shownLabel, t=> labelCells(this.view.hypertree, t))),
             // (written only when changed, dom-write.ts)
             updateColor:       s=> {
                                     const view = this.view
@@ -234,7 +235,7 @@ export class LabelPlacementLayer implements ILayer
             // (the opacity before styleLabels: the label's box takes it from the text)
             updateTransform:   s=> attrs(s, "transform", transform)
                                     .call(s=> styles(s, 'opacity', (d:N)=> this.transitions.opacityStyle(d)))
-                                    .call(s=> setLabelText(s, shownLabel))
+                                    .call(s=> setLabelText(s, shownLabel, t=> labelCells(this.view.hypertree, t)))
                                     .call(styleLabels, this, lookOf)
         })
         const lineEnd = (d:N)=> {

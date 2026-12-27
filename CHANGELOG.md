@@ -14,6 +14,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- Label cells: `\t` in a label's text separates the cells of a line; the cells of a column
+  stand one below the other at one edge (a mark before names, the names aligned), an empty
+  cell leaves its column empty. The label style's `fill` function is also asked per cell
+  (`(n, { line, column })`). In svg and WebGL.
 - With the WebGL renderer the labels of `labels-force` (text, background, box and leader lines) are
   drawn on the canvas too, in the theme's font, colors and halo; the svg keeps no label elements
   then. Much faster while the view moves, above all with labels of two lines. With `view.renderer:

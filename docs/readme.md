@@ -117,7 +117,11 @@ lang: { initBFS: (ht, n)=> { n.precalc.label = n.data.name } },             // a
 `data.icons` (`{ name: emoji }`) and `lang.map` (`{ name: label }`) do the common
 cases without code.
 
-The label layers draw `n.precalc.label` (`\n` gives several lines). A node that should show
+The label layers draw `n.precalc.label` (`\n` gives several lines). `\t` separates the cells
+of a line: the cells of a column stand one below the other, left-aligned, the column as wide as
+its widest cell, and an empty cell leaves its column empty. `'★ \tName\n\tsecond line'` puts both
+lines at one edge, the mark before it; the style's `fill` can give a cell its own color
+(`(n, cell)=> cell && cell.column === 0 ? 'red' : undefined`). A node that should show
 another text while it is highlighted gets it in `n.precalc.labelDetail`, set in the same
 callback, e.g. for a node without a label of its own its ancestor's name (breadth first: the
 parent is done before its children):

@@ -3,6 +3,7 @@ import { LayerContext }    from '../view/layer'
 import { setClass, setStyle, setAttr } from '../view/dom-write'
 import { captionBox, labelWidth } from './label-measure'
 import { shownLabel, shownLabelLen } from './label-geometry'
+import { LabelCell }       from './label-cells'
 
 // How labels look (the label layers' option style): every member a constant or a function
 // of the node. The node says what it is (n.highlighted, n.selected, !n.parent for the
@@ -15,7 +16,9 @@ import { shownLabel, shownLabelLen } from './label-geometry'
  * (also as a function's result): the theme's CSS decides.
  */
 export interface LabelStyle {
-    fill?:       string | ((n:N)=> string | undefined)                       // the text's color
+    // the text's color; a function is asked for the label (cell undefined) and, for a text with cells
+    // ('\t', label-cells.ts), for each cell (its line and column): undefined there, the label's
+    fill?:       string | ((n:N, cell?:{ line:number, column:number })=> string | undefined)
     box?:        boolean | string | ((n:N)=> boolean | string | undefined)    // an opaque box with a border behind the label: true the theme's (rect.caption-hover), or its fill color
     boxStroke?:  string | ((n:N)=> string | undefined)                       // the color of the box's border
     fullSize?:   boolean | ((n:N)=> boolean | undefined)                     // true: the label does not shrink toward the rim (draw.label.shrinkAtRim)
@@ -25,6 +28,7 @@ export interface LabelStyle {
 /** The style of one label: every member a value. */
 export interface LabelLook {
     fill?:       string
+    fillOf?:     (cell:LabelCell)=> string | undefined   // a cell's color (fill a function), undefined: the label's
     box?:        boolean | string
     boxStroke?:  string
     fullSize?:   boolean
@@ -48,8 +52,10 @@ const value = (v:any, n:N)=> typeof v === 'function' ? v(n) : v
 /** The look of a node's label: the style's members evaluated for the node. */
 export function labelLook(style:LabelStyle | undefined, n:N) : LabelLook {
     if (!style) return NO_LOOK
+    const fill = style.fill
     return {
-        fill:      value(style.fill, n) || undefined,
+        fill:      value(fill, n) || undefined,
+        fillOf:    typeof fill === 'function' ? (c:LabelCell)=> fill(n, { line: c.line, column: c.column }) || undefined : undefined,
         box:       value(style.box, n) || undefined,
         boxStroke: value(style.boxStroke, n) || undefined,
         fullSize:  !!value(style.fullSize, n),
@@ -84,6 +90,9 @@ export function styleLabels(s, layer:{ name:string, view:LayerContext }, lookOf:
             this.__lookClass = own
         }
         setStyle(this, 'fill', look.fill)
+        // a text with cells: each cell's own color where it has one (label-layer.ts setLabelText)
+        if (this.__labelCells)
+            for (const span of this.children as any) if (span.__cell) setStyle(span, 'fill', look.fillOf ? look.fillOf(span.__cell) : undefined)
         if (look.box) { this.__look = look; boxed.push(this) }
     })
     const first = s.node()

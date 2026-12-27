@@ -193,6 +193,37 @@ test(`precalc.labelDetail: drawn while the node is highlighted (${type})`, async
     await expect.poll(async () => { const s = await textOf(t.id); return s === null || s === label }).toBe(true)
 })
 
+// cells ('\t', label-cells.ts): a tspan per cell, the cells of a column at one x, an empty cell
+// skips its column; style.fill asked per cell (line, column)
+for (const type of ['labels-fixed', 'labels-force', 'labels-placed'])
+test(`label cells: '\\t' puts the cells of a column at one edge, each its own fill (${type})`, async ({ page }) => {
+    const errors = collectErrors(page)
+    const filter = areas(50, { highlighted: { max: 1 } })
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.FILTER_OFF}&${S.layers(layerOpts(type))}&${S.filter(filter)}`)
+    await waitForStable(page)
+    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: {
+        fill: (n, cell) => cell && cell.column === 0 ? 'rgb(255, 0, 0)' : undefined } } } } }))
+    const t = await screenOf(page, 'n.depth === 3')
+    await page.evaluate(id => {
+        harness.ht.data.each(n => { if (n.mergeId === id) n.precalc.labelDetail = 'Mark \t' + n.precalc.label + '\n\tsecond line' })
+    }, t.id)
+    await hover(page, t)
+    const cells = () => page.evaluate(id => {
+        const e = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && e.__data__.mergeId === id)
+        return e ? [...e.children].map(s => ({ text: s.textContent, x: +s.getAttribute('x'), y: s.getAttribute('y'), fill: s.style.fill })) : null
+    }, t.id)
+    await expect.poll(async () => (await cells() || []).length).toBe(3)
+    const [mark, name, second] = await cells()
+    expect(mark).toMatchObject({ text: 'Mark ', x: 0, y: '0', fill: 'rgb(255, 0, 0)' })
+    expect(name.x).toBeGreaterThan(0)
+    expect(name.fill).toBe('')
+    expect(second).toMatchObject({ text: 'second line', x: name.x, y: '1.2em', fill: '' })
+    // the label as wide as the table: the mark's column and the wider of the names
+    const w = await page.evaluate(id => { let w; harness.ht.data.each(n => { if (n.mergeId === id) w = n.precalc.labelDetaillen }); return w }, t.id)
+    expect(w).toBeGreaterThan(name.x)
+    expectNoErrors(errors)
+})
+
 // quotas.root: the root's label on top of the others, also with labelOnHover and a full path
 test('quotas.root: the root has its label on top of the other quotas', async ({ page }) => {
     const filter = areas(0, { root: { max: 0 }, highlighted: { max: 1 }, path: { max: 1 } })

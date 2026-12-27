@@ -8,6 +8,8 @@ import { chooseLabels } from '../filter/labels'
 import { labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, placeRootLabel, shownLabel, textScale } from './label-geometry'
 import { captionFactor }   from './caption-px'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
+import { LabelCell }       from './label-cells'
+import { labelCells }      from './label-measure'
 import { GLContext }       from '../webgl/draw'
 import { textImage, prepareTextImages, fontKey, TextImages } from './text-image'
 
@@ -178,13 +180,13 @@ export class LabelLayer implements ILayer
             className:         this.args.className,
             elementType:       'text',
             create:            s=> s.classed("P",            d=> d.name == 'P')
-                                    .call(s=> setLabelText(s, shownLabel)),
+                                    .call(s=> setLabelText(s, shownLabel, t=> labelCells(this.view.hypertree, t))),
             // (on every frame while dragging: written only when changed, dom-write.ts)
             // the color, classes and box: the look (styleLabels)
             updateColor:       s=> s.each(function(d) { setStyle(this, 'stroke-width', captionHalo($this.view, d)) })
                                     .call(styleLabels, this, lookOf),
             updateTransform:   s=> attrs(s, "transform", offset)
-                                    .call(s=> setLabelText(s, shownLabel))
+                                    .call(s=> setLabelText(s, shownLabel, t=> labelCells(this.view.hypertree, t)))
                                     .call(styleLabels, this, lookOf)
         })
     }
@@ -192,14 +194,30 @@ export class LabelLayer implements ILayer
 
 /**
  * Sets the text of label elements. A '\n' in the text gives several lines (tspans
- * below each other, 1.2 em apart); the first line stays where a one-line label is.
+ * below each other, 1.2 em apart); the first line stays where a one-line label is. With
+ * cells ('\t', label-cells.ts; cells: their places, label-measure.ts labelCells) a tspan per
+ * cell at its column (svg: the text's own units are label units), its __cell for the
+ * cell's fill (label-style.ts styleLabels).
  */
-export function setLabelText(s, text:(d)=> string) {
+export function setLabelText(s, text:(d)=> string, cells?:(t:string)=> LabelCell[] | undefined) {
     return s.each(function(d) {
-        const t = text(d)
+        const t = text(d), c = cells && typeof t === 'string' ? cells(t) : undefined
         // unchanged text: setting it again would make the browser shape it again
-        if (this.__labelText === t && this.__labelText !== undefined) return
+        if (this.__labelText === t && this.__labelText !== undefined && this.__labelCells === c) return
         this.__labelText = t
+        this.__labelCells = c
+        if (c) {
+            this.textContent = ''
+            for (const cell of c) {
+                const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+                span.setAttribute('x', String(cell.x))
+                span.setAttribute('y', cell.line ? (cell.line * 1.2) + 'em' : '0')
+                span.textContent = cell.text
+                ;(span as any).__cell = cell
+                this.appendChild(span)
+            }
+            return
+        }
         const lines = typeof t === 'string' ? t.split('\n') : [t]
         if (lines.length === 1) { this.textContent = t === undefined || t === null ? '' : t; return }
         this.textContent = ''

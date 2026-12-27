@@ -67,6 +67,28 @@ test('webgl: the labels of labels-force on the canvas (bitmaps of an atlas), non
     expectNoErrors(errors)
 })
 
+test('webgl: a label with cells (\'\\t\') is drawn as a bitmap per cell, a cell with its own fill in its own paint', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { type: 'labels-force', hidden: false } })}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, L = ht.unitdisk.layerStack.layers.labels
+        ht.configure({ layers: { options: { labels: { style: { fill: (n, cell) => cell && cell.column === 0 ? 'rgb(255, 0, 0)' : undefined } } } } })
+        const n = L.drawn[0]
+        n.precalc.label = 'Mark \t' + n.precalc.label + '\n\tsecond line'
+        ht.api.refreshNodeFlags(n)
+        for (let i = 0; i < 20 && ![...ht.unitdisk.layerStack.gl.batch.textAtlas.bitmaps.keys()].some(k => k.endsWith('\0second line')); i++)
+            await new Promise(r => requestAnimationFrame(r))
+        const keys = [...ht.unitdisk.layerStack.gl.batch.textAtlas.bitmaps.keys()]
+        const paintOf = text => new Set(keys.filter(k => k.endsWith('\0' + text)).map(k => k.split('\0')[0]))
+        return { mark: [...paintOf('Mark ')], second: [...paintOf('second line')], whole: keys.some(k => k.includes('\t')) }
+    })
+    expect(r.whole).toBe(false)                      // no bitmap of the text with its tab
+    expect(r.mark.length).toBeGreaterThan(0)
+    expect(r.second.length).toBeGreaterThan(0)
+    expect(r.mark.some(p => r.second.includes(p))).toBe(false)   // the mark red: a paint of its own
+    expectNoErrors(errors)
+})
+
 test('webgl: api.prepareImages also makes the textures of every emoji of the tree, not only of the visible ones', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)

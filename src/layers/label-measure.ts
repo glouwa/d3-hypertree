@@ -2,6 +2,7 @@
 // labels are drawn with, for the label layers' boxes and placement.
 
 import { N } from '../data/n'
+import { LabelCell, cellsOf, hasCells } from './label-cells'
 
 /** What the measuring needs of the hypertree. */
 export interface MeasureHost {
@@ -17,15 +18,43 @@ const waiting = new WeakSet<object>()
 // per tree the canvas font and the factor to label units of the last measuring (labelWidth)
 const scales = new WeakMap<object, { font:string, factor:number }>()
 
+// per tree the cells of the texts with cells (label-cells.ts), by text; a new map with every
+// measuring (another font: other places)
+const cellCache = new WeakMap<object, Map<string, LabelCell[]>>()
+
+// the width of a text (canvas pixels): the longest line, or with cells the table
+function textWidth(context:CanvasRenderingContext2D, text:string) : number {
+    const measure = (t:string)=> context.measureText(t).width
+    return hasCells(text) ? cellsOf(text, measure).width : Math.max(...String(text).split('\n').map(measure))
+}
+
 /**
- * The width of a text as a label of this tree (label units, the longest line), measured
- * like measureLabels did the labels; undefined before the first measuring.
+ * The width of a text as a label of this tree (label units, the longest line or the table of
+ * its cells), measured like measureLabels did the labels; undefined before the first measuring.
  */
 export function labelWidth(ht:object, text:string) : number | undefined {
     const context = canvases.get(ht), s = scales.get(ht)
     if (!context || !s) return undefined
     context.font = s.font
-    return Math.max(...String(text).split('\n').map(l=> context.measureText(l).width)) * s.factor
+    return textWidth(context, text) * s.factor
+}
+
+/**
+ * The cells of a label text with cells ('\t', label-cells.ts), their columns' places in label
+ * units; undefined: the text has none, or the labels were not measured yet. The same array for
+ * the same text until the labels are measured again.
+ */
+export function labelCells(ht:object, text:string) : LabelCell[] | undefined {
+    if (!hasCells(text)) return undefined
+    const context = canvases.get(ht), s = scales.get(ht), cache = cellCache.get(ht)
+    if (!context || !s || !cache) return undefined
+    let cells = cache.get(text)
+    if (!cells) {
+        context.font = s.font
+        cells = cellsOf(text, t=> context.measureText(t).width * s.factor).cells
+        cache.set(text, cells)
+    }
+    return cells
 }
 
 /**
@@ -96,6 +125,7 @@ export function measureLabels(ht:MeasureHost) : void {
     const factor = metrics ? metrics.factor : ht.state.labelHeight / ht.args.draw.label.lineHeight / 100
     context.font = font
     scales.set(ht, { font, factor })
+    cellCache.set(ht, new Map())
     // the web font (e.g. Roboto) not loaded yet: measured with a fallback; loaded now
     // (the canvas does not request it, the SVG text may not have yet) and measured
     // again when it is there. Before, a page measured with Roboto or the fallback,
@@ -121,10 +151,9 @@ export function measureLabels(ht:MeasureHost) : void {
     const measure = (txtprop:string, lenprop:string, linesprop?:string)=> {
         ht.data.each(n=> {
             if (n.precalc[txtprop]) {
-                // multi-line labels ('\n'): the width of the longest line
-                const lines = String(n.precalc[txtprop]).split('\n')
-                const width = Math.max(...lines.map(l=> context.measureText(l).width))
-                n.precalc[lenprop] = width * factor
+                // multi-line labels ('\n'): the width of the longest line; with cells ('\t') the table's
+                const text = String(n.precalc[txtprop]), lines = text.split('\n')
+                n.precalc[lenprop] = textWidth(context, text) * factor
                 console.assert(typeof n.precalc[lenprop] === 'number')
                 if (linesprop) n.precalc[linesprop] = lines.length
             }

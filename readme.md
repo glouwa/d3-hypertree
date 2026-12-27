@@ -520,7 +520,7 @@ new hyt.Hypertree(
                     type:              'labels-fixed' | 'labels-force' | 'labels-placed'   // how the labels are placed: beside their node (default), kept apart by a force layout, placed without overlap
                     background:        (n:N)=> (boolean | color)
                     style: {                                     // each member a constant or (n:N)=> value; the node says what it is (n.highlighted, n.selected, !n.parent)
-                        fill:          color                     // the text's color (default: a selection's color)
+                        fill:          color                     // the text's color (default: a selection's color); a function also per cell: (n, { line, column })
                         box:           boolean | color           // an opaque box with a border (rect.caption-hover; default: the highlighted node)
                         boxStroke:     color                     // the box's border (default: a selection's color)
                         fullSize:      boolean                   // no shrinking toward the rim (default false)
