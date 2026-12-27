@@ -9,6 +9,7 @@ import { areaTypes }                from './label-areas'
 import { diskPos }                  from '../geometry/cayley'
 import { shownLabel, Box, labelSize, restCenter, overlapping, labelSizeAt, labelFont, labelHeight, labelGap, paddingsFor, textScale, textMiddle } from '../layers/label-geometry'
 import { iconBoxes }                from '../layers/emoji-layer'
+import { labelWidth }               from '../layers/label-measure'
 import { LayerContext }             from '../view/layer'
 
 // The parts of the frame after the culling: the voronoi cells and the label choice.
@@ -188,11 +189,15 @@ function iconCover(ud:IUnitDisk) : ((n:N)=> boolean) | undefined {
  * where the frame has its position anyway: the root (positioned in every frame) and a node
  * the filter kept that lies outside the view. No position is computed for a label.
  * A node always needs a label text, and nodes with precalc.labelOnHover are no candidates
- * of focus, areas and pinned. filter.labels.spacing: see there.
+ * of focus, areas and pinned. A pinned node without a label of its own shows its
+ * precalc.labelDetail while it is pinned (n.showsDetail), as a highlighted node does.
+ * filter.labels.spacing: see there.
  *
  * Returns the labels (the areas' first, then path, pinned, selected, root, highlighted:
  * the drawing order); cache.labelsInView holds the ones to keep inside the view.
  */
+// the nodes the last choice showed with their detail, per unit disk (n.showsDetail)
+const detailShown = new WeakMap<object, N[]>()
 export function chooseLabels(ud:IUnitDisk) : N[] {
     const cache = ud.cache, ht = ud.view.hypertree
     const q = ud.args.model.filter.labels.quotas
@@ -254,10 +259,22 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
 
     const rk = labelRanking(ud)
     let pinned:N[] = []
+    // a pinned node without a label of its own shows its detail (n.showsDetail), as long as it
+    // stays pinned: the last frame's are reset first
+    for (const n of detailShown.get(ud) || []) n.showsDetail = false
+    detailShown.delete(ud)
     if (q.pinned.max > 0 && q.pinned.nodes) {
         const candidates = ranked(ud, rk).filter(n=> !taken.has(n))
-        const nodes = q.pinned.nodes(candidates, cache.relReference, cache.centerNode) || []
-        pinned = take(nodes.filter(n=> n && eligible(n, q.pinned)), q.pinned.max, q.pinned.avoidIcons !== false)
+        const nodes = (q.pinned.nodes(candidates, cache.relReference, cache.centerNode) || []).filter(n=> n)
+        const detail = nodes.filter(n=> !n.precalc.label && n.precalc.labelDetail && !taken.has(n))
+        for (const n of detail) {
+            n.showsDetail = true
+            if (n.precalc.labelDetaillen === undefined) n.precalc.labelDetaillen = labelWidth(ht, n.precalc.labelDetail)
+        }
+        pinned = take(nodes.filter(n=> eligible(n, q.pinned)), q.pinned.max, q.pinned.avoidIcons !== false)
+        const shown = detail.filter(n=> pinned.includes(n))
+        for (const n of detail) if (!shown.includes(n)) n.showsDetail = false
+        if (shown.length) detailShown.set(ud, shown)
     }
     // (a node that is not visible has its label somewhere inside the view, not at its place)
     placed.unshift(...selected.filter(visible), ...root.filter(visible), ...highlight)

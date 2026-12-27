@@ -169,6 +169,6 @@ export function measureLabels(ht:MeasureHost) : void {
     // the highlighted one again now (another font, other texts)
     ht.data.each(n=> {
         const p = n.precalc
-        p.labelDetaillen = n.highlighted && p.labelDetail ? labelWidth(ht, p.labelDetail) : undefined
+        p.labelDetaillen = (n.highlighted || n.showsDetail) && p.labelDetail ? labelWidth(ht, p.labelDetail) : undefined
     })
 }

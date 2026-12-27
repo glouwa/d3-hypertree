@@ -124,7 +124,8 @@ lines at one edge, the mark before it; the style's `fill` can give a cell its ow
 (`(n, cell)=> cell && cell.column === 0 ? 'red' : undefined`). A node that should show
 another text while it is highlighted gets it in `n.precalc.labelDetail`, set in the same
 callback, e.g. for a node without a label of its own its ancestor's name (breadth first: the
-parent is done before its children):
+parent is done before its children). A node without a label of its own shows its
+`labelDetail` also while `filter.labels.quotas.pinned.nodes` pins it:
 
 ```js
 lang: { initBFS: (ht, n)=> {

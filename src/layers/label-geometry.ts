@@ -151,12 +151,19 @@ export function rimness(n:N, projection:Projection) : number {
 }
 
 /**
- * The text a label layer draws for n: precalc.labelDetail while n is highlighted (if set),
- * else precalc.label. Both are set on the node; the layers only read them.
+ * Whether n shows its precalc.labelDetail instead of its label: while it is highlighted, and while
+ * it is pinned without a label of its own (n.showsDetail, filter/labels.ts chooseLabels).
+ */
+export function showsDetail(n:N) : boolean {
+    return !!n.precalc.labelDetail && (n.highlighted || n.showsDetail)
+}
+/**
+ * The text a label layer draws for n: precalc.labelDetail while it shows its detail
+ * (showsDetail), else precalc.label. Both are set on the node; the layers only read them.
  */
 export function shownLabel(n:N) : string {
     const p = n.precalc
-    return n.highlighted && p.labelDetail ? p.labelDetail : p.label
+    return showsDetail(n) ? p.labelDetail : p.label
 }
 /**
  * The width of the text shownLabel gives: labelDetaillen for the detail, else the layer's
@@ -164,17 +171,17 @@ export function shownLabel(n:N) : string {
  */
 export function shownLabelLen(n:N, lenKey:string) : number {
     const p = n.precalc
-    return n.highlighted && p.labelDetail ? p.labelDetaillen : p[lenKey]
+    return showsDetail(n) ? p.labelDetaillen : p[lenKey]
 }
 
 /**
  * The box of a label: width from the measured text, height from the caption height and its
  * lines (precalc.labelLines, counted when the labels are measured; a detail's here: it shows
- * for the highlighted node only).
+ * for the highlighted node and a pinned one without a label only).
  */
 export function labelSize(n:N, lenprop:string, labelHeight:number, k:number) : { w:number, h:number } {
     const p = n.precalc
-    const lines = n.highlighted && p.labelDetail ? String(p.labelDetail).split('\n').length : p.labelLines || 1
+    const lines = showsDetail(n) ? String(p.labelDetail).split('\n').length : p.labelLines || 1
     return { w: (shownLabelLen(n, lenprop) || 0) * k, h: labelHeight * lines * k }
 }
 

@@ -239,6 +239,35 @@ test('precalc.labelDetail: drawn for the highlighted node without a label, not f
     await expect.poll(() => drawn(ids.leaf)).toBe(null)
 })
 
+// pinned: a node without a label that quotas.pinned.nodes returns (no candidate: it has no label)
+// shows its detail, measured; pinned no more, it shows nothing and the flag is reset
+test('precalc.labelDetail: a pinned node without a label shows its detail', async ({ page }) => {
+    await openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&labels=1&${S.layers({ labels: { type: 'labels-fixed', hidden: false } })}`
+        + `&${S.filter({ labels: { quotas: { highlighted: { max: 0 } } } })}`)
+    const drawn = id => page.evaluate(id => {
+        const e = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && e.__data__.mergeId === id)
+        return e ? e.textContent : null
+    }, id)
+    const pin = on => page.evaluate(async on => {
+        const ht = harness.ht, leaf = ht.data.leaves()[3]
+        if (!leaf.precalc.labelDetail) { leaf.precalc.label = ''; leaf.precalc.labelDetail = 'the detail'; ht.api.refreshNodeFlags(leaf) }
+        ht.configure({ filter: { labels: { quotas: { pinned: { max: 5, nodes: on ? ()=> [leaf] : null } } } } })
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        return { id: leaf.mergeId, flag: leaf.showsDetail, width: leaf.precalc.labelDetaillen, label: leaf.precalc.label,
+                 chosen: ht.unitdisk.cache.labels.includes(leaf) }
+    }, on)
+    const on = await pin(true)
+    expect(on.flag).toBe(true)
+    expect(on.chosen).toBe(true)
+    expect(on.width).toBeGreaterThan(0)                           // measured
+    expect(on.label).toBe('')                                     // label untouched
+    await expect.poll(() => drawn(on.id)).toBe('the detail')
+    const off = await pin(false)
+    expect(off.flag).toBe(false)
+    expect(off.chosen).toBe(false)
+    await expect.poll(() => drawn(on.id)).toBe(null)
+})
+
 test.describe('layer highlight-marker', () => {
     const openMarker = (page, interaction = {}) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}`
         + `&${S.interaction(interaction)}`

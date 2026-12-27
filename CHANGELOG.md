@@ -14,6 +14,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- A node without a label of its own that `filter.labels.quotas.pinned.nodes` pins shows its
+  `precalc.labelDetail` (as a highlighted one does); `pinned.nodes` may return such nodes too.
 - Label cells: `\t` in a label's text separates the cells of a line; the cells of a column
   stand one below the other at one edge (a mark before names, the names aligned), an empty
   cell leaves its column empty. The label style's `fill` function is also asked per cell

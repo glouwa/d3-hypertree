@@ -23,10 +23,12 @@ export interface NodePrecalulations {
     weightScale:        number    
     label:              string
     // a second text of the node, shown instead of label while the node is highlighted (e.g.
-    // more lines, or a node without a label of its own: its ancestor's name). Set like label by
+    // more lines, or a node without a label of its own: its ancestor's name), and on a node
+    // without a label of its own while it is pinned (showsDetail). Set like label by
     // the application (lang.initBFS), constant for the tree and the language; the label layers
     // draw it (layers/label-geometry.ts shownLabel). labelDetaillen: its width, measured once
-    // when the node is highlighted (state/highlight.ts), reset when the labels are measured.
+    // when the node is highlighted (state/highlight.ts) or pinned (filter/labels.ts), reset
+    // when the labels are measured.
     labelDetail?:       string
     labelDetaillen?:    number
     labelOnHover?:      boolean     // no candidate of the label quotas pinned, focus and areas: its label only as the root's, the highlighted or a selected node's, or on the highlight path (filter.labels.quotas)
@@ -167,6 +169,7 @@ export function initNodeFields(n:any) {
     n.relatedness = undefined
     n.relFrame = 0
     n.highlighted = false
+    n.showsDetail = false
     n.selected = false
     n.underMouse = false
     n.forcepoints = undefined
@@ -244,6 +247,9 @@ export interface N extends NodeTransformation {
     // interaction state, set by the interaction (hover strategy, selection strategy);
     // the layers only decide how they show it
     highlighted?:           boolean
+    // a pinned label without a label of its own: the node shows its precalc.labelDetail as a
+    // highlighted one does (filter/labels.ts chooseLabels, quotas.pinned; label-geometry.ts showsDetail)
+    showsDetail?:       boolean
     selected?:          boolean
     // the node under the mouse (also when interaction.highlight.node is not 'mousehover');
     // false while a button is pressed and when the mouse left the tree (interaction-layer.ts)
