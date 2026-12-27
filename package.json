@@ -27,7 +27,7 @@
   "devDependencies": {
     "@types/d3": "^4.13.2",
     "@types/node": "^7.10.5",
-    "browser-sync": "^2.26.3",
+    "browser-sync": "^3.0.4",
     "del": "^3.0.0",
     "gulp": "^3.9.1",
     "gulp-concat": "^2.6.1",
