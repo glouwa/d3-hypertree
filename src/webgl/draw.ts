@@ -25,6 +25,8 @@ export interface GLContext {
      * for every layer with its own group.
      */
     group:  (g:Element, draw:()=> void)=> void
+    /** Draws what the batch holds now (what a layer puts in later lies above it: its boxed labels over the others). */
+    flush:  ()=> void
 }
 
 /** The GPU tree's frame (gpu-tree.ts): the tree, the view, the projection's shader form. */

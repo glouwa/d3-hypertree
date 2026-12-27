@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } from './helpers.mjs'
 
 // view.renderer 'webgl' (webgl/renderer.ts): one canvas under the svg for the geometric
-// layers, the labels in the svg above; view.webgl.nodes 'all': the whole tree on the GPU.
+// layers and the labels of labels-force, the other label layers in the svg above; view.webgl.nodes 'all': the whole tree on the GPU.
 
 const TREE = 'gen=nTree&depth=6&childs=4&labels=1&icons=1'
 
@@ -46,6 +46,24 @@ test('webgl: the geometric layers on one canvas, nothing of them in the svg; the
     expect(p.share).toBeGreaterThan(.2)                  // the disk's background, links, nodes
     expect(await page.evaluate(() => harness.layerNames().filter(l => harness.ht.unitdisk.layerStack.glLayers.some(g => g.name === l))))
         .toEqual(expect.arrayContaining(['background', 'link-arcs', 'nodes', 'emojis']))
+    expectNoErrors(errors)
+})
+
+test('webgl: the labels of labels-force on the canvas (bitmaps of an atlas), none in the svg; hidden, fewer marks', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { type: 'labels-force', hidden: false } })}`)
+    const n = await svgCounts(page)
+    expect(n.labels).toBe(0)
+    expect(await page.evaluate(() => harness.ht.unitdisk.layerStack.glLayers.some(l => l.name === 'labels'))).toBe(true)
+    // (every drawn label's bitmap made: the budget per frame leaves none for later at rest)
+    const drawn = await page.evaluate(() => harness.ht.unitdisk.layerStack.layers.labels.drawn.length)
+    expect(drawn).toBeGreaterThan(3)
+    expect(await page.evaluate(() => harness.ht.unitdisk.layerStack.gl.batch.textAtlas.bitmaps.size)).toBeGreaterThanOrEqual(drawn)
+    const withLabels = await canvasPixels(page)
+    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { hidden: true } } } }))
+    await waitForStable(page)
+    const without = await canvasPixels(page)
+    expect(withLabels.marks).toBeGreaterThan(without.marks + 200)
     expectNoErrors(errors)
 })
 

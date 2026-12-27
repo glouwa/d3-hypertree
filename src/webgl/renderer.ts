@@ -1,13 +1,13 @@
 // The WebGL renderer (view.renderer 'webgl', docs/dev/rendering/WEBGL-RENDERER.md): one canvas under
 // the tree's svg, one WebGL2 context for the whole layer stack. The layers that can draw
 // themselves here (ILayer.drawGL: the background, cells, links, paths, the stem, nodes,
-// emoji disks and emojis) do so in their order, every frame; the others (labels, the
-// highlight marker, the mouse capture, …) stay in the svg above.
+// emoji disks, emojis and the labels of labels-force) do so in their order, every frame; the
+// others (the other label layers, the highlight marker, the mouse capture, …) stay in the svg above.
 //
 // A layer draws into a batch (GLBatch): convex polygons, polylines (the outlines of the
 // background and the cells), curves (links, paths, the stem: one instance per line, quadratic
 // or circular arc, the strip computed in the vertex shader), disks, gradient disks and
-// sprites in view units (the plane's coordinates, as the svg layers). After a layer, its
+// sprites and texts (bitmaps of the text atlas, text-atlas.ts) in view units (the plane's coordinates, as the svg layers). After a layer, its
 // batch is drawn in that order. Widths and radii are view units or screen pixels; colors
 // come from the theme's CSS (webgl/styles.ts). Antialiasing in the fragment shaders
 // (distance to the segment, the curve's middle line or the circle).
@@ -16,6 +16,7 @@ import { StyleResolver, RGBA, Paint } from './styles'
 import { CURVE_VS, CURVE_SEGMENTS, CURVE_VERTICES, GPU_DISK_VS } from './gpu-tree'
 import { Curve, curveLength } from './path-points'
 import { DrawingAtlas, CELL, EXTENT, PER_ROW } from './drawing-atlas'
+import { TextAtlas, TextBitmap } from './text-atlas'
 
 export type { RGBA, Paint }
 
@@ -198,6 +199,29 @@ in vec2 v_uv; in vec2 v_p;
 uniform sampler2D u_tex;
 void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv); if (o.a <= 0.0) discard; }`
 
+// a text's bitmap (text-atlas.ts) on a quad: its place in the atlas' page and an opacity
+const TEXT_VS = VS_HEAD + `
+in vec2 a_corner;
+in vec4 a_rect;            // x, y, w, h (view units)
+in vec4 a_uv;              // u0, v0, u1, v1 (the page)
+in float a_alpha;
+uniform vec2 u_res;        // the canvas (device pixels)
+out vec2 v_uv; out vec2 v_p; out float v_a;
+void main() {
+    vec2 t = a_corner * 0.5 + 0.5;
+    v_uv = mix(a_uv.xy, a_uv.zw, t); v_p = a_rect.xy + t * a_rect.zw; v_a = a_alpha;
+    // the quad's corner on a whole device pixel: a bitmap drawn at its own size stays sharp
+    vec2 c0 = ((u_m * vec3(a_rect.xy, 1.0)).xy * 0.5 + 0.5) * u_res;
+    vec2 snap = (floor(c0 + 0.5) - c0) / u_res * 2.0;
+    gl_Position = vec4((u_m * vec3(v_p, 1.0)).xy + snap, 0.0, 1.0);
+}`
+const TEXT_FS = FS_HEAD + `
+in vec2 v_uv; in vec2 v_p; in float v_a;
+uniform sampler2D u_tex;
+void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv) * v_a; if (o.a <= 0.0) discard; }`
+/** Floats per text quad (GLBatch.texts). */
+const TEXT_STRIDE = 9
+
 export type Program = { p:WebGLProgram, u:{ [name:string]: WebGLUniformLocation | null }, a:{ [name:string]: number } }
 
 /** Floats per curve instance (GLBatch.curves, the GPU tree's links). */
@@ -242,16 +266,20 @@ export class GLBatch
     marks = new FloatList()         // x, y, r, fill rgba, stroke rgba, sw, shape cell, symbol cell, symbol rgba (MARK_STRIDE)
     grads:{ x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[] }[] = []
     sprites = new Map<string, FloatList>()   // href -> x, y, w, h per sprite (the lists kept, emptied per frame)
+    texts:FloatList[] = []                  // per page of the text atlas: x, y, w, h, u0, v0, u1, v1, opacity (TEXT_STRIDE)
+    /** The texts' bitmaps (text-atlas.ts), kept between frames; null until the renderer made it. */
+    textAtlas:TextAtlas | null = null
     /** The nodes' drawings (shapes and symbols) as distance fields, kept between frames. */
     readonly atlas = new DrawingAtlas()
     /** view units per css pixel (for widths given in pixels) */
     unitPerPx = 1
 
-    clear() { this.polys.clear(); this.segs.clear(); this.curves.clear(); this.disks.clear(); this.marks.clear(); this.grads.length = 0; for (const l of this.sprites.values()) l.clear() }
+    clear() { this.polys.clear(); this.segs.clear(); this.curves.clear(); this.disks.clear(); this.marks.clear(); this.grads.length = 0; for (const l of this.sprites.values()) l.clear(); for (const l of this.texts) l.clear() }
     /** Nothing to draw (a group with an opacity then needs no texture: layerstack.ts). */
     get empty() : boolean {
         if (this.polys.length || this.segs.length || this.curves.length || this.disks.length || this.marks.length || this.grads.length) return false
         for (const l of this.sprites.values()) if (l.length) return false
+        for (const l of this.texts) if (l.length) return false
         return true
     }
 
@@ -292,6 +320,25 @@ export class GLBatch
             d[k++] = pts[2 * i + 2]; d[k++] = pts[2 * i + 3]; d[k++] = r; d[k++] = g; d[k++] = b; d[k++] = a
         }
         L.length = k
+    }
+    /**
+     * A rectangle with rounded corners (radii rx, ry), filled and with a line of width sw (px:
+     * in css pixels) around it; opacity multiplies both colors.
+     */
+    roundRect(x:number, y:number, w:number, h:number, rx:number, ry:number, fill:RGBA, stroke:RGBA, sw:number, px:boolean, opacity = 1) {
+        if (!(w > 0) || !(h > 0) || !(opacity > 0)) return
+        rx = Math.max(0, Math.min(rx, w / 2)); ry = Math.max(0, Math.min(ry, h / 2))
+        const n = rx > 0 && ry > 0 ? 6 : 1, pts = new Float32Array(8 * n)
+        const corners = [[x + w - rx, y + ry, -1], [x + w - rx, y + h - ry, 0], [x + rx, y + h - ry, 1], [x + rx, y + ry, 2]]
+        let k = 0
+        for (const [cx, cy, q] of corners)
+            for (let i = 0; i < n; i++) {
+                const a = (q + i / Math.max(1, n - 1)) * Math.PI / 2
+                pts[k++] = cx + rx * Math.cos(a); pts[k++] = cy + ry * Math.sin(a)
+            }
+        const fade = (c:RGBA) : RGBA => c && opacity < 1 ? [c[0], c[1], c[2], c[3] * opacity] : c
+        this.polygon(pts, fade(fill))
+        if (stroke && sw > 0) this.polyline(pts, sw, px, fade(stroke), true)
     }
     /** A convex polygon given as [x, y] pairs (a voronoi cell: no copy into a flat array). */
     polygonPairs(pts:ArrayLike<[number, number]>, c:RGBA) {
@@ -405,6 +452,19 @@ export class GLBatch
     }
 }
 
+/**
+ * A text's bitmap (TextAtlas.get) with its origin at x, y, scaled by k (view units per
+ * device pixel of the bitmap), with an opacity.
+ */
+export function textQuad(b:GLBatch, t:TextBitmap, x:number, y:number, k:number, opacity:number) {
+    if (!(opacity > 0) || !(k > 0)) return
+    const list = b.texts[t.page] || (b.texts[t.page] = new FloatList())
+    const i = list.reserve(TEXT_STRIDE), d = list.data
+    d[i] = x + t.x * k; d[i+1] = y + t.y * k; d[i+2] = t.w * k; d[i+3] = t.h * k
+    d[i+4] = t.u0; d[i+5] = t.v0; d[i+6] = t.u1; d[i+7] = t.v1; d[i+8] = opacity
+    list.length = i + TEXT_STRIDE
+}
+
 export interface ClipShape { kind:0 | 1 | 2, shape:[number, number, number, number], cos:number, sin:number }
 
 /** One canvas, one context: the frame's layers drawn in order. */
@@ -478,6 +538,8 @@ export class WebGLRenderer
         this.progs.poly = this.program(POLY_VS, POLY_FS)
         this.progs.grad = this.program(GRAD_VS, GRAD_FS)
         this.progs.sprite = this.program(SPRITE_VS, SPRITE_FS)
+        this.progs.text = this.program(TEXT_VS, TEXT_FS)
+        this.batch.textAtlas = new TextAtlas(gl)
         // the links and paths, also of the tree on the GPU (gpu-tree.ts: the Möbius map and
         // the projection in the shader)
         this.progs.curve = this.program(CURVE_VS, CURVE_FS)
@@ -657,6 +719,14 @@ export class WebGLRenderer
             gl.bindTexture(gl.TEXTURE_2D, t)
             this.draw('sprite', rects, 4, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_rect', 4, 16, 0, 1) }, ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rects.length / 4))
         }
+        b.texts.forEach((quads, page)=> {
+            if (!quads.length) return
+            const s = TEXT_STRIDE * 4
+            gl.activeTexture(gl.TEXTURE0)
+            gl.bindTexture(gl.TEXTURE_2D, b.textAtlas.texture(page))
+            this.draw('text', quads, TEXT_STRIDE, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_rect', 4, s, 0, 1); this.attr(p, 'a_uv', 4, s, 16, 1); this.attr(p, 'a_alpha', 1, s, 32, 1) },
+                      ()=> { gl.uniform2f(this.progs.text.u.u_res, this.canvas.width, this.canvas.height); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, quads.length / TEXT_STRIDE) })
+        })
         b.clear()
     }
 

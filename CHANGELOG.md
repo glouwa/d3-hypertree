@@ -14,6 +14,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- With the WebGL renderer the labels of `labels-force` (text, background, box and leader lines) are
+  drawn on the canvas too, in the theme's font, colors and halo; the svg keeps no label elements
+  then. Much faster while the view moves, above all with labels of two lines. With `view.renderer:
+  'svg'` nothing changes.
 - A fourth entry, `d3-hypertree/layout`: the layout functions (until now in `d3-hypertree/math`) and
   `childOrderOf(data, childOrder)`, the order `layout.childOrder` gives a tree's children, without a
   tree and also in Node: to write it into the data and draw it with `childOrder: 'data'`.

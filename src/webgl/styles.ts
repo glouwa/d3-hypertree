@@ -22,6 +22,31 @@ export interface Paint {
     width:    number | null
     /** vector-effect: non-scaling-stroke: widths in screen pixels */
     px:       boolean
+    /** stroke-dasharray (the units of the widths), or null: a solid line */
+    dash:     number[] | null
+}
+
+/**
+ * How a text is drawn (the WebGL labels, text-atlas.ts): its font, colors and halo as the
+ * svg text of this class and inline style has them. id: one per paint, for the bitmaps' keys.
+ */
+export interface TextPaint {
+    id:         string
+    family:     string
+    weight:     string
+    style:      string
+    /** the font size in the units of the text (a label: before its scale) */
+    size:       number
+    fill:       string
+    /** the halo (paint-order stroke), or null: none */
+    stroke:     string | null
+    /** the halo's width in em of the font */
+    strokeEm:   number
+    lineJoin:   CanvasLineJoin
+    miterLimit: number
+    /** the element's own opacity (its groups': groupOpacity) */
+    opacity:    number
+    direction:  CanvasDirection
 }
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -39,6 +64,7 @@ export function parseColor(c:string, opacity = 1) : RGBA {
 
 const none = (v:any)=> v === undefined || v === null || v === ''
 
+
 export class StyleResolver
 {
     private cache = new Map<string, any>()
@@ -49,9 +75,41 @@ export class StyleResolver
     // string (until 2026-12-02 one template string of six parts per element and frame,
     // 4.7 ms of a phone's frame on the Tree of Life)
     private paints = new WeakMap<Element, Map<string, Map<string, Map<string, Paint>>>>()
+    private texts = new WeakMap<Element, Map<string, TextPaint>>()
 
     /** Forgets everything (the theme's CSS changed). */
-    clear() { this.cache.clear(); this.paints = new WeakMap() }
+    clear() { this.cache.clear(); this.paints = new WeakMap(); this.texts = new WeakMap() }
+
+    /**
+     * The paint of a text element of these classes in group, with this inline fill and
+     * stroke-width (undefined: none), measured on a probe once per combination and font:
+     * the svg's font size (the size of a text in em: text-image.ts fontKey, which the caller
+     * reads once per frame; until it was in the key a label kept the size of the first frame).
+     */
+    text(group:Element, font:string, classes:string, fill?:string, strokeWidth?:string) : TextPaint {
+        let byKey = this.texts.get(group)
+        if (!byKey) this.texts.set(group, byKey = new Map())
+        const k = font + '|' + classes + '|' + (fill || '') + '|' + (strokeWidth || '')
+        let t = byKey.get(k)
+        if (t) return t
+        const e = document.createElementNS(NS, 'text')
+        e.setAttribute('class', classes)
+        if (fill) e.style.setProperty('fill', fill)
+        if (strokeWidth) e.style.setProperty('stroke-width', strokeWidth)
+        e.textContent = 'M'
+        group.appendChild(e)
+        const s = getComputedStyle(e)
+        const size = parseFloat(s.fontSize) || 1, sw = parseFloat(s.strokeWidth) || 0
+        const stroke = s.stroke && s.stroke !== 'none' && sw > 0 && parseColor(s.stroke) ? s.stroke : null
+        t = { id: 't' + (this.n++), family: s.fontFamily, weight: s.fontWeight, style: s.fontStyle, size,
+              fill: parseColor(s.fill) ? s.fill : 'rgba(0,0,0,0)', stroke, strokeEm: sw / size,
+              lineJoin: <CanvasLineJoin>(s.strokeLinejoin === 'arcs' || s.strokeLinejoin === 'miter-clip' ? 'miter' : s.strokeLinejoin || 'miter'),
+              miterLimit: +s.strokeMiterlimit || 4, opacity: +s.opacity, direction: <CanvasDirection>(s.direction === 'rtl' ? 'rtl' : 'ltr') }
+        if (isNaN(t.opacity)) t.opacity = 1
+        group.removeChild(e)
+        byKey.set(k, t)
+        return t
+    }
 
     /**
      * The paint of an element of this tag and class in group, with these inline styles
@@ -103,7 +161,9 @@ export class StyleResolver
             stroke:  hidden ? null : parseColor(s.stroke, opacity * (+s.strokeOpacity || 0)),
             width:   Math.abs(sw - +SENTINEL) < 1e-7 ? null : (sw || 0),
             px:      s.vectorEffect === 'non-scaling-stroke',
+            dash:    s.strokeDasharray && s.strokeDasharray !== 'none' ? s.strokeDasharray.split(/[\s,]+/).map(parseFloat).filter(v=> v >= 0) : null,
         }
+        if (p.dash && !p.dash.some(v=> v > 0)) p.dash = null
         group.removeChild(e)
         return p
     }

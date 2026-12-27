@@ -12,6 +12,11 @@ import { stemRim }         from './stem-path'
 import { C }               from '../geometry/hyperbolic-math'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, keptInView } from '../filter/labels'
+import { captionBox }      from './label-measure'
+import { captionFactor }   from './caption-px'
+import { GLContext, widthOf } from '../webgl/draw'
+import { textQuad }        from '../webgl/renderer'
+import { fontKey }         from './text-image'
 
 export interface LabelForceLayerArgs extends LabelLayerBaseArgs
 {
@@ -88,7 +93,8 @@ export class LabelForceLayer implements ILayer
     private drawn:N[] = []            // the labels drawn: the data and the ones fading out
     private transitions = new LabelTransitions(
         ()=> this.args.transition,
-        ()=> this.update.data(),
+        // (drawn by WebGL: a frame of the tree, drawGL)
+        ()=> this.view.layerstack && this.view.layerstack.glLayers.includes(this) ? this.view.hypertree.frames.request('style') : this.update.data(),
         ()=> !!this.d3updatePattern && !this.args.hidden,
         ()=> this.view.hypertree.isAnimationRunning(),
         ()=> false,
@@ -327,6 +333,99 @@ export class LabelForceLayer implements ILayer
         return distanceToBox({ re: d.cache.re, im: d.cache.im }, this.box(d)) > this.gap(d) * 1.8
     }
 
+    // a leader line's end at the label: the nearest point of its box to its node
+    private lineEnd(d:N) : { x:number, y:number } {
+        if (!d.forcepoints) return { x: d.cache.re, y: d.cache.im }
+        const b = this.box(d)
+        return { x: Math.max(b.x - b.w / 2, Math.min(b.x + b.w / 2, d.cache.re)),
+                 y: Math.max(b.y - b.h / 2, Math.min(b.y + b.h / 2, d.cache.im)) }
+    }
+
+    // WebGL (view.renderer 'webgl'): every label as its text's bitmap (webgl/text-atlas.ts), its
+    // background and box as rounded rectangles, the leader lines as dashes; the placement as
+    // in the svg. The labels with a box over the others, the highlighted one last, the leader
+    // lines on top (their group after the labels', as in the svg).
+    public canDrawGL() : boolean { return true }
+    public drawGL(gl:GLContext) : boolean {
+        const atlas = gl.batch.textAtlas, g = this.d3updatePattern && this.d3updatePattern.group
+        if (!atlas || !g) return false
+        this.update.force()
+        const b = gl.batch, ht = this.view.hypertree, dpr = window.devicePixelRatio || 1
+        const atRest = !ht.isAnimationRunning(), devPx = b.unitPerPx / dpr
+        const ch = labelHeight(this.view), pad = paddingsFor(ch), m = captionBox(ht)
+        const boxed:N[] = [], font = fontKey(g)
+        const draw = (d:N, look:LabelLook)=> {
+            const text = shownLabel(d)
+            if (!text || !d.forcepoints) return
+            const k = this.size(d), a = this.transitions.opacity(d), len = this.labellen(d)
+            const x = d.forcepoints.x - len / 2 * k, y = d.forcepoints.y
+            const classes = this.args.className + (d.highlighted ? ' caption-highlighted' : '') + (look.box ? ' caption-boxed' : '') + (look.className ? ' ' + look.className : '')
+            const paint = gl.styles.text(g, font, classes, look.fill, captionHalo(this.view, d))
+            const lines = text.split('\n').length
+            // the background (option background) and the box (style box): in the text's own
+            // units, placed and scaled with it (d3-join.ts addTextBackgroundRects, label-style.ts boxFor)
+            const bg = this.args.background ? (typeof this.args.background === 'function' ? (<any>this.args.background)(d) : this.args.background) : false
+            const back = bg && len ? (()=> {
+                const H = ch * lines + pad.tb, mid = (m ? m.center : -pad.tb / 2) + (lines - 1) * (m ? m.line : 0) / 2
+                return { x: -pad.lr / 2, y: mid - H / 2, w: len + pad.lr, h: H, rx: .01 * ch / .05, ry: .03 * ch / .05 }
+            })() : null
+            if (back) {
+                const p = gl.styles.paint(g, 'rect', 'caption-background', typeof bg === 'string' ? bg : undefined)
+                b.roundRect(x + k * back.x, y + k * back.y, k * back.w, k * back.h, k * back.rx, k * back.ry, p.fill, null, 0, false, a)
+            }
+            if (look.box && m) {
+                const p = gl.styles.paint(g, 'rect', 'caption-hover', typeof look.box === 'string' ? look.box : undefined, look.boxStroke)
+                const height = m.height + (lines - 1) * m.line, q = height * .25
+                const r = back || { x: -q, y: m.center - m.height / 2 - q * .5, w: len + 2 * q, h: height + q, rx: q, ry: q }
+                b.roundRect(x + k * r.x, y + k * r.y, k * r.w, k * r.h, k * r.rx, k * r.ry, p.fill, p.stroke, widthOf(p.width, 1) * (p.px ? 1 : k), p.px, a)
+            }
+            // the bitmap on the device's pixels. While the view moves: at the label's full size (its
+            // draw.label.fontSize factor) or a step of a quarter octave below it, the next at least
+            // as large as drawn (made smaller by at most 16 %, a little soft at a dpr of 1; a label
+            // moving to the rim takes a new one every few steps). At rest: at exactly its size, one
+            // bitmap pixel on one device pixel (sharp as the svg); until it is made, the step's.
+            const full = captionFactor(<any>ht, d) || k
+            const step = Math.max(0, Math.floor(Math.log2(full / k) * 4))
+            const fontPx = Math.round(paint.size * full * Math.pow(2, -step / 4) / devPx * 4) / 4
+            const exactPx = atRest ? Math.round(paint.size * k / devPx * 64) / 64 : 0
+            const exact = exactPx ? atlas.get(text, paint, exactPx) : null
+            const t = exact || atlas.get(text, paint, fontPx)
+            if (t) textQuad(b, t, x, y, exact ? devPx : k * paint.size / fontPx, a * paint.opacity)
+        }
+        for (const d of this.drawn) {
+            const look = this.look(d)
+            if (look.box) boxed.push(d); else draw(d, look)
+        }
+        if (boxed.length) {
+            gl.flush()
+            boxed.sort((p, q)=> (p.highlighted ? 1 : 0) - (q.highlighted ? 1 : 0))
+            for (const d of boxed) draw(d, this.look(d))
+        }
+        // the leader lines, dashed as the theme says (.label-link)
+        const g2 = this.d3updatePattern2 && this.d3updatePattern2.group
+        const lines = g2 ? this.drawn.filter(d=> this.showsLine(d)) : []
+        if (lines.length) gl.group(g2, ()=> {
+            const p = gl.styles.paint(g2, 'line', 'label-link')
+            if (!p.stroke) return
+            const w = widthOf(p.width, 1), unit = p.px ? b.unitPerPx : 1
+            for (const d of lines) {
+                const e = this.lineEnd(d), x2 = d.cache.re, y2 = d.cache.im
+                const L = Math.hypot(x2 - e.x, y2 - e.y)
+                if (!(L > 0)) continue
+                const dash = p.dash ? p.dash.map(v=> v * unit) : null
+                const period = dash ? dash.reduce((s, v)=> s + v, 0) : 0
+                if (!dash || !(period > 0) || L / period > 500) { b.polyline([e.x, e.y, x2, y2], w, p.px, p.stroke); continue }
+                const ux = (x2 - e.x) / L, uy = (y2 - e.y) / L
+                for (let s = 0, i = 0; s < L; s += dash[i % dash.length], i++) {
+                    if (i % 2) continue
+                    const t = Math.min(L, s + dash[i % dash.length])
+                    b.polyline([e.x + ux * s, e.y + uy * s, e.x + ux * t, e.y + uy * t], w, p.px, p.stroke)
+                }
+            }
+        })
+        return false
+    }
+
     private attach() {
         const T = this
         const lookOf = (d:N)=> this.look(d)
@@ -360,11 +459,6 @@ export class LabelForceLayer implements ILayer
 
         // leader lines from the label (nearest point of its box) to its node: on or off,
         // without an opacity of their own (the theme's)
-        const lineEnd = (d:N)=> {
-            const b = this.box(d)
-            return { x: Math.max(b.x - b.w / 2, Math.min(b.x + b.w / 2, d.cache.re)),
-                     y: Math.max(b.y - b.h / 2, Math.min(b.y + b.h / 2, d.cache.im)) }
-        }
         this.d3updatePattern2 = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
@@ -379,7 +473,7 @@ export class LabelForceLayer implements ILayer
                                     const shows = T.showsLine(d)
                                     setStyle(this, 'display', shows ? null : 'none')
                                     if (!shows) return
-                                    const e =d.forcepoints ? lineEnd(d) : { x: d.cache.re, y: d.cache.im }
+                                    const e = T.lineEnd(d)
                                     setAttr(this, 'x1', e.x)
                                     setAttr(this, 'y1', e.y)
                                     setAttr(this, 'x2', d.cache.re)

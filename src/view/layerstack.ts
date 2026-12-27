@@ -164,7 +164,10 @@ export class LayerStack
             gl.flush(c)
             if (own) gl.endGroup()
         }
-        const ctx:GLContext = { batch: gl.batch, styles: gl.styles, svg, reason, gpu: null, group }
+        const ctx:GLContext = { batch: gl.batch, styles: gl.styles, svg, reason, gpu: null, group, flush: ()=> gl.flush(null) }
+        // the texts' bitmaps: a budget for new ones per frame (text-atlas.ts)
+        const texts = gl.batch.textAtlas
+        if (texts) texts.begin()
         // view.webgl.nodes 'all': the whole tree on the GPU (the disk and the rectangle;
         // another projection: the filtered nodes), its base again when needed
         const proj = ud.args.model.view.webgl.nodes === 'all' && ht.data ? gpuProjection(ud.args.projection) : null
@@ -182,7 +185,7 @@ export class LayerStack
         // layers were skipped while hidden, and the first frame after the loading screen
         // took four times as long as the next (a clade page on a phone: 80 ms, the WebGL
         // layers 47 of them). Not with the GPU tree, which draws directly.
-        const warm:GLContext = { ...ctx, group: (_g, draw)=> draw() }
+        const warm:GLContext = { ...ctx, group: (_g, draw)=> draw(), flush: ()=> {} }
         for (const layer of this.glLayers) {
             if (layer.args.hidden || (animating && layer.args.hideOnDrag)) continue
             if (treeHidden && planeOf(layer) !== 'disk') {
@@ -201,6 +204,10 @@ export class LayerStack
             timings.push(performance.now() - t0)
             names.push(layer.name)
         }
+        // texts over the budget: drawn in the next frame; while the view moves that comes anyway
+        // (a frame asked for here ran the whole frame, the filter too, between the gesture's
+        // frames: 2026-12-27 a phone's main thread 98 instead of 43 ms per drag frame)
+        if (texts && texts.missed && !animating) ht.frames.request('style')
     }
 
     /**
