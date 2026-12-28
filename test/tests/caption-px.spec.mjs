@@ -175,3 +175,36 @@ test('a resize draws at most one frame per browser frame; suspendResize holds it
     expect(await probePx(page)).toBeCloseTo(14, 1)              // the labels' size followed
     expectNoErrors(errors)
 })
+
+test('a resize scales the labels\' measured widths, it does not measure every label again; the widths are those of a new measuring', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ label: { fontSize: '14px' } })}`)
+    await page.waitForTimeout(200)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, widths = () => ht.data.descendants().map(n => n.precalc.labelslen)
+        const before = widths()
+        // texts measured on a canvas while the element gets half as wide
+        let measured = 0
+        const measureText = CanvasRenderingContext2D.prototype.measureText
+        CanvasRenderingContext2D.prototype.measureText = function (t) { measured++; return measureText.call(this, t) }
+        const e = document.getElementById('tree'), svg = document.querySelector('.unitDisc').ownerSVGElement
+        e.style.width = '450px'; e.style.height = '450px'
+        svg.style.width = '450px'; svg.style.height = '450px'
+        await new Promise(ok => setTimeout(ok, 400))
+        const resized = measured
+        const scaled = widths()
+        ht.updateLabelLen_()                                     // every label measured (and counted)
+        CanvasRenderingContext2D.prototype.measureText = measureText
+        return { before, scaled, full: widths(), resized, measured: measured - resized }
+    })
+    const labels = r.before.filter(w => w > 0).length
+    expect(labels).toBeGreaterThan(100)
+    expect(r.resized).toBeLessThan(labels / 4)                  // the probe of the font, not the labels
+    expect(r.measured).toBeGreaterThanOrEqual(labels)           // (a measuring is counted)
+    for (let i = 0; i < r.full.length; i++) {
+        if (!(r.full[i] > 0)) { expect(r.scaled[i]).toBe(r.full[i]); continue }
+        expect(Math.abs(r.scaled[i] - r.full[i]) / r.full[i]).toBeLessThan(1e-9)
+        expect(r.scaled[i]).toBeGreaterThan(r.before[i] * 1.5)  // the disk half as large: the labels twice as wide in its units
+    }
+    expectNoErrors(errors)
+})

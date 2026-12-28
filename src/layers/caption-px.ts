@@ -29,7 +29,7 @@ export interface CaptionHost {
     view_:     { parent:HTMLElement, html?:HTMLElement }
     args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } }, view: { inset: ViewInset } }
     state:     { labelHeight:number, visibleBox:{ x0:number, y0:number, x1:number, y1:number } | null }
-    remeasureLabels: (later?:boolean)=> void   // the labels measured again and a frame (later: asked of the scheduler)
+    remeasureLabels: (later?:boolean, sizeOnly?:boolean)=> void   // the labels' widths at the new size and a frame (later: asked of the scheduler)
     frames:    { beforeFrame(task:()=> void): void }
     resizeHeld?:     ()=> boolean              // api.suspendResize: true while held (noted)
     captionResized?: (()=> void) | null        // watchCaptionSize's report, for api.resumeResize
@@ -146,9 +146,9 @@ export function sizeCaptions(ht:CaptionHost, changed = false, later = false) : v
     const labelHeight = font * ht.args.draw.label.lineHeight
     // unchanged (a resize that kept the scale): no measuring, no frame
     if (!changed && !boxChanged && svg.style.fontSize === before && Math.abs(labelHeight - ht.state.labelHeight) < 1e-9) return
-    // the label boxes follow (the labels are measured again, a frame)
+    // the label boxes follow (the labels' widths scaled to the new size, a frame)
     ht.state.labelHeight = labelHeight
-    ht.remeasureLabels(later)
+    ht.remeasureLabels(later, true)
 }
 
 /**

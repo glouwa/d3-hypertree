@@ -110,6 +110,29 @@ function captionMetrics(ht:MeasureHost, context:CanvasRenderingContext2D) : { fo
 }
 
 /**
+ * The labels at another size (the tree's element resized, draw.label.fontSize: caption-px.ts
+ * sizeCaptions): a width is its text's canvas width times the factor to label units and only
+ * the factor is another, so the measured widths are scaled, not measured again (150 000
+ * labels: 3 s on a phone). False when that is not enough (another font: a language's family
+ * or weight; not measured in an SVG yet): measureLabels then.
+ */
+export function rescaleLabels(ht:MeasureHost) : boolean {
+    const context = canvases.get(ht), was = scales.get(ht)
+    const metrics = ht.data && context && was && captionMetrics(ht, context)
+    if (!metrics || metrics.font !== was.font) return false
+    const k = metrics.factor / was.factor
+    scales.set(ht, { font: metrics.font, factor: metrics.factor })
+    cellCache.set(ht, new Map())
+    if (k !== 1) ht.data.each(n=> {
+        const p = n.precalc
+        if (p.labelslen) p.labelslen *= k
+        if (p.emojislen) p.emojislen *= k
+        if (p.labelDetaillen) p.labelDetaillen *= k
+    })
+    return true
+}
+
+/**
  * Measures every label and emoji of the tree (precalc.labelslen for the layer labels,
  * emojislen for the layer emojis). When the web font is not loaded yet, it is loaded and
  * the labels are measured again and redrawn when it is there.

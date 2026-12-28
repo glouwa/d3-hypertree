@@ -12,7 +12,7 @@ import { originOf, setOrigin, rootView } from './navigation/origin'
 import { overview, OverviewOptions, OverviewView } from './layout/overview'
 import { C }                   from './geometry/hyperbolic-math'
 import { IUnitDisk, UnitDisk } from './view/unitdisk'
-import { measureLabels }       from './layers/label-measure'
+import { measureLabels, rescaleLabels } from './layers/label-measure'
 import { sizeCaptions, watchCaptionSize } from './layers/caption-px'
 import { Transition }          from './interaction/animation'
 import * as selection          from './state/selection'
@@ -432,9 +432,12 @@ export class Hypertree
      * The labels measured again and drawn (the effect 'labels'): after the label line
      * height (ht.state.labelHeight) changed (layers/caption-px.ts sizeCaptions). later: the
      * frame asked of the frame scheduler instead of drawn now (a resize: it may have asked
-     * for a transform frame in the same animation frame; one frame draws both).
+     * for a transform frame in the same animation frame; one frame draws both). sizeOnly:
+     * the same texts at another size (sizeCaptions): their widths are scaled, not measured
+     * (layers/label-measure.ts rescaleLabels).
      */
-    public remeasureLabels(later = false) : void {
+    public remeasureLabels(later = false, sizeOnly = false) : void {
+        if (sizeOnly && rescaleLabels(this)) { if (later) this.frames.request('data'); else this.update.data(); return }
         if (!later) { this.applyEffects(['labels']); return }
         this.applyEffect('labels')
         if (this.data) this.frames.request('data')

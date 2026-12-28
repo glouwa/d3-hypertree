@@ -186,6 +186,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- When the tree's element changes its size (a window, a splitter, a turned phone), the labels'
+  measured widths are scaled to the new size; the labels are no longer measured again. On a tree
+  of 150 000 nodes a resize blocked the page for seconds on a phone.
 - The layout functions (`layoutBergé`, `layoutBuchheim`, `layoutSpiral`, `layoutUnitLines`,
   `layoutUnitVectors`, `layoutLamping`, `setZ`) moved from `d3-hypertree/math` to `d3-hypertree/layout`.
 - Labels kept by `show: 'evenIfNotVisible'` stand beside their node like every other label; they
@@ -346,4 +349,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-24
+Created 2026-12-04 · Last edit 2026-12-28
