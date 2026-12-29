@@ -555,11 +555,13 @@ export class WebGLRenderer
         this.buf = gl.createBuffer()!
         gl.enable(gl.BLEND)
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-        // the theme changed (a stylesheet added, removed or replaced, a class or data
-        // attribute on <html>): the colors again, once every stylesheet has loaded, in the
-        // next frame, so the canvas changes in the same frame as the svg (until 2026-12-03 a
-        // fixed 60 ms later: the canvas showed the colors of no theme or of the old one
-        // while the new stylesheet loaded)
+        // the theme changed (a stylesheet added, removed or replaced, an attribute of <html>:
+        // a class, a data attribute, any other a stylesheet may select by): the colors again,
+        // once every stylesheet has loaded, in the next frame, so the canvas changes in the
+        // same frame as the svg (until 2026-12-03 a fixed 60 ms later: the canvas showed the
+        // colors of no theme or of the old one while the new stylesheet loaded; until
+        // 2026-12-29 only `class` and `data-theme` of <html> were watched: what the CSS made
+        // of another attribute stayed as it was first read)
         const restyle = ()=> {
             if (this.destroyed) return
             const loading = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))
@@ -570,7 +572,7 @@ export class WebGLRenderer
         }
         this.themeObserver = new MutationObserver(restyle)
         this.themeObserver.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'disabled', 'media'] })
-        this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+        this.themeObserver.observe(document.documentElement, { attributes: true })
     }
     private themeObserver : MutationObserver
     private destroyed = false

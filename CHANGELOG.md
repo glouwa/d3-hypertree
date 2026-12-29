@@ -299,6 +299,9 @@ to one, and one word per thing:
 
 ### Fixed
 
+- The WebGL renderer follows CSS that selects by any attribute of `<html>` (a data attribute for an
+  application's mode or view, `lang`), not only by its class or `data-theme`: the canvas kept the
+  colors it had read first.
 - With the WebGL renderer the labels of `labels-force` no longer flicker while the tree's size is
   held (`ht.api.suspendResize()`, e.g. a splitter dragged): they keep their bitmaps and scale with
   the picture.

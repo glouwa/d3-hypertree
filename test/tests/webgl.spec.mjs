@@ -161,6 +161,45 @@ test('webgl: the background as in svg (the gradient with the CSS fill-opacity)',
     expectNoErrors(errors)
 })
 
+// the canvas drawn again and its most frequent color (the background disk's, where its fill is
+// one color), as 'r,g,b'
+const mainColor = page => page.evaluate(() => {
+    const c = document.querySelector('canvas.hypertree-webgl')
+    harness.ht.update.data()
+    const gl = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const counts = new Map()
+    for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] <= 8) continue
+        const k = `${px[i]},${px[i + 1]},${px[i + 2]}`
+        counts.set(k, (counts.get(k) || 0) + 1)
+    }
+    let best = 'none', n = 0
+    for (const [k, v] of counts) if (v > n) { best = k; n = v }
+    return best
+})
+
+// The canvas keeps what the CSS gives a layer (webgl/styles.ts) until the styles change. A
+// stylesheet may select by any attribute of <html> (an application's view or mode), not only
+// by its class: until 2026-12-29 the canvas kept the first colors then
+test('webgl: CSS that follows an attribute of <html> (a data attribute, lang) reaches the canvas', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=2&childs=2&${S.view({ renderer: 'webgl' })}`)
+    await page.addStyleTag({ content: `
+        html[data-probe='a'] .background-circle { fill: rgb(200, 0, 0); fill-opacity: 1 }
+        html[lang='zz'] .background-circle      { fill: rgb(0, 0, 200); fill-opacity: 1 }` })
+    await waitForStable(page)
+    const theme = await mainColor(page)
+    expect(['200,0,0', '0,0,200']).not.toContain(theme)
+    await page.evaluate(() => { document.documentElement.dataset.probe = 'a' })
+    expect(await mainColor(page)).toBe('200,0,0')
+    await page.evaluate(() => { delete document.documentElement.dataset.probe; document.documentElement.lang = 'zz' })
+    expect(await mainColor(page)).toBe('0,0,200')
+    await page.evaluate(() => document.documentElement.removeAttribute('lang'))
+    expect(await mainColor(page)).toBe(theme)
+    expectNoErrors(errors)
+})
+
 test('webgl: switched on and off at runtime (configure), one canvas at a time, the svg layers back', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)
