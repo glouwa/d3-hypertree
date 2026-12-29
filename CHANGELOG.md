@@ -294,6 +294,9 @@ to one, and one word per thing:
 
 ### Fixed
 
+- With the WebGL renderer the labels of `labels-force` no longer flicker while the tree's size is
+  held (`ht.api.suspendResize()`, e.g. a splitter dragged): they keep their bitmaps and scale with
+  the picture.
 - `d3-hypertree/meta` `resolveNamed`: source text is compiled also for an option that takes a name or
   a function (`nodes.show`, `nodes.shape`, `nodes.symbol`, `layout.squeeze.at`) and for a member of a
   typed option (`navigation.start.find`, `layout.squeeze.at`); before, it reached the tree as text.
@@ -353,4 +356,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-28
+Created 2026-12-04 · Last edit 2026-12-29

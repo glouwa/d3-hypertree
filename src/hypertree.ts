@@ -392,6 +392,8 @@ export class Hypertree
         if (this.resizeSuspended) this.resizePending = true
         return this.resizeSuspended
     }
+    /** @internal api.suspendResize holds now (asked without noting a resize: a layer that draws meanwhile) */
+    public isResizeSuspended() : boolean { return this.resizeSuspended }
     /** @internal the label size watcher's report (layers/caption-px.ts watchCaptionSize) */
     captionResized : (()=> void) | null = null
 

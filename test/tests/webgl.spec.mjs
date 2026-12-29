@@ -294,6 +294,42 @@ test('webgl: after a held resize (suspendResize, larger) the canvas maps the pla
     expectNoErrors(errors)
 })
 
+// api.suspendResize while the element changes its size (an application drags a splitter): the
+// browser scales the picture, every step to another size. The labels keep the bitmaps they
+// have, scaled with the picture. Until 2026-12-29 every text asked for a new bitmap at every
+// step and was not drawn until it was made: the labels flickered, and a cell every label
+// shares (a mark before the names) stood alone.
+test('webgl: while the size is held the labels of labels-force keep their bitmaps: none made, no text missing', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&size=600x600&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { type: 'labels-force', hidden: false } })}`)
+    // (the tree's view fills its nearest positioned ancestor: the element itself here, as in a page with panels)
+    await page.evaluate(() => { document.getElementById('tree').style.position = 'relative' })
+    await page.waitForTimeout(500)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, atlas = ht.unitdisk.layerStack.gl.batch.textAtlas, L = ht.unitdisk.layerStack.layers.labels
+        const e = document.getElementById('tree')
+        const frame = () => new Promise(ok => requestAnimationFrame(ok))
+        const before = atlas.bitmaps.size, width = () => ht.unitdisk.layerStack.gl.canvas.getBoundingClientRect().width
+        let missed = 0, frames = 0
+        const begin = atlas.begin.bind(atlas)
+        atlas.begin = () => { if (atlas.missed) missed++; frames++; return begin() }
+        const from = width()
+        ht.api.suspendResize()
+        for (let w = 590; w >= 300; w -= 10) { e.style.width = `${w}px`; await frame(); await frame() }
+        if (atlas.missed) missed++
+        const held = atlas.bitmaps.size, to = width()
+        ht.api.resumeResize()
+        await new Promise(ok => setTimeout(ok, 400))
+        return { drawn: L.drawn.length, before, held, missed, frames, from, to }
+    })
+    expect(r.drawn).toBeGreaterThan(3)
+    expect(r.to).toBeLessThan(r.from * .6)              // the canvas followed its element
+    expect(r.frames).toBeGreaterThan(10)                // and drew meanwhile
+    expect(r.held).toBe(r.before)
+    expect(r.missed).toBe(0)
+    expectNoErrors(errors)
+})
+
 test('webgl: a half-transparent curve is drawn once along its length, its ends round (no overlapping joins: no beads)', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)

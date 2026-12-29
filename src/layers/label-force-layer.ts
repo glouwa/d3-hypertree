@@ -348,12 +348,20 @@ export class LabelForceLayer implements ILayer
     // in the svg. The labels with a box over the others, the highlighted one last, the leader
     // lines on top (their group after the labels', as in the svg).
     public canDrawGL() : boolean { return true }
+    private devPx = 0                   // drawGL: the plane's units per device pixel when the size was last free
     public drawGL(gl:GLContext) : boolean {
         const atlas = gl.batch.textAtlas, g = this.d3updatePattern && this.d3updatePattern.group
         if (!atlas || !g) return false
         this.update.force()
         const b = gl.batch, ht = this.view.hypertree, dpr = window.devicePixelRatio || 1
-        const atRest = !ht.isAnimationRunning(), devPx = b.unitPerPx / dpr
+        // the size of a device pixel in the plane, for the bitmaps' sizes. While the application
+        // holds the tree's size (api.suspendResize, a splitter dragged) the browser scales the
+        // picture, every step to another size: the bitmaps of the size before the hold are kept
+        // and scaled with it. At a size of their own every text asked for a new bitmap at every
+        // step and was not drawn until it was made (the labels flickered, a cell all labels
+        // share stood alone; 2026-12-29).
+        if (!this.devPx || !ht.isResizeSuspended()) this.devPx = b.unitPerPx / dpr
+        const atRest = !ht.isAnimationRunning(), devPx = this.devPx
         const ch = labelHeight(this.view), pad = paddingsFor(ch), m = captionBox(ht)
         const boxed:N[] = [], font = fontKey(g)
         const draw = (d:N, look:LabelLook)=> {
