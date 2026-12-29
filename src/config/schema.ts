@@ -466,7 +466,10 @@ export interface NodesOptions {
     // the shown ones are placed first, a newcomer fills a gap wide enough or displaces a shown
     // one only when heavier by keep, so a fan does not show another set of its children on every
     // zoom step. (Until 2026-12-23 two options, count.keep, default 1, and weights.angle.keep, 1.5.)
-    keep:           number
+    // A function (or a scale) gives the factor per node, e.g. the nodes with an icon held longer:
+    // read once per tree, not per frame (filter/keep.ts); a node counts with the largest factor
+    // in its subtree, because it is drawn only while its ancestors are
+    keep:           number | ((n:N)=> number) | ScaleSpec
     // the weight the threshold compares: the product of the filters that are on, or an own function
     filters:        NodeFilters | FilterFunction
 }
@@ -550,6 +553,10 @@ export interface IconChoiceOptions {
     priority:       (n:N)=> number                   // the highest takes its place first
     overlap:        number                           // 0 … 1: how much two may overlap, of the sum of their radii
     keep:           number                           // one shown in the last frame may overlap this much more (against flicker)
+    // one shown in the last frame gets this much more priority: it takes its place before a new
+    // one of about its rank, so two that cannot both be shown do not swap while the view moves.
+    // Not set or 0: by priority alone
+    keepPriority?:  number
 }
 
 /**

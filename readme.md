@@ -428,7 +428,7 @@ new hyt.Hypertree(
                     visibleNodes: { min:number, max:number }   // number of visible nodes (target)
                     alpha:      number                       // adaptation step per update
                 }
-                keep:           number                     // against flicker: a node shown in the last frame counts this much heavier, at the threshold and against a sibling closer than minAngle (default 1.5; 1: no preference)
+                keep:           number | (n:N)=> number    // against flicker: a node shown in the last frame counts this much heavier, at the threshold and against a sibling closer than minAngle (default 1.5; 1: no preference); a function: per node, read once per tree, a node counts with the largest factor in its subtree
                 filters: {                                 // (or a function in place of the object: (values, n)=> number, the weight from the plain values { branchWeight, importance, relatedness, centerDistance, angle }, never falling when one rises)
                                                            // the weight the threshold compares: the product of the filters that are on. A filter: null (off) | { weight, scale? }: its value, through the scale where given (a scale description { scale: 'symlog' }, { scale: 'linear', domain, range, clamp }, or a function of the value), to the power of weight
                     branchWeight:   null | { weight, scale? }   // of precalc.cullingWeight, the branch weight (default { weight: 1 })
@@ -437,6 +437,12 @@ new hyt.Hypertree(
                     centerDistance: null | { weight, scale? }   // of weights.centerDistance (default: the middle up to ×10, { weight: 1, scale: { scale: 'linear', domain: [.937, 1], range: [1, 10], clamp: true } })
                     angle:          null | { weight, scale? }   // of the gap to a heavier sibling over weights.angle.minAngle, 0 … 1: the lighter one loses weight and is hidden only under the threshold (default null; { weight: 2 }: a quarter left at half the angle)
                 }
+            }
+            icons:  null | {                               // which visible nodes' icons are drawn: the ones with room (needs a shown emoji-backgrounds layer: its disks are the icons' sizes); null (default): every one
+                priority:       (n:N)=> number             // the highest takes its place first
+                overlap:        number                     // 0 … 1: how much two may overlap, of the sum of their radii
+                keep:           number                     // one shown in the last frame may overlap this much more (against flicker)
+                keepPriority:   number                     // one shown in the last frame gets this much more priority: of two that cannot both be shown the shown one stays (not set or 0: by priority alone)
             }
             labels: {                                      // which nodes get a label, for every type of the label layer
                 filters: {                                 // the score: each filter that is on gives a value 0 … 1, to the power of its weight, multiplied; null: off (or a function in place of the object, as nodes.filters)
@@ -533,6 +539,7 @@ new hyt.Hypertree(
                 },
                 emojis: {
                     scale:             number | (n:N)=> number   // the size, twice the label font times this (default 1)
+                    transition:        number                    // ms of fading in and out when an icon appears or disappears, the disks of emoji-backgrounds with it (default 0: at once)
                     fontFallback:      'always' | 'missing' | null | (emojis:string[])=> boolean   // the page's emoji font (class caption-icon): always, only when the system's cannot draw one of the tree's emojis, never (default: 'always' on desktop Linux, else null)
                 },
                 /*

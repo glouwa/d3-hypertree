@@ -10,9 +10,11 @@ import { iconRadius }           from '../layers/emoji-background-layer'
 /**
  * The icons with room: by priority, the highest first, each unless it would cover one taken
  * before by more than overlap of their two radii. One shown in the last frame may overlap
- * by keep more: at the threshold it does not come and go with every step of a pan. The order
- * of the nodes stays (what is drawn over what). A node whose icon is drawn: n.iconAt ===
- * n.shownAt.
+ * by keep more: at the threshold it does not come and go with every step of a pan. And it
+ * ranks higher by keepPriority: it takes its place before a new one of about its priority, so
+ * of two that cannot both be shown the shown one stays (by priority alone a node that appeared
+ * beside a shown icon took its room, and gave it back when it went). The order of the nodes
+ * stays (what is drawn over what). A node whose icon is drawn: n.iconAt === n.shownAt.
  */
 export function chooseIcons(ud:IUnitDisk, cache:TransformationCache) : void {
     const o = ud.args.model.filter.icons, nodes = cache.emojis
@@ -23,7 +25,8 @@ export function chooseIcons(ud:IUnitDisk, cache:TransformationCache) : void {
     // before their font is there; no radius: no icon layer drawn yet)
     const radius = o && !ud.view.hypertree.treeHidden ? iconRadius(ud.layerStack && ud.layerStack.layers) : undefined
     if (!radius) { for (const n of nodes) n.iconAt = cache.frameNo; return }
-    const ranked = nodes.map((n, i)=> ({ n, i, p: o.priority(n), r: radius(n) })).sort((a, b)=> b.p - a.p || a.i - b.i)
+    const first = o.keepPriority || 0
+    const ranked = nodes.map((n, i)=> ({ n, i, p: o.priority(n) + (first && n.iconAt === last ? first : 0), r: radius(n) })).sort((a, b)=> b.p - a.p || a.i - b.i)
     const taken:typeof ranked = []
     for (const a of ranked) {
         const share = 1 - o.overlap - (a.n.iconAt === last ? o.keep : 0)

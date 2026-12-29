@@ -30,6 +30,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "filter.weights.angle": "AngleOptions",
         "filter.weights.angle.minAngle": "number | ((parent:N)=> number | null) | ScaleSpec",
         "filter.nodes": "NodesOptions",
+        "filter.nodes.keep": "number | ((n:N)=> number) | ScaleSpec",
         "filter.nodes.filters": "NodeFilters | FilterFunction",
         "filter.nodes.filters.branchWeight": "ScaledFilter | null",
         "filter.nodes.filters.branchWeight.scale": "ValueScale",

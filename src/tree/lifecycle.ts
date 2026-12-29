@@ -14,6 +14,7 @@ import { rootLayout }          from '../layout/layouts'
 import { createLayout }        from '../layout/layout-types'
 import { applyλBounds, findInitλ } from '../layout/fit'
 import { measureLabels }       from '../layers/label-measure'
+import { forgetNodeKeeps }     from '../filter/keep'
 import { MAGIC_START, startMagic } from '../state/model-state'
 import { startAnimates }       from './animation'
 import type { Hypertree, NamedOverlay } from '../hypertree'
@@ -266,6 +267,8 @@ export function updateLang_(ht:Hypertree, dl=0) : void {
         // what each node is, as bits (data/n.ts nodeFlags): after the data's and the labels'
         // initBFS and the icons, which set the precalc fields the flags are made of
         ht.data.each((n:N)=> { n.flags = nodeFlags(n) })
+        // (filter.nodes.keep as a function may read those fields: its factors again)
+        forgetNodeKeeps(ht.data)
     }
 
     if (dl || !ht.langMeta) ht.langMeta = {

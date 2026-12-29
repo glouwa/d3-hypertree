@@ -2,7 +2,8 @@ import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
 import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
-import { attrs, setAttr }  from '../view/dom-write'
+import { attrs, styles, setAttr } from '../view/dom-write'
+import { LabelTransitions } from './label-transition'
 import { sizeAt, offsetFactor, labelFont, Box } from './label-geometry'
 import { textImage, prepareTextImages, fontKey, TextImages, LINUX, classFamily, emojisFontCannotDraw, iconKey, isImageKey, onIconImage, bitmapGeneration } from './text-image'
 import { GLContext }       from '../webgl/draw'
@@ -18,12 +19,21 @@ export interface EmojiLayerArgs extends ILayerArgs
     // 'missing' (only when the system's cannot draw one of the tree's emojis), null (never),
     // or a function of the tree's distinct emojis (default: 'always' on desktop Linux, else null)
     fontFallback?: 'always' | 'missing' | ((emojis:string[])=> boolean) | null,
+    // ms of fading in and out when an icon appears or disappears, as the labels do (0: at once)
+    transition?: number,
 }
 
 // The emojis (precalc.icon, set in data.initBFS; an emoji or an image { href }) centered on their node, every one the
 // layer's data holds (no label choice). Each distinct emoji is drawn once as a bitmap
 // (text-image.ts) and reused: svg <image> elements, WebGL sprites. Emoji glyphs as svg
 // text would be rasterized again on every update.
+//
+// Appearing and disappearing (option transition, label-transition.ts): an icon that is shown
+// fades in; one no longer shown fades out and is drawn until it is gone. Where: at its node
+// while that is drawn (the icon lost its room, filter.icons); when its node is no longer
+// drawn (the frame no longer places it), at the offset from its parent it had when it was last
+// shown, as long as the parent is drawn; without the parent it is gone at once. The disks under
+// the icons (emoji-backgrounds) fade and move with them: leaving, opacityOf, centerOf.
 export class EmojiLayer implements ILayer
 {
     static type : LayerType<EmojiLayerArgs> = {
@@ -36,6 +46,7 @@ export class EmojiLayer implements ILayer
             offset:     ()=> ({ re: 0, im: 0 }),
             scale:      1,
             fontFallback: LINUX ? 'always' : null,
+            transition: 0,
         }),
         create: (ctx, name, args)=> new EmojiLayer(ctx, name, args),
     }
@@ -106,8 +117,8 @@ export class EmojiLayer implements ILayer
 
     // the size: the option scale, twice the label font (sizeAt, with draw.label.shrinkAtRim)
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
-        const delta = this.args.offset(d, i, v), f = offsetFactor(this.view, d)
-        return { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k: sizeAt(this.view, this.args.scale, d) * 2 }
+        const delta = this.args.offset(d, i, v), f = offsetFactor(this.view, d), c = this.centerOf(d)
+        return { x: c.re + delta.re*f, y: c.im + delta.im*f, k: sizeAt(this.view, this.args.scale, d) * 2 }
     }
     private transform(d:N, i?, v?) : string {
         const p = this.place(d, i, v)
@@ -116,17 +127,84 @@ export class EmojiLayer implements ILayer
     // the layer's data: its channel or function
     private items() : N[] { return typeof this.args.data === 'function' ? (<any>this.args.data)(this) || [] : layerData(this.view, this.args.data) }
 
+    // --- option transition: icons fading in and out ---
+    private transitions = new LabelTransitions(
+        ()=> this.args.transition,
+        // (a frame of the tree: the disks under the icons are drawn again with them)
+        ()=> this.view.hypertree.frames.request('style'),
+        ()=> !!this.d3updatePattern && !this.args.hidden,
+        ()=> this.view.hypertree.isAnimationRunning(),
+        // while the tree is hidden (api.startAfter) nothing fades: the layer is drawn for its
+        // warm-up with every icon, before filter.icons chooses (filter/icons.ts). The first
+        // picture shows the chosen ones opaque and none of the others (without this the ones
+        // without room stood there opaque and faded out)
+        ()=> this.view.hypertree.treeHidden)
+    // a shown icon's offset from its parent in its last frame (view coordinates): where it
+    // fades out when its node is no longer drawn
+    private offsets = new WeakMap<N, { x:number, y:number }>()
+    private shown:N[] = []           // this frame's icons: the data, then the ones fading out
+    private gone:N[] = []            // the ones fading out alone
+    private steppedAt = -1           // the frame (the layer stack's count) whose step the transition took
+    /** Whether icons fade in and out (option transition). */
+    public fades() : boolean { return this.args.transition > 0 }
+    // This frame's step of the transition, once per frame of the layer stack whoever asks first
+    // (the disks' layer lies under this one and draws before it).
+    private step() : void {
+        const frame = this.view.layerstack.frameCount
+        if (this.steppedAt === frame) return
+        this.steppedAt = frame
+        const items = this.items(), frameNo = this.view.cache.frameNo
+        const drawn = (n:N)=> n.shownAt === frameNo && !n.outOfView
+        // (an icon fading out stays while its node is drawn, or its parent with an offset to go by)
+        const all = this.transitions.advance(items, n=> drawn(n) || (!!n.parent && drawn(n.parent) && this.offsets.has(n)))
+        this.shown = all
+        this.gone = all.length > items.length ? all.slice(items.length) : NONE
+        for (const n of items) {
+            const p = n.parent
+            if (!p || p.shownAt !== frameNo) continue
+            let o = this.offsets.get(n)
+            if (!o) this.offsets.set(n, o = { x: 0, y: 0 })
+            o.x = n.cache.re - p.cache.re
+            o.y = n.cache.im - p.cache.im
+        }
+        this.transitions.finish()
+    }
+    // the icons to draw: the layer's data, with a transition also the ones fading out
+    private drawn() : N[] {
+        if (!this.fades()) return this.items()
+        this.step()
+        return this.shown
+    }
+    /** The icons that fade out in this frame: no longer in the layer's data, still drawn (none without a transition). */
+    public leaving() : N[] {
+        if (!this.fades()) return NONE
+        this.step()
+        return this.gone
+    }
+    /** An icon's opacity in this frame, 0 … 1 (1 without a transition). */
+    public opacityOf(d:N) : number { return this.fades() ? this.transitions.opacity(d) : 1 }
+    /**
+     * The middle of a node's icon in this frame (view coordinates): its node's place; one
+     * fading out whose node is no longer drawn: at its last offset from its parent.
+     */
+    public centerOf(d:N) : C {
+        if (!this.fades() || d.shownAt === this.view.cache.frameNo) return d.cache
+        const o = this.offsets.get(d), p = d.parent
+        return o && p && this.transitions.fading(d) === 'out' ? { re: p.cache.re + o.x, im: p.cache.im + o.y } : d.cache
+    }
+
     // WebGL (view.renderer 'webgl'): the same bitmaps as sprites
     public canDrawGL() : boolean { return true }
     private images = new TextImages()
     public drawGL(gl:GLContext) : boolean {
         const b = gl.batch, g = this.d3updatePattern.group, className = this.classOf(), images = this.images
         images.begin(g)
-        this.items().forEach((d:N, i:number, v:N[])=> {
+        const fades = this.fades()
+        this.drawn().forEach((d:N, i:number, v:N[])=> {
             const image = images.get(g, className, iconKey(d.precalc.icon), true)
             if (!image) return
             const p = this.place(d, i, v)
-            b.sprite(image.href, p.x + p.k * image.x, p.y + p.k * image.y, p.k * image.w, p.k * image.h)
+            b.sprite(image.href, p.x + p.k * image.x, p.y + p.k * image.y, p.k * image.w, p.k * image.h, fades ? this.transitions.opacity(d) : 1)
         })
         return false
     }
@@ -168,7 +246,7 @@ export class EmojiLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            data:              ()=> this.items(),
+            data:              ()=> this.drawn(),
             name:              this.name,
             className:         this.args.className,
             elementType:       'image',
@@ -178,10 +256,14 @@ export class EmojiLayer implements ILayer
                                     const first = s.node(), font = first ? fontOf(first.parentNode) : ''
                                     return s.each(function(d) { if (this.__font !== font || this.__icon !== d.precalc.icon) setImage(this, d, font) })
                                             .call(s=> attrs(s, "transform", offset))
+                                            // (fading in or out: the opacity; opaque: no style)
+                                            .call(s=> styles(s, 'opacity', (d:N)=> this.fades() ? this.transitions.opacityStyle(d) : null))
                                 }
         })
     }
 }
+
+const NONE:N[] = []
 
 /**
  * The icons of a frame by node: the boxes of every emoji layer of the stack that is not hidden

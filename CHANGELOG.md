@@ -14,6 +14,11 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- Calmer icons while the view moves, three options, all off by default:
+  the layer `emojis` option `transition` (ms): icons fade in and out as the labels do, the disks
+  of `emoji-backgrounds` with them, in svg and WebGL; `filter.icons.keepPriority`: an icon that
+  is shown takes its place before a new one of about its rank; `filter.nodes.keep` also as a
+  function of the node (or a scale), e.g. the nodes with an icon held longer.
 - `ht.api.resize()`: the tree follows its element's size now, for an application that rearranges
   its page itself (a turned phone) and wants the tree's frame in the same picture as the new page.
 - `ht.state.pxPerUnit`: the screen pixels of one unit of the disk (its radius in pixels), for

@@ -1,11 +1,15 @@
 import { N }               from '../data/n'
 import { C }               from '../geometry/hyperbolic-math'
-import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/layer'
+import { ILayer, ILayerArgs, LayerContext, LayerType, layerData, FrameReason } from '../view/layer'
 import { D3UpdatePattern } from '../view/d3-join'
 import { sizeAt, labelFont } from './label-geometry'
 import { textImage, fontKey, TextImages, iconKey, bitmapGeneration } from './text-image'
-import { attrs, setAttr } from '../view/dom-write'
+import { attrs, styles, setAttr } from '../view/dom-write'
 import { GLContext, widthOf } from '../webgl/draw'
+
+const NEEDS = <const>['data', 'transform'], FADING_NEEDS = <const>['data', 'transform', 'style']
+// a color (RGBA, or none) with its opacity times o
+const faded = (c:any, o:number)=> c ? [c[0], c[1], c[2], c[3] * o] : c
 
 export interface EmojiBackgroundLayerArgs extends ILayerArgs
 {
@@ -20,7 +24,8 @@ export interface EmojiBackgroundLayerArgs extends ILayerArgs
 
 // A disk with a border under every emoji (the emoji layer's data, centered on the
 // node like the emojis), as large as the emoji: the emoji stands out on links and
-// cells. Off by default.
+// cells. Off by default. Where the emoji layer fades its icons in and out (its option
+// transition), the disks fade and move with them.
 export class EmojiBackgroundLayer implements ILayer
 {
     static type : LayerType<EmojiBackgroundLayerArgs> = {
@@ -43,12 +48,13 @@ export class EmojiBackgroundLayer implements ILayer
     args:            EmojiBackgroundLayerArgs
     d3updatePattern: D3UpdatePattern
     name:            string
-    needs = <const>['data', 'transform']
+    // (a style frame too while the emoji layer fades its icons: its transition draws with such frames)
+    get needs() : readonly FrameReason[] { return this.fading() ? FADING_NEEDS : NEEDS }
     update = {
         parent:         ()=> this.attach(),
         data:           ()=> this.d3updatePattern.update.data(),
         transformation: ()=> this.d3updatePattern.update.transformation(),
-        style:          ()=> this.d3updatePattern.update.style()
+        style:          ()=> this.fading() ? this.d3updatePattern.update.data() : this.d3updatePattern.update.style()
     }
 
     constructor(view:LayerContext, name:string, args:EmojiBackgroundLayerArgs) {
@@ -63,6 +69,17 @@ export class EmojiBackgroundLayer implements ILayer
     private emojiArgs() {
         const layer = this.emojiLayer()
         return layer ? layer.args : {}
+    }
+    // the emoji layer while it fades its icons in and out (EmojiLayer.fades), else null
+    private fading() : any {
+        const layer = this.emojiLayer()
+        return layer && layer.fades && layer.fades() ? layer : null
+    }
+    // the disks to draw: the layer's data, and under icons that fade out theirs
+    private items(fading = this.fading()) : N[] {
+        const data = layerData(this.view, this.args.data, this)
+        const leaving:N[] = fading ? fading.leaving() : null
+        return leaving && leaving.length ? data.concat(leaving) : data
     }
 
     // the radius before the scale: half the larger side of the emoji's bitmap (the
@@ -85,12 +102,16 @@ export class EmojiBackgroundLayer implements ILayer
         const b = gl.batch, g = this.d3updatePattern.group, e = this.emojiArgs(), scale = e.scale
         const images = this.images
         images.begin(g)
-        for (const d of layerData(this.view, this.args.data, this)) {
+        const fading = this.fading()
+        for (const d of this.items(fading)) {
             const paint = gl.styles.paint(g, 'circle', this.args.className, this.args.fill(d), this.args.stroke(d))
             const k = sizeAt(this.view, scale, d) * 2, sw = widthOf(paint.width, 1)
             const r = this.radius(g, d, e, images) * k, dash = this.args.strokeDasharray(d)
-            b.disk(d.cache.re, d.cache.im, r, paint.fill, dash ? null : paint.stroke, paint.px ? sw : sw * k, paint.px)
-            if (dash) b.dashedCircle(d.cache.re, d.cache.im, r, dash, paint.px ? sw : sw * k, paint.px, paint.stroke)
+            // (fading with its icon: the colors' opacity times the icon's, at the icon's place)
+            const o:number = fading ? fading.opacityOf(d) : 1, c:C = fading ? fading.centerOf(d) : d.cache
+            const fill = o < 1 ? faded(paint.fill, o) : paint.fill, stroke = o < 1 ? faded(paint.stroke, o) : paint.stroke
+            b.disk(c.re, c.im, r, fill, dash ? null : stroke, paint.px ? sw : sw * k, paint.px)
+            if (dash) b.dashedCircle(c.re, c.im, r, dash, paint.px ? sw : sw * k, paint.px, stroke)
         }
         return false
     }
@@ -117,10 +138,11 @@ export class EmojiBackgroundLayer implements ILayer
         return best
     }
 
-    // at the node, scaled like the emoji (its scale, draw.label.shrinkAtRim, twice the label size)
-    private transform(d:N) : string {
-        const k = sizeAt(this.view, this.emojiArgs().scale, d) * 2
-        return `translate(${d.cache.re} ${d.cache.im}) scale(${k})`
+    // at the node (under an icon that fades out without its node: where the icon is), scaled
+    // like the emoji (its scale, draw.label.shrinkAtRim, twice the label size)
+    private transform(d:N, fading:any) : string {
+        const k = sizeAt(this.view, this.emojiArgs().scale, d) * 2, c:C = fading ? fading.centerOf(d) : d.cache
+        return `translate(${c.re} ${c.im}) scale(${k})`
     }
 
     private attach() {
@@ -128,7 +150,7 @@ export class EmojiBackgroundLayer implements ILayer
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
-            data:              ()=> layerData(this.view, this.args.data, this),
+            data:              ()=> this.items(),
             name:              this.name,
             className:         this.args.className,
             elementType:       'circle',
@@ -141,8 +163,11 @@ export class EmojiBackgroundLayer implements ILayer
             updateColor:       s=> s,
             updateTransform:   s=> {
                                     const first = s.node(), font = first ? fontKey(first.parentNode) + bitmapGeneration() : ''
+                                    const fading = this.fading()
                                     return s.each(function(d:N) { if (this.__font !== font || this.__icon !== d.precalc.icon) { this.__font = font; this.__icon = d.precalc.icon; setAttr(this, 'r', $this.radius(this.parentNode, d)) } })
-                                            .call(s=> attrs(s, "transform", d=> this.transform(d)))
+                                            .call(s=> attrs(s, "transform", d=> this.transform(d, fading)))
+                                            // (fading with its icon: the opacity; opaque: no style)
+                                            .call(s=> styles(s, 'opacity', (d:N)=> { const o = fading ? fading.opacityOf(d) : 1; return o < 1 ? o : null }))
                                 },
         })
     }

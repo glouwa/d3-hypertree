@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { collectErrors, expectNoErrors, openTree, S } from './helpers.mjs'
+import { collectErrors, expectNoErrors, openTree, waitForStable, diskBox, S } from './helpers.mjs'
 
 // The emojis (always bitmaps) sit with their middle exactly on their node, and
 // the layer emoji-backgrounds puts a disk with a border under each, centered the same
@@ -205,5 +205,197 @@ test('filter.icons: only the icons with room, the highest priority first; a show
     expect(r.kept).toBe(r.loose)
     expect(r.strict).toBe(r.some)
     expect(r.off).toBe(r.all)
+    expectNoErrors(errors)
+})
+
+test('filter.icons.keepPriority: a shown icon takes its place before a new one, the set stays when the priorities turn', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false } })
+    await openTree(page, `gen=nTree&depth=5&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, cache = () => ht.unitdisk.cache, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const ids = l => l.map(n => n.mergeId).sort((a, b) => a - b)
+        const choose = async icons => { ht.configure({ filter: { icons } }); await frame(); return ids(cache().emojis) }
+        // (the icons that cover each other here are siblings: of them the first one by id, or the last)
+        const firstBorn = n => -n.mergeId, lastBorn = n => n.mergeId, all = cache().emojis.length
+        const first = await choose({ priority: firstBorn, overlap: .1, keep: 0 })
+        // the priorities turn, but the shown ones come before all (more than the priorities'
+        // whole range): no icon left out has room beside them (each one covers a shown one),
+        // so the set stays, pass after pass
+        const held = await choose({ priority: lastBorn, overlap: .1, keep: 0, keepPriority: 1000 })
+        const heldAgain = await choose({ priority: lastBorn, overlap: .1, keep: 0, keepPriority: 1000 })
+        // by the priority alone (0, as without the member): the other siblings
+        const turned = await choose({ priority: lastBorn, overlap: .1, keep: 0, keepPriority: 0 })
+        const fresh = await choose(null).then(() => choose({ priority: lastBorn, overlap: .1, keep: 0 }))
+        return { all, first, held, heldAgain, turned, fresh }
+    })
+    expect(r.first.length).toBeGreaterThan(5)
+    expect(r.first.length).toBeLessThan(r.all)
+    expect(r.held).toEqual(r.first)
+    expect(r.heldAgain).toEqual(r.first)
+    expect(r.turned).not.toEqual(r.first)
+    expect(r.turned.length).toBe(r.first.length)
+    expect(r.fresh).toEqual(r.turned)
+    expectNoErrors(errors)
+})
+
+// The emojis layer's option transition: an icon that appears fades in, one that disappears
+// fades out and is drawn until it is gone, the disk of emoji-backgrounds with it.
+
+// a change of the icon choice ('choose': only the icons with room, 'all': every one), then per
+// animation frame the opacity of every drawn icon and disk by node id, and the chosen icons
+const fadeFrames = (page, ms, change) => page.evaluate(([ms, change]) => new Promise(done => {
+    const ht = harness.ht, frames = [], t0 = performance.now()
+    const opacity = e => e.style.opacity === '' ? 1 : +e.style.opacity
+    const read = sel => Object.fromEntries([...document.querySelectorAll(sel)].map(e => [e.__data__.mergeId, opacity(e)]))
+    ht.configure({ filter: { icons: change === 'choose' ? { priority: n => -n.depth, overlap: .1, keep: 0 } : null } })
+    const tick = () => {
+        frames.push({ icons: read('[id="emojis"] > image'), disks: read('[id="emoji-backgrounds"] > circle'), chosen: ht.unitdisk.cache.emojis.map(n => n.mergeId) })
+        if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(frames)
+    }
+    requestAnimationFrame(tick)
+}), [ms, change])
+
+test('emojis transition: an icon that loses its room fades out with its disk and is removed; one that gets room fades in', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false }, 'emojis': { transition: 300 } })
+    await openTree(page, `gen=nTree&depth=5&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    await page.waitForTimeout(700)                       // the tree's first icons have faded in
+    const styled = () => page.evaluate(() => [...document.querySelectorAll('[id="emojis"] > image, [id="emoji-backgrounds"] > circle')].filter(e => e.style.opacity !== '').length)
+    expect(await styled()).toBe(0)                       // at rest every icon and disk is opaque: no style
+
+    // some icons lose their room
+    const out = await fadeFrames(page, 1200, 'choose')
+    const all = Object.keys(out[0].icons).map(Number), end = out[out.length - 1], chosen = new Set(end.chosen)
+    const gone = all.filter(id => !chosen.has(id))
+    expect(chosen.size).toBeGreaterThan(5)
+    expect(gone.length).toBeGreaterThan(5)
+    const falls = s => s.every((v, i) => i === 0 || v <= s[i - 1] + 1e-9), rises = s => s.every((v, i) => i === 0 || v >= s[i - 1] - 1e-9)
+    // each one is drawn while it is no longer chosen, ever fainter, then removed with its disk
+    const leaving = gone.map(id => out.filter(f => !f.chosen.includes(id) && id in f.icons).map(f => f.icons[id]))
+    expect(leaving.filter(s => s.length > 2 && falls(s) && s[0] < 1 && s[s.length - 1] < .5).length).toBe(gone.length)
+    expect(gone.filter(id => id in end.icons || id in end.disks)).toEqual([])
+    // the disks fade with their icons, frame by frame; the icons that stay are opaque throughout
+    expect(out.filter(f => JSON.stringify(f.disks) !== JSON.stringify(f.icons)).length).toBe(0)
+    expect(out.filter(f => [...chosen].some(id => f.icons[id] !== 1)).length).toBe(0)
+    expect(Object.keys(end.icons).length).toBe(chosen.size)
+    expect(await styled()).toBe(0)
+
+    // they get their room back: they fade in, their disks with them
+    const back = await fadeFrames(page, 1200, 'all'), last = back[back.length - 1]
+    const coming = gone.map(id => back.filter(f => id in f.icons).map(f => f.icons[id]))
+    expect(coming.filter(s => s.length > 2 && rises(s) && s[0] < .5 && s[s.length - 1] === 1).length).toBe(gone.length)
+    expect(back.filter(f => JSON.stringify(f.disks) !== JSON.stringify(f.icons)).length).toBe(0)
+    expect(Object.keys(last.icons).length).toBe(all.length)
+    expect(await styled()).toBe(0)
+    expectNoErrors(errors)
+})
+
+// a tree with the weight filter, its threshold set by hand (a count filter that never moves it;
+// the weights the branch weights alone): the leaves are hidden, their parents stay
+const BY_HAND = S.filter({ nodes: { count: { visibleNodes: { min: 1, max: 1e9 } }, filters: { centerDistance: null } } })
+
+test('emojis transition: the icon of a node that is no longer drawn fades out beside its parent and moves with it; gone with the parent', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false }, 'emojis': { transition: 4000 } })
+    await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${BY_HAND}&${layers}`)
+    const drawAt = threshold => page.evaluate(t => { harness.ht.state.magic = 1 / t; harness.ht.drawDetailFrame() }, threshold).then(() => page.waitForTimeout(150))
+    // where a node's icon and disk are drawn (null: not drawn), and where the node and its parent are
+    const at = id => page.evaluate(id => {
+        const of = sel => [...document.querySelectorAll(sel)].find(e => e.__data__.mergeId === id)
+        const place = e => { const t = e && /translate\(([^ ]+) ([^)]+)\)/.exec(e.getAttribute('transform')); return t ? { x: +t[1], y: +t[2], opacity: e.style.opacity === '' ? 1 : +e.style.opacity } : null }
+        const n = harness.ht.data.descendants().find(n => n.mergeId === id), frameNo = harness.ht.unitdisk.cache.frameNo
+        return { icon: place(of('[id="emojis"] > image')), disk: place(of('[id="emoji-backgrounds"] > circle')),
+                 drawn: n.shownAt === frameNo, parentDrawn: n.parent.shownAt === frameNo,
+                 node: { x: n.cache.re, y: n.cache.im }, parent: { x: n.parent.cache.re, y: n.parent.cache.im } }
+    }, id)
+    // every node drawn: one of the deepest away from the rim (a leaf where one is), with its parent
+    await drawAt(.5); await drawAt(.5)
+    await page.waitForTimeout(4300)                      // the tree's first icons have faded in (4 s)
+    const leaf = await page.evaluate(() => {
+        const c = harness.ht.unitdisk.cache, deep = c.unculledNodes.filter(n => n.depth >= 2 && n.cachep.r < .85)
+        const n = deep.sort((a, b) => b.depth - a.depth || a.cachep.r - b.cachep.r)[0]
+        return { id: n.mergeId, w: n.precalc.cullingWeight, parentW: n.parent.precalc.cullingWeight }
+    })
+    const shown = await at(leaf.id)
+    expect(shown.drawn).toBe(true)
+    expect(Math.hypot(shown.icon.x - shown.node.x, shown.icon.y - shown.node.y)).toBeLessThan(1e-9)
+    const offset = { x: shown.node.x - shown.parent.x, y: shown.node.y - shown.parent.y }
+
+    // the threshold over the leaves' weight, under their parents': the leaf is no longer drawn,
+    // its icon and disk still are, fading, where they were
+    await drawAt(Math.sqrt(leaf.w * leaf.parentW))
+    const fading = await at(leaf.id)
+    expect(fading.drawn).toBe(false)
+    expect(fading.parentDrawn).toBe(true)
+    expect(fading.icon).not.toBeNull()
+    expect(fading.icon.opacity).toBeLessThan(1)
+    expect(fading.icon.opacity).toBeGreaterThan(.5)             // (4 s: hardly begun)
+    expect(Math.hypot(fading.icon.x - shown.icon.x, fading.icon.y - shown.icon.y)).toBeLessThan(1e-9)
+    expect(fading.disk.opacity).toBe(fading.icon.opacity)
+
+    // the view moves: the icon and its disk keep their offset from the parent
+    const box = await diskBox(page)
+    await page.mouse.move(box.x + box.width * .5, box.y + box.height * .5)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * .42, box.y + box.height * .56, { steps: 8 })
+    await page.mouse.up()
+    await waitForStable(page)
+    const moved = await at(leaf.id)
+    expect(moved.drawn).toBe(false)
+    expect(moved.icon).not.toBeNull()
+    expect(Math.hypot(moved.parent.x - shown.parent.x, moved.parent.y - shown.parent.y)).toBeGreaterThan(.02)
+    expect(Math.hypot(moved.icon.x - (moved.parent.x + offset.x), moved.icon.y - (moved.parent.y + offset.y))).toBeLessThan(1e-9)
+    expect(Math.hypot(moved.disk.x - moved.icon.x, moved.disk.y - moved.icon.y)).toBeLessThan(1e-9)
+    expect(moved.icon.opacity).toBeLessThan(fading.icon.opacity)
+
+    // the parent goes too: the leaf's icon is gone at once, long before its 4 s are over
+    await drawAt(leaf.parentW * 1.5)
+    const gone = await at(leaf.id)
+    expect(gone.parentDrawn).toBe(false)
+    expect(gone.icon).toBeNull()
+    expect(gone.disk).toBeNull()
+    expectNoErrors(errors)
+})
+
+// While a tree is held back (api.startAfter: an application's loading screen) its layers are
+// drawn unseen with every icon: filter.icons chooses only when the tree is shown.
+test('emojis transition: a tree held back (api.startAfter) shows the chosen icons opaque in its first picture, none of the others fading out', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false }, 'emojis': { transition: 2000 } })
+    await openTree(page, `gen=nTree&depth=5&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, frame = () => new Promise(r => requestAnimationFrame(r))
+        const drawn = sel => [...document.querySelectorAll(sel)].map(e => e.style.opacity === '' ? 1 : +e.style.opacity)
+        // the tree again, held back, the icons with room only
+        let release
+        const init = ht.api.setModel(hypertreeConfig.buildStack(q, {}))
+        ht.api.startAfter(new Promise(ok => { release = ok }))
+        await init
+        ht.configure({ filter: { icons: { priority: n => -n.depth, overlap: .1, keep: 0 } } })
+        await new Promise(r => setTimeout(r, 500))
+        const held = { hidden: ht.treeHidden, icons: ht.unitdisk.cache.emojis.length }
+        release()
+        await ht.startPromise
+        // the shown tree's first frame of the filter (an application's start animation brings
+        // it; this tree has none), and the pictures from then on
+        ht.drawDetailFrame()
+        const frames = []
+        for (let i = 0; i < 10; i++) {
+            await frame()
+            frames.push({ hidden: ht.treeHidden, chosen: ht.unitdisk.cache.emojis.length, icons: drawn('[id="emojis"] > image'), disks: drawn('[id="emoji-backgrounds"] > circle') })
+        }
+        return { held, nodes: ht.data.descendants().length, frames }
+    })
+    expect(r.frames.filter(f => f.hidden).length).toBe(0)
+    // held back: every node's icon, none chosen yet
+    expect(r.held).toEqual({ hidden: true, icons: r.nodes })
+    expect(r.frames.length).toBeGreaterThan(5)
+    // shown: from the first picture only the chosen ones, opaque, and their disks
+    const chosen = r.frames[0].chosen
+    expect(chosen).toBeGreaterThan(5)
+    expect(chosen).toBeLessThan(r.nodes - 5)
+    expect(r.frames.filter(f => f.chosen !== chosen || f.icons.length !== chosen || f.disks.length !== chosen).length).toBe(0)
+    expect(r.frames.filter(f => f.icons.some(o => o !== 1) || f.disks.some(o => o !== 1)).length).toBe(0)
     expectNoErrors(errors)
 })

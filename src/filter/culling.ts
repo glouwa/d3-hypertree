@@ -1,4 +1,5 @@
 import { chooseIcons } from './icons'
+import { nodeKeeps } from './keep'
 import { N, F_CLICKABLE, F_LABEL, F_LABEL_ON_HOVER, F_ICON, F_IMAGE } from '../data/n'
 import { IUnitDisk }                from '../view/unitdisk'
 import { TransformationCache }      from './frame-cache'
@@ -428,14 +429,18 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // (The test is written out where it runs, abortfilter and accept, and the sweep reads the
     // node's threshold n.minWeight: a closure called per visited node cost 0.8–1.3 ms per
     // phone frame in the profile of 2026-12-13.)
-    const keepW = count === null ? 1 : model.filter.nodes.keep, lastShown = cache.frameNo - 1
+    // (keep as a function of the node: its factors by n.mergeId, read once per tree, keep.ts;
+    // keepOf null: one factor for every node, keepW)
+    const keeps = count === null ? null : nodeKeeps(tree, model.filter.nodes.keep), keepOf = keeps ? keeps.of : null
+    const keepW = count === null ? 1 : keeps ? keeps.max : <number>model.filter.nodes.keep, lastShown = cache.frameNo - 1
     const frameNo = cache.frameNo
     let visited = 0, skipped = 0
 
     // whether the weight and the position keep n (false: n and its subtree are not drawn)
     function abortfilter(n) {
         visited++
-        const mw = keepW > 1 && n.shownAt === lastShown ? minWeight / keepW : minWeight   // this node's threshold
+        const keep = keepOf ? keepOf[n.mergeId] : keepW
+        const mw = keep > 1 && n.shownAt === lastShown ? minWeight / keep : minWeight   // this node's threshold
         n.minWeight = mw
         const p = n.parent
         let relDone = false
@@ -492,7 +497,8 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // (visit) is in none of them: until 2026-12-05 the angle culling ran after the walk and
     // filtered the lists again, and the thresholds of the nodes it hid stayed in hideAts.
     const accept = (n:N)=> {
-        const held = keepW > 1 && n.shownAt === lastShown ? keepW : 1   // (before the stamp: shown in the last frame?)
+        const keep = keepOf ? keepOf[n.mergeId] : keepW
+        const held = keep > 1 && n.shownAt === lastShown ? keep : 1   // (before the stamp: shown in the last frame?)
         cache.unculledNodes.push(n)
         acceptInto(cache, n)
         if (n.isOut) return                                  // (the start node of an empty selection)
@@ -612,8 +618,13 @@ function siblingCuller(ud:IUnitDisk, cache:TransformationCache, start:N, keepsOf
     // Astgewicht"). Until then the culling's weight of this frame (n.eff, the filters'
     // product): without the branch weight term the siblings weighed nearly the same by their
     // other terms, and the order decided. How much a loser keeps still goes by n.eff (hide).
-    const keep = nodes.keep, lastFrame = cache.frameNo - 1
-    const weightOf = (n:N)=> n.precalc.cullingWeight * (keep > 1 && n.shownAt === lastFrame ? keep : 1)
+    // (keep as a function of the node: the node's own factor, keep.ts; keep below is the largest)
+    const factors = nodeKeeps(ud.args.data, nodes.keep), keepOf = factors ? factors.of : null
+    const keep = factors ? factors.max : <number>nodes.keep, lastFrame = cache.frameNo - 1
+    const weightOf = (n:N)=> {
+        const k = keepOf ? keepOf[n.mergeId] : keep
+        return n.precalc.cullingWeight * (k > 1 && n.shownAt === lastFrame ? k : 1)
+    }
     // (Until 2026-12-12 two siblings whose weights were within a ratio, above a level of the
     // threshold, both stayed, angleWeightRatio / angleRatioAbove: with the soft loser below the
     // count decides, and the series without them differed by a few per cent.)

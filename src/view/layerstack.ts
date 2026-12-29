@@ -26,6 +26,9 @@ export class LayerStack
     // the WebGL renderer (view.renderer 'webgl') and the layers it draws, in stack order
     gl:           WebGLRenderer | null = null
     glLayers:     ILayer[] = []
+    // counts the frames drawn, whatever their reason: what a layer does once per frame, when
+    // another layer reads it before it draws itself
+    frameCount = 0
     private clipCache = new ClipShapeCache()  // the plane's clip shape for drawGL, kept between frames
     gpuTree:      GPUTree | null = null       // view.webgl.nodes 'all'
 
@@ -228,6 +231,7 @@ export class LayerStack
      * state changed). A layer declares its needs (default: data and transform).
      */
     public frame(reason:FrameReason) {
+        this.frameCount++
         const timings = [], names = []
         const gl = this.gl ? new Set(this.glLayers) : null
         for (var l in this.layers) {

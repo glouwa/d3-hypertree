@@ -539,3 +539,79 @@ test('webgl nodes all: every node and link of the tree on the GPU, more than the
     expect((await canvasPixels(page)).share).toBeGreaterThan(.1)
     expectNoErrors(errors)
 })
+
+// The emojis layer's option transition on the canvas: a sprite and the disk of
+// emoji-backgrounds carry the icon's opacity.
+
+test('webgl: emojis transition: an icon that loses its room is a fainter sprite frame by frame, its disk with it, then gone', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false }, 'emojis': { transition: 300 } })
+    await openTree(page, `gen=nTree&depth=5&childs=3&icons=1&${S.FILTER_OFF}&${layers}&${S.view({ renderer: 'webgl' })}`)
+    await page.waitForTimeout(500)                       // the tree's first icons have faded in
+    const r = await page.evaluate(() => new Promise(done => {
+        const ht = harness.ht, stack = ht.unitdisk.layerStack, b = stack.gl.batch, bg = stack.layers['emoji-backgrounds']
+        // what the two layers hand to the batch, per frame: the sprites' opacities, the disks' fill alphas
+        let sprites = [], disks = [], inDisks = false
+        const sprite = b.sprite, disk = b.disk, drawGL = bg.drawGL
+        b.sprite = function (href, x, y, w, h, opacity = 1) { if (opacity > 0) sprites.push(opacity); return sprite.apply(this, arguments) }
+        b.disk = function (x, y, r, fill) { if (inDisks && fill && fill[3] > 0) disks.push(fill[3]); return disk.apply(this, arguments) }
+        bg.drawGL = function () { inDisks = true; try { return drawGL.apply(this, arguments) } finally { inDisks = false } }
+        // one entry per frame of the layer stack (a change may draw more than one in a task)
+        const frames = [], frame = stack.frame
+        stack.frame = function () {
+            sprites = []; disks = []
+            const r = frame.apply(this, arguments)
+            frames.push({ sprites, disks })
+            return r
+        }
+        // a frame drawn here and now, and the change in the same task (the transition takes its
+        // step per frame of the stack, not per task)
+        ht.update.data()
+        const rest = frames.pop(), all = ht.unitdisk.cache.emojis.length, base = Math.min(...rest.disks)
+        // (a disk's opacity: its fill's alpha by the alpha at rest)
+        const sum = f => ({ n: f.sprites.length, faint: f.sprites.filter(o => o < 1).length, min: Math.min(...f.sprites),
+                            disks: f.disks.length, faintDisks: f.disks.filter(a => a < base * (1 - 1e-6)).length, minDisk: Math.min(...f.disks) / base })
+        ht.configure({ filter: { icons: { priority: n => -n.depth, overlap: .1, keep: 0 } } })
+        setTimeout(() => {
+            const fading = frames.splice(0)
+            ht.update.data()
+            done({ all, chosen: ht.unitdisk.cache.emojis.length, rest: sum(rest), fading: fading.map(sum), end: sum(frames.pop()) })
+        }, 1000)
+    }))
+    expect(r.rest).toEqual({ n: r.all, faint: 0, min: 1, disks: r.all, faintDisks: 0, minDisk: 1 })
+    expect(r.chosen).toBeGreaterThan(5)
+    expect(r.chosen).toBeLessThan(r.all - 5)
+    // while they fade: the chosen ones opaque, the others fainter with every frame (the same
+    // opacity in two frames of one moment), their disks alike
+    const fading = r.fading.filter(f => f.faint > 0)
+    expect(fading.length).toBeGreaterThan(3)
+    expect(fading.filter(f => f.n - f.faint !== r.chosen).length).toBe(0)
+    expect(fading[0].faint).toBe(r.all - r.chosen)
+    expect(fading.every((f, i) => i === 0 || f.min <= fading[i - 1].min + 1e-9)).toBe(true)
+    expect(fading[fading.length - 1].min).toBeLessThan(.5)
+    expect(fading.filter(f => f.faintDisks !== f.faint || f.disks !== f.n).length).toBe(0)
+    expect(fading.filter(f => Math.abs(f.minDisk - f.min) > 1e-6).length).toBe(0)
+    // every frame before the first fainter one drew all of them (none dropped at once)
+    expect(r.fading.slice(0, r.fading.indexOf(fading[0])).filter(f => f.n !== r.all || f.disks !== r.all).length).toBe(0)
+    // gone: only the chosen ones, opaque
+    expect(r.end).toEqual({ n: r.chosen, faint: 0, min: 1, disks: r.chosen, faintDisks: 0, minDisk: 1 })
+    expectNoErrors(errors)
+})
+
+test('webgl: emojis transition: the sprites\' pixels carry the opacity (a tree whose icons have hardly begun to fade in draws almost none)', async ({ page }) => {
+    const errors = collectErrors(page)
+    // little but the emojis on the canvas
+    const few = { 'labels': { hidden: true }, 'cells': { hidden: true }, 'background': { hidden: true }, 'link-arcs': { hidden: true }, 'nodes': { hidden: true } }
+    const open = async emojis => {
+        await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${S.layers({ ...few, emojis })}&${S.view({ renderer: 'webgl' })}`)
+        await page.evaluate(() => harness.ht.api.prepareImages())
+        return (await canvasPixels(page)).drawn
+    }
+    const none = await open({ hidden: true }), opaque = await open({ transition: 0 })
+    // ten minutes to fade in: a second after the start the icons are still almost transparent
+    const faint = await open({ transition: 600_000 })
+    expect(opaque - none).toBeGreaterThan(2000)
+    expect(faint - none).toBeGreaterThanOrEqual(0)
+    expect(faint - none).toBeLessThan((opaque - none) * .02)
+    expectNoErrors(errors)
+})

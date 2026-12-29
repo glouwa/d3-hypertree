@@ -4,6 +4,7 @@ import { Provenance }          from './config/resolve'
 import { LayerContext }        from './view/layer'
 import { Projection }          from './projection/projection'
 import { N, nodeFlags }        from './data/n'
+import { forgetNodeKeeps }     from './filter/keep'
 import { pathOf, nodeAt }      from './data/children-order'
 import { Path }                from './state/path'
 import { Layout }              from './layout/layout-types'
@@ -229,6 +230,8 @@ export class Hypertree
             if (!this.data) return
             if (n) n.flags = nodeFlags(n)
             else this.data.each((m:N)=> { m.flags = nodeFlags(m) })
+            // (filter.nodes.keep as a function may read what changed: its factors again)
+            forgetNodeKeeps(this.data)
             this.update.data()
         },
         gotoHome: ()=>     new Promise((ok, err)=> this.animateTo(ok, err, { re:0, im:0 }, null)),

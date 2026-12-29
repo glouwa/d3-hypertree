@@ -184,20 +184,23 @@ void main() {
     o = vec4(c.rgb * a, a);
 }`
 
-// an image (an emoji's bitmap) on a quad
+// an image (an emoji's bitmap) on a quad, with an opacity
 const SPRITE_VS = VS_HEAD + `
 in vec2 a_corner;
 in vec4 a_rect;            // x, y, w, h (view units)
-out vec2 v_uv; out vec2 v_p;
+in float a_alpha;
+out vec2 v_uv; out vec2 v_p; out float v_a;
 void main() {
     vec2 uv = a_corner * 0.5 + 0.5;
-    v_uv = uv; v_p = a_rect.xy + uv * a_rect.zw;
+    v_uv = uv; v_p = a_rect.xy + uv * a_rect.zw; v_a = a_alpha;
     gl_Position = vec4((u_m * vec3(v_p, 1.0)).xy, 0.0, 1.0);
 }`
 const SPRITE_FS = FS_HEAD + `
-in vec2 v_uv; in vec2 v_p;
+in vec2 v_uv; in vec2 v_p; in float v_a;
 uniform sampler2D u_tex;
-void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv); if (o.a <= 0.0) discard; }`
+void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv) * v_a; if (o.a <= 0.0) discard; }`
+/** Floats per sprite (GLBatch.sprites). */
+const SPRITE_STRIDE = 5
 
 // a text's bitmap (text-atlas.ts) on a quad: its place in the atlas' page and an opacity
 const TEXT_VS = VS_HEAD + `
@@ -441,14 +444,14 @@ export class GLBatch
     gradientDisk(x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[]) {
         if (r > 0 && stops.length) this.grads.push({ x, y, r, stops: stops.slice(0, 6) })
     }
-    /** An image at x, y (top left) with w, h (view units). */
-    sprite(href:string, x:number, y:number, w:number, h:number) {
-        if (!href || !(w > 0) || !(h > 0)) return
+    /** An image at x, y (top left) with w, h (view units), with an opacity (an icon fading in or out). */
+    sprite(href:string, x:number, y:number, w:number, h:number, opacity = 1) {
+        if (!href || !(w > 0) || !(h > 0) || !(opacity > 0)) return
         let list = this.sprites.get(href)
         if (!list) this.sprites.set(href, list = new FloatList())
-        const i = list.reserve(4), d = list.data
-        d[i] = x; d[i+1] = y; d[i+2] = w; d[i+3] = h
-        list.length = i + 4
+        const i = list.reserve(SPRITE_STRIDE), d = list.data
+        d[i] = x; d[i+1] = y; d[i+2] = w; d[i+3] = h; d[i+4] = opacity
+        list.length = i + SPRITE_STRIDE
     }
 }
 
@@ -717,7 +720,9 @@ export class WebGLRenderer
             if (!t) continue
             gl.activeTexture(gl.TEXTURE0)
             gl.bindTexture(gl.TEXTURE_2D, t)
-            this.draw('sprite', rects, 4, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_rect', 4, 16, 0, 1) }, ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rects.length / 4))
+            const s = SPRITE_STRIDE * 4
+            this.draw('sprite', rects, SPRITE_STRIDE, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_rect', 4, s, 0, 1); this.attr(p, 'a_alpha', 1, s, 16, 1) },
+                      ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, rects.length / SPRITE_STRIDE))
         }
         b.texts.forEach((quads, page)=> {
             if (!quads.length) return
