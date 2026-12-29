@@ -208,3 +208,49 @@ test('a resize scales the labels\' measured widths, it does not measure every la
     }
     expectNoErrors(errors)
 })
+
+// api.resize: the tree follows its element's size in the animation frame after the call; left to
+// the browser's observers (which report after the next picture) it follows one frame later
+test('api.resize: the label size follows in the next animation frame, without it a frame later; ht.state.pxPerUnit is the disk\'s radius in pixels', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=4&childs=3&labels=1&${S.draw({ label: { fontSize: '14px' } })}`)
+    await page.waitForTimeout(200)
+    const radius = () => page.evaluate(() => { const m = document.querySelector('.unitDisc').getScreenCTM(); return Math.hypot(m.a, m.b) })
+    expect(await radius()).toBeGreaterThan(100)
+    expect(await page.evaluate(() => harness.ht.state.pxPerUnit)).toBeCloseTo(await radius(), 3)
+    // the element smaller: the label height in the first animation frame after, and at rest
+    const shrink = (size, call) => page.evaluate(async ([size, call]) => {
+        const ht = harness.ht, e = document.getElementById('tree'), svg = document.querySelector('.unitDisc').ownerSVGElement
+        const before = ht.state.labelHeight
+        e.style.width = e.style.height = svg.style.width = svg.style.height = `${size}px`
+        if (call) ht.api.resize()
+        await new Promise(ok => requestAnimationFrame(ok))
+        const first = ht.state.labelHeight
+        await new Promise(ok => setTimeout(ok, 300))
+        return { before, first, after: ht.state.labelHeight, pxPerUnit: ht.state.pxPerUnit }
+    }, [size, call])
+    const called = await shrink(450, true)
+    expect(called.first).toBeGreaterThan(called.before * 1.5)   // followed in the first animation frame
+    expect(called.after).toBe(called.first)
+    expect(called.pxPerUnit).toBeCloseTo(await radius(), 3)
+    const observed = await shrink(300, false)
+    expect(observed.first).toBe(observed.before)                // the observers: not yet
+    expect(observed.after).toBeGreaterThan(observed.before * 1.3)
+    expect(observed.pxPerUnit).toBeCloseTo(await radius(), 3)
+    // held: nothing until resumeResize
+    const held = await page.evaluate(async () => {
+        const ht = harness.ht, e = document.getElementById('tree'), svg = document.querySelector('.unitDisc').ownerSVGElement
+        const before = ht.state.labelHeight
+        ht.api.suspendResize()
+        e.style.width = e.style.height = svg.style.width = svg.style.height = '200px'
+        ht.api.resize()
+        await new Promise(ok => setTimeout(ok, 300))
+        const during = ht.state.labelHeight
+        ht.api.resumeResize()
+        await new Promise(ok => setTimeout(ok, 300))
+        return { before, during, after: ht.state.labelHeight }
+    })
+    expect(held.during).toBe(held.before)
+    expect(held.after).toBeGreaterThan(held.before * 1.3)
+    expectNoErrors(errors)
+})

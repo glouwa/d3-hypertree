@@ -365,10 +365,24 @@ export class Hypertree
             this.resizeSuspended = false
             if (!this.resizePending) return
             this.resizePending = false
-            // (the viewBox first, at once; the label size at the next animation frame reads it)
-            if (this.onResize) this.onResize()
-            if (this.captionResized) this.captionResized()
+            this.followSize()
         },
+        /**
+         * The tree follows its element's size now, not when the browser reports the change: for
+         * an application that rearranges its page itself (a turned phone, a moved panel) and
+         * wants the tree's frame in the same picture as the new page. Called where the page
+         * changes (a resize event): the frame is drawn in the next animation frame. Held like
+         * every resize while suspendResize holds.
+         */
+        resize: ()=> { if (!this.resizeHeld()) this.followSize() },
+    }
+    // the viewBox first, at once; the canvas sized anew and the label size at the next
+    // animation frame (which reads the viewBox), one frame for all of it
+    private followSize() {
+        if (this.onResize) this.onResize()
+        const gl = this.unitdisk && this.unitdisk.layerStack && this.unitdisk.layerStack.gl
+        if (gl) { gl.viewChanged(); if (this.data && !this.isInitializing) this.frames.request('style') }
+        if (this.captionResized) this.captionResized()
     }
     // api.suspendResize: held, and whether a resize came meanwhile
     private resizeSuspended = false

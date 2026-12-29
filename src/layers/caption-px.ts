@@ -28,7 +28,7 @@ export interface CaptionHost {
     data?:     N
     view_:     { parent:HTMLElement, html?:HTMLElement }
     args:      { draw: { label: { fontSize: LabelFontSize, lineHeight: number } }, view: { inset: ViewInset } }
-    state:     { labelHeight:number, visibleBox:{ x0:number, y0:number, x1:number, y1:number } | null }
+    state:     { labelHeight:number, pxPerUnit:number, visibleBox:{ x0:number, y0:number, x1:number, y1:number } | null }
     remeasureLabels: (later?:boolean, sizeOnly?:boolean)=> void   // the labels' widths at the new size and a frame (later: asked of the scheduler)
     frames:    { beforeFrame(task:()=> void): void }
     resizeHeld?:     ()=> boolean              // api.suspendResize: true while held (noted)
@@ -141,6 +141,7 @@ export function sizeCaptions(ht:CaptionHost, changed = false, later = false) : v
     const boxChanged = JSON.stringify(box) !== JSON.stringify(ht.state.visibleBox)
     ht.state.visibleBox = box
     if (!(em > 0) || !(scale > 0)) { svg.style.fontSize = before; return }
+    ht.state.pxPerUnit = scale
     const font = want / scale                                 // the caption's font in the units of the disk
     svg.style.fontSize = `${font / em}px`
     const labelHeight = font * ht.args.draw.label.lineHeight

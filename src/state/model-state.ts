@@ -40,6 +40,10 @@ export interface HypertreeState
     // after loading and on a resize of the tree's element); null before. A label pinned to the
     // rim is kept inside it (labels-force rootAt 'rim').
     visibleBox:    VisibleBox | null
+    // the screen (CSS) pixels of one unit of the disk at scale 1, i.e. the disk's radius in
+    // pixels: measured with labelHeight (sizeCaptions); 0 before. For sizes an application
+    // gives in pixels (a line at least one pixel wide: 1 / pxPerUnit in the disk's units).
+    pxPerUnit:     number
 }
 export type VisibleBox = { x0:number, y0:number, x1:number, y1:number }
 
@@ -77,5 +81,6 @@ export function createState() : HypertreeState {
         zoomBounds:     null,
         labelHeight:  CAPTION_HEIGHT_START,
         visibleBox:   null,
+        pxPerUnit:    0,
     }
 }

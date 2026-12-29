@@ -14,6 +14,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `ht.api.resize()`: the tree follows its element's size now, for an application that rearranges
+  its page itself (a turned phone) and wants the tree's frame in the same picture as the new page.
+- `ht.state.pxPerUnit`: the screen pixels of one unit of the disk (its radius in pixels), for
+  sizes given in pixels.
 - A node without a label of its own that `filter.labels.quotas.pinned.nodes` pins shows its
   `precalc.labelDetail` (as a highlighted one does); `pinned.nodes` may return such nodes too.
 - Label cells: `\t` in a label's text separates the cells of a line; the cells of a column

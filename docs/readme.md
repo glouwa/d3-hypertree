@@ -237,6 +237,15 @@ split.onDragStart = () => ht.api.suspendResize()
 split.onDragEnd   = () => ht.api.resumeResize()
 ```
 
+The browser reports a size change only after it has drawn the page once more. An application
+that rearranges its page itself (a phone turned, a panel moved) calls `ht.api.resize()` where
+it does so, e.g. in the window's `resize` event: the tree follows now, and its frame is in
+the same picture as the new page.
+
+```js
+window.addEventListener('resize', () => { rearrangeThePage(); ht.api.resize() })
+```
+
 `configure` and `reconfigure` return what they had to do: `'data'`, `'layout'`,
 `'layers'`, `'labels'`, `'bounds'`, `'frame'`, `'style'` or `'none'` (the strongest).
 
@@ -302,6 +311,7 @@ that sets a part (only `range`) changes that part.
 | `selections` | The selected nodes. |
 | `pathes` | The hover and selection paths. |
 | `zoomBounds`, `labelHeight` | Measured for the loaded tree: the zoom bounds, a label line's height in disk units. |
+| `pxPerUnit` | The screen pixels of one unit of the disk (its radius in pixels), measured with the label size and again when the element's size changes; `0` before. For sizes given in pixels: `1 / ht.state.pxPerUnit` is one pixel in the disk's units. |
 
 ## <a name="navigation"></a> Navigation and animation
 
@@ -626,4 +636,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-11
+Created 2017-11-01 · Last edit 2026-12-28
