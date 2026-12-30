@@ -4,7 +4,7 @@ import { ILayer, LayerContext, LayerType, layerData }             from '../view/
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs, setAttr } from '../view/dom-write'
-import { showsState }               from './state-display'
+import { stateBits, HIGHLIGHTED, SELECTED } from './state-display'
 import { GLContext, widthOf, translateScale } from '../webgl/draw'
 import type { GPUNodeStyle } from '../webgl/gpu-tree'
 import { select as d3select } from 'd3'
@@ -190,8 +190,7 @@ export class NodeLayer implements ILayer
         const bits = (d.parent ? 0 : 1)
                    + (d.flags & F_EXIT ? 2 : 0)                    // (a leaf of the data with numLeafs: data/n.ts nodeFlags)
                    + (lazy && d.hasOutChildren ? 4 : 0)
-                   + (showsState(this.args.highlight, d, 'highlight') ? 8 : 0)
-                   + (showsState(this.args.selection, d, 'selection') ? 16 : 0)
+                   + stateBits(this.args.highlight, this.args.selection, d) * 8       // (8 highlighted, 16 selected)
         let s = this.classStrings[bits]
         if (s === undefined) {
             s = this.args.className + (bits & 1 ? ' root' : ' leaf')
@@ -348,8 +347,9 @@ export class NodeLayer implements ILayer
 
             // (on every frame while dragging: written only when changed, dom-write.ts)
             updateColor:       s=> s.each(function(d) {
-                                    setClass(this, 'highlighted',  showsState($this.args.highlight, d, 'highlight'))
-                                    setClass(this, 'selected', showsState($this.args.selection, d, 'selection'))
+                                    const state = stateBits($this.args.highlight, $this.args.selection, d)
+                                    setClass(this, 'highlighted', !!(state & HIGHLIGHTED))
+                                    setClass(this, 'selected', !!(state & SELECTED))
                                     setStyle(this, 'fill', (d.pathes && d.pathes.labelcolor) || $this.args.fill(d))
                                     // the radius may follow the hover (draw.node.r with
                                     // n.highlighted), and the highlighted node lies above the others

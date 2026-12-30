@@ -4,14 +4,23 @@
 //   'path'  the node and all its ancestors (the path to the root)
 //   'node'  the node itself
 //   false   nothing (also 'none')
-// true counts as the layer's default.
+// true counts as the layer's default, 'path'.
 
 export type StateDisplay = 'path' | 'node' | 'none' | boolean
 
-export function showsState(mode:StateDisplay, d, kind:'highlight' | 'selection', defaultMode:'path' | 'node' = 'path') : boolean {
-    if (mode === false || mode === 'none' || !d) return false
-    const m = (mode === undefined || mode === true) ? defaultMode : mode
-    if (m === 'node')
-        return !!(kind === 'highlight' ? d.highlighted : d.selected)
-    return !!(d.pathes && (kind === 'highlight' ? d.pathes.isPartOfAnyHighlightPath : d.pathes.isPartOfAnySelectionPath))
+/** The bits of stateBits. */
+export const HIGHLIGHTED = 1, SELECTED = 2
+
+// what one option shows of a node: own, the node's own state; onPath, whether it is on a path to such a node
+const shows = (mode:StateDisplay, own:boolean, onPath:boolean) : boolean =>
+    mode === 'node' ? own : mode !== false && mode !== 'none' && onPath
+
+/**
+ * A node's state as a layer shows it, by its options highlight and selection: HIGHLIGHTED
+ * and SELECTED as bits (0: neither). Asked once per node and frame for both.
+ */
+export function stateBits(highlight:StateDisplay, selection:StateDisplay, d) : number {
+    const p = d.pathes
+    return (shows(highlight, d.highlighted, p && p.isPartOfAnyHighlightPath) ? HIGHLIGHTED : 0)
+         + (shows(selection, d.selected,    p && p.isPartOfAnySelectionPath) ? SELECTED : 0)
 }

@@ -3,7 +3,7 @@ import { ILayer, LayerContext, LayerType, layerData }             from '../view/
 import { StateLayerArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setClass, setStyle, attrs } from '../view/dom-write'
-import { StateDisplay, showsState } from './state-display'
+import { StateDisplay, stateBits, HIGHLIGHTED, SELECTED } from './state-display'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
 import { GLContext, strokePath, widthOf } from '../webgl/draw'
@@ -161,7 +161,7 @@ export class ArcLayer implements ILayer
         const later = this.later, laterState = this.laterState
         for (let i = 0; i < data.length; i++) {
             const d = data[i]
-            const state = (showsState(hm, d, 'highlight') ? 1 : 0) + (showsState(sm, d, 'selection') ? 2 : 0)
+            const state = stateBits(hm, sm, d)
             if (state) { later.push(d); laterState.push(state) }
             else if (!gpu) draw(d, 0)
         }
@@ -179,9 +179,8 @@ export class ArcLayer implements ILayer
     private drawGPU(gl:GLContext) {
         const g = this.d3updatePattern.group, f = gl.gpu!
         const style:GPULinkStyle = n=> {
-            let classes = this.args.className
-            if (showsState(this.args.highlight, n, 'highlight')) classes += ' highlighted'
-            if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
+            // (the class strings by state: drawGL built them before it called this)
+            const classes = this.classStrings![stateBits(this.args.highlight, this.args.selection, n)]
             const paint = gl.styles.paint(g, 'path', classes, undefined, (n.pathes && n.pathes.finalcolor) || this.args.stroke(n))
             if (!paint.stroke) return null
             const w = widthOf(paint.width, Math.max(this.args.strokeWidth(n), minLinkWidth(this.view.model, n)))
@@ -201,7 +200,7 @@ export class ArcLayer implements ILayer
                     })
             : (s)=> s.each(function(d) {
                         setStyle(this, 'stroke', (d.pathes && d.pathes.finalcolor) || args.stroke(d))
-                        const highlighted = showsState(args.highlight, d, 'highlight'), selected = showsState(args.selection, d, 'selection')
+                        const state = stateBits(args.highlight, args.selection, d), highlighted = !!(state & HIGHLIGHTED), selected = !!(state & SELECTED)
                         setClass(this, 'highlighted',  highlighted)
                         setClass(this, 'selected', selected)
                         // a link on a path above the others (the end of the group; moved only
