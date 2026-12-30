@@ -1,8 +1,8 @@
 import { N }                          from '../data/n'
-import { C, CktoCp }                  from '../geometry/hyperbolic-math'
+import { C }                          from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
-import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'
+import { toHalfPlane, viewToDisk, viewScale, infinityOf, keepDiskPos, setViewPos } from '../geometry/cayley'
 
 // The band (strip) model (docs/dev/projection/GLATZHOFER-TRANSFORMATION.md, candidate B): the
 // Cayley map to the half-plane (geometry/cayley.ts), then the complex logarithm
@@ -74,12 +74,9 @@ export class BandProjection implements Projection
 
     project(nodes:N[]) : N[] {
         for (const n of nodes) {
-            const z = { re: n.cache.re, im: n.cache.im }
-            const v = this.band(this.halfPlane(z))
-            n.cacheDisk = z
+            const z = keepDiskPos(n), v = this.band(this.halfPlane(z))
             n.outOfView = Math.abs(v.re) > this.A + 1
-            n.cache = <ViewPos>{ re: v.re, im: v.im, disk: z }
-            n.cachep = CktoCp(n.cache)
+            setViewPos(n, v.re, v.im)
             // sizes by the local scale relative to the center, never bigger than there
             n.distScale = Math.min(n.distScale * this.scaleOf(z) / this.scale0, 1)
             n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)

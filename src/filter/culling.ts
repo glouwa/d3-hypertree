@@ -1114,7 +1114,7 @@ function processNodeTransformation(ud:IUnitDisk, cache:TransformationCache, n:N)
     // its radius in the view (cachep.r: the filter's tests, the pre-test's bound for its
     // children). The angle is not computed here (NaN: an atan2 per transformed node and
     // frame until 2026-12-05, read by the labels' offset alone, which takes it from n.cache
-    // now); a projection other than the disk writes its own cachep with both.
+    // now); a projection other than the disk writes the view position's radius there.
     const c = n.cache, p = n.cachep, r = Math.sqrt(c.re * c.re + c.im * c.im)
     if (p) { p.θ = NaN; p.r = r }
     else n.cachep = { θ: NaN, r }

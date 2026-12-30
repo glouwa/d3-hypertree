@@ -304,8 +304,11 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
     `filter.labels.filters.branchWeight` at runtime lays the tree out again.
   - `cache.angleCulled` counts the siblings `filter.nodes.filters.angle` hid, no longer the
     nodes of their subtrees.
-  - `n.layout.zp` is gone (use `n.layout.z`), and in the disk view `n.cachep.θ` is not
-    computed any more (`NaN`; the angle is `Math.atan2(n.cache.im, n.cache.re)`).
+  - `n.layout.zp` is gone (use `n.layout.z`), and `n.cachep.θ` is not computed any more, in
+    any view (`NaN`; the angle is `Math.atan2(n.cache.im, n.cache.re)`).
+  - A projection writes a node's view position into the node's own objects: `n.cache`,
+    `n.cacheDisk` and `n.cachep` stay the same objects from frame to frame, so copy a
+    position that is to be kept.
   - A node the filter drops without looking at its place keeps the position of an earlier
     zoom in `n.layout.z`; only nodes of `cache.unculledNodes` are laid out for the frame.
   - With the WebGL renderer the cells layer asks `fill`, `stroke` and `strokeWidth` with

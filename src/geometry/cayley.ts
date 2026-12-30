@@ -1,4 +1,4 @@
-import { C, CktoCp } from './hyperbolic-math'
+import { C }         from './hyperbolic-math'
 import { N }         from '../data/n'
 
 // Rectangular view: the upper half-plane model via the Cayley transform (prototype,
@@ -96,13 +96,11 @@ const maxDrawnHeight = 1e6
  */
 export function mapToView(nodes:N[], g:C = ONE) : N[] {
     for (const n of nodes) {
-        const z = { re: n.cache.re, im: n.cache.im }
+        const z = keepDiskPos(n)
         const w = toHalfPlane(z, g)
         if (!(w.im < maxDrawnHeight)) { w.im = maxDrawnHeight; if (!isFinite(w.re)) w.re = 0 }
         n.outOfView = w.im > maxHeight
-        n.cacheDisk = z
-        n.cache = { re: w.re, im: viewY(w.im) }
-        n.cachep = CktoCp(n.cache)
+        setViewPos(n, w.re, viewY(w.im))
         // sizes (disks, link widths, labels): the scale of the map, relative to the
         // center (|dw/dz| = 2 there), but never bigger than in the center: in the
         // half-plane sizes grow with the height, which made links and labels below
@@ -115,3 +113,23 @@ export function mapToView(nodes:N[], g:C = ONE) : N[] {
 
 /** The disk position of a node (n.cache holds the view position in the half-plane view). */
 export const diskPos = (n:N) : C => n.cacheDisk || n.cache
+
+/**
+ * A node's disk position, kept before a projection moves n.cache (n.cacheDisk: diskPos): in an
+ * object of the node's own, which n.cache carries (disk), not a new one per node and frame.
+ */
+export function keepDiskPos(n:N) : C {
+    const c = <C & { disk?:C }>n.cache, z = c.disk || (c.disk = { re: 0, im: 0 })
+    z.re = c.re; z.im = c.im
+    return n.cacheDisk = z
+}
+
+/**
+ * A node's view position written into the node's own objects: n.cache (it keeps the disk
+ * position it carries) and its radius in n.cachep (no angle: nothing reads one).
+ */
+export function setViewPos(n:N, re:number, im:number) {
+    const c = n.cache, p = n.cachep
+    c.re = re; c.im = im
+    p.r = Math.sqrt(re * re + im * im); p.θ = NaN
+}

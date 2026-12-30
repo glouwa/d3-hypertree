@@ -1,5 +1,6 @@
 import { N }                          from '../data/n'
-import { C, CktoCp }                  from '../geometry/hyperbolic-math'
+import { C }                          from '../geometry/hyperbolic-math'
+import { keepDiskPos }                from '../geometry/cayley'
 import { Projection, ArcCurvature, ViewBox, Growth } from './projection'
 import type { Curve }                 from './bend'
 
@@ -64,9 +65,11 @@ export class OrientedProjection implements Projection
         this.inner.project(nodes)
         for (const n of nodes) {
             // the disk projection leaves n.cache the disk position: keep it (diskPos)
-            if (!n.cacheDisk) n.cacheDisk = { re: n.cache.re, im: n.cache.im }
-            n.cache = this.rotPos(n.cache)
-            n.cachep = CktoCp(n.cache)
+            if (!n.cacheDisk) keepDiskPos(n)
+            // turned in place (no object per node and frame); its radius in n.cachep stays
+            const c = n.cache, re = c.re
+            c.re = re * this.cos - c.im * this.sin
+            c.im = re * this.sin + c.im * this.cos
         }
         return nodes
     }

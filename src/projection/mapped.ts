@@ -1,8 +1,8 @@
 import { N }                          from '../data/n'
-import { C, CktoCp }                  from '../geometry/hyperbolic-math'
+import { C }                          from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
-import { infinityOf }                 from '../geometry/cayley'
+import { infinityOf, keepDiskPos, setViewPos } from '../geometry/cayley'
 
 // The base of the projections given by a closed-form map of the disk into the plane
 // (projection/euclidean.ts): a subclass supplies the map, its inverse and the local
@@ -45,12 +45,9 @@ export abstract class MappedProjection implements Projection
     project(nodes:N[]) : N[] {
         const s0 = this.scaleAt({ re: 0, im: 0 })
         for (const n of nodes) {
-            const z = { re: n.cache.re, im: n.cache.im }
-            const v = this.map(z)
-            n.cacheDisk = z
+            const z = keepDiskPos(n), v = this.map(z)
             n.outOfView = !this.inView(v)
-            n.cache = <ViewPos>{ re: v.re, im: v.im, disk: z }
-            n.cachep = CktoCp(n.cache)
+            setViewPos(n, v.re, v.im)
             // sizes by the local scale relative to the center, never bigger than there
             const s = this.scaleAt(z)
             n.distScale = Math.max(1e-6, Math.min(n.distScale * (isFinite(s) ? s : 0) / s0, 1))

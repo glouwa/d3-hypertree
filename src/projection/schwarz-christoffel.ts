@@ -1,9 +1,9 @@
 import { N }                          from '../data/n'
-import { C, CktoCp }                  from '../geometry/hyperbolic-math'
+import { C }                          from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
 import { RectangleMap }               from '../geometry/schwarz-christoffel'
-import { infinityOf }                 from '../geometry/cayley'
+import { infinityOf, keepDiskPos, setViewPos } from '../geometry/cayley'
 
 // The rectangular view as a conformal image of the whole disk (the Schwarz–Christoffel
 // map, geometry/schwarz-christoffel.ts): the rim of the disk becomes the edge of the
@@ -54,13 +54,9 @@ export class SchwarzChristoffelProjection implements Projection
 
     project(nodes:N[]) : N[] {
         for (const n of nodes) {
-            const z = { re: n.cache.re, im: n.cache.im }
-            const zr = unrotate(z, this.g)
-            const v = this.map.map(zr)
-            n.cacheDisk = z
+            const v = this.map.map(unrotate(keepDiskPos(n), this.g))
             n.outOfView = false
-            n.cache = <ViewPos>{ re: v.re, im: v.im, disk: z }
-            n.cachep = CktoCp(n.cache)
+            setViewPos(n, v.re, v.im)
             // sizes as in the disk (its shrink toward the rim), times the map's scale at
             // the center: a view unit is the half width of the rectangle, about twice the
             // disk's radius in pixels. The local scale of the map is left out: it stretches

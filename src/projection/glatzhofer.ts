@@ -1,8 +1,8 @@
 import { N }                          from '../data/n'
-import { C, CktoCp }                  from '../geometry/hyperbolic-math'
+import { C }                          from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
 import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
-import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'
+import { toHalfPlane, viewToDisk, viewScale, infinityOf, keepDiskPos, setViewPos } from '../geometry/cayley'
 
 // The compressed half-plane (docs/dev/projection/GLATZHOFER-TRANSFORMATION.md, candidate A): the
 // Cayley map to the upper half-plane (geometry/cayley.ts), then a compression of the
@@ -78,12 +78,9 @@ export class GlatzhoferProjection implements Projection
 
     project(nodes:N[]) : N[] {
         for (const n of nodes) {
-            const z = { re: n.cache.re, im: n.cache.im }
-            const w = this.halfPlane(z), v = this.compress(w)
-            n.cacheDisk = z
+            const z = keepDiskPos(n), w = this.halfPlane(z), v = this.compress(w)
             n.outOfView = false
-            n.cache = <ViewPos>{ re: v.re, im: v.im, disk: z }
-            n.cachep = CktoCp(n.cache)
+            setViewPos(n, v.re, v.im)
             // sizes follow the local scale, never bigger than at the center (toward the
             // bottom the half-plane grows, the compression shrinks it again)
             n.distScale = Math.min(n.distScale * this.scale(z, w), 1)

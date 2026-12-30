@@ -176,7 +176,7 @@ export class HighlightMarkerLayer implements ILayer
         const t = this.view.hypertree.state.transformation, disk = t.transformPoint(z)
         if (!isFinite(disk.re) || !isFinite(disk.im)) return null
         const ds = t.transformDist(disk), damped = ds * (.5 / ds + .5)
-        const scratch = <any>{ cache: { re: disk.re, im: disk.im }, distScale: ds, dampedDistScale: damped }
+        const scratch = <any>{ cache: { re: disk.re, im: disk.im }, cachep: { θ: NaN, r: 0 }, distScale: ds, dampedDistScale: damped }
         this.view.projection.project([scratch])
         // (the rim factor for the node at the place computed here: its own fields are the frame's)
         const growth = this.view.hypertree ? this.view.hypertree.growth : 1
