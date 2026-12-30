@@ -8,7 +8,7 @@ import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
 import { GLContext, strokePath, widthOf } from '../webgl/draw'
 import type { GPULinkStyle } from '../webgl/gpu-tree'
-import { linkWidthAt, minLinkWidth } from './shrink-at-rim'
+import { linkWidthsIn, minLinkWidth } from './shrink-at-rim'
 import type { ShrinkAtRim } from '../config/schema'
 
 export type { ArcCurvature }
@@ -110,10 +110,10 @@ export class ArcLayer implements ILayer
         return d.parent ? p.geodesic(d.cache, d.parent.cache, this.args.curvature) : stemPath(this.view, d, this.args.curvature)
     }
 
-    // an arc's width as drawn: option strokeWidth (in the middle of the disk), shrunk toward
+    // the arcs' widths as drawn in a frame: option strokeWidth (in the middle of the disk), shrunk toward
     // the rim (shrinkAtRim: the layer's, else draw.link's), at least draw.link.minStrokeWidth
-    private width(d:N) : number {
-        return linkWidthAt(this.view, this.args.strokeWidth(d), d, this.args.shrinkAtRim)
+    private widths() : (d:N)=> number {
+        return linkWidthsIn(this.view, this.args.strokeWidth, this.args.shrinkAtRim)
     }
 
     // WebGL (view.renderer 'webgl'): the same arcs as curves (the disk's directly, another
@@ -129,11 +129,12 @@ export class ArcLayer implements ILayer
         const C = this.classStrings || (this.classStrings = links
             ? ['', ' highlighted', ' selected', ' highlighted selected'].map(s=> this.args.className + s)
             : ['', ' highlighted-path', ' selected-path', ' highlighted-path selected-path'].map(s=> this.args.className + s))
+        const width = this.widths()
         // one link (or path) into the batch as one curve; state: its two bits
         const draw = (d:N, state:number)=> {
             const paint = gl.styles.paint(g, 'path', C[state], undefined, links ? d.pathes.finalcolor || stroke(d) : d.pathes.finalcolor)
             if (!paint.stroke) return
-            const w = widthOf(paint.width, this.width(d))
+            const w = widthOf(paint.width, width(d))
             const p = d.parent
             // (the disk's arc from the two positions, no path string and no object: GLBatch.arc;
             // another projection's curve as numbers where it gives them, else read from its path)
@@ -222,7 +223,7 @@ export class ArcLayer implements ILayer
             elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
             updateColor:       style,
-            updateTransform:   s=> attrs(attrs(s, "d", d=> this.path(d)), "stroke-width", d=> this.width(d)),
+            updateTransform:   s=> attrs(attrs(s, "d", d=> this.path(d)), "stroke-width", this.widths()),
         })
     }
 }

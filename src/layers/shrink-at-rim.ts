@@ -49,6 +49,24 @@ export function shrinkAtRimOf(model:HypertreeArgs, kind:DrawKind, n:N, own?:Shri
     return v === null ? 0 : v
 }
 
+/**
+ * shrinkAtRimOf for all the nodes a layer draws in one frame, as a function of the node: the
+ * three places are read once. A place that is a number ends the search, so per node only the
+ * functions before it are asked (none: that number for every node).
+ */
+export function shrinkAtRimIn(model:HypertreeArgs, kind:DrawKind, own?:ShrinkAtRim | null) : (n:N)=> number {
+    const asked:ShrinkAtRim[] = []
+    let rest = 0
+    for (const s of [own, model.draw[kind].shrinkAtRim, model.draw.shrinkAtRim]) {
+        if (typeof s === 'function') asked.push(s)
+        else if (typeof s === 'number' && s === s) { rest = s; break }
+    }
+    return n=> {
+        for (let i = 0; i < asked.length; i++) { const v = said(asked[i], n); if (v !== null) return v }
+        return rest
+    }
+}
+
 /** What is left of a size at the rim value x (1 in the middle of the disk, 0 at the rim) with the amount s. */
 export const rimFactorAt = (s:number, x:number) : number => s === 1 ? x : s ? 1 - s * (1 - x) : 1
 
@@ -81,6 +99,12 @@ export function sizeFactorOf(ctx:LayerContext, kind:DrawKind, n:N, own?:ShrinkAt
     return sizeFactor(shrinkAtRimOf(ctx.model, kind, n, own), n, ctx.projection.maxDistScale)
 }
 
+/** sizeFactorOf for all the nodes a layer draws in one frame (shrinkAtRimIn; the projection's largest scale read once). */
+export function sizeFactorsIn(ctx:LayerContext, kind:DrawKind, own?:ShrinkAtRim | null) : (n:N)=> number {
+    const shrink = shrinkAtRimIn(ctx.model, kind, own), max = ctx.projection.maxDistScale
+    return n=> sizeFactor(shrink(n), n, max)
+}
+
 /** draw.link.minStrokeWidth for a node's link (a number or a function of the node; 0: none). */
 export function minLinkWidth(model:HypertreeArgs, n:N) : number {
     const min = model.draw.link.minStrokeWidth
@@ -88,11 +112,16 @@ export function minLinkWidth(model:HypertreeArgs, n:N) : number {
 }
 
 /**
- * A link's width as drawn (the arc layers, the stem): its width in the middle of the disk, what
- * shrinkAtRim leaves of it at the node's place (the layer's own, else draw.link's, else
- * draw's), at least draw.link.minStrokeWidth.
+ * The widths of the links a layer draws in one frame (the arc layers, the stem), as a function
+ * of the node: strokeWidth, the layer's width in the middle of the disk, what shrinkAtRim
+ * leaves of it at the node's place (the layer's own, else draw.link's, else draw's), at least
+ * draw.link.minStrokeWidth. The settings are read once, their functions asked per node.
  */
-export function linkWidthAt(ctx:LayerContext, widthInMiddle:number, n:N, own?:ShrinkAtRim | null) : number {
-    const w = widthInMiddle * sizeFactorOf(ctx, 'link', n, own), min = minLinkWidth(ctx.model, n)
-    return w < min ? min : w
+export function linkWidthsIn(ctx:LayerContext, strokeWidth:(n:N)=> number, own?:ShrinkAtRim | null) : (n:N)=> number {
+    const factor = sizeFactorsIn(ctx, 'link', own), model = ctx.model
+    const least = typeof model.draw.link.minStrokeWidth === 'function' ? null : model.draw.link.minStrokeWidth || 0
+    return n=> {
+        const w = strokeWidth(n) * factor(n), min = least === null ? minLinkWidth(model, n) : least
+        return w < min ? min : w
+    }
 }

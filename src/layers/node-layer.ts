@@ -9,7 +9,7 @@ import { GLContext, widthOf, translateScale } from '../webgl/draw'
 import type { GPUNodeStyle } from '../webgl/gpu-tree'
 import { select as d3select } from 'd3'
 import { NodeDrawing, NodeDrawingOption, nodeShapes, nodeSymbols, drawingOf, scaledPath } from './node-drawings'
-import { sizeFactorOf }    from './shrink-at-rim'
+import { sizeFactorOf, sizeFactorsIn } from './shrink-at-rim'
 import type { ShrinkAtRim } from '../config/schema'
 
 // the class of a symbol's path (its fill the symbol's color, the theme's), on the root with
@@ -143,15 +143,17 @@ export class NodeLayer implements ILayer
         // the whole tree from the GPU (in the tree's order), then the highlighted node over it as
         // in the filtered mode (when the GPU tree gives it a disk; a visible node: its view
         // position is there)
+        // (the disks' scales of this frame: shrinkAtRim's places read once, not per disk)
+        const scale = sizeFactorsIn(this.view, 'node', this.args.shrinkAtRim)
         if (gl.gpu && !this.args.data) {
             this.drawGPU(gl)
             const test = this.showTest()
-            for (const d of this.view.cache.unculledNodes) if (d.highlighted && test(d)) this.drawDisk(gl, d)
+            for (const d of this.view.cache.unculledNodes) if (d.highlighted && test(d)) this.drawDisk(gl, d, scale)
             return false
         }
         // the highlighted node last: above the others (as the svg's, moved to the end of its group)
         const data = this.data(), highlighted = data.filter(d=> d.highlighted)
-        for (const d of highlighted.length ? data.filter(d=> !d.highlighted).concat(highlighted) : data) this.drawDisk(gl, d)
+        for (const d of highlighted.length ? data.filter(d=> !d.highlighted).concat(highlighted) : data) this.drawDisk(gl, d, scale)
         return false
     }
 
@@ -203,8 +205,8 @@ export class NodeLayer implements ILayer
         return s
     }
 
-    // a node's disk into the batch, at its transform's position and scale
-    private drawDisk(gl:GLContext, d:N) {
+    // a node's disk into the batch, at its transform's position and scale (scale: the default transform's)
+    private drawDisk(gl:GLContext, d:N, scale:(d:N)=> number) {
         const b = gl.batch, g = this.d3updatePattern.group
         {
             const classes = this.classesOf(d, true)
@@ -214,14 +216,14 @@ export class NodeLayer implements ILayer
             const shape = this.shapeOf(d), symbol = this.symbolOf(d)
             if (shape || symbol) {
                 const t = this.defaultTransform() ? null : this.place(d)
-                const s = t ? t.s : this.scale(d)
+                const s = t ? t.s : scale(d)
                 const sym = symbol ? gl.styles.paint(g, 'path', symbolClass(d)).fill : null
                 b.mark(t ? t.tx : d.cache.re, t ? t.ty : d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px,
                        shape ? b.atlas.cell(shape) : -1, symbol ? b.atlas.cell(symbol) : -1, sym)
             }
             // (the default transform: the numbers directly, no object per node and frame)
             else if (this.defaultTransform()) {
-                const s = this.scale(d)
+                const s = scale(d)
                 b.disk(d.cache.re, d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px)
             }
             else {

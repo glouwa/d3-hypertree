@@ -5,7 +5,7 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
 import { GLContext, strokePath, widthOf } from '../webgl/draw'
-import { linkWidthAt }     from './shrink-at-rim'
+import { linkWidthsIn }    from './shrink-at-rim'
 import type { ShrinkAtRim } from '../config/schema'
 
 export interface StemLayerArgs extends ILayerArgs
@@ -67,7 +67,7 @@ export class StemLayer implements ILayer
     // shrunk toward the rim (shrinkAtRim: the layer's, else draw.link's), at least
     // draw.link.minStrokeWidth
     private width(root:N) : number {
-        return linkWidthAt(this.view, this.args.strokeWidth(root), root, this.args.shrinkAtRim)
+        return linkWidthsIn(this.view, this.args.strokeWidth, this.args.shrinkAtRim)(root)
     }
 
     // WebGL (view.renderer 'webgl'): the stem as a link and as a path over it, as in svg
