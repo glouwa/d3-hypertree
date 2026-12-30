@@ -48,14 +48,22 @@ export class EmojiBackgroundLayer implements ILayer
     args:            EmojiBackgroundLayerArgs
     d3updatePattern: D3UpdatePattern
     name:            string
-    // (a style frame too while the emoji layer fades its icons: its transition draws with such frames)
-    get needs() : readonly FrameReason[] { return this.fading() ? FADING_NEEDS : NEEDS }
+    // (a style frame too while the emoji layer fades its icons: its transition draws with such
+    // frames; and while a disk waits for its icon's bitmap: the emoji layer asks for a style
+    // frame when the bitmap is there)
+    get needs() : readonly FrameReason[] { return this.fading() || this.waiting ? FADING_NEEDS : NEEDS }
     update = {
         parent:         ()=> this.attach(),
         data:           ()=> this.d3updatePattern.update.data(),
         transformation: ()=> this.d3updatePattern.update.transformation(),
-        style:          ()=> this.fading() ? this.d3updatePattern.update.data() : this.d3updatePattern.update.style()
+        style:          ()=> this.fading() || this.waiting ? this.d3updatePattern.update.data() : this.d3updatePattern.update.style()
     }
+    // A disk made before its icon's bitmap was there (an image icon is loaded and drawn
+    // asynchronously, text-image.ts) has the size of no bitmap. It takes its radius again in
+    // the frames that follow, until the bitmap is there. (Until 2026-12-29 it kept that size
+    // for as long as its element lived.)
+    private missed = false                      // radius(): the icon's bitmap was not there
+    private waiting = false                     // a drawn disk (svg) still has the size of no bitmap
 
     constructor(view:LayerContext, name:string, args:EmojiBackgroundLayerArgs) {
         this.view = view
@@ -92,6 +100,7 @@ export class EmojiBackgroundLayer implements ILayer
         const layer = this.emojiLayer()
         const className = layer && layer.classOf ? layer.classOf() : (e.className || 'caption')
         const image = !text ? undefined : images ? images.get(group, className, text, true) : textImage(group, className, text, true)
+        if (text && !image) this.missed = true
         const half = image ? Math.max(image.w, image.h) / 2 : .025
         return half * this.args.padding
     }
@@ -147,6 +156,16 @@ export class EmojiBackgroundLayer implements ILayer
 
     private attach() {
         const $this = this
+        // the radius for the svg's font now (the emoji's bitmap, fontKey); again when it
+        // changed (a window resize), when the node's icon did, and while the icon's bitmap
+        // was not there (waits)
+        const setRadius = (e:any, d:N, font:string)=> {
+            e.__font = font
+            e.__icon = d.precalc.icon
+            this.missed = false
+            setAttr(e, 'r', this.radius(e.parentNode, d))
+            e.__waits = this.missed
+        }
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,
@@ -154,9 +173,7 @@ export class EmojiBackgroundLayer implements ILayer
             name:              this.name,
             className:         this.args.className,
             elementType:       'circle',
-            // the radius for the svg's font now (the emoji's bitmap, fontKey); again when it
-            // changed (a window resize)
-            create:            s=> s.each(function(d:N) { this.__font = fontKey(this.parentNode) + bitmapGeneration(); this.__icon = d.precalc.icon; setAttr(this, 'r', $this.radius(this.parentNode, d)) })
+            create:            s=> s.each(function(d:N) { setRadius(this, d, fontKey(this.parentNode) + bitmapGeneration()) })
                                     .style("fill",   d=> this.args.fill(d))
                                     .style("stroke", d=> this.args.stroke(d))
                                     .style("stroke-dasharray", d=> this.args.strokeDasharray(d) || null),
@@ -164,8 +181,13 @@ export class EmojiBackgroundLayer implements ILayer
             updateTransform:   s=> {
                                     const first = s.node(), font = first ? fontKey(first.parentNode) + bitmapGeneration() : ''
                                     const fading = this.fading()
-                                    return s.each(function(d:N) { if (this.__font !== font || this.__icon !== d.precalc.icon) { this.__font = font; this.__icon = d.precalc.icon; setAttr(this, 'r', $this.radius(this.parentNode, d)) } })
-                                            .call(s=> attrs(s, "transform", d=> this.transform(d, fading)))
+                                    let waiting = false
+                                    s.each(function(d:N) {
+                                        if (this.__font !== font || this.__icon !== d.precalc.icon || this.__waits) setRadius(this, d, font)
+                                        if (this.__waits) waiting = true
+                                    })
+                                    $this.waiting = waiting
+                                    return s.call(s=> attrs(s, "transform", d=> this.transform(d, fading)))
                                             // (fading with its icon: the opacity; opaque: no style)
                                             .call(s=> styles(s, 'opacity', (d:N)=> { const o = fading ? fading.opacityOf(d) : 1; return o < 1 ? o : null }))
                                 },

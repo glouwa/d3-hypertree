@@ -200,6 +200,78 @@ test('webgl: CSS that follows an attribute of <html> (a data attribute, lang) re
     expectNoErrors(errors)
 })
 
+// The svg lies above the canvas: one that no stylesheet positions is positioned by the renderer
+// (inline). A stylesheet that positions the svg and is there only after the renderer was made (a
+// page's CSS still loading) wins: until 2026-12-29 the inline position stayed over it, and the svg
+// lay in its parent's content box for good instead of where the stylesheet puts it.
+test('webgl: the svg the renderer positioned itself follows a stylesheet that positions it later', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    const look = () => page.evaluate(() => {
+        const svg = document.querySelector('.unitdisk-nav > svg'), b = svg.getBoundingClientRect()
+        return { inline: svg.style.position, computed: getComputedStyle(svg).position, box: [b.left, b.top, b.width, b.height].map(Math.round).join(' ') }
+    })
+    const styled = await look()
+    expect(styled).toMatchObject({ inline: '', computed: 'absolute' })
+    // the renderer made while the stylesheet is not there
+    await page.evaluate(() => { document.getElementById('theme').disabled = true })
+    await page.evaluate(() => harness.ht.configure({ view: { renderer: 'webgl' } }))
+    expect(await look()).toMatchObject({ inline: 'relative', computed: 'relative' })
+    // the stylesheet arrives: the svg where it was with it, and the canvas maps the plane as the svg does
+    await page.evaluate(() => { document.getElementById('theme').disabled = false })
+    await expect.poll(look).toEqual(styled)
+    await waitForStable(page)
+    const worst = await page.evaluate(() => {
+        const ht = harness.ht, gl = ht.unitdisk.layerStack.gl, group = ht.unitdisk.layerStack.mainSvgGroup.node()
+        const c = gl.canvas.getBoundingClientRect(), m = gl.m, ctm = group.getScreenCTM()
+        return Math.max(...[[0, 0], [.6, 0], [0, .6], [-.6, -.3]].map(([x, y]) => {
+            const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]
+            const p = new DOMPoint(x, y).matrixTransform(ctm)
+            return Math.hypot((cx + 1) / 2 * c.width - (p.x - c.left), (1 - cy) / 2 * c.height - (p.y - c.top))
+        }))
+    })
+    expect(worst).toBeLessThan(1)                       // css px
+    // switched off: the position given back
+    await page.evaluate(() => { document.getElementById('theme').disabled = true })
+    await expect.poll(look).toMatchObject({ inline: 'relative' })
+    await page.evaluate(() => harness.ht.configure({ view: { renderer: 'svg' } }))
+    expect((await look()).inline).toBe('')
+    await page.evaluate(() => { document.getElementById('theme').disabled = false })
+    expectNoErrors(errors)
+})
+
+// The same when the stylesheet's link has a sheet object already while it is not applied yet
+// (here: it imports a file that is still loading; an application that sets its theme's href at
+// the start has such a link too): it looks loaded, no mutation follows, only its load event
+// tells when it is there.
+test('webgl: the svg the renderer positioned itself follows a stylesheet that looked loaded and was not yet', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, TREE)
+    const look = () => page.evaluate(() => {
+        const svg = document.querySelector('.unitdisk-nav > svg'), b = svg.getBoundingClientRect()
+        return { inline: svg.style.position, computed: getComputedStyle(svg).position, box: [b.left, b.top, b.width, b.height].map(Math.round).join(' ') }
+    })
+    const styled = await look()
+    expect(styled).toMatchObject({ inline: '', computed: 'absolute' })
+    // instead of the theme a stylesheet that imports it, the import half a second late
+    const theme = await page.evaluate(() => document.getElementById('theme').href)
+    await page.route('**/wrapper.css', route => route.fulfill({ contentType: 'text/css', body: `@import url("${theme}?late");` }))
+    await page.route('**/*.css?late', async route => { await new Promise(ok => setTimeout(ok, 500)); await route.continue() })
+    await page.evaluate(() => {
+        document.getElementById('theme').disabled = true
+        document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', id: 'late', href: 'wrapper.css' }))
+    })
+    await page.waitForFunction(() => !!document.getElementById('late').sheet)
+    const during = await page.evaluate(() => {
+        const svg = document.querySelector('.unitdisk-nav > svg'), before = getComputedStyle(svg).position
+        harness.ht.configure({ view: { renderer: 'webgl' } })
+        return { looksLoaded: !!document.getElementById('late').sheet, before, inline: svg.style.position }
+    })
+    expect(during).toEqual({ looksLoaded: true, before: 'static', inline: 'relative' })
+    await expect.poll(look, { timeout: 8000 }).toEqual(styled)
+    expectNoErrors(errors)
+})
+
 test('webgl: switched on and off at runtime (configure), one canvas at a time, the svg layers back', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, TREE)

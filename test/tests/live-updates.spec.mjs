@@ -252,19 +252,30 @@ test('data.initBFS live: the icons follow, the data is not loaded again, the vie
     expectNoErrors(errors)
 })
 
-test('navigation.start live: api.gotoStart goes to the new start view', async ({ page }) => {
+// Where the root is shown, not state.P: P is relative to the origin, and the origin is the
+// root after the animation only when it had enough frames. With a busy main thread it ends
+// at a child of the root that is a little nearer to the middle (the same picture, P the
+// child's place: −.0202, −.203); so the test failed once in a full run under load, 2026-12-29.
+// busy: the main thread kept busy that many ms in each of the animation's first frames
+for (const busy of [0, 250])
+test(`navigation.start live: api.gotoStart goes to the new start view${busy ? ', also when the animation gets only a few frames' : ''}`, async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.navigation({ start: { type: 'view', P: { re: 0, im: .3 }, λ: .2 } })}`)
     await page.evaluate(() => harness.ht.startPromise)
-    const r = await page.evaluate(async () => {
+    const r = await page.evaluate(async (busy) => {
         const ht = harness.ht
         const effect = ht.configure({ navigation: { start: { type: 'view', P: { re: .1, im: -.2 }, λ: .25 } } })
-        await ht.api.gotoStart()
-        const s = ht.state.transformation.state
-        return { effect, P: { re: +s.P.re.toFixed(4), im: +s.P.im.toFixed(4) }, λ: +s.λ.toFixed(4) }
-    })
+        const there = ht.api.gotoStart()
+        for (let k = 0; busy && k < 4; k++) {
+            await new Promise(ok => requestAnimationFrame(ok))
+            for (const until = performance.now() + busy; performance.now() < until;) {}
+        }
+        await there
+        const s = ht.state.transformation.state, at = ht.data.cache
+        return { effect, root: { re: +at.re.toFixed(4), im: +at.im.toFixed(4) }, λ: +s.λ.toFixed(4) }
+    }, busy)
     expect(r.effect).toBe('start')
-    expect(r.P).toEqual({ re: .1, im: -.2 })
+    expect(r.root).toEqual({ re: .1, im: -.2 })
     expect(r.λ).toBe(.25)
     expectNoErrors(errors)
 })

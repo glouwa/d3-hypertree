@@ -299,6 +299,12 @@ to one, and one word per thing:
 
 ### Fixed
 
+- WebGL renderer: the tree's svg follows a stylesheet that positions it also when that stylesheet
+  arrives after the renderer was made (a page's CSS still loading). The renderer's own inline
+  `position: relative` stayed over it, and the tree was drawn in its element's content box.
+- `emoji-backgrounds` (SVG): the disk of an icon given as an image (`{ href }`) gets the icon's size
+  also when it was drawn before the image was ready. It kept the size of a missing image until its
+  node left the picture or the window's size changed.
 - The WebGL renderer follows CSS that selects by any attribute of `<html>` (a data attribute for an
   application's mode or view, `lang`), not only by its class or `data-theme`: the canvas kept the
   colors it had read first.

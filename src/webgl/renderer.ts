@@ -531,9 +531,23 @@ export class WebGLRenderer
         canvas.addEventListener('webglcontextlost', e=> { if (!this.destroyed) e.preventDefault() })
         canvas.addEventListener('webglcontextrestored', ()=> { if (!this.destroyed) this.onNeedsRebuild() })
         document.addEventListener('visibilitychange', this.visible)
-        // the svg above the canvas (a positioned element paints over a static one)
-        const svg = before as HTMLElement
-        if (svg.style && !svg.style.position && getComputedStyle(svg).position === 'static') svg.style.position = 'relative'
+        // the svg above the canvas (a positioned element paints over a static one): a svg no
+        // stylesheet positions is positioned here. Looked at again whenever the stylesheets
+        // changed or one has loaded (restyle below): one that positions the svg can arrive
+        // after the renderer was made (a page's CSS still loading), and the inline position
+        // would stay over it. Until 2026-12-29 it did: the svg then lay in its parent's content
+        // box for good, not where the stylesheet puts it.
+        const svg = this.svg = before as HTMLElement
+        const raiseSvg = ()=> {
+            if (!svg.style) return
+            const was = svg.style.position
+            if (this.raised) svg.style.position = ''
+            this.raised = !svg.style.position && getComputedStyle(svg).position === 'static'
+            if (this.raised) svg.style.position = 'relative'
+            // (the svg's box can be another one now: the canvas's matrix follows it)
+            if (svg.style.position !== was) this.viewChanged()
+        }
+        raiseSvg()
         if (typeof ResizeObserver !== 'undefined') { this.resize = new ResizeObserver(()=> { this.sized = false; this.onNeedsFrame() }); this.resize.observe(canvas) }
         this.progs.seg = this.program(SEGMENT_VS, SEGMENT_FS)
         this.progs.disk = this.program(DISK_VS, DISK_FS)
@@ -567,19 +581,33 @@ export class WebGLRenderer
             const loading = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'))
                 .filter(l=> !l.sheet && !l.disabled)
             if (loading.length) { for (const l of loading) l.addEventListener('load', restyle, { once: true }); return }
+            raiseSvg()
             this.styles.clear()
             this.onNeedsFrame()
         }
         this.themeObserver = new MutationObserver(restyle)
         this.themeObserver.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href', 'disabled', 'media'] })
         this.themeObserver.observe(document.documentElement, { attributes: true })
+        // and every stylesheet that has loaded, whenever: no mutation tells of one that was
+        // loading when the renderer was made, and a link whose href was changed keeps its old
+        // sheet object while the new file loads (it looks loaded and is not applied; an
+        // application that sets its theme's href at the start). The load event does not
+        // bubble: heard while it is captured.
+        this.sheetLoaded = (e:Event)=> { const t = e.target as Element; if (t && t.matches && t.matches('link[rel~="stylesheet"]')) restyle() }
+        document.addEventListener('load', this.sheetLoaded, true)
     }
     private themeObserver : MutationObserver
+    private sheetLoaded : (e:Event)=> void
+    private raised = false                      // the svg's inline position is this renderer's (raiseSvg)
+    private svg : HTMLElement
     private destroyed = false
 
     destroy() {
         this.destroyed = true
         this.themeObserver.disconnect()
+        document.removeEventListener('load', this.sheetLoaded, true)
+        // (the svg's position given back: a renderer made later decides anew)
+        if (this.raised && this.svg.style) { this.svg.style.position = ''; this.raised = false }
         if (this.resize) this.resize.disconnect()
         document.removeEventListener('visibilitychange', this.visible)
         // (a context lost already, never given back: nothing to lose)

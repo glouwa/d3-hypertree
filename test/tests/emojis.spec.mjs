@@ -117,6 +117,33 @@ test('an icon may be an image { href }: drawn once as a bitmap at an emoji\'s si
     expectNoErrors(errors)
 })
 
+test('emoji-backgrounds: a disk made before its image icon was drawn gets the size of one whose image was prepared', async ({ page }) => {
+    const errors = collectErrors(page)
+    const layers = S.layers({ 'emoji-backgrounds': { hidden: false } })
+    await openTree(page, `gen=nTree&depth=3&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
+    const svg = c => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><circle cx="64" cy="64" r="60" fill="${c}"/></svg>`)
+    const r = await page.evaluate(async ([a, b]) => {
+        const ht = harness.ht, frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const disk = n => [...document.querySelectorAll('[id="emoji-backgrounds"] > circle')].find(e => e.__data__ === n)
+        const shown = ht.data.descendants().filter(n => n.precalc.icon && disk(n))
+        const radius = n => +disk(n).getAttribute('r')
+        // prepared: the disk is made over with the image's bitmap there
+        shown[0].precalc.icon = { href: a }
+        await ht.api.prepareImages()
+        ht.update.data(); await frames()
+        const prepared = radius(shown[0])
+        // not prepared: the disk is made over in a frame that has no bitmap yet; the image is
+        // drawn later, and a frame then shows it
+        shown[1].precalc.icon = { href: b }
+        ht.update.data(); await frames()
+        await new Promise(r => setTimeout(r, 500)); await frames()
+        return { prepared, later: radius(shown[1]), emoji: radius(shown[2]) }
+    }, [svg('#e00'), svg('#00e')])
+    expect(r.prepared).toBeGreaterThan(0)
+    expect(r.later).toBeCloseTo(r.prepared, 6)
+    expectNoErrors(errors)
+})
+
 test('emoji-backgrounds: the whole disk is its node\'s for the pointer, also where another node lies nearer', async ({ page }) => {
     const errors = collectErrors(page)
     const layers = S.layers({ 'emoji-backgrounds': { hidden: false, padding: 3 } })
