@@ -90,7 +90,15 @@ export class EmojiLayer implements ILayer
      * font) by fontFallback. Decided once per tree from all of its emojis (the font is
      * downloaded only when the class is used); the emoji backgrounds ask it too.
      */
-    public classOf() : string { return this.args.className + (this.fallback() ? ' caption-icon' : '') }
+    public classOf() : string {
+        // (the string kept: built anew per call, every bitmap lookup hashed it again)
+        const own = this.args.className
+        if (!this.fallback()) return own
+        if (this.fallbackOf !== own) { this.fallbackOf = own; this.fallbackClass = own + ' caption-icon' }
+        return this.fallbackClass
+    }
+    private fallbackOf:string | undefined
+    private fallbackClass = ''
     private decided:{ data:any, option:any, className:string, fallback:boolean } | undefined
     private fallback() : boolean {
         const option = this.args.fontFallback

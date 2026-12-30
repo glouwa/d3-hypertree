@@ -73,8 +73,16 @@ function classFont(group:Element, className:string) {
  * later (onIconImage: the layers ask for one).
  */
 const IMAGE = '\u0001'
+// (an image icon's key is kept per icon object: built anew for every lookup, each one of the
+// several per icon and frame hashed the whole address again)
+const imageKeys = new WeakMap<object, { href:string, key:string }>()
 export function iconKey(icon:Icon) : string | undefined {
-    return !icon ? undefined : typeof icon === 'string' ? icon : icon.href ? IMAGE + icon.href : undefined
+    if (!icon) return undefined
+    if (typeof icon === 'string') return icon
+    if (!icon.href) return undefined
+    let k = imageKeys.get(icon)
+    if (!k || k.href !== icon.href) imageKeys.set(icon, k = { href: icon.href, key: IMAGE + icon.href })
+    return k.key
 }
 export const isImageKey = (key:string)=> key.charCodeAt(0) === 1
 const imageLoads = new Map<string, Promise<void>>()
