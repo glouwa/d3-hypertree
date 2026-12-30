@@ -2,7 +2,7 @@
 // small texture that holds, per texel, the signed distance to the drawing's outline (in the
 // drawing's units, negative inside). The fragment shader reads it, so fill, border and
 // symbol stay sharp at every size and a node with a drawing stays one instance. A cell is
-// made once, when a drawing is first drawn.
+// made once, when a drawing is first drawn or before (NodeLayer.prepareImages).
 
 import type { NodeDrawing } from '../layers/node-drawings'
 
@@ -39,12 +39,21 @@ export class DrawingAtlas
             this.data = d
             this.rows = rows
         }
-        const sdf = distances(dr), W = PER_ROW * CELL
+        const sdf = distancesOf(dr), W = PER_ROW * CELL
         const x0 = (i % PER_ROW) * CELL, y0 = Math.floor(i / PER_ROW) * CELL
         for (let y = 0; y < CELL; y++) this.data.set(sdf.subarray(y * CELL, (y + 1) * CELL), (y0 + y) * W + x0)
         this.version++
         return i
     }
+}
+
+// a drawing's distances, computed once: the atlas of another renderer (the layers built again
+// after a change of their options) takes them from here
+const computed = new WeakMap<NodeDrawing, Float32Array>()
+function distancesOf(dr:NodeDrawing) : Float32Array {
+    let d = computed.get(dr)
+    if (!d) computed.set(dr, d = distances(dr))
+    return d
 }
 
 // the signed distances of a drawing, CELL × CELL, in its units (clamped to ±EXTENT)

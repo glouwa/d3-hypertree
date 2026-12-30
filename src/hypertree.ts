@@ -341,7 +341,8 @@ export class Hypertree
          * `initPromise.then(()=> ht.api.prepareImages(f=> bar(f)))`. onProgress(0..1);
          * resolved when they are there. The page stays responsive meanwhile.
          * With view.renderer 'webgl' also their textures (decoded and uploaded: the last
-         * tenth of the progress), which the canvas otherwise makes when they first show.
+         * tenth of the progress), which the canvas otherwise makes when they first show, and
+         * the nodes' shape and symbol drawings for the canvas (the nodes layer).
          */
         prepareImages: async (onProgress?:(f:number)=> void) : Promise<void>=> {
             const stack = this.data && this.unitdisk && this.unitdisk.layerStack

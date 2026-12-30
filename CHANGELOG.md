@@ -241,6 +241,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - The rectangle (`view.projection.type: 'schwarz-christoffel'`) computes its positions and its
   links' curves faster (about a quarter less script time per frame on a large tree with the WebGL
   renderer). `carlsonRF` and the positions keep their values (differences in the last digits).
+- `api.prepareImages` also prepares the nodes' `shape` and `symbol` drawings for the WebGL
+  renderer: the frame that first shows such a node no longer waits for it.
 - A pinch is computed once per frame for both fingers, no longer once per finger. With
   `interaction.pinch.mode` `'nodes'` and `'points'` the zoom's limit per step (× 1.3) so counts per
   frame.

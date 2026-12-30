@@ -278,6 +278,31 @@ export class NodeLayer implements ILayer
     private shapeOf(d:N) : NodeDrawing | null { return this.args.shape === null ? null : drawingOf(this.args.shape, nodeShapes, d, 'shape') }
     private symbolOf(d:N) : NodeDrawing | null { return this.args.symbol === null ? null : drawingOf(this.args.symbol, nodeSymbols, d, 'symbol') }
 
+    /**
+     * With the WebGL renderer: the distance cells of these nodes' drawings (options shape and
+     * symbol) made before they are drawn (Hypertree api.prepareImages). Made in a frame instead,
+     * when a drawing is first drawn, a cell holds that frame up. One task per drawing: the page
+     * stays responsive. onProgress(0..1). Resolved with no bitmaps of its own. (A drawing an
+     * option's function gives only by a node's state in a frame is made when it is first drawn.)
+     */
+    public async prepareImages(nodes:N[], onProgress?:(f:number)=> void) : Promise<string[]> {
+        const gl = this.view.layerstack.gl
+        if (!gl || this.args.hidden || (this.args.shape === null && this.args.symbol === null)) return []
+        const drawings = new Set<NodeDrawing>()
+        for (const n of nodes) {
+            const shape = this.shapeOf(n), symbol = this.symbolOf(n)
+            if (shape) drawings.add(shape)
+            if (symbol) drawings.add(symbol)
+        }
+        let done = 0
+        for (const dr of drawings) {
+            gl.batch.atlas.cell(dr)
+            if (onProgress) onProgress(++done / drawings.size)
+            await new Promise(r=> setTimeout(r))
+        }
+        return []
+    }
+
     // svg: the nodes with a shape as paths in a group of their own (their circle hidden), the
     // symbols in one above it; both groups after the circles (a highlighted circle moved to
     // the end of the layer's group goes below them again), each only while it has a path

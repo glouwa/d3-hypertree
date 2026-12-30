@@ -220,7 +220,9 @@ a text label layer with `asImage`) for every node, before they come into view; `
 first time its emoji shows up, inside a frame (on a slow phone a stop of up to 100 ms
 while dragging). With `view.renderer: 'webgl'` it also makes their textures (decoded and
 uploaded, the last tenth of the progress), which the canvas otherwise makes when they
-first show. Behind a loading screen:
+first show, and what the canvas needs to draw the nodes' `shape` and `symbol` drawings
+(one that a function gives only by a node's state in a frame is still made when it first
+shows). Behind a loading screen:
 
 ```js
 ht.initPromise.then(() => ht.api.prepareImages(f => bar(f))).then(() => hideLoadingScreen())

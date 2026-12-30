@@ -140,3 +140,41 @@ test('node drawings: WebGL draws shapes and symbols, in the symbol class\'s colo
     expect(await page.evaluate(() => document.querySelectorAll('[id="nodes"] path, [id="nodes"] circle').length)).toBe(0)
     expectNoErrors(errors)
 })
+
+// WebGL makes a drawing's cell of the distance texture when the drawing is first drawn, in
+// that frame; api.prepareImages makes the cells of every node's drawings before
+test('node drawings: api.prepareImages makes the WebGL cells of the tree\'s drawings before a frame draws them', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    await waitForStable(page)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht
+        const nodes = ht.data.descendants(), deepest = Math.max(...nodes.map(n => n.depth))
+        const drawing = { d: 'M-.5-.5H.5V.5H-.5Z' }
+        // a symbol only the deepest nodes have; none of them is drawn in the start view
+        ht.configure({ layers: { options: { nodes: { show: 'all', symbol: n => n.depth === deepest ? drawing : null } } } })
+        ht.update.data()
+        // (the layers' renderer after configure: it builds the layers again)
+        const atlas = ht.unitdisk.layerStack.gl.batch.atlas
+        const deep = () => ht.unitdisk.cache.unculledNodes.filter(n => n.depth === deepest).length
+        const r = { deepDrawn: deep(), before: atlas.version, prepared: 0, progress: [] }
+        await ht.api.prepareImages(f => r.progress.push(f))
+        r.prepared = atlas.version
+        window.deepNode = nodes.find(n => n.depth === deepest)
+        return r
+    })
+    expect(r.deepDrawn).toBe(0)
+    expect(r.prepared).toBe(r.before + 1)                      // the one new drawing's cell
+    expect(r.progress[r.progress.length - 1]).toBe(1)
+    // a deepest node comes into view: drawn from the cell that is there, none made in a frame
+    await page.evaluate(() => harness.ht.api.gotoNode(window.deepNode))
+    await waitForStable(page)
+    const shown = await page.evaluate(() => {
+        const ht = harness.ht, depth = window.deepNode.depth
+        ht.update.data()
+        return { deepDrawn: ht.unitdisk.cache.unculledNodes.filter(n => n.depth === depth).length, version: ht.unitdisk.layerStack.gl.batch.atlas.version }
+    })
+    expect(shown.deepDrawn).toBeGreaterThan(0)
+    expect(shown.version).toBe(r.prepared)
+    expectNoErrors(errors)
+})
