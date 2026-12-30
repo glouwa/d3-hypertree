@@ -1,6 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp }                  from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox, Growth } from './projection'
+import type { Curve }                 from './bend'
 
 // The view turned: view.growth says in which screen direction the tree grows
 // from the root ('up', 'down', 'left', 'right'); every projection draws it in its own
@@ -74,6 +75,14 @@ export class OrientedProjection implements Projection
 
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         return rotatePath(this.inner.geodesic(this.unrotPos(a), this.unrotPos(b), curvature), this.cos, this.sin)
+    }
+    // the inner's curve with its three points rotated (a rotation keeps an arc's angle)
+    geodesicCurve(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : Curve | null {
+        const k = this.inner.geodesicCurve ? this.inner.geodesicCurve(this.unrotPos(a), this.unrotPos(b), curvature) : null
+        if (!k) return null
+        const cos = this.cos, sin = this.sin
+        return [k[0] * cos - k[1] * sin, k[0] * sin + k[1] * cos, k[2] * cos - k[3] * sin, k[2] * sin + k[3] * cos,
+                k[4] * cos - k[5] * sin, k[4] * sin + k[5] * cos, k[6]]
     }
     circle(center:C, r:number) {
         const c = this.inner.circle(center, r)

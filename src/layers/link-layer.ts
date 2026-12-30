@@ -116,13 +116,14 @@ export class ArcLayer implements ILayer
         return linkWidthAt(this.view, this.args.strokeWidth(d), d, this.args.shrinkAtRim)
     }
 
-    // WebGL (view.renderer 'webgl'): the same arcs as polylines (the disk's directly, the
-    // other projections' from their path), the classes and the inline stroke as in svg;
+    // WebGL (view.renderer 'webgl'): the same arcs as curves (the disk's directly, another
+    // projection's as numbers from its geodesicCurve, else from its path), the classes and
+    // the inline stroke as in svg;
     // links and paths clipped to the disk (the paths since 2026-12-04: their round ends and
     // faint edges reached beyond the rim; on the GPU the clip costs nothing, unlike svg's)
     public drawGL(gl:GLContext) : boolean {
         const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
-        const poincare = this.view.projection.kind === 'poincare', curvature = this.args.curvature
+        const proj = this.view.projection, poincare = proj.kind === 'poincare', curvature = this.args.curvature
         const stroke = this.args.stroke
         // the class strings by state (bit 0 highlighted, bit 1 selected), built once
         const C = this.classStrings || (this.classStrings = links
@@ -134,8 +135,11 @@ export class ArcLayer implements ILayer
             if (!paint.stroke) return
             const w = widthOf(paint.width, this.width(d))
             const p = d.parent
-            // (the disk's arc from the two positions, no path string and no object: GLBatch.arc)
-            if (poincare && p) b.arc(d.cache.re, d.cache.im, p.cache.re, p.cache.im, curvature, w, paint.px, paint.stroke)
+            // (the disk's arc from the two positions, no path string and no object: GLBatch.arc;
+            // another projection's curve as numbers where it gives them, else read from its path)
+            if (poincare && p) return b.arc(d.cache.re, d.cache.im, p.cache.re, p.cache.im, curvature, w, paint.px, paint.stroke)
+            const k = p && proj.geodesicCurve ? proj.geodesicCurve(d.cache, p.cache, curvature) : null
+            if (k) b.curve(k, w, paint.px, paint.stroke)
             else strokePath(b, this.path(d), w, paint.px, paint.stroke)
         }
         const data = this.data()

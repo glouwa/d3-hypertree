@@ -376,6 +376,69 @@ test('webgl: the rectangle (Schwarz–Christoffel) and a turned view draw too', 
     expectNoErrors(errors)
 })
 
+// A link outside the disk comes to the canvas as numbers from its projection
+// (Projection.geodesicCurve), not through the path the svg writes; a projection without that
+// method is read from its path. Both ways give the same curves, in every projection, turned
+// and with another curvature too.
+test('webgl: a link\'s curve as numbers from its projection is the curve of the path the svg draws (every projection, turned, other curvatures)', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=5&childs=3&${S.view({ renderer: 'webgl' })}`)
+    const TYPES = ['schwarz-christoffel', 'equal-area', 'klein', 'equidistant', 'gans', 'stretch', 'squircle', 'sector', 'glatzhofer', 'band', 'half-band', 'cayley']
+    const CASES = [...TYPES.map(type => [type, 'auto', 1]), ['schwarz-christoffel', 'right', 1], ['equal-area', 'down', -1],
+                   ['cayley', 'left', 1], ['cayley', 'auto', .5], ['band', 'auto', 0], ['glatzhofer', 'up', -1]]
+    for (const [type, growth, curvature] of CASES) {
+        await page.evaluate(([type, growth, curvature]) => harness.ht.configure({ view: { projection: { type }, growth }, draw: { link: { curvature } } }), [type, growth, curvature])
+        await waitForStable(page)
+        const r = await page.evaluate(() => {
+            const ht = harness.ht, st = ht.unitdisk.layerStack, b = st.gl.batch
+            const links = st.glLayers.find(l => l.name === 'link-arcs'), proj = links.view.projection
+            // the curves the link layer puts into the batch in one frame
+            const curves = () => {
+                const out = []
+                b.curve = k => { out.push(Array.from(k)) }           // (over the batch's own method)
+                try { links.drawGL({ batch: b, styles: st.gl.styles, svg: document.querySelector('.unitdisk-nav > svg'), reason: 'transform', gpu: null, group: (g, draw) => draw(), flush: () => {} }) }
+                finally { delete b.curve }
+                return out
+            }
+            const numbers = curves()
+            proj.geodesicCurve = undefined                       // (as a projection without the method)
+            const paths = curves()
+            delete proj.geodesicCurve
+            // a curve's middle point (a quadratic's, or an arc's at half its angle): an arc's
+            // center is far away where the arc is nearly straight, its middle is not
+            const mid = k => {
+                if (k[6] === 0) return [(k[0] + 2 * k[4] + k[2]) / 4, (k[1] + 2 * k[5] + k[3]) / 4]
+                const c = Math.cos(k[6] / 2), s = Math.sin(k[6] / 2), x = k[0] - k[4], y = k[1] - k[5]
+                return [k[4] + x * c - y * s, k[5] + x * s + y * c]
+            }
+            let ends = 0, middles = 0, kinds = 0
+            for (let i = 0; i < Math.min(numbers.length, paths.length); i++) {
+                const a = numbers[i], p = paths[i], ma = mid(a), mp = mid(p)
+                for (let j = 0; j < 4; j++) ends = Math.max(ends, Math.abs(a[j] - p[j]))
+                middles = Math.max(middles, Math.hypot(ma[0] - mp[0], ma[1] - mp[1]))
+                if ((a[6] === 0) !== (p[6] === 0)) kinds++
+            }
+            const bent = k => k[6] !== 0 || Math.hypot(k[4] - (k[0] + k[2]) / 2, k[5] - (k[1] + k[3]) / 2) > 1e-6
+            return { own: typeof proj.geodesicCurve, numbers: numbers.length, paths: paths.length, ends, middles, kinds,
+                     bent: numbers.filter(bent).length, arcs: numbers.filter(k => k[6] !== 0).length }
+        })
+        const what = `${type} ${growth} ${curvature}`
+        expect(r.own, what).toBe('function')
+        expect(r.numbers, what).toBeGreaterThan(50)
+        expect(r.numbers, what).toBe(r.paths)
+        expect(r.ends, what).toBeLessThan(1e-12)
+        expect(r.middles, what).toBeLessThan(1e-7)           // view units: far below a pixel
+        expect(r.kinds, what).toBe(0)
+        // (the half-plane's geodesics are circular arcs; the other projections draw quadratic curves)
+        if (type === 'cayley' && curvature === 1) expect(r.arcs, what).toBeGreaterThan(r.numbers / 2)
+        else expect(r.arcs, what).toBe(0)
+        // (curved where the projection bends a link: not Klein's straight geodesics, not curvature 0)
+        if (type !== 'klein' && curvature !== 0) expect(r.bent, what).toBeGreaterThan(r.numbers / 2)
+        else expect(r.bent, what).toBe(0)
+    }
+    expectNoErrors(errors)
+})
+
 // api.suspendResize while the element grows: the canvas changes its size meanwhile, the
 // viewBox only at resumeResize; the canvas's matrix then follows the viewBox too
 test('webgl: after a held resize (suspendResize, larger) the canvas maps the plane as the svg does', async ({ page }) => {

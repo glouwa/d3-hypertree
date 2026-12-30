@@ -1,7 +1,7 @@
 import { N }                          from '../data/n'
 import { C }                          from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
-import { line, quadThrough, diskArcMiddle } from './bend'
+import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
 import { toView, viewToDisk, mapToView, circleToView, infinityOf, BORDER_Y } from '../geometry/cayley'
 
 // The rectangular view: the half-plane model via the Cayley transform (cayley.ts).
@@ -36,6 +36,15 @@ export class CayleyProjection implements Projection
         // the arc hangs below the border: from left to right is counterclockwise on
         // screen (sweep 0)
         return `M ${x1} ${a.im} A ${r} ${r}, 0, 0, ${x1 < x2 ? 0 : 1}, ${x2} ${b.im}`
+    }
+    geodesicCurve(a:C, b:C, curvature:ArcCurvature) : Curve {
+        if (curvature === 0) return lineCurve(a.re, a.im, b.re, b.im)
+        if (curvature !== 1) return quadCurve(a, b, this.toView(diskArcMiddle(this.toDisk(a), this.toDisk(b), curvature)))
+        const x1 = a.re, y1 = a.im - BORDER_Y, x2 = b.re, y2 = b.im - BORDER_Y
+        if (Math.abs(x1 - x2) < 1e-9 * (1 + Math.abs(x1))) return lineCurve(a.re, a.im, b.re, b.im)
+        // the same semicircle: its center on the border, the angle from a to b around it
+        const c = (x1 * x1 + y1 * y1 - x2 * x2 - y2 * y2) / (2 * (x1 - x2)), ux = x1 - c, vx = x2 - c
+        return [a.re, a.im, b.re, b.im, c, BORDER_Y, Math.atan2(ux * y2 - y1 * vx, ux * vx + y1 * y2)]
     }
 
     // the image of a disk circle (any center, e.g. the λ circle at the point of the

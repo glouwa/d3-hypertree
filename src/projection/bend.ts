@@ -44,3 +44,18 @@ export function quadThrough(a:C, b:C, mid:C) : string {
     const cx = 2 * mid.re - (a.re + b.re) / 2, cy = 2 * mid.im - (a.im + b.im) / 2
     return `M ${a.re} ${a.im} Q ${cx} ${cy}, ${b.re} ${b.im}`
 }
+
+/**
+ * One curve as numbers, what a path of one line, quadratic curve or circular arc says:
+ * from (ax, ay) to (bx, by); sweep 0: the quadratic curve with the control point (cx, cy)
+ * (a line: the control point in the middle); else the circular arc around the center
+ * (cx, cy), from a by the angle sweep (radians, signed; it ends at b).
+ */
+export type Curve = [ax:number, ay:number, bx:number, by:number, cx:number, cy:number, sweep:number]
+
+/** A line as a curve. */
+export const lineCurve = (ax:number, ay:number, bx:number, by:number) : Curve => [ax, ay, bx, by, (ax + bx) / 2, (ay + by) / 2, 0]
+
+/** quadThrough's curve as numbers. */
+export const quadCurve = (a:C, b:C, mid:C) : Curve =>
+    [a.re, a.im, b.re, b.im, 2 * mid.re - (a.re + b.re) / 2, 2 * mid.im - (a.im + b.im) / 2, 0]

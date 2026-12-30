@@ -2,19 +2,14 @@
 // geodesics, the stem): absolute M, L, A (circular: rx = ry), Q, C and Z. For the WebGL
 // renderer (webgl/renderer.ts), which draws each curve as one instance, the curve computed
 // in the vertex shader (gpu-tree.ts CURVE_VS): the same geometry as the SVG layers, for
-// every projection. Pure.
+// every projection. Pure. (A link outside the disk comes as numbers from its projection,
+// Projection.geodesicCurve: no path is written and read for it.)
 
-/**
- * One curve: from (ax, ay) to (bx, by); sweep 0: the quadratic curve with the control
- * point (cx, cy) (a line: the control point in the middle); else the circular arc around
- * the center (cx, cy), from a by the angle sweep (radians, signed; it ends at b).
- */
-export type Curve = [ax:number, ay:number, bx:number, by:number, cx:number, cy:number, sweep:number]
+import { diskArc, lineCurve } from '../projection/bend'
+import type { Curve } from '../projection/bend'
 
-import { diskArc } from '../projection/bend'
-
-/** A line as a curve. */
-export const lineCurve = (ax:number, ay:number, bx:number, by:number) : Curve => [ax, ay, bx, by, (ax + bx) / 2, (ay + by) / 2, 0]
+export { lineCurve }
+export type { Curve }
 
 /** The curves of a path (a cubic: as a few lines, the library writes none for links). */
 export function pathCurves(d:string) : Curve[] {

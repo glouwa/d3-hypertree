@@ -1,7 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp }                  from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
-import { line, quadThrough, diskArcMiddle } from './bend'
+import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
 import { RectangleMap }               from '../geometry/schwarz-christoffel'
 import { infinityOf }                 from '../geometry/cayley'
 
@@ -80,6 +80,10 @@ export class SchwarzChristoffelProjection implements Projection
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (curvature === 0) return line(a, b)
         return quadThrough(a, b, this.toView(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature)))
+    }
+    geodesicCurve(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : Curve {
+        if (curvature === 0) return lineCurve(a.re, a.im, b.re, b.im)
+        return quadCurve(a, b, this.map.map(unrotate(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature), this.g)))
     }
 
     // small circles (the focus, the λ circle) approximately: the image of the center

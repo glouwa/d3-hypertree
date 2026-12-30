@@ -1,6 +1,7 @@
 import { C }                          from '../geometry/hyperbolic-math'
 import { ArcCurvature, ViewBox }      from './projection'
 import { MappedProjection, ViewPos, wideViewBox } from './mapped'
+import { lineCurve, Curve }           from './bend'
 import { toHalfPlane, viewToDisk, viewScale } from '../geometry/cayley'
 
 // Closed-form maps of the Poincaré disk into the plane (docs/dev/projection/GLATZHOFER-TRANSFORMATION.md
@@ -93,6 +94,9 @@ export class RadialProjection extends MappedProjection
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (this.kind === 'klein') return `M ${a.re} ${a.im} L ${b.re} ${b.im}`
         return super.geodesic(a, b, curvature)
+    }
+    geodesicCurve(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : Curve {
+        return this.kind === 'klein' ? lineCurve(a.re, a.im, b.re, b.im) : super.geodesicCurve(a, b, curvature)
     }
 
     // Gans is unbounded: the square box, no rim circle

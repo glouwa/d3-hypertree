@@ -1,7 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp }                  from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
-import { line, quadThrough, diskArcMiddle } from './bend'
+import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
 import { toHalfPlane, viewToDisk, viewScale, infinityOf } from '../geometry/cayley'
 
 // The half band: the Cayley half-plane (geometry/cayley.ts) under the inverse hyperbolic
@@ -107,6 +107,10 @@ export class HalfBandProjection implements Projection
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (curvature === 0) return line(a, b)
         return quadThrough(a, b, this.toView(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature)))
+    }
+    geodesicCurve(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : Curve {
+        if (curvature === 0) return lineCurve(a.re, a.im, b.re, b.im)
+        return quadCurve(a, b, this.strip(this.halfPlane(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature))))
     }
 
     circle(center:C, r:number) {

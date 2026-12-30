@@ -1,7 +1,7 @@
 import { N }                          from '../data/n'
 import { C, CktoCp }                  from '../geometry/hyperbolic-math'
 import { Projection, ArcCurvature, ViewBox } from './projection'
-import { line, quadThrough, diskArcMiddle } from './bend'
+import { line, quadThrough, diskArcMiddle, lineCurve, quadCurve, Curve } from './bend'
 import { infinityOf }                 from '../geometry/cayley'
 
 // The base of the projections given by a closed-form map of the disk into the plane
@@ -66,6 +66,10 @@ export abstract class MappedProjection implements Projection
     geodesic(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : string {
         if (curvature === 0) return line(a, b)
         return quadThrough(a, b, this.map(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature)))
+    }
+    geodesicCurve(a:ViewPos, b:ViewPos, curvature:ArcCurvature) : Curve {
+        if (curvature === 0) return lineCurve(a.re, a.im, b.re, b.im)
+        return quadCurve(a, b, this.map(diskArcMiddle(this.diskOf(a), this.diskOf(b), curvature)))
     }
 
     // small circles (the focus, the λ circle): the image of the center, the radius by the local scale

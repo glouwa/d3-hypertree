@@ -31,6 +31,10 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `draw.label.shrinkAtRim`).
 - `draw.link.minStrokeWidth`: the smallest width of a link after the shrinking toward the rim, a
   number or a function of the node (default `null`: none).
+- `Projection.geodesicCurve(a, b, curvature)`, optional: a link's curve as numbers beside the path
+  of `geodesic`. The built-in projections have it; with `view.renderer: 'webgl'` the links of every
+  projection other than the disk are drawn from it, faster than through their path (a projection of
+  your own without it is drawn as before).
 - Calmer icons while the view moves, three options, all off by default:
   the layer `emojis` option `transition` (ms): icons fade in and out as the labels do, the disks
   of `emoji-backgrounds` with them, in svg and WebGL; `filter.icons.keepPriority`: an icon that

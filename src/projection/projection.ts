@@ -11,6 +11,7 @@
 
 import { N } from '../data/n'
 import { C } from '../geometry/hyperbolic-math'
+import type { Curve } from './bend'
 
 /**
  * The curvature the links are drawn with, the constant in the formula of the disk's
@@ -62,6 +63,12 @@ export interface Projection {
      * root's stem is drawn by the layers from samples of the geodesic, layers/stem-path.ts).
      */
     geodesic(a:C, b:C, curvature:ArcCurvature): string
+    /**
+     * The same curve as numbers (bend.ts Curve), for a renderer that draws curves itself
+     * (WebGL: one link per visible node and frame). Optional: without it, or where it says
+     * null, the path of geodesic is read instead.
+     */
+    geodesicCurve?(a:C, b:C, curvature:ArcCurvature): Curve | null
     /** The image of the disk circle around center (disk position) with radius r; null: not drawable (through infinity). */
     circle(center:C, r:number): { cx:number, cy:number, r:number } | null
     /** The direction away from the center at a view position (unit vector). */

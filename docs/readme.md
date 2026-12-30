@@ -559,7 +559,7 @@ scale)` build such functions for single options.
 | To add | Use |
 |---|---|
 | a layout | `hyt.registerLayout(MyLayout)`: a class with `static type` (its name in `layout.type`) and `static defaults` (its own options). Or a bare function `(n, λ, single)=> void` as `layout.type`. Optional in a class: `prepare(root)` (once per tree: what `place` reads from the nodes) and `linkRadius(n, λ)` (how far `place` would put `n` from its parent, as tanh of half the hyperbolic length, without placing it: the filter then places only the nodes it keeps). |
-| a projection | an object implementing `Projection` as `view.projection.type`; the built-in ones are classes (`PoincareProjection`, …). |
+| a projection | an object implementing `Projection` as `view.projection.type`; the built-in ones are classes (`PoincareProjection`, …). Optional: `geodesicCurve(a, b, curvature)` gives a link's curve as numbers, `[ax, ay, bx, by, cx, cy, sweep]` (`sweep` 0: the quadratic curve from a to b with the control point c; else the circular arc around the center c, from a by the angle `sweep` in radians) or `null`; the WebGL renderer then draws the links without reading the path of `geodesic`. |
 | a way to navigate | `hyt.registerTransformation(name, class)`, then `navigation.transformation: { type: name }`. |
 | a layer | an entry in `layers.stack` whose `type` is registered in `hyt.layerTypes`. |
 | a typed option family | `hyt.registerTypedFamily(path, family)`. |
