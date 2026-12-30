@@ -1098,3 +1098,52 @@ test('areas ringSectors: a label per direction around the rim; quotas.pinned.cou
     expect(r.onTop.in0).toBe(3)
     expectNoErrors(errors)
 })
+
+// While the view moves the labels are chosen in every second frame; the frame between keeps the
+// last one's labels that are still drawn. A frame at rest chooses, and so does a moving frame
+// whose center node is another one. (The choices are counted by the pinned quota's function,
+// asked once per choice.)
+test('the label choice while the view moves: every second frame, at once when the center node changed, every frame at rest', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `gen=nTree&depth=6&childs=3&labels=1&${S.layers({ labels: { hideOnDrag: false } })}`)
+    const r = await page.evaluate(async () => {
+        const ht = harness.ht, ud = ht.unitdisk
+        let choices = 0
+        ht.configure({ filter: { labels: { quotas: { pinned: { max: 2, nodes: c => { choices++; return c.slice(0, 2) } } } } } })
+        const frame = P => new Promise(ok => {
+            if (P) ht.state.transformation.state.P = P
+            ht.update.transformation()
+            requestAnimationFrame(() => requestAnimationFrame(ok))
+        })
+        // n frames: the choices made, and whether every label of every frame was drawn in it
+        const run = async n => {
+            const before = choices
+            let drawn = true
+            for (let i = 0; i < n; i++) {
+                await frame()
+                drawn = drawn && ud.cache.labels.length > 0 && ud.cache.labels.every(l => !l.parent || l.shownAt === ud.cache.frameNo)
+            }
+            return { choices: choices - before, drawn }
+        }
+        await frame()
+        const rest = await run(4)
+        ud.isDraging = true
+        const moving = await run(6)
+        // after a frame that chose, a frame with another center node: it chooses too
+        let was = choices
+        await frame()
+        if (choices === was) await frame()
+        was = choices
+        const center = ud.cache.centerNode
+        await frame({ re: .6, im: .3 })
+        const moved = { choices: choices - was, other: ud.cache.centerNode !== center }
+        ud.isDraging = false
+        const after = await run(1)
+        return { rest, moving, moved, after }
+    })
+    expect(r.rest).toEqual({ choices: 4, drawn: true })
+    expect(r.moving).toEqual({ choices: 3, drawn: true })
+    expect(r.moved).toEqual({ choices: 1, other: true })
+    expect(r.after).toEqual({ choices: 1, drawn: true })
+    expectNoErrors(errors)
+})

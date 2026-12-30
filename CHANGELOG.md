@@ -248,6 +248,11 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - A pinch is computed once per frame for both fingers, no longer once per finger. With
   `interaction.pinch.mode` `'nodes'` and `'points'` the zoom's limit per step (× 1.3) so counts per
   frame.
+- While the view moves (a drag, a pinch, the wheel, a glide, an animation) the labels are chosen
+  in every second frame; the frame between keeps the labels that are still drawn. A new label
+  may so appear one frame later. A frame in which the center node or the highlighted node changed
+  chooses at once, and so does every frame at rest. A function given as
+  `filter.labels.quotas.pinned.nodes` is called once per choice.
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
   `count`, `keep`, `filters`).

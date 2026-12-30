@@ -196,17 +196,34 @@ function iconCover(ud:IUnitDisk) : ((n:N)=> boolean) | undefined {
  * precalc.labelDetail while it is pinned (n.showsDetail), as a highlighted node does.
  * filter.labels.spacing: see there.
  *
+ * While the view moves the choice is made in every second frame: the frame between keeps the
+ * last one's labels that are still drawn (a new label fades in, so it comes a frame later at
+ * most). A frame in which the center node or the highlighted node changed always chooses.
+ *
  * Returns the labels (the areas' first, then path, pinned, selected, root, highlighted:
  * the drawing order); cache.labelsInView holds the ones to keep inside the view.
  */
 // the nodes the last choice showed with their detail, per unit disk (n.showsDetail)
 const detailShown = new WeakMap<object, N[]>()
+// the last choice per unit disk: the frame it was made in and what it was made for
+const lastChoice = new WeakMap<object, { frameNo:number, center:N | undefined, head:N | undefined, labels:N[], inView:Set<N> | undefined, overIcons:Set<N> | undefined }>()
 export function chooseLabels(ud:IUnitDisk) : N[] {
     const cache = ud.cache, ht = ud.view.hypertree
     const q = ud.args.model.filter.labels.quotas
     // drawn in this frame: stamped by the filter's pass (culling.ts acceptInto)
     const frameNo = cache.frameNo
     const visible = (n:N)=> n.shownAt === frameNo && !n.outOfView
+    const hp = ht.state.pathes.find(p=> p.type === 'HighlightPath')
+    const head:N | undefined = hp && hp.head
+    // the frame after a choice, the view moving: that choice's labels
+    const last = lastChoice.get(ud)
+    if (last && last.frameNo === frameNo - 1 && last.center === cache.centerNode && last.head === head && ht.isAnimationRunning()) {
+        // (their scores stay a scale's input, SCALE_INPUTS labelScore)
+        for (const n of cache.labelCandidates || []) if (n.labelSeen === last.frameNo) n.labelSeen = n.seen
+        cache.labelsInView = last.inView
+        cache.labelsOverIcons = last.overIcons
+        return cache.labels = last.labels.filter(n=> shownLabel(n) && (visible(n) || (keptInView(cache, n) && (!n.parent || n.shownAt === frameNo))))
+    }
     const always = (line:LabelQuota)=> line.show === 'evenIfNotVisible'
     // (not visible but positioned by the frame: the root, or kept by the filter and out of view)
     const eligible = (n:N, line:LabelQuota)=> !!shownLabel(n)
@@ -218,8 +235,6 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     const data:N = ht.data
     const root = q.root.max > 0 && data && eligible(data, q.root) ? [data] : []
     for (const n of root) taken.add(n)
-    const hp = ht.state.pathes.find(p=> p.type === 'HighlightPath')
-    const head:N | undefined = hp && hp.head
     const highlight = q.highlighted.max > 0 && head && head.highlighted && !taken.has(head) && eligible(head, q.highlighted) ? [head] : []
     for (const n of highlight) taken.add(n)
     const selected:N[] = []
@@ -358,6 +373,7 @@ export function chooseLabels(ud:IUnitDisk) : N[] {
     if (always(q.path)) path.forEach(keep)
     cache.labelsInView = kept
     cache.labelsOverIcons = q.pinned.avoidIcons === false && pinned.length ? new Set(pinned) : undefined
+    lastChoice.set(ud, { frameNo, center: cache.centerNode, head, labels, inView: kept, overIcons: cache.labelsOverIcons })
     return cache.labels = labels
 }
 
