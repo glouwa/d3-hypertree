@@ -537,6 +537,35 @@ test('webgl: a half-transparent curve is drawn once along its length, its ends r
     expectNoErrors(errors)
 })
 
+test('webgl: a dashed circle is drawn in whole pairs of a dash and a gap of the same length, nothing inside it', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)
+    const r = await page.evaluate(() => {
+        const gl = harness.ht.unitdisk.layerStack.gl, b = gl.batch
+        gl.begin(harness.ht.unitdisk.layerStack.mainSvgGroup.node())
+        // a circle of radius .5 around the middle, its line 4 px wide, in dashes of about 12 px
+        b.dashedCircle(0, 0, .5, 12, 4, true, [0, 0, 1, 1])
+        gl.flush(null)
+        const m = gl.m, c = gl.canvas, ctx = gl.gl, px = new Uint8Array(c.width * c.height * 4)
+        ctx.readPixels(0, 0, c.width, c.height, ctx.RGBA, ctx.UNSIGNED_BYTE, px)
+        const alpha = (x, y) => {
+            const cx = m[0] * x + m[3] * y + m[6], cy = m[1] * x + m[4] * y + m[7]
+            return px[(Math.round((cy + 1) / 2 * c.height) * c.width + Math.round((cx + 1) / 2 * c.width)) * 4 + 3]
+        }
+        const pairs = Math.max(3, Math.round(Math.PI * .5 / (12 * b.unitPerPx))), on = []
+        for (let i = 0; i < pairs * 24; i++) { const a = 2 * Math.PI * i / (pairs * 24); on.push(alpha(.5 * Math.cos(a), .5 * Math.sin(a)) > 127) }
+        return { pairs, changes: on.filter((v, i) => v !== on[(i + 1) % on.length]).length, share: on.filter(Boolean).length / on.length,
+                 inside: alpha(0, 0) + alpha(.4, 0), outside: alpha(.5 + 8 * b.unitPerPx, 0) }
+    })
+    expect(r.pairs).toBeGreaterThan(10)
+    expect(r.changes).toBe(2 * r.pairs)
+    expect(r.share).toBeGreaterThan(.44)
+    expect(r.share).toBeLessThan(.56)
+    expect(r.inside).toBe(0)
+    expect(r.outside).toBe(0)
+    expectNoErrors(errors)
+})
+
 test('webgl: a layer group\'s CSS opacity composites the group once, as svg (#path-arcs: overlaps add nothing)', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}`)

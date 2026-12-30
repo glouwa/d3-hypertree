@@ -94,24 +94,30 @@ uniform sampler2D u_tex; uniform float u_opacity;
 out vec4 o;
 void main() { o = texture(u_tex, v_uv) * u_opacity; }`
 
-// a disk with a stroke (centered on the radius, as in svg)
+// a disk with a stroke (centered on the radius, as in svg); a_dash: the stroke in that many
+// dashes around the circle, each as long as its gap (0: a whole line)
 const DISK_VS = VS_HEAD + `
 in vec2 a_corner;
-in vec2 a_c; in float a_r; in vec4 a_fill; in vec4 a_stroke; in float a_sw;
-out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw;
+in vec2 a_c; in float a_r; in vec4 a_fill; in vec4 a_stroke; in float a_sw; in float a_dash;
+out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw; out float v_dash;
 void main() {
     float e = a_r + a_sw * 0.5 + 1.5 / u_px;
     vec2 p = a_c + a_corner * e;
-    v_p = p; v_c = a_c; v_r = a_r; v_fill = a_fill; v_stroke = a_stroke; v_sw = a_sw;
+    v_p = p; v_c = a_c; v_r = a_r; v_fill = a_fill; v_stroke = a_stroke; v_sw = a_sw; v_dash = a_dash;
     gl_Position = vec4((u_m * vec3(p, 1.0)).xy, 0.0, 1.0);
 }`
 const DISK_FS = FS_HEAD + `
-in vec2 v_p; in vec2 v_c; in float v_r; in vec4 v_fill; in vec4 v_stroke; in float v_sw;
+in vec2 v_p; in vec2 v_c; in float v_r; in vec4 v_fill; in vec4 v_stroke; in float v_sw; in float v_dash;
 void main() {
     if (outside(v_p)) discard;
     float d = length(v_p - v_c) * u_px, r = v_r * u_px, sw = v_sw * u_px;
     float fa = clamp(r - d + 0.5, 0.0, 1.0) * v_fill.a;
     float sa = sw > 0.0 ? clamp(max(sw * 0.5, 0.5) - abs(d - r) + 0.5, 0.0, 1.0) * min(1.0, sw) * v_stroke.a : 0.0;
+    if (v_dash > 0.0 && sa > 0.0) {
+        // where along its dash and gap (the dash from .25 to .75), and how far inside the dash (px)
+        float t = fract(atan(v_p.y - v_c.y, v_p.x - v_c.x) * v_dash / 6.2831853 + 0.25);
+        sa *= clamp((0.25 - abs(t - 0.5)) * 6.2831853 * r / v_dash + 0.5, 0.0, 1.0);
+    }
     vec4 f = vec4(v_fill.rgb * fa, fa), s = vec4(v_stroke.rgb * sa, sa);
     o = s + f * (1.0 - sa);
     if (o.a <= 0.0) discard;
@@ -199,6 +205,8 @@ const SPRITE_FS = FS_HEAD + `
 in vec2 v_uv; in vec2 v_p; in float v_a;
 uniform sampler2D u_tex;
 void main() { if (outside(v_p)) discard; o = texture(u_tex, v_uv) * v_a; if (o.a <= 0.0) discard; }`
+/** Floats per disk (GLBatch.disks). */
+const DISK_STRIDE = 13
 /** Floats per sprite (GLBatch.sprites). */
 const SPRITE_STRIDE = 5
 
@@ -404,16 +412,17 @@ export class GLBatch
         d[i+7] = n; d[i+8] = hw; d[i+9] = c[0]; d[i+10] = c[1]; d[i+11] = c[2]; d[i+12] = c[3]
         L.length = i + CURVE_STRIDE
     }
-    /** A disk with radius r (view units) and a stroke (width sw, px: in css pixels). */
-    disk(x:number, y:number, r:number, fill:RGBA, stroke:RGBA, sw:number, px = false) {
+    /** A disk with radius r (view units) and a stroke (width sw, px: in css pixels; dashes: the stroke in that many dashes, 0 a whole line). */
+    disk(x:number, y:number, r:number, fill:RGBA, stroke:RGBA, sw:number, px = false, dashes = 0) {
         if (!(r > 0) || (!fill && !stroke)) return
-        const L = this.disks, i = L.reserve(12)
+        const L = this.disks, i = L.reserve(DISK_STRIDE)
         const d = L.data
         d[i] = x; d[i+1] = y; d[i+2] = r
         if (fill) { d[i+3] = fill[0]; d[i+4] = fill[1]; d[i+5] = fill[2]; d[i+6] = fill[3] } else { d[i+3] = 0; d[i+4] = 0; d[i+5] = 0; d[i+6] = 0 }
         if (stroke) { d[i+7] = stroke[0]; d[i+8] = stroke[1]; d[i+9] = stroke[2]; d[i+10] = stroke[3]; d[i+11] = px ? sw * this.unitPerPx : sw }
         else { d[i+7] = 0; d[i+8] = 0; d[i+9] = 0; d[i+10] = 0; d[i+11] = 0 }
-        L.length = i + 12
+        d[i+12] = dashes
+        L.length = i + DISK_STRIDE
     }
     /**
      * A node with a drawing: as disk, with the shape's and the symbol's cell of the atlas
@@ -433,12 +442,7 @@ export class GLBatch
     }
     /** A circle's line in dashes, dash and gap each about this long (px; whole pairs around the circle), of this width (px: in css pixels). */
     dashedCircle(x:number, y:number, r:number, dash:number, width:number, px:boolean, c:RGBA) {
-        if (!c || !(r > 0) || !(dash > 0)) return
-        const n = Math.max(3, Math.round(Math.PI * r / (dash * this.unitPerPx))), step = Math.PI / n
-        for (let i = 0; i < n; i++) {
-            const a = 2 * i * step, b = a + step
-            this.curve([x + r * Math.cos(a), y + r * Math.sin(a), x + r * Math.cos(b), y + r * Math.sin(b), x, y, step], width, px, c)
-        }
+        if (c && dash > 0) this.disk(x, y, r, null, c, width, px, Math.max(3, Math.round(Math.PI * r / (dash * this.unitPerPx))))
     }
     /** A disk filled with a radial gradient (stops: offset 0..1 of the radius). */
     gradientDisk(x:number, y:number, r:number, stops:{ offset:number, color:RGBA }[]) {
@@ -726,8 +730,11 @@ export class WebGLRenderer
                                      ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.segs.length / 9))
         if (b.curves.length) this.draw('curve', b.curves, CURVE_STRIDE, clip, (p)=> this.curveAttrs(p, this.buf),
                                        ()=> { this.identityMap(this.progs.curve); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CURVE_VERTICES, b.curves.length / CURVE_STRIDE) })
-        if (b.disks.length) this.draw('disk', b.disks, 12, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_c', 2, 48, 0, 1); this.attr(p, 'a_r', 1, 48, 8, 1); this.attr(p, 'a_fill', 4, 48, 12, 1); this.attr(p, 'a_stroke', 4, 48, 28, 1); this.attr(p, 'a_sw', 1, 48, 44, 1) },
-                                      ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.disks.length / 12))
+        if (b.disks.length) {
+            const s = DISK_STRIDE * 4
+            this.draw('disk', b.disks, DISK_STRIDE, clip, (p)=> { this.cornerAttr(p); this.attr(p, 'a_c', 2, s, 0, 1); this.attr(p, 'a_r', 1, s, 8, 1); this.attr(p, 'a_fill', 4, s, 12, 1); this.attr(p, 'a_stroke', 4, s, 28, 1); this.attr(p, 'a_sw', 1, s, 44, 1); this.attr(p, 'a_dash', 1, s, 48, 1) },
+                      ()=> gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.disks.length / DISK_STRIDE))
+        }
         if (b.marks.length) {
             const s = MARK_STRIDE * 4
             gl.activeTexture(gl.TEXTURE0)

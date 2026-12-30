@@ -153,7 +153,7 @@ uniform mat3 u_m; uniform float u_px;
 ` + GLSL_MAP + `
 in vec2 a_corner;
 in vec2 a_c; in float a_r; in vec4 a_fill; in vec4 a_stroke; in float a_sw;
-out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw;
+out vec2 v_p; out vec2 v_c; out float v_r; out vec4 v_fill; out vec4 v_stroke; out float v_sw; out float v_dash;
 void main() {
     vec2 z = mob(a_c);
     float s = sizeAt(z);
@@ -161,7 +161,7 @@ void main() {
     float r = a_r * s, sw = a_sw * s;
     float e = r + sw * 0.5 + 1.5 / u_px;
     vec2 p = c + a_corner * e;
-    v_p = p; v_c = c; v_r = r; v_fill = a_fill; v_stroke = a_stroke; v_sw = sw;
+    v_p = p; v_c = c; v_r = r; v_fill = a_fill; v_stroke = a_stroke; v_sw = sw; v_dash = 0.0;
     gl_Position = r * u_px < 0.1 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4((u_m * vec3(p, 1.0)).xy, 0.0, 1.0);
 }`
 
