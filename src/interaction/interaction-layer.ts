@@ -236,8 +236,12 @@ export class InteractionLayer2 implements ILayer
         this.pointerQueue = []
         const before = this.viewNow()
         let update = false
-        for (const e of queue)
+        for (const e of queue) {
+            // (the moves of a pinch so far, before a finger comes or goes)
+            if (e.name !== 'onPointerMove') this.solvePinch()
             update = this[e.name](e.pid, e.m, e) || update
+        }
+        this.solvePinch()
         this.keepValidP(before)
         if (update)
             this.view.hypertree.frames.request('transform')
@@ -467,15 +471,23 @@ export class InteractionLayer2 implements ILayer
         }
         else if (this.traces.length === 2)
         {
-            const t0 = this.traces[0]
-            const t0e = t0.points[t0.points.length-1]
-            const t1 = this.traces[1]
-            const t1e = t1.points[t1.points.length-1]
             if (!this.pinch) return false
-            this.pinch.move(t0e, t1e)
-            this.view.unitdisk.pinchcenter = this.pinch.center
+            this.pinchMoved = true
         }
         return true
+    }
+
+    // The pinch for the two fingers' last points: once per batch of pointer events
+    // (flushPointers), not per move. Each finger's move is an event of its own, so the pinch
+    // was solved twice per frame, the second result replacing the first.
+    private pinchMoved = false
+    private solvePinch() {
+        if (!this.pinchMoved) return
+        this.pinchMoved = false
+        if (!this.pinch || this.traces.length !== 2) return
+        const [t0, t1] = this.traces
+        this.pinch.move(t0.points[t0.points.length - 1], t1.points[t1.points.length - 1])
+        this.view.unitdisk.pinchcenter = this.pinch.center
     }
 
     private onPointerEnd(pid, m, e?:PointerEvent2)

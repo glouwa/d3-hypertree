@@ -226,6 +226,40 @@ for (const [name, query] of configs) {
                 expectNoErrors(errors)
             })
 
+            // a move of both fingers arrives as one pointer event per finger: the pinch is
+            // solved once for both, not once per finger
+            test('pinch: a move of both fingers sets the zoom once', async ({ page }) => {
+                const errors = collectErrors(page)
+                await openTree(page, query)
+                await page.evaluate(() => harness.ht.api.gotoλ(0.15))
+                await waitForStable(page)
+                const disk = await page.evaluate(() => {
+                    const m = harness.ht.unitdisk.layerStack.mainSvgGroup.node().getScreenCTM()
+                    return { cx: m.e, cy: m.f, r: Math.hypot(m.a, m.b) }
+                })
+                const cdp = await page.context().newCDPSession(page)
+                const send = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) })
+                const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+                const mx = disk.cx + disk.r * .1, my = disk.cy - disk.r * .15
+                await send('touchStart', [[0, mx - 40, my]])
+                await send('touchStart', [[0, mx - 40, my], [1, mx + 40, my]])
+                await frames()
+                const λ0 = await page.evaluate(() => {
+                    const t = harness.ht.state.transformation, onDragλ = t.onDragλ
+                    window.zoomsSet = 0
+                    t.onDragλ = function (λ) { window.zoomsSet++; return onDragλ.call(this, λ) }
+                    return t.state.λ
+                })
+                for (let i = 1; i <= 3; i++) {
+                    await send('touchMove', [[0, mx - 40 - 6 * i, my + 2 * i], [1, mx + 40 + 6 * i, my + 2 * i]])
+                    await frames()
+                    expect(await page.evaluate(() => window.zoomsSet)).toBe(i)
+                }
+                expect(await page.evaluate(() => harness.ht.state.transformation.state.λ)).toBeGreaterThan(λ0 * 1.05)   // it did zoom
+                await send('touchEnd', [])
+                expectNoErrors(errors)
+            })
+
             // mode ratio, a finger beyond the pointer circle: the node lies halfway between the
             // pinch points, the outer finger clamped to where the line from the other finger
             // enters the circle (not toward the disk's center)
