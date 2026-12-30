@@ -668,6 +668,7 @@ export class InteractionLayer2 implements ILayer
     private startGlide(step:(now:number)=> boolean) {
         const run = this.glideRun = { step }
         this.view.unitdisk.isDraging = true
+        this.view.unitdisk.isGliding = true
         const frame = ()=> {
             if (this.glideRun !== run) return
             // an animation (goto and its kin) took over (isAnimationRunning would count the glide itself: isDraging)
@@ -684,6 +685,7 @@ export class InteractionLayer2 implements ILayer
     private endGlide() {
         this.glideRun = null
         this.view.unitdisk.isDraging = false
+        this.view.unitdisk.isGliding = false
         this.view.unitdisk.pinchcenter = undefined
     }
     /** Stops a glide after a drag or pinch where it is (a new pointer, the wheel, an animation). */

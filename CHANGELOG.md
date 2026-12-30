@@ -31,6 +31,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `draw.label.shrinkAtRim`).
 - `draw.link.minStrokeWidth`: the smallest width of a link after the shrinking toward the rim, a
   number or a function of the node (default `null`: none).
+- `ht.isGliding()`: whether the view glides on by itself after a drag or pinch was released
+  (`interaction.inertia`); `false` while a pointer is down.
 - `Projection.geodesicCurve(a, b, curvature)`, optional: a link's curve as numbers beside the path
   of `geodesic`. The built-in projections have it; with `view.renderer: 'webgl'` the links of every
   projection other than the disk are drawn from it, faster than through their path (a projection of

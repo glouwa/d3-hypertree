@@ -24,6 +24,7 @@ export interface IUnitDisk
     layerStack:         LayerStack
     pinchcenter?:       C
     isDraging?:         boolean
+    isGliding?:         boolean          // the view glides on after a drag or pinch was released (interaction.inertia; isDraging stays true meanwhile)
     isWheeling?:        boolean          // during a wheel burst (low detail, like dragging)
 
     api: {
@@ -55,6 +56,7 @@ export class UnitDisk implements IUnitDisk
     public layerStack    : LayerStack
     public pinchcenter   : C
     public isDraging     : boolean
+    public isGliding     : boolean
     public isWheeling    : boolean          // during a wheel burst (low detail, like dragging)
     public cacheMeta
 

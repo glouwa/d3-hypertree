@@ -726,4 +726,12 @@ export class Hypertree
     public stopAnimation() : void { animation.stopAnimation(this) }
 
     public isAnimationRunning() : boolean { return animation.isAnimationRunning(this) }
+
+    /**
+     * Whether the view glides on by itself after a drag or pinch was released
+     * (interaction.inertia): from the release until it has come to rest or a pointer, the wheel
+     * or an animation stops it. False while a pointer is down. E.g. to hold back work that
+     * follows the center node (interaction.onCenterNodeChange) until the view rests.
+     */
+    public isGliding() : boolean { return !!(this.unitdisk && this.unitdisk.isGliding) }
 }

@@ -71,6 +71,32 @@ test('inertia: a drag that rests before the release stops at once', async ({ pag
     expectNoErrors(errors)
 })
 
+// ht.isGliding(): from the release until the view rests or a pointer stops it, not while a
+// pointer is down
+test('inertia: isGliding is true from the release to the rest, false while the mouse is down and after a press', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${ON}`)
+    const gliding = () => page.evaluate(() => harness.ht.isGliding())
+    expect(await gliding()).toBe(false)
+    // while the mouse is down: asked in the page at its moves (a question from here between the
+    // last move and the release would let the mouse rest: no glide)
+    await page.evaluate(() => window.addEventListener('pointermove', () => {
+        window.whileDown = { gliding: harness.ht.isGliding(), dragging: !!harness.ht.unitdisk.isDraging }
+    }, true))
+    await fling(page)
+    expect(await page.evaluate(() => window.whileDown)).toEqual({ gliding: false, dragging: true })
+    expect(await gliding()).toBe(true)
+    await page.waitForTimeout(2000)                                // (at most 1.67 s, as above)
+    expect(await gliding()).toBe(false)                            // at rest
+    await fling(page)
+    expect(await gliding()).toBe(true)
+    await page.mouse.down()                                        // a press stops the glide
+    await frames(page)
+    expect(await gliding()).toBe(false)
+    await page.mouse.up()
+    expectNoErrors(errors)
+})
+
 test('inertia: a press during the glide stops it and is no click', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${ON}`)

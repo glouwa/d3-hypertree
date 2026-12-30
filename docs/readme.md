@@ -314,6 +314,7 @@ How they combine, part by part, with tables and recipes:
 | `ht.api` | Navigation, selection, data (below). |
 | `ht.drawDetailFrame()` | Draws a full frame now (after an animation of your own). |
 | `ht.stopAnimation()`, `ht.isAnimationRunning()` | The running `goto…` animation. |
+| `ht.isGliding()` | Whether the view glides on by itself after a drag or pinch was released (`interaction.inertia`); `false` while a pointer is down. E.g. to hold back what follows the center node until the view rests. |
 
 `ht.state`:
 
