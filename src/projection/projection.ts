@@ -44,6 +44,13 @@ export interface Projection {
      * the map, nodes outside the view get n.outOfView. Returns the nodes.
      */
     project(nodes:N[]): N[]
+    /**
+     * The largest n.distScale project gives (default 1): what is measured in disk units is
+     * never drawn larger than this many times its size, also where it does not shrink toward
+     * the rim (layers/shrink-at-rim.ts). The rectangle: its map's scale at the center (its
+     * view unit is another one than the disk's radius).
+     */
+    readonly maxDistScale?: number
     /** A view position (pointer) as a disk position. */
     toDisk(view:C): C
     /** A disk position as a view position. */

@@ -258,9 +258,9 @@ parameters. The library builds the function with d3-scale itself; the object is 
 fits presets and URLs.
 
 ```js
-ht.configure({ draw: { node: { radius: { scale: 'sqrt', input: 'leaves', domain: [1, 500], range: [.004, .02], clamp: true } } } })
+ht.configure({ draw: { node: { r: { scale: 'sqrt', input: 'leaves', domain: [1, 500], range: [.004, .02], clamp: true } } } })
 ht.configure({ layers: { options: { nodes: { fill: { scale: 'sequential', input: 'depth', domain: [0, 12], interpolator: 'Viridis' } } } } })
-ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curve: 'ease-in', domain: [0, 1], range: [.001, .01] } } } })
+ht.configure({ draw: { label: { shrinkAtRim: { scale: 'curve', input: 'r', curve: 'ease-in', domain: [0, 1], range: [0, 1] } } } })
 ```
 
 - `scale`: `linear`, `log` (`base`), `pow` (`exponent`), `sqrt`, `symlog` (`constant`) with
@@ -282,6 +282,16 @@ ht.configure({ draw: { link: { width: { scale: 'curve', input: 'distScale', curv
 
 `ht.args` holds the function, which keeps its description (`fn.scale`): a later overlay
 that sets a part (only `range`) changes that part.
+
+### Sizes and the rim
+
+Every drawn part has a size in the middle of the disk (`draw.node.r`,
+`draw.link.strokeWidth`, `draw.label.fontSize`, the `emojis` layer's `size`) and, apart
+from it, `shrinkAtRim`: how much smaller it gets toward the rim, a number from 0 to 1 or a
+function of the node, at three places (`draw`, `draw.node` / `draw.link` / `draw.label`,
+a layer).
+How they combine, part by part, with tables and recipes:
+[Sizes and `shrinkAtRim`](shrink-at-rim.md).
 
 ## <a name="hypertree"></a> The `Hypertree` object
 
@@ -447,7 +457,8 @@ layers: { options: {
     cells:          { hidden: false, fill: n=> n.data.color },
     'link-arcs':    { stroke: n=> n.selected ? 'orange' : undefined },
     labels:         { type: 'labels-force', hideOnDrag: true,
-                      style: { box: n=> n.highlighted || !n.parent, fullSize: n=> !n.parent } },
+                      style: { box: n=> n.highlighted || !n.parent },
+                      shrinkAtRim: n=> !n.parent ? 0 : null },     // the root's label at its full size toward the rim; null: nothing own for the others
 } },
 filter: { labels: { quotas: { highlighted: { max: 1 }, path: { max: 3 }, areas: { max: [20] } } } }
 ```
@@ -515,9 +526,9 @@ everything. With `view.webgl.nodes: 'all'` the canvas draws the whole tree, not 
 the filter's visible nodes. The links and nodes are uploaded once, and the
 transformation and the projection run in the vertex shader (the disk,
 `schwarz-christoffel`, `klein`, `equal-area`, `equidistant`, `gans` and `stretch`;
-the other projections draw the visible nodes). For that, link
-widths and node radii are taken at `distScale` 1 and scaled in the shader, so they
-must be linear in `distScale`, as the defaults are.
+the other projections draw the visible nodes). There the links and node disks
+always shrink down to nothing at the rim: the shader scales them, `shrinkAtRim` is
+not asked for them.
 
 ```js
 ht.configure({ view: { renderer: 'webgl', webgl: { nodes: 'all' } } })
@@ -565,7 +576,7 @@ scale)` build such functions for single options.
 | navigation | `HyperbolicTransformation`, `transformationTypes`, `registerTransformation`, `createTransformation` |
 | layers | `layerTypes`, `defaultLayers`, `layerTypeName(spec, options)` (the type a layer is made of: its option `type` over the stack's), `layerData`, the classes in `hyt.layers`, `D3UpdatePattern`, `voronoiLayout` |
 | node drawings ([below](#node-drawings)) | `nodeShapes`, `nodeSymbols` (the tables of the layer `nodes`' options `shape` and `symbol`; add own entries), the types `NodeDrawing`, `NodeDrawingValue`, `NodeDrawingOption` |
-| labels | `chooseLabels(ud)` (the labels of a frame, by `filter.labels.quotas`), `labelScore(ud, n)`, `labelScorer(ud)` (the score function of a frame), `keptInView(cache, n)`, `registerLabelAreas(name, type)` (an own geometry of `quotas.areas`; the type `LabelAreaType`), `defaultLabelStyle()` (the type `LabelStyle`), `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `sizeAt`, `labelSizeAt`, `rimScale` |
+| labels | `chooseLabels(ud)` (the labels of a frame, by `filter.labels.quotas`), `labelScore(ud, n)`, `labelScorer(ud)` (the score function of a frame), `keptInView(cache, n)`, `registerLabelAreas(name, type)` (an own geometry of `quotas.areas`; the type `LabelAreaType`), `defaultLabelStyle()` (the type `LabelStyle`), `bboxCenter`, `bboxOval` (last argument: the labels' font in disk units, `labelFont`), `labelOffset`, `labelFont`, `iconSizeAt`, `labelSizeAt`, `rimScale` |
 | types | `HypertreeArgs` (the resolved configuration), `ModelOverlay` (an overlay), `NamedOverlay`, `LayerSpec`, `N`, `Icon` (a node's icon: an emoji or an image `{ href }`), `HypertreeState`, `Effect`, `Projection`, `LayoutFunction`, `TreeView` (`api.view()`), `ViewTarget` (what `api.goto` takes), `StartView` (`ht.startView()`) |
 
 This list is the whole public API: `src/index.ts` exports these names and nothing
@@ -638,4 +649,4 @@ Pass one only for text you trust.
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-29
+Created 2017-11-01 · Last edit 2026-12-30

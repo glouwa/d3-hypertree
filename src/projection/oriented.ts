@@ -51,6 +51,7 @@ export class OrientedProjection implements Projection
 
     get kind() : string { return this.inner.kind }
     get followsSize() : boolean { return this.inner.followsSize }
+    get maxDistScale() : number | undefined { return this.inner.maxDistScale }
 
     private rot(v:C) : C   { return { re: v.re * this.cos - v.im * this.sin, im: v.re * this.sin + v.im * this.cos } }
     private unrot(v:C) : C { return { re: v.re * this.cos + v.im * this.sin, im: -v.re * this.sin + v.im * this.cos } }

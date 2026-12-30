@@ -5,12 +5,16 @@ import { D3UpdatePattern } from '../view/d3-join'
 import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
 import { GLContext, strokePath, widthOf } from '../webgl/draw'
+import { linkWidthAt }     from './shrink-at-rim'
+import type { ShrinkAtRim } from '../config/schema'
 
 export interface StemLayerArgs extends ILayerArgs
 {
     className?:  string,
     curvature?:  ArcCurvature,       // 1 the geodesic into the gap, 0 straight, else the arc for that curvature (stem-path.ts)
-    strokeWidth?:      (d:N)=> number,     // default draw.link.strokeWidth
+    strokeWidth?:      (d:N)=> number,     // the width with the root in the middle of the disk; default draw.link.strokeWidth
+    // the stem toward the rim, by the root's place (shrink-at-rim.ts); null: draw.link.shrinkAtRim
+    shrinkAtRim?:      ShrinkAtRim | null,
 }
 
 // The root's stem: from the root into the gap of the root wedge (the rim of the disk,
@@ -25,6 +29,7 @@ export class StemLayer implements ILayer
             className:  'arc',
             curvature:  ctx.model.draw.link.curvature,
             strokeWidth:      (d:N)=> ctx.model.draw.link.strokeWidth(d),
+            shrinkAtRim:      null,
         }),
         create: (ctx, name, args)=> new StemLayer(ctx, name, args),
     }
@@ -58,13 +63,20 @@ export class StemLayer implements ILayer
         }
     }
 
+    // the stem's width as drawn: option strokeWidth of the root (in the middle of the disk),
+    // shrunk toward the rim (shrinkAtRim: the layer's, else draw.link's), at least
+    // draw.link.minStrokeWidth
+    private width(root:N) : number {
+        return linkWidthAt(this.view, this.args.strokeWidth(root), root, this.args.shrinkAtRim)
+    }
+
     // WebGL (view.renderer 'webgl'): the stem as a link and as a path over it, as in svg
     public drawGL(gl:GLContext) : boolean {
         const root = this.view.hypertree.data
         if (!root) return true
         const b = gl.batch, d = stemPath(this.view, root, this.args.curvature)
         const highlighted = root.pathes && root.pathes.isPartOfAnyHighlightPath, selected = root.pathes && root.pathes.isPartOfAnySelectionPath
-        const stroke = root.pathes && root.pathes.finalcolor, w = this.args.strokeWidth(root)
+        const stroke = root.pathes && root.pathes.finalcolor, w = this.width(root)
         const link = gl.styles.paint(this.d3updatePattern.group, 'path', this.args.className + (highlighted ? ' highlighted' : '') + (selected ? ' selected' : ''), undefined, stroke)
         strokePath(b, d, widthOf(link.width, w), link.px, link.stroke)
         const path = gl.styles.paint(this.d3updatePattern2.group, 'path', this.args.className + (highlighted ? ' highlighted-path' : '') + (selected ? ' selected-path' : ''), undefined, stroke)
@@ -76,7 +88,7 @@ export class StemLayer implements ILayer
     private attach() {
         const root = ()=> this.view.hypertree.data ? [this.view.hypertree.data] : []
         const path = (d:N)=> stemPath(this.view, d, this.args.curvature)
-        const w = this.args.strokeWidth
+        const w = (d:N)=> this.width(d)
         this.d3updatePattern = new D3UpdatePattern({
             parent:            this.view.parent,
             layer:             this,

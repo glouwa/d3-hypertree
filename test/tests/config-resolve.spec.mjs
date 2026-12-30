@@ -204,7 +204,7 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         let loads = 0
         const loader = ok => { loads++; hyt.generators.nTree(5, 3)(ok) }
         const base = { layers: { options: { 'labels': { hidden: false } } }, data: { loader: loader } }
-        const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'emojis': { scale: 1.5 } } }, navigation: { zoom: { max: .75 } } }
+        const rect = { view: { projection: 'schwarz-christoffel' }, layers: { options: { 'emojis': { transition: 150 } } }, navigation: { zoom: { max: .75 } } }
         await ht.api.setModel([{ name: 'base', overlay: base }, { name: 'view', overlay: rect }])
         await new Promise(ok => setTimeout(ok, 300))
         const data1 = ht.data
@@ -220,14 +220,14 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
         await new Promise(ok => setTimeout(ok, 500))
         const anchor = ht.unitdisk.cache.centerNode, pos = n => n.cacheDisk || n.cache
         const anchorAt = { re: pos(anchor).re, im: pos(anchor).im }
-        const before = { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['emojis'].args.scale, max: ht.zoomBounds[1] }
-        // the disk: no projection, no scale, no zoom.max in the new overlay
+        const before = { projection: ht.projection.kind, transition: ht.unitdisk.layerStack.layers['emojis'].args.transition, max: ht.zoomBounds[1] }
+        // the disk: no projection, no transition, no zoom.max in the new overlay
         const effect = ht.reconfigure([{ name: 'base', overlay: base }, { name: 'view', overlay: {} }])
         await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))
         return {
             effect, loads, sameData: ht.data === data1,
             before,
-            after: { projection: ht.projection.kind, scale: ht.unitdisk.layerStack.layers['emojis'].args.scale,
+            after: { projection: ht.projection.kind, transition: ht.unitdisk.layerStack.layers['emojis'].args.transition,
                      max: ht.zoomBounds[1], λ: state.λ, from: hyt.whence(ht.provenance, 'view.projection'),
                      // the center node where it was in the disk (λ clamped, the layout changed)
                      anchorMoved: Math.hypot(pos(anchor).re - anchorAt.re, pos(anchor).im - anchorAt.im), anchorAt,
@@ -235,12 +235,12 @@ test('reconfigure: the configuration replaced; what the old overlay set returns 
             drawn: document.querySelectorAll('#tree #link-arcs path').length,
         }
     })
-    expect(r.before).toEqual({ projection: 'schwarz-christoffel', scale: 1.5, max: .75 })
+    expect(r.before).toEqual({ projection: 'schwarz-christoffel', transition: 150, max: .75 })
     expect(r.effect).toBe('layers')
     expect(r.loads).toBe(1)                                 // loaded by setModel only
     expect(r.sameData).toBe(true)
     expect(r.after.projection).toBe('poincare')
-    expect(r.after.scale).toBe(1)                           // the layer's default again
+    expect(r.after.transition).toBe(0)                      // the layer's default again
     expect(r.after.max).toBe(.65)                           // the defaults' zoom.max
     expect(r.after.λ).toBeLessThanOrEqual(r.after.max)              // clamped to the disk's bound
     expect(Math.hypot(r.after.anchorAt.re, r.after.anchorAt.im)).toBeGreaterThan(.01)   // a real test: off the center

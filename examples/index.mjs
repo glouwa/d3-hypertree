@@ -85,8 +85,9 @@ const namedValues = {
         'inner like leaves': (ud, n) => libNodeRadius()(ud, Object.assign({}, n, { children: null })),
     },
     'draw.link.strokeWidth': {
-        'thin':  d => .01 * d.distScale * d.precalc.weightScale,
-        'by distance only': d => .025 * d.distScale,
+        // (the width in the middle of the disk; toward the rim: shrinkAtRim)
+        'thin':  d => .01 * d.precalc.weightScale,
+        'by distance only': d => .025,
     },
     'layers.options.*.fill':   { 'by depth': byDepth },
     'layers.options.*.stroke': { 'by depth': byDepth },

@@ -298,7 +298,8 @@ test('filter.labels.avoidIcons: no label covers an icon, the places go to other 
 test('quotas.selected and style: the selected nodes\' labels, boxed in the selection\'s color, full size and inside the view', async ({ page }) => {
     const errors = collectErrors(page)
     await open(page, 'labels-force', { filter: areas(1, { root: { max: 0 }, selected: { max: 10, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
-    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !!(n.highlighted || n.selected), fullSize: n => !!n.selected } } } } }))
+    // (full size: the layer's shrinkAtRim says 0 for the selected nodes and nothing own, null, for the others)
+    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !!(n.highlighted || n.selected) }, shrinkAtRim: n => n.selected ? 0 : null } } } }))
     await waitForStable(page)
     // two visible nodes that have no label now
     const ids = await page.evaluate(() => {
@@ -352,7 +353,7 @@ test('quotas.root evenIfNotVisible and style: the root\'s label boxed, full size
     // the last digit, and their order decides at the rim how far the crowd pushes the root's
     // label: 0 to 34 px, 2026-12-23)
     await open(page, 'labels-force', { filter: areas(2, { root: { max: 1, show: 'evenIfNotVisible' } }), tree: 'gen=nTree&depth=6&childs=2&labels=1' })
-    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !n.parent || !!n.highlighted, fullSize: n => !n.parent } } } } }))
+    await page.evaluate(() => harness.ht.configure({ layers: { options: { labels: { style: { box: n => !n.parent || !!n.highlighted }, shrinkAtRim: n => !n.parent ? 0 : null } } } }))
     await waitForStable(page)
     const root = () => page.evaluate(() => {
         const t = [...document.querySelectorAll('[id="labels"] text')].find(e => e.__data__ && !e.__data__.parent)

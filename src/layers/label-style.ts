@@ -21,7 +21,6 @@ export interface LabelStyle {
     fill?:       string | ((n:N, cell?:{ line:number, column:number })=> string | undefined)
     box?:        boolean | string | ((n:N)=> boolean | string | undefined)    // an opaque box with a border behind the label: true the theme's (rect.caption-hover), or its fill color
     boxStroke?:  string | ((n:N)=> string | undefined)                       // the color of the box's border
-    fullSize?:   boolean | ((n:N)=> boolean | undefined)                     // true: the label does not shrink toward the rim (draw.label.shrinkAtRim)
     className?:  string | ((n:N)=> string | undefined)                       // one more CSS class on the label's text
 }
 
@@ -31,7 +30,6 @@ export interface LabelLook {
     fillOf?:     (cell:LabelCell)=> string | undefined   // a cell's color (fill a function), undefined: the label's
     box?:        boolean | string
     boxStroke?:  string
-    fullSize?:   boolean
     className?:  string
 }
 
@@ -43,7 +41,6 @@ export const defaultLabelStyle = () : LabelStyle => ({
     fill:        (n:N)=> (n.pathes && n.pathes.labelcolor) || undefined,
     box:         (n:N)=> !!n.highlighted,
     boxStroke:   (n:N)=> (n.selected && n.pathes && n.pathes.labelcolor) || undefined,
-    fullSize:    false,
     className:   undefined,
 })
 
@@ -58,7 +55,6 @@ export function labelLook(style:LabelStyle | undefined, n:N) : LabelLook {
         fillOf:    typeof fill === 'function' ? (c:LabelCell)=> fill(n, { line: c.line, column: c.column }) || undefined : undefined,
         box:       value(style.box, n) || undefined,
         boxStroke: value(style.boxStroke, n) || undefined,
-        fullSize:  !!value(style.fullSize, n),
         className: value(style.className, n) || undefined,
     }
 }

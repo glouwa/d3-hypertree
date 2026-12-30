@@ -7,7 +7,7 @@ import { setLabelText, captionHalo } from './label-layer'
 import { labelCells }      from './label-measure'
 import { TextPaint }       from '../webgl/styles'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
-import { Box, outward, labelSize, restCenter, stemEndCenter, overlap, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
+import { Box, outward, labelSize, restCenter, stemEndCenter, overlap, distanceToBox, labelSizeAt, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight, labelFont, labelGap, textMiddle } from './label-geometry'
 import { iconBoxes }       from './emoji-layer'
 import { stemRim }         from './stem-path'
@@ -78,6 +78,7 @@ export class LabelForceLayer implements ILayer
             data:        ()=> chooseLabels(ctx.unitdisk),
             background:  (n:N)=> !n.parent,
             style:       defaultLabelStyle(),
+            shrinkAtRim: null,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
             rootAt:      'node',
@@ -152,14 +153,14 @@ export class LabelForceLayer implements ILayer
     private look(n:N) : LabelLook {
         return this.looks.get(n) || labelLook(this.args.style, n)
     }
-    // the size of a label as drawn: its draw.label.fontSize times draw.label.shrinkAtRim;
-    // with the style fullSize no shrinking toward the rim
+    // the size of a label as drawn: its draw.label.fontSize times the rim factor (shrinkAtRim:
+    // the layer's, else draw.label's)
     private size(n:N) : number {
         const s = this.sizes.get(n)
         return s !== undefined ? s : this.sizeOf(n)
     }
     private sizeOf(n:N) : number {
-        return textScale(this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n))
+        return textScale(labelSizeAt(this.view, n, this.args.shrinkAtRim))
     }
     // the box's width (with the padding) and height at the label's size
     private dimsOf(n:N) : { w:number, h:number } {

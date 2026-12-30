@@ -305,44 +305,104 @@ test.describe('node layer option show', () => {
     })
 })
 
-// draw.label.shrinkAtRim (the labels of type labels-fixed and labels-force, emojis): 'none' constant, 'damped' (default)
-// 1 to 0.5, 'full' like the links; times the size bound to the data: a text label's
-// draw.label.fontSize as a function, an emoji's layer option scale
+// shrinkAtRim (the labels of type labels-fixed and labels-force and the emojis: draw.label): how much
+// smaller at the rim, 0 not at all, .5 (the default) half the size, 1 down to nothing like the links;
+// times the size bound to the data: a text label's draw.label.fontSize, an emoji's layer option size
 test.describe('shrinkAtRim and the size bound to the data', () => {
+    // s: a text's scale (its size over the base font); an emoji's size in screen pixels (its bitmap is one em
+    // of its own font, drawn with its size in the units of the disk)
     const scales = (page, [layer, force]) => page.evaluate(([layer, force]) => [...document.querySelectorAll(`[id="${layer}"] > text, [id="${layer}"] > image`)]
         .filter(t => t.__data__.forcepoints !== undefined || !force).map(t => {
             const m = /scale\(([^)]+)\)/.exec(t.getAttribute('transform') || '')
-            return { s: m ? +m[1] : 1, k: t.__data__.distScale, damped: t.__data__.dampedDistScale, root: !t.__data__.parent }
+            const unit = t.tagName === 'image' ? harness.ht.state.pxPerUnit : 1
+            return { s: (m ? +m[1] : 1) * unit, k: t.__data__.distScale, damped: t.__data__.dampedDistScale, root: !t.__data__.parent, depth: t.__data__.depth }
         }), [layer, force])
     // a text's scale is drawn in steps of 1/64 (layers/label-geometry.ts textScale), an emoji's as it is
     const drawn = (title, k) => title === 'emojis' ? k : Math.round(k * 64) / 64
     const open = (page, query, draw, layers) => openTree(page, `gen=nTree&depth=6&childs=2&${S.FILTER_OFF}&${query}`
         + (draw ? `&${S.draw(draw)}` : '')
         + `&${S.layers(layers)}`)
-    // [title, layer, query, factor, its layer options]
-    for (const [title, id, query, factor, base] of [['labels', 'labels', 'labels=1', 1, {}], ['emojis', 'emojis', 'icons=1', 2, {}],
+    // [title, layer, query, factor (a text: 1, the base font; an emoji: the emojis layer's default size in pixels), its layer options]
+    for (const [title, id, query, factor, base] of [['labels', 'labels', 'labels=1', 1, {}], ['emojis', 'emojis', 'icons=1', 24, {}],
                                                     ['labels-force', 'labels', 'labels=1', 1, { labels: { type: 'labels-force' } }]]) {
         const layer = [id, title === 'labels-force']
-        for (const [mode, expected] of [[undefined, t => t.damped], ['none', () => 1], ['damped', t => t.damped], ['full', t => t.k]]) {
-            test(`${title}: shrinkAtRim ${mode || 'default (damped)'}`, async ({ page }) => {
+        for (const [mode, expected] of [[undefined, t => t.damped], [0, () => 1], [.5, t => t.damped], [.25, t => 1 - .25 * (1 - t.k)], [1, t => t.k]]) {
+            test(`${title}: draw.label.shrinkAtRim ${mode === undefined ? 'default (.5)' : mode}`, async ({ page }) => {
                 const errors = collectErrors(page)
-                await open(page, query, mode && { label: { shrinkAtRim: mode } }, base)
+                await open(page, query, mode !== undefined && { label: { shrinkAtRim: mode } }, base)
                 const list = await scales(page, layer)
                 expect(list.length).toBeGreaterThan(5)
                 for (const t of list) expect(t.s).toBeCloseTo(drawn(title, expected(t) * factor), 6)
                 expectNoErrors(errors)
             })
         }
-        if (title === 'emojis') test(`${title}: layer option scale multiplies the size`, async ({ page }) => {
-            await open(page, query, { label: { shrinkAtRim: 'full' } }, { emojis: { scale: 1.5 } })
-            const list = await scales(page, layer)
+        // the three places: the layer's own over its kind's over draw's; null: nothing own there
+        test(`${title}: the more specific place counts (draw, draw.label, the layer)`, async ({ page }) => {
+            const errors = collectErrors(page)
+            // the kind switched off: draw.shrinkAtRim (here .25)
+            await open(page, query, { shrinkAtRim: .25, label: { shrinkAtRim: null } }, base)
+            let list = await scales(page, layer)
             expect(list.length).toBeGreaterThan(5)
-            for (const t of list) expect(t.s).toBeCloseTo(t.k * 1.5 * factor, 6)
+            for (const t of list) expect(t.s).toBeCloseTo(drawn(title, (1 - .25 * (1 - t.k)) * factor), 6)
+            // the layer's own over both
+            await open(page, query, { shrinkAtRim: .25, label: { shrinkAtRim: .5 } }, Object.assign({}, base, { [id]: Object.assign({}, base[id], { shrinkAtRim: 1 }) }))
+            list = await scales(page, layer)
+            expect(list.length).toBeGreaterThan(5)
+            for (const t of list) expect(t.s).toBeCloseTo(drawn(title, t.k * factor), 6)
+            expectNoErrors(errors)
+        })
+        // a function of the node gives the number per node; a scale description becomes one
+        test(`${title}: shrinkAtRim as a function of the node and as a scale`, async ({ page }) => {
+            const errors = collectErrors(page)
+            await open(page, query, undefined, base)
+            await page.evaluate(() => harness.ht.configure({ draw: { label: { shrinkAtRim: n => n.depth % 2 ? 1 : 0 } } }))
+            await waitForStable(page)
+            let list = await scales(page, layer)
+            expect(list.length).toBeGreaterThan(5)
+            expect(new Set(list.map(t => t.depth % 2)).size).toBe(2)
+            for (const t of list) expect(t.s).toBeCloseTo(drawn(title, (t.depth % 2 ? t.k : 1) * factor), 6)
+            await page.evaluate(() => harness.ht.configure({ draw: { label: { shrinkAtRim: { scale: 'linear', input: 'depth', domain: [0, 6], range: [0, 1], clamp: true } } } }))
+            await waitForStable(page)
+            list = await scales(page, layer)
+            expect(list.length).toBeGreaterThan(5)
+            for (const t of list) expect(t.s).toBeCloseTo(drawn(title, (1 - t.depth / 6 * (1 - t.k)) * factor), 6)
+            expectNoErrors(errors)
+        })
+        // an emoji: the layer's option size, a CSS size or a function of the node: the font size it is drawn
+        // with, in screen pixels, whatever the label font
+        if (title === 'emojis') test(`${title}: the layer's size is the size on the screen, whatever the label font`, async ({ page }) => {
+            const errors = collectErrors(page)
+            await open(page, query, undefined, { emojis: { shrinkAtRim: 1, size: '36px' } })
+            let list = await scales(page, layer)
+            expect(list.length).toBeGreaterThan(5)
+            for (const t of list) expect(t.s).toBeCloseTo(t.k * 36, 6)
+            // measured on the screen, as it would be in the middle: an emoji's ink is about as high as its font size
+            const heights = () => page.evaluate(() => [...document.querySelectorAll('[id="emojis"] > image')]
+                .map(e => ({ id: e.__data__.mergeId, h: e.getBoundingClientRect().height / e.__data__.distScale })))
+            const before = await heights()
+            for (const e of before) { expect(e.h).toBeGreaterThan(36 * .9); expect(e.h).toBeLessThan(36 * 1.3) }
+            // other label fonts: the same pixels
+            for (const font of ['13px', '18px']) {
+                await page.evaluate(font => harness.ht.configure({ draw: { label: { fontSize: font } } }), font)
+                await waitForStable(page)
+                list = await scales(page, layer)
+                for (const t of list) expect(t.s).toBeCloseTo(t.k * 36, 6)
+                const after = new Map((await heights()).map(e => [e.id, e.h]))
+                expect(before.filter(e => after.has(e.id)).length).toBeGreaterThan(5)
+                for (const e of before) if (after.has(e.id)) expect(after.get(e.id) / e.h).toBeCloseTo(1, 4)
+            }
+            // a function of the node
+            await page.evaluate(() => harness.ht.configure({ layers: { options: { emojis: { size: n => n.depth % 2 ? '36px' : '27px' } } } }))
+            await waitForStable(page)
+            list = await scales(page, layer)
+            expect(new Set(list.map(t => t.depth % 2)).size).toBe(2)
+            for (const t of list) expect(t.s).toBeCloseTo(t.k * (t.depth % 2 ? 36 : 27), 6)
+            expectNoErrors(errors)
         })
         // a text label: draw.label.fontSize as a function of the node, relative to the root's
         // size (the base font); the text layers have no scale of their own since 2026-11-29
         else test(`${title}: draw.label.fontSize as a function multiplies the size`, async ({ page }) => {
-            await open(page, query, { label: { shrinkAtRim: 'full' } }, base)
+            await open(page, query, { label: { shrinkAtRim: 1 } }, base)
             await page.evaluate(() => harness.ht.configure({ draw: { label: { fontSize: n => n.parent ? '18px' : '12px' } } }))
             await waitForStable(page)
             const list = (await scales(page, layer)).filter(t => !t.root)
@@ -350,6 +410,113 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
             for (const t of list) expect(t.s).toBeCloseTo(drawn(title, t.k * 1.5 * factor), 6)
         })
     }
+})
+
+// shrinkAtRim for what is measured in disk units: the node disks (the scale of their transform) and the links
+// and the stem (their width), by draw.shrinkAtRim, draw.node / draw.link .shrinkAtRim and the layer's own; a
+// link's width at least draw.link.minStrokeWidth
+test.describe('shrinkAtRim: node disks, links and the stem', () => {
+    const open = (page, draw, layers, view) => openTree(page, `gen=nTree&depth=5&childs=3&${S.FILTER_OFF}`
+        + (view ? `&${S.view(view)}` : '') + (draw ? `&${S.draw(draw)}` : '') + (layers ? `&${S.layers(layers)}` : ''))
+    // s: a disk's scale; w: a link's width, w0: its width in the middle; k: distScale, x: the rim value in the disk
+    const read = page => page.evaluate(() => {
+        const scaleOf = e => { const m = /scale\(([^)]+)\)/.exec(e.getAttribute('transform') || ''); return m ? +m[1] : 1 }
+        const width = harness.ht.args.draw.link.strokeWidth, root = harness.ht.data
+        const of = e => ({ k: e.__data__.distScale, x: e.__data__.diskDistScale, depth: e.__data__.depth, id: e.__data__.mergeId })
+        return {
+            nodes: [...document.querySelectorAll('[id="nodes"] circle')].map(e => Object.assign(of(e), { s: scaleOf(e) })),
+            links: [...document.querySelectorAll('[id="link-arcs"] path')].map(e => Object.assign(of(e), { w: +e.getAttribute('stroke-width'), w0: width(e.__data__) })),
+            stem:  { w: +document.querySelector('[id="stem-link"] path').getAttribute('stroke-width'), w0: width(root), k: root.distScale },
+        }
+    })
+    const some = r => { expect(r.nodes.length).toBeGreaterThan(20); expect(r.links.length).toBeGreaterThan(20) }
+
+    test('default: down to nothing at the rim', async ({ page }) => {
+        const errors = collectErrors(page)
+        await open(page)
+        const r = await read(page)
+        some(r)
+        expect(Math.min(...r.links.map(l => l.k))).toBeLessThan(.5)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(n.k, 9)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.w0 * l.k, 9)
+        expect(r.stem.w).toBeCloseTo(r.stem.w0 * r.stem.k, 9)
+        expectNoErrors(errors)
+    })
+    test('draw.shrinkAtRim 0: no shrinking; a number between: that share', async ({ page }) => {
+        await open(page, { shrinkAtRim: 0 })
+        let r = await read(page)
+        some(r)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(1, 9)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.w0, 9)
+        await open(page, { shrinkAtRim: .5 })
+        r = await read(page)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(.5 + .5 * n.k, 9)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.w0 * (.5 + .5 * l.k), 9)
+    })
+    test('the kind over draw, the layer over the kind', async ({ page }) => {
+        // the nodes by draw.node, the links by draw
+        await open(page, { shrinkAtRim: 1, node: { shrinkAtRim: 0 } })
+        let r = await read(page)
+        some(r)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(1, 9)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.w0 * l.k, 9)
+        // the layers' own: the links by link-arcs, the nodes by nodes; the stem still by draw.link
+        await open(page, { node: { shrinkAtRim: 0 }, link: { shrinkAtRim: .5 } }, { 'link-arcs': { shrinkAtRim: 0 }, 'nodes': { shrinkAtRim: 1 } })
+        r = await read(page)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(n.k, 9)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.w0, 9)
+        expect(r.stem.w).toBeCloseTo(r.stem.w0 * (.5 + .5 * r.stem.k), 9)
+    })
+    test('a function of the node: some links do not shrink', async ({ page }) => {
+        await open(page)
+        await page.evaluate(() => harness.ht.configure({ draw: { link: { shrinkAtRim: n => n.depth === 2 ? 0 : 1 } } }))
+        await waitForStable(page)
+        const r = await read(page)
+        some(r)
+        expect(r.links.some(l => l.depth === 2)).toBe(true)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.depth === 2 ? l.w0 : l.w0 * l.k, 9)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(n.k, 9)
+    })
+    test('a function says null for a node: the next place counts for it (a layer names only its exceptions)', async ({ page }) => {
+        // the links' layer: depth 2 not at all, the others nothing own → draw.link (.5); the nodes' layer: every
+        // second node not at all, the others nothing own → draw.node says nothing either (a function, null) → draw (1)
+        await open(page)
+        await page.evaluate(() => harness.ht.configure({
+            draw: { shrinkAtRim: 1, link: { shrinkAtRim: .5 }, node: { shrinkAtRim: n => null } },
+            layers: { options: { 'link-arcs': { shrinkAtRim: n => n.depth === 2 ? 0 : null }, 'nodes': { shrinkAtRim: n => n.mergeId % 2 ? 0 : undefined } } } }))
+        await waitForStable(page)
+        const r = await read(page)
+        some(r)
+        expect(r.links.some(l => l.depth === 2)).toBe(true)
+        expect(r.nodes.filter(n => n.id % 2).length).toBeGreaterThan(5)
+        expect(r.nodes.filter(n => !(n.id % 2)).length).toBeGreaterThan(5)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.depth === 2 ? l.w0 : l.w0 * (.5 + .5 * l.k), 9)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(n.id % 2 ? 1 : n.k, 9)
+    })
+    test('draw.link.minStrokeWidth holds after the shrinking, for the links and the stem', async ({ page }) => {
+        const MIN = .004
+        await open(page, { link: { minStrokeWidth: MIN } })
+        let r = await read(page)
+        some(r)
+        expect(r.links.some(l => l.w0 * l.k < MIN)).toBe(true)
+        expect(r.links.some(l => l.w0 * l.k > MIN)).toBe(true)
+        for (const l of r.links) expect(l.w).toBeCloseTo(Math.max(MIN, l.w0 * l.k), 9)
+        // a function of the node; one above every width: the stem takes it too
+        await page.evaluate(() => harness.ht.configure({ draw: { link: { minStrokeWidth: n => .1 } } }))
+        await waitForStable(page)
+        r = await read(page)
+        for (const l of r.links) expect(l.w).toBeCloseTo(.1, 9)
+        expect(r.stem.w).toBeCloseTo(.1, 9)
+    })
+    test('another projection: its own scale stays, also without shrinking', async ({ page }) => {
+        await open(page, { shrinkAtRim: 0 }, undefined, { projection: { type: 'schwarz-christoffel' } })
+        const r = await read(page)
+        some(r)
+        // (k / x is the rectangle's own scale, its map's at the center: another view unit than the disk's radius)
+        expect(r.nodes.every(n => Math.abs(n.k / n.x - 1) > .01)).toBe(true)
+        for (const n of r.nodes) expect(n.s).toBeCloseTo(n.k / n.x, 9)
+        for (const l of r.links) expect(l.w).toBeCloseTo(l.w0 * l.k / l.x, 9)
+    })
 })
 
 // filter.labels.quotas: their sum caps the labels, the same for every type of the label layer

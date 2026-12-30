@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, diskBox, waitForStable, S } from './helpers.mjs'
 
-// Features described in the documentation (readme.md and docs/readme.md).
+// Features described in the documentation (readme.md, docs/readme.md and docs/shrink-at-rim.md).
 // Each test checks the documented behavior, by the v2 option names (the docs name
 // only those; v1 names are not translated any more).
 
@@ -164,4 +164,122 @@ test('docs: navigation.start fit with position sets the initial translation', as
 test('filter.nodes.count null: no node is culled by weight', async ({ page }) => {
     await openTree(page, `gen=nTree&depth=4&childs=3&${m({ filter: { nodes: { count: null, radius: 1 } } })}`)
     expect(await page.evaluate(() => harness.ht.unitdisk.cache.unculledNodes.every(n => !n.isOutWeight))).toBe(true)
+})
+
+// --- docs/shrink-at-rim.md --------------------------------------------------------
+// (the three places, a function's null and minStrokeWidth themselves: config.spec.mjs)
+
+test.describe('docs/shrink-at-rim.md', () => {
+    const open = page => openTree(page, `gen=nTree&depth=5&childs=3&labels=1&icons=1&${S.FILTER_OFF}`)
+    // an overlay with functions, built in the page: configure(page, () => ({ … }))
+    const configure = async (page, overlay) => {
+        await page.evaluate(`harness.ht.configure((${overlay})())`)
+        await waitForStable(page)
+    }
+    // what is drawn: per layer the scale of an element's transform (a link: its width; an emoji and its disk:
+    // their size in the units of the disk, times px the screen pixels), with the node's distance from the
+    // middle r (the scale input r) and its rim value x
+    const read = page => page.evaluate(() => {
+        const scaleOf = e => { const m = /scale\(([^)]+)\)/.exec(e.getAttribute('transform') || ''); return m ? +m[1] : 1 }
+        const of = e => { const n = e.__data__; return { id: n.mergeId, r: hyt.SCALE_INPUTS.r.of(n), x: n.diskDistScale, leaf: !n.children, s: scaleOf(e) } }
+        const all = sel => [...document.querySelectorAll(sel)].map(of)
+        return {
+            px:     harness.ht.state.pxPerUnit,
+            nodes:  all('[id="nodes"] circle'),
+            labels: all('[id="labels"] > text'),
+            emojis: all('[id="emojis"] > image'),
+            disks:  all('[id="emoji-backgrounds"] > circle'),
+            links:  [...document.querySelectorAll('[id="link-arcs"] path')].map(e => Object.assign(of(e), { w: +e.getAttribute('stroke-width'), w0: harness.ht.args.draw.link.strokeWidth(e.__data__) })),
+            paths:  [...document.querySelectorAll('[id="path-arcs"] path')].map(e => Object.assign(of(e), { w: +e.getAttribute('stroke-width'), w0: harness.ht.args.draw.link.strokeWidth(e.__data__) })),
+        }
+    })
+    const left = (amount, x) => 1 - amount * (1 - x)
+    const text = k => Math.round(k * 64) / 64         // a text's scale is drawn in steps of 1/64
+
+    test('the formula: x = √(1 − r²), and the worked example\'s places', async ({ page }) => {
+        const errors = collectErrors(page)
+        await open(page)
+        await configure(page, () => ({
+            draw: { shrinkAtRim: 1, node: { r: () => .012 }, link: { strokeWidth: () => .006, minStrokeWidth: .0025 },
+                    label: { fontSize: '16px', shrinkAtRim: .5 } },
+            layers: { options: { emojis: { size: '22px', shrinkAtRim: .75 } } } }))
+        const d = await read(page)
+        for (const list of [d.nodes, d.labels, d.emojis, d.links]) expect(list.length).toBeGreaterThan(5)
+        for (const n of d.nodes) expect(n.x).toBeCloseTo(Math.sqrt(1 - n.r * n.r), 9)
+        for (const n of d.nodes) expect(n.s).toBeCloseTo(n.x, 9)                                    // 1 from draw
+        for (const l of d.links) expect(l.w).toBeCloseTo(Math.max(.0025, .006 * l.x), 9)            // 1 from draw, the smallest width
+        expect(d.links.some(l => .006 * l.x < .0025)).toBe(true)
+        for (const t of d.labels) expect(t.s).toBeCloseTo(text(left(.5, t.x)), 6)                   // .5 from draw.label
+        for (const e of d.emojis) expect(e.s * d.px).toBeCloseTo(22 * left(.75, e.x), 6)            // .75 from the emojis layer, of 22 px
+        expectNoErrors(errors)
+    })
+
+    test('the amount as a scale of the distance r, at draw.label and at a layer', async ({ page }) => {
+        const errors = collectErrors(page)
+        await open(page)
+        await configure(page, () => {
+            const outer = { scale: 'linear', input: 'r', domain: [.6, 1], range: [0, .5], clamp: true }
+            return { draw: { label: { shrinkAtRim: outer } },
+                     layers: { options: { nodes: { shrinkAtRim: { scale: 'linear', input: 'r', domain: [0, 1], range: [0, 1] } } } } }
+        })
+        const d = await read(page)
+        expect(d.labels.length).toBeGreaterThan(5)
+        expect(d.emojis.length).toBeGreaterThan(5)
+        // the labels and the emojis (both draw.label): nothing up to 60 % of the radius, then up to .5
+        const amount = r => Math.max(0, Math.min(1, (r - .6) / .4)) * .5
+        expect(d.emojis.some(e => e.r < .6)).toBe(true)
+        expect(d.emojis.some(e => e.r > .8)).toBe(true)
+        for (const t of d.labels) expect(t.s).toBeCloseTo(text(left(amount(t.r), t.x)), 6)
+        for (const e of d.emojis) expect(e.s * d.px).toBeCloseTo(24 * left(amount(e.r), e.x), 6)    // (24 px: the emojis layer's default size)
+        // the nodes layer's own scale: the amount is the distance itself
+        expect(d.nodes.length).toBeGreaterThan(5)
+        for (const n of d.nodes) expect(n.s).toBeCloseTo(left(n.r, n.x), 6)
+        // the table's rows: what is left at 80 % and 90 % of the radius
+        expect(left(amount(.8), .6)).toBeCloseTo(.90, 2)
+        expect(left(amount(.9), Math.sqrt(1 - .81))).toBeCloseTo(.79, 2)
+        expectNoErrors(errors)
+    })
+
+    test('a function reads the distance (never smaller than a share) or the kind of node', async ({ page }) => {
+        const errors = collectErrors(page)
+        await open(page)
+        await configure(page, () => ({ draw: { node: { shrinkAtRim: n => {
+            const r = hyt.SCALE_INPUTS.r.of(n)
+            return Math.min(1, (1 - .6) / (1 - Math.sqrt(1 - r * r)))
+        } } } }))
+        let d = await read(page)
+        expect(d.nodes.some(n => n.x > .7)).toBe(true)
+        expect(d.nodes.some(n => n.x < .5)).toBe(true)
+        for (const n of d.nodes) expect(n.s).toBeCloseTo(Math.max(.6, n.x), 6)
+        // the leaves' disks keep their size, the inner nodes' take draw.node's (here .5)
+        await configure(page, () => ({ draw: { node: { shrinkAtRim: .5 } }, layers: { options: { nodes: { show: 'all', shrinkAtRim: n => n.children ? null : 0 } } } }))
+        d = await read(page)
+        expect(d.nodes.some(n => n.leaf)).toBe(true)
+        expect(d.nodes.some(n => !n.leaf)).toBe(true)
+        for (const n of d.nodes) expect(n.s).toBeCloseTo(n.leaf ? 1 : left(.5, n.x), 6)
+        expectNoErrors(errors)
+    })
+
+    test('the disks under the emojis follow the emojis layer; a pixel as the smallest width; the paths\' edge', async ({ page }) => {
+        const errors = collectErrors(page)
+        await open(page)
+        await configure(page, () => ({
+            draw: { link: { minStrokeWidth: () => harness.ht.state.pxPerUnit > 0 ? 1 / harness.ht.state.pxPerUnit : 0 } },
+            layers: { options: { emojis: { shrinkAtRim: .75 }, 'emoji-backgrounds': { hidden: false },
+                                 'path-arcs': { strokeWidth: n => harness.ht.args.draw.link.strokeWidth(n) + .02 } } } }))
+        await page.evaluate(() => harness.ht.api.toggleSelection(harness.ht.data.leaves()[0]))
+        await waitForStable(page)
+        const d = await read(page)
+        expect(d.px).toBeGreaterThan(0)
+        expect(d.disks.length).toBeGreaterThan(5)
+        const emoji = new Map(d.emojis.map(e => [e.id, e.s]))
+        for (const e of d.emojis) expect(e.s * d.px).toBeCloseTo(24 * left(.75, e.x), 6)
+        for (const c of d.disks) expect(c.s).toBeCloseTo(emoji.get(c.id), 9)
+        expect(d.links.some(l => l.w0 * l.x * d.px < 1)).toBe(true)
+        expect(d.links.some(l => l.w0 * l.x * d.px > 1)).toBe(true)
+        for (const l of d.links) expect(l.w * d.px).toBeCloseTo(Math.max(1, l.w0 * l.x * d.px), 6)
+        expect(d.paths.length).toBeGreaterThan(1)
+        for (const p of d.paths) expect(p.w * d.px).toBeCloseTo(Math.max(1, (p.w0 + .02) * p.x * d.px), 6)
+        expectNoErrors(errors)
+    })
 })

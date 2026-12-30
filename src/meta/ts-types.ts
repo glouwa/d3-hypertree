@@ -72,12 +72,15 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "view.webgl": "WebGLOptions",
         "view.webgl.nodes": "WebGLNodes",
         "draw": "DrawOptions",
+        "draw.shrinkAtRim": "ShrinkAtRim",
         "draw.node": "NodeOptions",
+        "draw.node.shrinkAtRim": "ShrinkAtRim | null",
         "draw.link": "LinkOptions",
+        "draw.link.shrinkAtRim": "ShrinkAtRim | null",
         "draw.link.curvature": "ArcCurvature",
         "draw.label": "LabelOptions",
         "draw.label.fontSize": "LabelFontSize",
-        "draw.label.shrinkAtRim": "ShrinkAtRim",
+        "draw.label.shrinkAtRim": "ShrinkAtRim | null",
         "draw.stem": "StemOptions",
         "layers": "LayersOptions",
         "layers.stack": "(LayerSpec | string)[]",
@@ -129,6 +132,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "data": "LayerData",
             "highlight": "StateDisplay",
             "selection": "StateDisplay",
+            "shrinkAtRim": "ShrinkAtRim | null",
             "show": "NodeShow",
             "shape": "NodeDrawingOption",
             "symbol": "NodeDrawingOption"
@@ -139,7 +143,8 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "highlight": "StateDisplay",
             "selection": "StateDisplay",
             "role": "ArcRole",
-            "curvature": "ArcCurvature"
+            "curvature": "ArcCurvature",
+            "shrinkAtRim": "ShrinkAtRim | null"
         },
         "paths": {
             "plane": "Plane",
@@ -147,20 +152,25 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "highlight": "StateDisplay",
             "selection": "StateDisplay",
             "role": "ArcRole",
-            "curvature": "ArcCurvature"
+            "curvature": "ArcCurvature",
+            "shrinkAtRim": "ShrinkAtRim | null"
         },
         "stem": {
             "plane": "Plane",
             "data": "LayerData",
-            "curvature": "ArcCurvature"
+            "curvature": "ArcCurvature",
+            "shrinkAtRim": "ShrinkAtRim | null"
         },
         "images": {
             "plane": "Plane",
-            "data": "LayerData"
+            "data": "LayerData",
+            "shrinkAtRim": "ShrinkAtRim | null"
         },
         "emojis": {
             "plane": "Plane",
-            "data": "LayerData"
+            "data": "LayerData",
+            "size": "IconSize",
+            "shrinkAtRim": "ShrinkAtRim | null"
         },
         "emoji-backgrounds": {
             "plane": "Plane",
@@ -169,12 +179,14 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         "labels-fixed": {
             "plane": "Plane",
             "data": "LayerData",
-            "style": "LabelStyle"
+            "style": "LabelStyle",
+            "shrinkAtRim": "ShrinkAtRim | null"
         },
         "labels-force": {
             "plane": "Plane",
             "data": "LayerData",
             "style": "LabelStyle",
+            "shrinkAtRim": "ShrinkAtRim | null",
             "leaderLines": "LeaderLines",
             "rootAt": "RootLabelAt"
         },
@@ -182,6 +194,7 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
             "plane": "Plane",
             "data": "LayerData",
             "style": "LabelStyle",
+            "shrinkAtRim": "ShrinkAtRim | null",
             "leaderLines": "LeaderLines"
         },
         "traces": {
@@ -190,7 +203,8 @@ export const tsTypes : { root:string, core:{ [path:string]: string }, layerTypes
         },
         "highlight-marker": {
             "plane": "Plane",
-            "data": "LayerData"
+            "data": "LayerData",
+            "shrinkAtRim": "ShrinkAtRim | null"
         }
     }
 }

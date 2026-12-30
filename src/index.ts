@@ -19,7 +19,7 @@ export { typedFamilies, registerTypedFamily } from './config/typed'
 export { SCALE_TYPES, SCALE_INPUTS, scaleOf, scaleFunction, valueScaleOf, inputOf, domainOf, cssCurve, isScaleSpec } from './config/scale'
 export type { ScaleSpec }            from './config/scale'
 export type { TypedFamily }          from './config/typed'
-export type { LabelFontSize, CaptionCss } from './layers/caption-px'
+export type { LabelFontSize, IconSize, CaptionCss } from './layers/caption-px'
 // values of the data as sizes and colors (the infovis presets' building blocks)
 export { colorBy, sizeBy, nodeValues } from './config/infovis'
 
@@ -57,7 +57,7 @@ export { nodeShapes, nodeSymbols }   from './layers/node-drawings'
 export type { NodeDrawing, NodeDrawingValue, NodeDrawingOption } from './layers/node-drawings'
 export { defaultLabelStyle }         from './layers/label-style'
 export type { LabelStyle }           from './layers/label-style'
-export { bboxCenter, bboxOval, labelOffset, labelFont, sizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
+export { bboxCenter, bboxOval, labelOffset, labelFont, iconSizeAt, labelSizeAt, rimScale } from './layers/label-geometry'
 
 import * as cell from './layers/cell-layer'
 import * as arc  from './layers/link-layer'

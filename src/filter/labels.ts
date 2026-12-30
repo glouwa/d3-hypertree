@@ -163,8 +163,11 @@ function iconCover(ud:IUnitDisk) : ((n:N)=> boolean) | undefined {
                                 model: ud.args.model, cache: ud.cache, projection: ud.args.projection }
     const ch = labelHeight(ctx), font = labelFont(ctx), margin = (avoid.margin || 0) * font
     const all = [...icons]
+    // (the size the layer labels draws them with: its own shrinkAtRim over draw.label's)
+    const layer = ud.layerStack.layers && ud.layerStack.layers['labels']
+    const own = layer ? layer.args.shrinkAtRim : null
     return (n:N)=> {
-        const k = textScale(labelSizeAt(ctx, n)), mid = textMiddle(ctx, k)
+        const k = textScale(labelSizeAt(ctx, n, own)), mid = textMiddle(ctx, k)
         const { w, h } = labelSize(n, 'labelslen', ch, k)
         const r = restCenter(n, w, h, labelGap(ctx, k, icons.get(n), margin, mid), ctx.projection)
         // (the drawn text's box: its middle mid below the box's center)

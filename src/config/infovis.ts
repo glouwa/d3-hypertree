@@ -106,6 +106,7 @@ const toValue = (v:ValueOption | undefined, d:NodeValue) : NodeValue =>
 // sizes at the center of the disk (the layers scale them toward the rim)
 const radiusRange:[number, number] = [.006, .035]
 const widthRange:[number, number]  = [.002, .03]
+const emojiPxRange:[number, number] = [16.8, 43.2]      // screen pixels: an emoji's size (the emojis layer's size)
 
 /**
  * infovis: a value as node radius and link width, a (second) value as color of the
@@ -140,10 +141,10 @@ export function infovisModel(o:InfovisOptions = {}) : any {
                 r: (ud, n:N)=> radius(n),
             },
             link: {
-                strokeWidth: (n:N)=> width(n) * n.distScale,
+                strokeWidth: (n:N)=> width(n),
             },
             label: {
-                shrinkAtRim: 'full',   // labels shrink like the links and disks
+                shrinkAtRim: null,     // labels shrink like the links and disks (draw.shrinkAtRim)
             },
         },
         interaction: {
@@ -165,26 +166,35 @@ export function infovisEmojiModel(o:InfovisOptions = {}) : any {
     const value = toValue(o.value, nodeValues.weight)
     const color = colorBy(toValue(o.colorValue, value), o.interpolator, 1, scale)
     const width = sizeBy(value, widthRange, scale)
+    // the emojis' size by the value, in screen pixels, in steps of a tenth of a pixel (one
+    // string per step, made once: a CSS size is resolved once per distinct string)
+    const emojiPx = sizeBy(value, emojiPxRange, scale), emojiSizes = new Map<number, string>()
+    const emojiSize = (n:N)=> {
+        const step = Math.round(emojiPx(n) * 10)
+        let s = emojiSizes.get(step)
+        if (s === undefined) emojiSizes.set(step, s = `${step / 10}px`)
+        return s
+    }
     return {
         layers: {
-            // the emoji size shows the value only, not the distance
             options: {
                 'nodes':     { fill: color },
                 'link-arcs': { stroke: color },
                 'path-arcs': { highlight: 'none' },          // no highlight path
-                'emojis':    { hidden: false, scale: sizeBy(value, [.7, 1.8], scale) },
+                'emojis':    { hidden: false, size: emojiSize },
                 'images':    { hidden: false },       // nodes with precalc.imageHref
                 'labels':    { background: false },
             },
         },
         draw: {
             link: {
-                strokeWidth: (n:N)=> width(n) * n.distScale,
+                strokeWidth: (n:N)=> width(n),
                 curvature: 0,     // straight links
             },
             label: {
-                // straight links
-                shrinkAtRim: 'none',   // the emoji size shows the value only, not the distance
+                // the emoji size shows the value only, not the distance (the emojis follow
+                // the labels' shrinkAtRim); the labels keep their size with their emojis
+                shrinkAtRim: 0,
             },
         },
         interaction: {

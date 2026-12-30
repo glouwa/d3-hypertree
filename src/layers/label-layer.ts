@@ -5,7 +5,7 @@ import { LabelLayerBaseArgs } from './layer-args'
 import { D3UpdatePattern } from '../view/d3-join'
 import { setStyle, attrs, setAttr } from '../view/dom-write'
 import { chooseLabels } from '../filter/labels'
-import { labelSizeAt, labelFullSize, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, placeRootLabel, shownLabel, textScale } from './label-geometry'
+import { labelSizeAt, offsetFactor, labelOffset, paddingLeftRight, paddingTopBottom, placeRootLabel, shownLabel, textScale } from './label-geometry'
 import { captionFactor }   from './caption-px'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
 import { LabelCell }       from './label-cells'
@@ -47,6 +47,7 @@ export class LabelLayer implements ILayer
             offset:      (d:N)=> labelOffset(ctx, d, 'labelslen'),
             background: false,
             style:      defaultLabelStyle(),
+            shrinkAtRim: null,
             asImage:    false,
         }),
         create: (ctx, name, args)=> new LabelLayer(ctx, name, args),
@@ -99,15 +100,17 @@ export class LabelLayer implements ILayer
 
     // the look (option style)
     private look(d:N) : LabelLook { return labelLook(this.args.style, d) }
-    // the size: draw.label.shrinkAtRim times draw.label.fontSize (labelSizeAt; the offset
-    // follows it; the style's fullSize: without the rim factor). A label the label choice
+    // the size: the rim factor (shrinkAtRim: the layer's, else draw.label's) times
+    // draw.label.fontSize (labelSizeAt; the offset
+    // follows it). A label the label choice
     // keeps (show 'evenIfNotVisible') stands at its node like every other (the user,
     // 2026-12-19, "so wie die anderen labels"; until then moved toward the middle of the view
     // until its middle was inside the rim).
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
         const delta = this.args.offset(d, i, v)
-        const f = offsetFactor(this.view, d) * captionFactor(<any>this.view.hypertree, d)
-        const k = textScale(this.look(d).fullSize ? labelFullSize(this.view, d) : labelSizeAt(this.view, d))
+        const own = this.args.shrinkAtRim
+        const f = offsetFactor(this.view, d, own) * captionFactor(<any>this.view.hypertree, d)
+        const k = textScale(labelSizeAt(this.view, d, own))
         return { x: d.cache.re + delta.re*f, y: d.cache.im + delta.im*f, k }
     }
     private transform(d:N, i?, v?) : string {

@@ -20,7 +20,7 @@ import { IUnitDisk }           from '../view/unitdisk'
 import { ILayer }              from '../view/layer'
 import { Projection }          from '../projection/projection'
 import type { ProjectionName }  from '../projection/index'
-import type { LabelFontSize }     from '../layers/caption-px'
+import type { LabelFontSize }   from '../layers/caption-px'
 import type { Growth }          from '../projection/projection'
 
 export type { ArcCurvature } from '../projection/projection'
@@ -46,7 +46,11 @@ export type ChildOrder       ='data' | 'balanced' | 'balanced-leaves-outside' | 
 export type Renderer         = 'svg' | 'webgl'                          // view.renderer
 export type WebGLNodes       = 'filtered' | 'all'                       // view.webgl.nodes
 export type RelatednessReference = 'center' | 'middle' | 'majority'     // filter.weights.relatedness.reference
-export type ShrinkAtRim      = 'none' | 'damped' | 'full'               // draw.label.shrinkAtRim
+// How much smaller a thing is at the rim than in the middle (draw.shrinkAtRim, draw.node / draw.link /
+// draw.label .shrinkAtRim, a layer's option shrinkAtRim; layers/shrink-at-rim.ts): 0 not at all, .5 half
+// its size, 1 down to nothing; or a function of the node giving that number, or null for a node it says
+// nothing own about (the next place counts for that node: a layer's function names only its exceptions)
+export type ShrinkAtRim      = number | ((n:N)=> number | null | undefined)
 export type HighlightNode    = 'mousehover' | 'center' | 'none'         // interaction.highlight.node
 export type HighlightUpdate  = 'live' | 'settled'                       // interaction.highlight.update
 export type SelectionMode    = 'none' | 'single' | 'multi'              // interaction.selection.mode
@@ -267,6 +271,13 @@ export interface LayersOptions {
 
 /** What the layers draw with, shared by several of them. */
 export interface DrawOptions {
+    // how much smaller everything gets toward the rim: 0 not at all, .5 to half its size, 1 down
+    // to nothing (in between by the distance from the middle of the disk: at the radius r a
+    // thing has 1 − shrinkAtRim · (1 − √(1 − r²)) of its size), or a function of the node giving
+    // that number. The same setting stands at three places and the more specific one counts:
+    // here for everything, in node / link / label for the layers of that kind, as a
+    // layer's option shrinkAtRim for that layer; null there: nothing own (layers/shrink-at-rim.ts)
+    shrinkAtRim:    ShrinkAtRim
     node:           NodeOptions
     link:           LinkOptions
     label:          LabelOptions
@@ -626,14 +637,19 @@ export interface RelatednessOptions {
 
 /** The node disks (layer nodes). */
 export interface NodeOptions {
-    r:              (ud:IUnitDisk, n:N)=> number
-    scale:          (n:N)=> number
+    r:              (ud:IUnitDisk, n:N)=> number         // the radius in the middle of the disk
+    shrinkAtRim:    ShrinkAtRim | null               // the node disks toward the rim (DrawOptions.shrinkAtRim); null: draw.shrinkAtRim
     // (which nodes get a disk: the nodes layer's option show; until 2026-11-29 also filter here)
 }
 
 /** The links (the arc layers, the stem). */
 export interface LinkOptions {
-    strokeWidth:    (n:N)=> number
+    strokeWidth:    (n:N)=> number                   // the width in the middle of the disk
+    // the smallest width a link, a path over it and the stem are drawn with, in disk units
+    // (applied after the shrinking toward the rim; a screen pixel is 1 / ht.state.pxPerUnit),
+    // or a function of the node; null: none
+    minStrokeWidth: number | ((n:N)=> number) | null
+    shrinkAtRim:    ShrinkAtRim | null               // the links, the paths over them and the stem toward the rim (DrawOptions.shrinkAtRim); null: draw.shrinkAtRim
     // the curvature of the links, the constant in the formula of the disk's arcs
     // (projection/bend.ts): 1 the hyperbolic geodesic, −1 a great circle of a sphere
     // (the links arch outward like flight routes over a planet), 0 straight, any real
@@ -654,7 +670,7 @@ export interface LabelOptions {
     // the height of a label line (its box) this many times the font: measured into
     // ht.state.labelHeight (disk units)
     lineHeight:     number
-    shrinkAtRim:    ShrinkAtRim                      // labels and emojis toward the rim: constant, 1 to 0.5, like the links (to 0)
+    shrinkAtRim:    ShrinkAtRim | null               // the labels, the highlight marker and the emojis with the disks under them toward the rim (DrawOptions.shrinkAtRim; default .5: half their size at the rim); null: draw.shrinkAtRim
     // the width of the labels' halo, the stroke behind their letters (paint-order: stroke;
     // its color is the theme's .caption stroke), in em of the label's font, or a function per
     // node; scaled with the label (shrinkAtRim). null: the theme's CSS decides (.2em)
@@ -903,29 +919,31 @@ export const coreDefaults = () : HypertreeArgs => ({
         inset:              { top: 0, right: 0, bottom: 0, left: 0 },
     },
     draw: {
+        // everything shrinks down to nothing at the rim, the labels (label below) to half
+        // their size (until 2026-12-30: draw.node.scale and the factor distScale in the
+        // width's formula; the labels' 'damped')
+        shrinkAtRim:        1,
         node: {
-            // relative to the width of the node's link (link.width includes the distance
-            // scale, the node layer scales the radius with node.scale): inner nodes half
-            // the link width, so the disk never sticks out of the link; leaves 1.5 times
+            // relative to the width of the node's link in the middle of the disk: inner nodes
+            // half the link width, so the disk never sticks out of the link; leaves 1.5 times
             // (a disk three times as wide as the link), else they would be invisible at
             // the end of their thin links
-            r:              (ud:IUnitDisk, d:N)=> {
-                                const linkWidth = ud.args.model.draw.link.strokeWidth(d) / (d.distScale > 1e-9 ? d.distScale : 1)
-                                return linkWidth * (isLeaf(d) ? 1.5 : .5)
-                            },
             // (nodes with hidden children larger: the nodes layer's lazyScale; until
-            // 2026-11-29 also × .8 here, against its 1.5)
-            scale:          (d:N)=> d.distScale,
+            // 2026-11-29 also × .8 in the scale, against its 1.5)
+            r:              (ud:IUnitDisk, d:N)=> ud.args.model.draw.link.strokeWidth(d) * (isLeaf(d) ? 1.5 : .5),
+            shrinkAtRim:    null,
         },
         link: {
-            strokeWidth:    (d:N)=> .025 * d.distScale * d.precalc.weightScale,
+            strokeWidth:    (d:N)=> .025 * d.precalc.weightScale,
+            minStrokeWidth: null,
+            shrinkAtRim:    null,
             curvature:      1,
         },
         label: {
             fontFamily:     'Roboto',
             fontSize:       '12px',
             lineHeight:     1.25,
-            shrinkAtRim:    'damped',
+            shrinkAtRim:    .5,
             strokeWidth:    null,
         },
         stem: {

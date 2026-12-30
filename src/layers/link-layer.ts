@@ -8,6 +8,8 @@ import { ArcCurvature }    from '../projection/projection'
 import { stemPath }        from './stem-path'
 import { GLContext, strokePath, widthOf } from '../webgl/draw'
 import type { GPULinkStyle } from '../webgl/gpu-tree'
+import { linkWidthAt, minLinkWidth } from './shrink-at-rim'
+import type { ShrinkAtRim } from '../config/schema'
 
 export type { ArcCurvature }
 
@@ -23,7 +25,9 @@ export interface ArcLayerArgs extends StateLayerArgs
     role?:       ArcRole,
     curvature?:  ArcCurvature,          // 1 the geodesic, −1 a sphere's great circle, 0 straight; default draw.link.curvature
     stroke?:     (d)=> any,
-    strokeWidth?:(d)=> number,          // default draw.link.strokeWidth
+    strokeWidth?:(d)=> number,          // the width in the middle of the disk; default draw.link.strokeWidth (paths: wider by an edge)
+    // this layer's arcs toward the rim (shrink-at-rim.ts); null: draw.link.shrinkAtRim
+    shrinkAtRim?: ShrinkAtRim | null,
     highlight?:      StateDisplay,   // links: how hover is shown; paths: false / 'none' leaves out the highlight path
     selection?:  StateDisplay,   // same for the selection
 }
@@ -43,6 +47,7 @@ export class ArcLayer implements ILayer
             curvature:   ctx.model.draw.link.curvature,
             stroke:      n=> undefined,
             strokeWidth: (d:N)=> ctx.model.draw.link.strokeWidth(d),
+            shrinkAtRim: null,
             highlight:       'path',
             selection:   'path',
         }),
@@ -57,7 +62,10 @@ export class ArcLayer implements ILayer
             role:        'paths',
             curvature:   ctx.model.draw.link.curvature,
             stroke:      n=> undefined,
-            strokeWidth: (d:N)=> ctx.model.draw.link.strokeWidth(d) + (.013 * d.dampedDistScale),
+            // (the link's width and a faint edge beside it; the edge shrinks toward the rim
+            // with the link since 2026-12-30, until then only to half its width)
+            strokeWidth: (d:N)=> ctx.model.draw.link.strokeWidth(d) + .013,
+            shrinkAtRim: null,
             highlight:       'path',
             selection:   'path',
         }),
@@ -102,6 +110,12 @@ export class ArcLayer implements ILayer
         return d.parent ? p.geodesic(d.cache, d.parent.cache, this.args.curvature) : stemPath(this.view, d, this.args.curvature)
     }
 
+    // an arc's width as drawn: option strokeWidth (in the middle of the disk), shrunk toward
+    // the rim (shrinkAtRim: the layer's, else draw.link's), at least draw.link.minStrokeWidth
+    private width(d:N) : number {
+        return linkWidthAt(this.view, this.args.strokeWidth(d), d, this.args.shrinkAtRim)
+    }
+
     // WebGL (view.renderer 'webgl'): the same arcs as polylines (the disk's directly, the
     // other projections' from their path), the classes and the inline stroke as in svg;
     // links and paths clipped to the disk (the paths since 2026-12-04: their round ends and
@@ -109,7 +123,7 @@ export class ArcLayer implements ILayer
     public drawGL(gl:GLContext) : boolean {
         const links = this.args.role !== 'paths', b = gl.batch, g = this.d3updatePattern.group
         const poincare = this.view.projection.kind === 'poincare', curvature = this.args.curvature
-        const stroke = this.args.stroke, strokeWidth = this.args.strokeWidth
+        const stroke = this.args.stroke
         // the class strings by state (bit 0 highlighted, bit 1 selected), built once
         const C = this.classStrings || (this.classStrings = links
             ? ['', ' highlighted', ' selected', ' highlighted selected'].map(s=> this.args.className + s)
@@ -118,7 +132,7 @@ export class ArcLayer implements ILayer
         const draw = (d:N, state:number)=> {
             const paint = gl.styles.paint(g, 'path', C[state], undefined, links ? d.pathes.finalcolor || stroke(d) : d.pathes.finalcolor)
             if (!paint.stroke) return
-            const w = widthOf(paint.width, strokeWidth(d))
+            const w = widthOf(paint.width, this.width(d))
             const p = d.parent
             // (the disk's arc from the two positions, no path string and no object: GLBatch.arc)
             if (poincare && p) b.arc(d.cache.re, d.cache.im, p.cache.re, p.cache.im, curvature, w, paint.px, paint.stroke)
@@ -156,7 +170,8 @@ export class ArcLayer implements ILayer
     private laterState:number[] = []
 
     // view.webgl.nodes 'all': every link of the tree from the GPU tree; its color and its
-    // width at distScale 1 (the shader scales it by the distance)
+    // width in the middle of the disk, at least draw.link.minStrokeWidth (the shader shrinks
+    // every link down to nothing at the rim, whatever shrinkAtRim says)
     private drawGPU(gl:GLContext) {
         const g = this.d3updatePattern.group, f = gl.gpu!
         const style:GPULinkStyle = n=> {
@@ -165,10 +180,7 @@ export class ArcLayer implements ILayer
             if (showsState(this.args.selection, n, 'selection')) classes += ' selected'
             const paint = gl.styles.paint(g, 'path', classes, undefined, (n.pathes && n.pathes.finalcolor) || this.args.stroke(n))
             if (!paint.stroke) return null
-            const ds = n.distScale
-            n.distScale = 1
-            const w = widthOf(paint.width, this.args.strokeWidth(n))
-            n.distScale = ds
+            const w = widthOf(paint.width, Math.max(this.args.strokeWidth(n), minLinkWidth(this.view.model, n)))
             return { color: paint.stroke, hw0: (paint.px ? w * gl.batch.unitPerPx : w) / 2 }
         }
         f.tree.drawLinks(f.root, style, this.args.curvature, gl.reason !== 'transform', f.P, f.θ, f.proj, f.clip)
@@ -207,7 +219,7 @@ export class ArcLayer implements ILayer
             elementType:       'path',
             create:            s=> s.attr("stroke-linecap", "round"),   // constant: set once
             updateColor:       style,
-            updateTransform:   s=> attrs(attrs(s, "d", d=> this.path(d)), "stroke-width", d=> this.args.strokeWidth(d)),
+            updateTransform:   s=> attrs(attrs(s, "d", d=> this.path(d)), "stroke-width", d=> this.width(d)),
         })
     }
 }

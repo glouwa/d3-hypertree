@@ -4,6 +4,7 @@
 import { ILayerArgs }   from '../view/layer'
 import { StateDisplay } from './state-display'
 import type { LabelStyle } from './label-style'
+import type { ShrinkAtRim } from '../config/schema'
 
 /** When a label is joined to its node by a line (labels-force, labels-placed). */
 export type LeaderLines = 'auto' | 'always' | 'never'
@@ -23,6 +24,8 @@ export interface LabelLayerBaseArgs extends ILayerArgs
     // how the labels look (label-style.ts): the text's color, a box, its border, full size
     // at the rim, a class; each a constant or a function of the node
     style?:           LabelStyle
+    // this layer's labels toward the rim (shrink-at-rim.ts); null: draw.label.shrinkAtRim
+    shrinkAtRim?:     ShrinkAtRim | null
 }
 
 /** A layer that shows the node state n.highlighted / n.selected: nodes, the arc layers. */

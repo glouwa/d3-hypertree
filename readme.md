@@ -183,7 +183,8 @@ Two rules keep the tree fast with many nodes:
 
 ### Label Size
 The labels' font size is a CSS size, in screen pixels whatever the projection (it shrinks
-toward the rim by `draw.label.shrinkAtRim`). A function of the node sizes single labels,
+toward the rim by `draw.label.shrinkAtRim`; how sizes and the shrinking combine for every
+part: [Sizes and `shrinkAtRim`](docs/shrink-at-rim.md)). A function of the node sizes single labels,
 e.g. by the data; its second argument reads CSS variables of the tree's element, so a
 factor per script can live in the CSS and follow the element's `lang`:
 
@@ -203,6 +204,24 @@ draw: {
 
 Setting `lang` on the tree's element (`document.getElementById('tree').lang = 'zh'`)
 resizes the labels; so does a new size by `configure`.
+
+### Icon Size
+The icons (emojis and image icons) have a size of their own, the `emojis` layer's option
+`size`: the font size an emoji is drawn with, a CSS size in screen pixels in the middle of
+the disk (`'24px'` by default), or a function of the node. It does not follow the labels'
+font. Toward the rim the icons shrink by the layer's `shrinkAtRim`, and without one like
+the labels (`draw.label.shrinkAtRim`).
+
+```js
+layers: {
+    options: {
+        emojis: {
+            size:        (n)=> n.data.important ? '32px' : '20px',
+            shrinkAtRim: .75,
+        },
+    },
+},
+```
 
 ### Layer Configuration 
 This example shows how to add labels and images to nodes by
@@ -476,19 +495,22 @@ new hyt.Hypertree(
             }
         }
         draw: {                                            // what the layers draw with
+            shrinkAtRim:        number | (n:N)=> number    // how much smaller everything gets toward the rim: 0 not at all, .5 to half its size, 1 down to nothing (default 1). The same setting in node / link / label (the layers of that kind) and as a layer's option shrinkAtRim (that layer): the more specific one counts, null there: nothing own; a function may say null for a node (the next place counts for it)
             node: {
-                r:              (ud:IUnitDisk, n:N)=> number
-                scale:          (n:N)=> number
+                r:              (ud:IUnitDisk, n:N)=> number // the radius in the middle of the disk
+                shrinkAtRim:    number | (n:N)=> number | null // the node disks toward the rim (default null: draw.shrinkAtRim)
             }                                              // which nodes get a disk: layer nodes, show: 'innerleaves' | 'leaves' | 'all' | (n)=> boolean
             link: {
-                strokeWidth:    (n:N)=> number
+                strokeWidth:    (n:N)=> number             // the width in the middle of the disk
+                minStrokeWidth: number | (n:N)=> number | null // the smallest width, after the shrinking toward the rim, in disk units (default null: none; a screen pixel is 1 / ht.state.pxPerUnit)
+                shrinkAtRim:    number | (n:N)=> number | null // the links, the paths over them and the stem toward the rim (default null: draw.shrinkAtRim)
                 curvature:      number                     // the arcs' curvature: 1 default (hyperbolic geodesic), −1 a sphere's great circle (arching outward), 0 straight
             }
             label: {                                       // the labels' size
                 fontFamily:     string                     // the font family for measuring without an SVG (default 'Roboto')
                 fontSize:       string | (n, css)=> string // the font size as a CSS size ('12px' default, '0.9rem', '1.2em'), the same in every projection; a function per node (some labels larger; css.var(name, fallback): a CSS variable of the tree's element as a number)
                 lineHeight:     number                     // a label line's height = lineHeight × the font (the measured height: ht.state.labelHeight)
-                shrinkAtRim:    'none' | 'damped' | 'full' // labels and emojis toward the rim (default 'damped')
+                shrinkAtRim:    number | (n:N)=> number | null // the labels, the highlight marker and the emojis with the disks under them toward the rim (default .5: half their size at the rim; null: draw.shrinkAtRim)
                 strokeWidth:    number | (n)=> number | null // the labels' halo width (the stroke behind the letters) in em of the label's font (default null: the theme's CSS, .2em)
             }
             stem: {
@@ -514,11 +536,13 @@ new hyt.Hypertree(
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
                     curvature:         number                  // over draw.link.curvature for this layer
+                    shrinkAtRim:       number | (n:N)=> number | null   // over draw.link.shrinkAtRim for this layer (default null)
                 },
                 nodes: {
                     fill:              (n:N)=> color
                     stroke:            (n:N)=> color
                     strokeWidth:       (n:N)=> number
+                    shrinkAtRim:       number | (n:N)=> number | null   // over draw.node.shrinkAtRim for this layer (default null); the label layers, the emojis, the stem, the images and the highlight marker have it too
                     shape:             'disk' | 'square' | 'diamond' | 'triangle' | { d } | null | (n:N)=> …   // the outline (default null: the disk; own ones in hyt.nodeShapes)
                     symbol:            'arrow' | 'plus' | 'minus' | 'cross' | 'star' | { d } | null | (n:N)=> …   // a mark in it, class node-symbol (default: a star on the root; own ones in hyt.nodeSymbols)
                 },
@@ -529,7 +553,6 @@ new hyt.Hypertree(
                         fill:          color                     // the text's color (default: a selection's color); a function also per cell: (n, { line, column })
                         box:           boolean | color           // an opaque box with a border (rect.caption-hover; default: the highlighted node)
                         boxStroke:     color                     // the box's border (default: a selection's color)
-                        fullSize:      boolean                   // no shrinking toward the rim (default false)
                         className:     string                    // one more CSS class on the text
                     }
                     offset:            (n:N)=> C                 // labels-fixed
@@ -538,7 +561,8 @@ new hyt.Hypertree(
                     rootAt:            'node' | 'stemEnd' | 'rim' // labels-force: the root's label beside the root, at the end of its stem, or centered where the line from the middle through the stem's end meets the rim (default 'node')
                 },
                 emojis: {
-                    scale:             number | (n:N)=> number   // the size, twice the label font times this (default 1)
+                    size:              string | (n, css)=> string       // an icon's size on the screen in the middle of the disk: the font size its emoji is drawn with, as a CSS size ('24px' default), whatever the labels' font is; a function per node (some icons larger)
+                    shrinkAtRim:       number | (n:N)=> number | null   // over draw.label.shrinkAtRim for this layer and the disks under its emojis (default null)
                     transition:        number                    // ms of fading in and out when an icon appears or disappears, the disks of emoji-backgrounds with it (default 0: at once)
                     fontFallback:      'always' | 'missing' | null | (emojis:string[])=> boolean   // the page's emoji font (class caption-icon): always, only when the system's cannot draw one of the tree's emojis, never (default: 'always' on desktop Linux, else null)
                 },
@@ -626,4 +650,4 @@ The bundles in `dist/` contain d3 and its dependencies under their own licenses
 
 ---
 
-Created 2017-11-01 · Last edit 2026-12-07
+Created 2017-11-01 · Last edit 2026-12-30

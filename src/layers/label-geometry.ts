@@ -2,9 +2,12 @@ import { N }               from '../data/n'
 import { C, CaddC, CptoCk } from '../geometry/hyperbolic-math'
 import { Projection }      from '../projection/projection'
 import { LayerContext }    from '../view/layer'
-import { captionFactor }   from './caption-px'
+import { captionFactor, iconFactor } from './caption-px'
+import type { IconSize }   from './caption-px'
 import { captionBox }      from './label-measure'
 import { stemEnd }         from './stem-path'
+import type { ShrinkAtRim } from '../config/schema'
+import { rimFactorOf, sizeFactorOf } from './shrink-at-rim'
 
 // Geometry shared by the label layers (labels, emojis, labels-force, labels-placed):
 // sizes toward the rim, offsets from the node, and the rest position of labels placed
@@ -33,25 +36,27 @@ export function paddingsFor(labelHeight:number) : { lr:number, tb:number } {
     return { lr: labelHeight * paddingLeftRight / .05, tb: labelHeight * paddingTopBottom / .05 }
 }
 
-// Size of labels and emojis: a size bound to the data (a text label: draw.label.fontSize,
-// labelSizeAt; an emoji: its layer's option scale, a number or a function of the node,
-// default 1, sizeAt) times the rim factor of draw.label.shrinkAtRim:
-// 'none' constant, 'damped' (default) from 1 in the center to 0.5 at the rim,
-// 'full' like the links (to 0 at the rim). Times the growth of the tree while it zooms
-// up from a point (Hypertree.animateUp: from 0 to 1; else 1). The rim factor is the
-// distance in the disk alone, before the projection (diskDistScale): a label has the
-// same size in every projection (until 2026-11-29 the rectangle's map scale at the
-// center was in it).
-const diskScale = (d:N)=> d.diskDistScale !== undefined ? d.diskDistScale : d.distScale
+// Size of labels and icons: a size bound to the data (a text label: draw.label.fontSize,
+// labelSizeAt; an icon: its emoji layer's option size, iconSizeAt; each a CSS size or a
+// function of the node) times the rim factor: what shrinkAtRim leaves of it at the node's
+// place (shrink-at-rim.ts: the layer's own option `own`, else draw.label.shrinkAtRim, default
+// .5, half the size at the rim, else draw.shrinkAtRim; a label that keeps its full size toward
+// the rim: a function at the layer that says 0 for its node). Times the growth of the tree
+// while it zooms up from a point (Hypertree.animateUp: from 0 to 1; else 1). The rim factor is
+// the distance in the disk alone, before the projection (diskDistScale): a label or an icon
+// has the same size in every projection.
 const dampedDiskScale = (d:N)=> d.dampedDiskDistScale !== undefined ? d.dampedDiskDistScale : d.dampedDistScale
-export function rimScale(ctx:LayerContext, d:N) : number {
-    const mode = ctx.model.draw.label.shrinkAtRim
+export function rimScale(ctx:LayerContext, d:N, own?:ShrinkAtRim | null) : number {
     const growth = ctx.hypertree ? ctx.hypertree.growth : 1
-    return (mode === 'none' ? 1 : mode === 'full' ? diskScale(d) : dampedDiskScale(d)) * growth
+    return rimFactorOf(ctx, d, own) * growth
 }
-export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undefined, d:N) : number {
-    const s = scale === undefined || scale === null ? 1 : typeof scale === 'function' ? scale(d) : scale
-    return rimScale(ctx, d) * s
+/**
+ * An icon's size at its node in the units of the disk: the rim factor times its size in the
+ * middle (size: its emoji layer's option; caption-px.ts iconFactor). The factor the icon's
+ * bitmap is drawn with: the bitmap is measured in em of its own font (text-image.ts).
+ */
+export function iconSizeAt(ctx:LayerContext, d:N, size:IconSize, own?:ShrinkAtRim | null) : number {
+    return rimScale(ctx, d, own) * iconFactor(<any>ctx.hypertree, d, size)
 }
 /**
  * A text label's size: the rim factor times its size relative to the base font
@@ -59,8 +64,8 @@ export function sizeAt(ctx:LayerContext, scale:number | ((n:N)=> number) | undef
  * captionFactor). The label layers use it for the text and its box alike. (Until
  * 2026-11-29 also times the layer option scale.)
  */
-export function labelSizeAt(ctx:LayerContext, d:N) : number {
-    return rimScale(ctx, d) * captionFactor(<any>ctx.hypertree, d)
+export function labelSizeAt(ctx:LayerContext, d:N, own?:ShrinkAtRim | null) : number {
+    return rimScale(ctx, d, own) * captionFactor(<any>ctx.hypertree, d)
 }
 /**
  * A text's scale as drawn, in steps of 1/64 (under 2 % of the size, a fraction of a pixel of
@@ -69,10 +74,6 @@ export function labelSizeAt(ctx:LayerContext, d:N) : number {
  */
 export function textScale(k:number) : number {
     return Math.round(k * 64) / 64
-}
-/** A text label's size at full size (the label style's fullSize): without the rim factor, only the tree's growth. */
-export function labelFullSize(ctx:LayerContext, d:N) : number {
-    return captionFactor(<any>ctx.hypertree, d) * (ctx.hypertree ? ctx.hypertree.growth : 1)
 }
 /**
  * The root's label while the filter left the root out of the frame (the label choice gives
@@ -87,8 +88,8 @@ export function placeRootLabel(ctx:LayerContext, labels:N[]) : void {
         return
     }
 }
-// offsets (delta) are measured at the damped scale: factor for the actual rim scale
-export const offsetFactor = (ctx:LayerContext, d:N)=> rimScale(ctx, d) / dampedDiskScale(d)
+// offsets (delta) are measured at the damped scale (half the size at the rim): factor for the actual rim scale
+export const offsetFactor = (ctx:LayerContext, d:N, own?:ShrinkAtRim | null)=> rimScale(ctx, d, own) / dampedDiskScale(d)
 
 // the box of bboxCenter / bboxOval in em of the label's font: its height and the room left and
 // right / above and below (relative to the font, so a label keeps its offset on every disk size)
@@ -129,9 +130,12 @@ export var bboxOval = (d:N, cacheId = 'labelslen', θn = undefined, font?:number
     return result
 }
 
-/** The offset of a label from its node: outward by the node radius, then its box beside the node. */
+/**
+ * The offset of a label from its node: outward by the node radius (as draw.node draws it: a
+ * nodes layer's own shrinkAtRim is not asked), then its box beside the node.
+ */
 export function labelOffset(ctx:LayerContext, d:N, cacheId = 'labelslen') : C {
-    const r = ctx.model.draw.node.r(ctx.unitdisk, d) * d.distScale * 1.5
+    const r = ctx.model.draw.node.r(ctx.unitdisk, d) * sizeFactorOf(ctx, 'node', d) * 1.5
     return CaddC(CptoCk({ θ: Math.atan2(d.cache.im, d.cache.re), r }), bboxOval(d, cacheId, undefined, labelFont(ctx)))
 }
 

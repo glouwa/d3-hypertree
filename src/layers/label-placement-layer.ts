@@ -7,7 +7,7 @@ import { setStyle, attrs, styles }           from '../view/dom-write'
 import { setLabelText, captionHalo } from './label-layer'
 import { labelCells }      from './label-measure'
 import { LabelLook, labelLook, styleLabels, defaultLabelStyle } from './label-style'
-import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, labelFullSize, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
+import { Box, outward, labelSize, restCenter, besideNode, overlapping, distanceToBox, labelSizeAt, placeRootLabel, shownLabel, shownLabelLen, textScale } from './label-geometry'
 import { paddingLeftRight, paddingTopBottom, paddingsFor, labelHeight as captionHeightOf, labelFont } from './label-geometry'
 import { LabelTransitions, DEFAULT_TRANSITION } from './label-transition'
 import { chooseLabels, labelScorer, keptInView } from '../filter/labels'
@@ -50,6 +50,7 @@ export class LabelPlacementLayer implements ILayer
             data:        ()=> chooseLabels(ctx.unitdisk),
             background:  false,
             style:       defaultLabelStyle(),
+            shrinkAtRim: null,
             leaderLines: 'auto',
             transition:  DEFAULT_TRANSITION,
         }),
@@ -98,7 +99,7 @@ export class LabelPlacementLayer implements ILayer
         if (!l) this.looks.set(n, l = labelLook(this.args.style, n))
         return l
     }
-    private size(n:N) { return this.look(n).fullSize ? labelFullSize(this.view, n) : labelSizeAt(this.view, n) }
+    private size(n:N) { return labelSizeAt(this.view, n, this.args.shrinkAtRim) }
     private gap(n:N) { return GAP * labelFont(this.view) * this.size(n) }
     private data() : N[] { return layerData(this.view, this.args.data, this) }
 

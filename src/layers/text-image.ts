@@ -20,7 +20,8 @@
  */
 import { Icon } from '../data/n'
 
-type Bitmap = { href:string, width:number, height:number }
+// (px: the font size it was drawn with on the canvas)
+type Bitmap = { href:string, width:number, height:number, px:number }
 const bitmaps = new Map<string, Bitmap>()
 const pending = new Set<string>()
 const bitmapKey = (family:string, text:string, centered:boolean)=> family + '\u0000' + text + (centered ? '\u0000c' : '')
@@ -80,7 +81,7 @@ const imageLoads = new Map<string, Promise<void>>()
 const imageListeners = new Set<()=> void>()
 /** Called when an image icon a frame asked for is drawn (a frame shows it). Returns the unsubscribe. */
 export function onIconImage(f:()=> void) : ()=> void { imageListeners.add(f); return ()=> imageListeners.delete(f) }
-const emojiSide = new Map<string, number>()
+const emojiSide = new Map<string, { side:number, px:number }>()
 function imageBitmap(font:{ family:string, ascent:number, descent:number }, key:string, centered:boolean) : Promise<void> {
     const bk = bitmapKey(font.family, key, centered)
     if (bitmaps.has(bk)) return Promise.resolve()
@@ -88,12 +89,13 @@ function imageBitmap(font:{ family:string, ascent:number, descent:number }, key:
     if (p) return p
     p = (async ()=> {
         const href = key.slice(1)
-        let side = emojiSide.get(font.family)
-        if (!side) {
-            const ref = drawText(font, '\u{1F600}', true)
-            emojiSide.set(font.family, side = Math.max(ref.width, ref.height))
+        let ref = emojiSide.get(font.family)
+        if (!ref) {
+            const px = PX(), canvas = drawText(font, '\u{1F600}', true)
+            emojiSide.set(font.family, ref = { side: Math.max(canvas.width, canvas.height), px })
         }
-        let b:Bitmap = { href, width: side, height: side }              // (not drawable on a canvas: the image itself)
+        const { side, px } = ref
+        let b:Bitmap = { href, width: side, height: side, px }              // (not drawable on a canvas: the image itself)
         try {
             const img = new Image()
             img.src = href
@@ -103,7 +105,7 @@ function imageBitmap(font:{ family:string, ascent:number, descent:number }, key:
             canvas.width = canvas.height = side
             canvas.getContext('2d').drawImage(img, (side - w0*k) / 2, (side - h0*k) / 2, w0*k, h0*k)
             const blob = await new Promise<Blob>(ok=> canvas.toBlob(ok))
-            if (blob) b = { href: URL.createObjectURL(blob), width: side, height: side }
+            if (blob) b = { href: URL.createObjectURL(blob), width: side, height: side, px }
         } catch (e) {
             console.warn('d3-hypertree: an icon image could not be drawn', href)
         }
@@ -116,8 +118,9 @@ function imageBitmap(font:{ family:string, ascent:number, descent:number }, key:
 
 /**
  * centered: the bitmap holds only the ink of the text and is centered on the origin
- * (the emojis: their middle exactly on the node). Otherwise it covers the text's box
- * at the text's own position (labels).
+ * (the emojis: their middle exactly on the node), its size given in em of its own font:
+ * an icon is as large as the layer makes it, whatever the svg's font. Otherwise it covers
+ * the text's box at the text's own position, in the svg's units (labels).
  */
 // the svg's font size (draw.label.fontSize sets it, caption-px.ts): a bitmap's size in SVG
 // units belongs to it; elements remember it and take a new one when it changed (a window
@@ -249,14 +252,19 @@ export function textImage(group:Element, className:string, text:string, centered
     let b = bitmaps.get(key)
     if (!b && isImageKey(text)) { imageBitmap(font, text, centered); return undefined }   // (loading: a frame when it is there)
     if (!b) {                    // not prepared: made now, in the frame
-        const canvas = drawText(font, text, centered)
-        bitmaps.set(key, b = { href: canvas.toDataURL(), width: canvas.width, height: canvas.height })
+        const px = PX(), canvas = drawText(font, text, centered)
+        bitmaps.set(key, b = { href: canvas.toDataURL(), width: canvas.width, height: canvas.height, px })
     }
-    // its size in SVG units by the ratio of the SVG text's box to the font box (unit);
-    // centered: on the origin, otherwise the text's box at its own position (from x 0,
-    // text-anchor start)
+    // centered: on the origin, in em of its own font (canvas pixels by the font size it was
+    // drawn with); what draws it scales it to its size
+    if (centered) {
+        const w = b.width / b.px, h = b.height / b.px
+        return { href: b.href, x: -w/2, y: -h/2, w, h }
+    }
+    // otherwise the text's box at its own position (from x 0, text-anchor start), its size
+    // in SVG units by the ratio of the SVG text's box to the font box (unit)
     const w = b.width * font.unit, h = b.height * font.unit
-    return centered ? { href: b.href, x: -w/2, y: -h/2, w, h } : { href: b.href, x: 0, y: font.y, w, h }
+    return { href: b.href, x: 0, y: font.y, w, h }
 }
 
 /**
@@ -295,11 +303,11 @@ export async function prepareTextImages(group:Element, className:string, texts:s
     for (const text of todo) {
         const key = bitmapKey(font.family, text, centered)
         pending.add(key)
-        const canvas = drawText(font, text, centered)
+        const px = PX(), canvas = drawText(font, text, centered)
         encoded.push(new Promise<void>(ok=> canvas.toBlob(blob=> {
             pending.delete(key)
             // (textImage may have made it meanwhile, in a frame: that one stays)
-            if (blob && !bitmaps.has(key)) bitmaps.set(key, { href: URL.createObjectURL(blob), width: canvas.width, height: canvas.height })
+            if (blob && !bitmaps.has(key)) bitmaps.set(key, { href: URL.createObjectURL(blob), width: canvas.width, height: canvas.height, px })
             done++
             if (onProgress) onProgress(done, total)
             ok()

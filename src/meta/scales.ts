@@ -89,13 +89,17 @@ export class NodeScale extends ScaleType {
     get output() { return this.info.output || 'length' }
     /** The values of a node its scale can take (besides data.<field>). */
     inputs() : string[] { return Object.keys(hyt.SCALE_INPUTS) }
-    modes() : ScaleMode[] { return this.output === 'color' ? ['function', 'scale'] : ['function', 'scale', 'curve'] }
+    modes() : ScaleMode[] {
+        const modes:ScaleMode[] = this.output === 'color' ? ['function', 'scale'] : ['function', 'scale', 'curve']
+        return this.info.nullable ? ['none', ...modes] : modes
+    }
     scaleTypes() : string[] {
         return this.output === 'color'
             ? ['sequential', 'sequentialSqrt', 'sequentialLog', 'sequentialPow', 'sequentialSymlog', 'diverging', 'ordinal', 'linear']
             : ['linear', 'sqrt', 'pow', 'log', 'symlog', 'ordinal']
     }
     start(mode:ScaleMode) : any {
+        if (mode === 'none') return null
         const lo = this.info.min !== undefined ? this.info.min : 0, hi = this.info.max !== undefined ? this.info.max : 1
         if (mode === 'function') return this.output === 'color' ? '(n) => undefined' : `(n) => ${num((lo + hi) / 2)}`
         if (this.output === 'color') return { scale: 'sequential', input: 'depth', interpolator: 'Viridis' }

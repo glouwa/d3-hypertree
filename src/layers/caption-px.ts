@@ -22,6 +22,8 @@ export interface CaptionCss {
     var: (name:string, fallback?:number)=> number
 }
 export type LabelFontSize = string | ((n:N, css:CaptionCss)=> string)
+/** An emoji layer's option size: the icons' size as a CSS size, or a function giving one per node (as LabelFontSize). */
+export type IconSize = string | ((n:N, css:CaptionCss)=> string)
 
 /** What the sizing needs of the hypertree. */
 export interface CaptionHost {
@@ -105,6 +107,31 @@ export function captionFactor(ht:CaptionHost | undefined, n:N) : number {
     const s = size(n, captionCss(ht))
     if (!base || !s) return 1
     return cssPx(ht, s) / base
+}
+
+/**
+ * A node's icon size in screen pixels: its emoji layer's option size, the font size its emoji
+ * is drawn with (0: no size). A CSS size is resolved once per sizing (cssPx), so a function
+ * that returns one of a few strings costs a lookup per node.
+ */
+export function iconPx(ht:CaptionHost, n:N, size:IconSize) : number {
+    const s = typeof size === 'function' ? size(n, captionCss(ht)) : size
+    return s ? cssPx(ht, s) : 0
+}
+
+// an icon's size in the units of the disk while the view is not sized yet (the emoji layer's
+// default size in a view of 400 pixels per unit)
+const ICON_UNSIZED = .06
+
+/**
+ * An icon's size in the units of the disk, in its middle: its emoji layer's option size by the
+ * screen pixels of a unit. The factor its bitmap is drawn with: an icon's bitmap is measured
+ * in em of its own font (text-image.ts, centered), so the icon has its size on the screen
+ * whatever the labels' font is.
+ */
+export function iconFactor(ht:CaptionHost | undefined, n:N, size:IconSize) : number {
+    const scale = ht ? ht.state.pxPerUnit : 0
+    return scale > 0 ? iconPx(ht, n, size) / scale : ICON_UNSIZED
 }
 
 /**

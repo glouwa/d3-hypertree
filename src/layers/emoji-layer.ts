@@ -4,17 +4,25 @@ import { ILayer, ILayerArgs, LayerContext, LayerType, layerData } from '../view/
 import { D3UpdatePattern } from '../view/d3-join'
 import { attrs, styles, setAttr } from '../view/dom-write'
 import { LabelTransitions } from './label-transition'
-import { sizeAt, offsetFactor, labelFont, Box } from './label-geometry'
+import { iconSizeAt, offsetFactor, Box } from './label-geometry'
 import { textImage, prepareTextImages, fontKey, TextImages, LINUX, classFamily, emojisFontCannotDraw, iconKey, isImageKey, onIconImage, bitmapGeneration } from './text-image'
 import { GLContext }       from '../webgl/draw'
+import type { ShrinkAtRim } from '../config/schema'
+import type { IconSize }   from './caption-px'
 
 export interface EmojiLayerArgs extends ILayerArgs
 {
     className?:  string,
     offset?:     (d:N, i?, v?)=> C,     // the offset of the emoji's middle from its node (default: none)
-    // the emoji's size (twice the label font) times this, a constant or a function of the
-    // node (bound to the data; default 1), times draw.label.shrinkAtRim
-    scale?:      number | ((n:N)=> number),
+    // an icon's size in the middle of the disk: the font size its emoji is drawn with (an image
+    // icon is as large as an emoji), as a CSS size ('24px', '1.5rem': resolved in the tree's
+    // element), or a function giving one per node (some icons larger; its second argument as
+    // draw.label.fontSize's). Its own size on the screen: the label font, the projection and
+    // the tree's size do not change it, the rim shrink (shrinkAtRim) does
+    size?:       IconSize,
+    // the emojis, and the disks under them (emoji-backgrounds), toward the rim
+    // (shrink-at-rim.ts); null: draw.label.shrinkAtRim
+    shrinkAtRim?: ShrinkAtRim | null,
     // the page's emoji font (the class caption-icon) instead of the system's: 'always',
     // 'missing' (only when the system's cannot draw one of the tree's emojis), null (never),
     // or a function of the tree's distinct emojis (default: 'always' on desktop Linux, else null)
@@ -44,7 +52,9 @@ export class EmojiLayer implements ILayer
             data:       'emojis',
             // the middle of the emoji on the node (the bitmap is centered)
             offset:     ()=> ({ re: 0, im: 0 }),
-            scale:      1,
+            // (twice the default label font)
+            size:       '24px',
+            shrinkAtRim: null,
             fontFallback: LINUX ? 'always' : null,
             transition: 0,
         }),
@@ -115,10 +125,12 @@ export class EmojiLayer implements ILayer
         return [...hrefs]
     }
 
-    // the size: the option scale, twice the label font (sizeAt, with draw.label.shrinkAtRim)
+    // the size: the option size in the units of the disk (iconSizeAt, with the rim factor: the
+    // layer's shrinkAtRim, else draw.label's), the scale of the bitmap, which is one em of its font
     private place(d:N, i?, v?) : { x:number, y:number, k:number } {
-        const delta = this.args.offset(d, i, v), f = offsetFactor(this.view, d), c = this.centerOf(d)
-        return { x: c.re + delta.re*f, y: c.im + delta.im*f, k: sizeAt(this.view, this.args.scale, d) * 2 }
+        const own = this.args.shrinkAtRim
+        const delta = this.args.offset(d, i, v), f = offsetFactor(this.view, d, own), c = this.centerOf(d)
+        return { x: c.re + delta.re*f, y: c.im + delta.im*f, k: iconSizeAt(this.view, d, this.args.size, own) }
     }
     private transform(d:N, i?, v?) : string {
         const p = this.place(d, i, v)
@@ -211,26 +223,26 @@ export class EmojiLayer implements ILayer
 
     /**
      * The icons this layer draws in this frame as boxes (center and size, view coordinates;
-     * an icon not drawn yet: a square of the labels' font), into `into` by node: what labels
+     * an icon not drawn yet: a square of its size), into `into` by node: what labels
      * keep off (filter.labels.avoidIcons). None while the layer is hidden.
      */
     private boxImages = new TextImages()
     public boxesInto(into:Map<N, Box>) : void {
         if (this.args.hidden || (this.args.hideOnDrag && this.view.hypertree.isAnimationRunning())) return
-        const g = this.d3updatePattern && this.d3updatePattern.group, className = this.classOf(), font = labelFont(this.view)
+        const g = this.d3updatePattern && this.d3updatePattern.group, className = this.classOf()
         if (g) this.boxImages.begin(g)
         this.items().forEach((d:N, i:number, v:N[])=> {
             const image = g ? this.boxImages.get(g, className, iconKey(d.precalc.icon), true) : undefined
             const p = this.place(d, i, v)
-            const w = image ? image.w : font, h = image ? image.h : font
+            const w = image ? image.w : 1, h = image ? image.h : 1
             into.set(d, { x: p.x + p.k * (image ? image.x + w/2 : 0), y: p.y + p.k * (image ? image.y + h/2 : 0), w: p.k * w, h: p.k * h })
         })
     }
 
     private attach() {
         const offset = (d, i, v)=> this.transform(d, i, v)
-        // the bitmap and its size for the svg's font now (fontKey), the class (classOf, a
-        // new tree may decide another) and the node's icon; again when one of them changed
+        // the bitmap and its box (in em of its font) for the svg's font now (fontKey), the class
+        // (classOf, a new tree may decide another) and the node's icon; again when one of them changed
         const fontOf = (group:Element)=> fontKey(group) + '\u0000' + this.classOf() + '\u0000' + bitmapGeneration()
         const setImage = (el:any, d:N, font:string)=> {
             const image = textImage(el.parentNode, this.classOf(), iconKey(d.precalc.icon), true)

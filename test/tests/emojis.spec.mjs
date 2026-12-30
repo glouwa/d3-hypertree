@@ -186,15 +186,20 @@ test('emoji-backgrounds: r, the same radius whatever the emoji; strokeDasharray,
     await openTree(page, `gen=nTree&depth=4&childs=3&icons=1&${S.FILTER_OFF}&${layers}`)
     const r = await page.evaluate(async () => {
         const ht = harness.ht
-        ht.configure({ layers: { options: { emojis: { scale: n => n.depth === 1 ? .5 : 1 },
-            'emoji-backgrounds': { r: n => n.depth ? 1.5 : undefined, strokeDasharray: n => n.depth ? 3 : undefined } } } })
+        // (the emojis of depth 1 half as large: their disks keep the radius r, 18 px in the middle)
+        ht.configure({ layers: { options: { 'emojis': { size: n => n.depth === 1 ? '12px' : '24px' },
+            'emoji-backgrounds': { r: n => n.depth ? '18px' : undefined, strokeDasharray: n => n.depth ? 3 : undefined } } } })
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         return [...document.querySelectorAll('[id="emoji-backgrounds"] > circle')].map(e => ({ depth: e.__data__.depth, dash: e.style.strokeDasharray,
-            em: e.getBoundingClientRect().width / 2 / (e.__data__.dampedDiskDistScale ?? e.__data__.dampedDistScale) }))
+            px: e.getBoundingClientRect().width / 2 / (e.__data__.dampedDiskDistScale ?? e.__data__.dampedDistScale) }))
     })
-    const own = r.filter(d => d.depth), ems = own.map(d => d.em)
+    const own = r.filter(d => d.depth), pxs = own.map(d => d.px)
     expect(own.length).toBeGreaterThan(20)
-    expect(Math.max(...ems) / Math.min(...ems)).toBeLessThan(1.03)
+    expect(own.some(d => d.depth === 1)).toBe(true)
+    expect(Math.max(...pxs) / Math.min(...pxs)).toBeLessThan(1.03)
+    // (the box on the screen may count the border in)
+    expect(Math.min(...pxs)).toBeGreaterThan(18 * .97)
+    expect(Math.max(...pxs)).toBeLessThan(18 * 1.1)
     expect(own.every(d => d.dash.startsWith('3'))).toBe(true)
     expect(r.filter(d => !d.depth).every(d => d.dash === '')).toBe(true)
     expectNoErrors(errors)

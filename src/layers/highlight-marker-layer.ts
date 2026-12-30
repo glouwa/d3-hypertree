@@ -1,6 +1,8 @@
 import { N }               from '../data/n'
 import { ILayer, ILayerArgs, LayerContext, LayerType } from '../view/layer'
 import { rimScale }        from './label-geometry'
+import { rimFactorOf }     from './shrink-at-rim'
+import type { ShrinkAtRim } from '../config/schema'
 import { setStyle, setAttr } from '../view/dom-write'
 import { layoutNode }      from '../filter/culling'
 
@@ -8,8 +10,10 @@ export interface HighlightMarkerLayerArgs extends ILayerArgs
 {
     className?: string,
     // radius at the center of the disk (a number or a function of the layer context, e.g.
-    // of ht.state.labelHeight), times the rim factor (draw.label.shrinkAtRim) where it is
+    // of ht.state.labelHeight), times the rim factor (shrinkAtRim) where it is
     r?:         number | ((ctx:LayerContext)=> number),
+    // the marker toward the rim (shrink-at-rim.ts); null: draw.label.shrinkAtRim
+    shrinkAtRim?: ShrinkAtRim | null,
     transition?:  number,       // ms of the way from the old to the new highlighted node (0: it jumps)
     // the curve of that way: the share of the way at the share t of the time (0 at 0, 1 at 1);
     // default easeOutCubic (fast at first, stopping softly)
@@ -48,6 +52,7 @@ export class HighlightMarkerLayer implements ILayer
             hideOnDrag: false,
             className:  'highlight-marker',
             r:          .012,
+            shrinkAtRim: null,
             transition:   250,
             easing:     easeOutCubic,
             update:     'live',
@@ -129,7 +134,7 @@ export class HighlightMarkerLayer implements ILayer
     private spot(n:N) : Spot | null {
         if (this.args.update !== 'settled') {
             const c = n.cache
-            return c && isFinite(c.re) ? { x: c.re, y: c.im, k: rimScale(this.view, n) } : null
+            return c && isFinite(c.re) ? { x: c.re, y: c.im, k: rimScale(this.view, n, this.args.shrinkAtRim) } : null
         }
         const pass = this.view.cache.frameNo
         if (this.spotsFor !== pass) this.placeWay(pass)
@@ -164,7 +169,7 @@ export class HighlightMarkerLayer implements ILayer
     private placeNode(n:N) : Spot | null {
         if (n.shownAt === this.view.cache.frameNo) {
             const c = n.cache
-            return c && isFinite(c.re) ? { x: c.re, y: c.im, k: rimScale(this.view, n) } : null
+            return c && isFinite(c.re) ? { x: c.re, y: c.im, k: rimScale(this.view, n, this.args.shrinkAtRim) } : null
         }
         const z = n.layout && n.layout.z
         if (!z) return null
@@ -173,7 +178,9 @@ export class HighlightMarkerLayer implements ILayer
         const ds = t.transformDist(disk), damped = ds * (.5 / ds + .5)
         const scratch = <any>{ cache: { re: disk.re, im: disk.im }, distScale: ds, dampedDistScale: damped }
         this.view.projection.project([scratch])
-        const k = rimScale(this.view, <any>{ diskDistScale: ds, dampedDiskDistScale: damped, distScale: ds, dampedDistScale: damped })
+        // (the rim factor for the node at the place computed here: its own fields are the frame's)
+        const growth = this.view.hypertree ? this.view.hypertree.growth : 1
+        const k = rimFactorOf(this.view, n, this.args.shrinkAtRim, ds) * growth
         return isFinite(scratch.cache.re) ? { x: scratch.cache.re, y: scratch.cache.im, k } : null
     }
 

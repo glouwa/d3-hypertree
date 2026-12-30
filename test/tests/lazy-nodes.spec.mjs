@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test'
 import { collectErrors, expectNoErrors, openTree, waitForStable, S } from './helpers.mjs'
 
 // Red nodes (class lazy, n.hasOutChildren): the filter hid some of their children.
-// They are drawn larger (nodes layer option lazyScale, default 1.2; draw.node.scale has no
-// own factor for them since 2026-11-29), and the class
+// They are drawn larger (nodes layer option lazyScale, default 1.2; the disks' scale toward
+// the rim has no own factor for them since 2026-11-29), and the class
 // follows the view (it was set only when a disk was created).
 
 const state = page => page.evaluate(() => {

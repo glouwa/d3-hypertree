@@ -43,6 +43,8 @@ export class SchwarzChristoffelProjection implements Projection
     }
     /** The rectangle: width 2, this height (view units). */
     get height() : number { return this.map.height }
+    /** The largest n.distScale project gives: the map's scale at the center (Projection.maxDistScale). */
+    get maxDistScale() : number { return this.scale0 }
 
     toView(disk:C) : ViewPos {
         const v = this.map.map(unrotate(disk, this.g))

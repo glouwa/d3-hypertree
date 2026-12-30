@@ -38,7 +38,7 @@
 //   enabled:false keeps an entry in the stack without applying it. stack= may come
 //   several times: the entries of each, in order (the tests add an own entry per part).
 // An overlay is JSON: a function option holds its mode (hytMeta.resolveNamed): a constant, "@name" (a named value), own source (a function expression
-// as text, e.g. "d => .02 * d.distScale"), or a scale
+// as text, e.g. "d => .02 * d.precalc.weightScale"), or a scale
 // { "scale": "sqrt", "input": "leaves", "domain": [1, 500], "range": [.004, .02] } (docs/dev/config/SCALES.md).
 //   theme=dark                    (applied by the page, not part of the model)
 import * as hyt from 'd3-hypertree'

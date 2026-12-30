@@ -9,6 +9,8 @@ import { GLContext, widthOf, translateScale } from '../webgl/draw'
 import type { GPUNodeStyle } from '../webgl/gpu-tree'
 import { select as d3select } from 'd3'
 import { NodeDrawing, NodeDrawingOption, nodeShapes, nodeSymbols, drawingOf, scaledPath } from './node-drawings'
+import { sizeFactorOf }    from './shrink-at-rim'
+import type { ShrinkAtRim } from '../config/schema'
 
 // the class of a symbol's path (its fill the symbol's color, the theme's), on the root with
 // on-root (the themes: the root's color, the root's disk is light)
@@ -20,8 +22,10 @@ const markGroup = (c:string)=> { const e = <SVGGElement>document.createElementNS
 export interface NodeLayerArgs extends StateLayerArgs
 {
     className?:  string,
-    r?:          (d:N)=> number,       // the radius; default draw.node.r
-    transform?:  (d:N)=> string,       // default: the node's position, scaled by draw.node.scale
+    r?:          (d:N)=> number,       // the radius in the middle of the disk; default draw.node.r
+    // this layer's disks toward the rim (shrink-at-rim.ts); null: draw.node.shrinkAtRim
+    shrinkAtRim?: ShrinkAtRim | null,
+    transform?:  (d:N)=> string,       // default: the node's position, scaled by the rim factor (shrinkAtRim)
     fill?:       (d)=> any,
     stroke?:     (d)=> any,
     strokeWidth?:(d)=> any,
@@ -51,13 +55,15 @@ export interface NodeLayerArgs extends StateLayerArgs
  */
 export type NodeShow = 'all' | 'leaves' | 'innerleaves' | ((n:N)=> boolean)
 
-// the default of option transform: the node's position, scaled by draw.node.scale. The
+// the default of option transform: the node's position, scaled by the rim factor (what
+// shrinkAtRim leaves of a disk at its place: shrink-at-rim.ts sizeFactor; scale: the layer's
+// own, the type's default without a layer asks draw.node). The
 // WebGL path recognizes it and takes the numbers directly (place): building the string
 // and parsing it back (translateScale) cost 4 ms of a phone's frame on the Tree of Life
 // (2026-12-02). An own transform function is parsed as before.
 const DEFAULT_TRANSFORMS = new WeakSet<Function>()
-function defaultTransform(ctx:LayerContext) : (d:N)=> string {
-    const f = (d:N)=> ` translate(${d.cache.re} ${d.cache.im}) scale(${ctx.model.draw.node.scale(d)})`
+function defaultTransform(scale:(d:N)=> number) : (d:N)=> string {
+    const f = (d:N)=> ` translate(${d.cache.re} ${d.cache.im}) scale(${scale(d)})`
     DEFAULT_TRANSFORMS.add(f)
     return f
 }
@@ -79,7 +85,8 @@ export class NodeLayer implements ILayer
             className:   'node',
             show:        'innerleaves',
             r:           (d:N)=> ctx.model.draw.node.r(ctx.unitdisk, d),
-            transform:   defaultTransform(ctx),
+            shrinkAtRim: null,
+            transform:   defaultTransform((d:N)=> sizeFactorOf(ctx, 'node', d)),
             fill:        n=> undefined,
             stroke:      n=> undefined,
             strokeWidth: n=> undefined,
@@ -109,6 +116,14 @@ export class NodeLayer implements ILayer
         this.view = view
         this.args = args
         this.name = name
+        // (the type's default transform: this layer's, with its own shrinkAtRim)
+        if (DEFAULT_TRANSFORMS.has(args.transform)) args.transform = defaultTransform((d:N)=> this.scale(d))
+    }
+
+    // a disk's scale: what shrinkAtRim leaves of its radius at its place (the layer's own,
+    // else draw.node's, else draw's; read when used: draw changes with a frame)
+    private scale(d:N) : number {
+        return sizeFactorOf(this.view, 'node', d, this.args.shrinkAtRim)
     }
 
     // the nodes to draw: option data (a channel or a function), else by option show
@@ -161,10 +176,11 @@ export class NodeLayer implements ILayer
         if (f !== this.transformAsked) { this.transformAsked = f; this.transformIsDefault = DEFAULT_TRANSFORMS.has(f) }
         return this.transformIsDefault
     }
-    // the scale alone (the GPU tree: the nodes have no view position, the shader places them)
-    private scaleOf(d:N) : number {
-        if (this.defaultTransform()) return this.view.model.draw.node.scale(d)
-        return translateScale(this.args.transform(d)).s
+    // the scale in the middle of the disk (the GPU tree: the nodes have no view position, the
+    // shader places them and shrinks every disk down to nothing at the rim, whatever
+    // shrinkAtRim says): 1, or what an own transform gives (asked at distScale 1)
+    private scaleInMiddle(d:N) : number {
+        return this.defaultTransform() ? 1 : translateScale(this.args.transform(d)).s
     }
 
     // the class string of a node by its state bits (root, exit, lazy, highlighted, selected),
@@ -199,14 +215,14 @@ export class NodeLayer implements ILayer
             const shape = this.shapeOf(d), symbol = this.symbolOf(d)
             if (shape || symbol) {
                 const t = this.defaultTransform() ? null : this.place(d)
-                const s = t ? t.s : this.view.model.draw.node.scale(d)
+                const s = t ? t.s : this.scale(d)
                 const sym = symbol ? gl.styles.paint(g, 'path', symbolClass(d)).fill : null
                 b.mark(t ? t.tx : d.cache.re, t ? t.ty : d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px,
                        shape ? b.atlas.cell(shape) : -1, symbol ? b.atlas.cell(symbol) : -1, sym)
             }
             // (the default transform: the numbers directly, no object per node and frame)
             else if (this.defaultTransform()) {
-                const s = this.view.model.draw.node.scale(d)
+                const s = this.scale(d)
                 b.disk(d.cache.re, d.cache.im, this.radius(d) * s, paint.fill, paint.stroke, paint.px ? sw : sw * s, paint.px)
             }
             else {
@@ -227,7 +243,7 @@ export class NodeLayer implements ILayer
             const paint = gl.styles.paint(g, 'circle', classes, lc || this.args.fill(n), lc || this.args.stroke(n), lc || this.args.strokeWidth(n))
             const ds = n.distScale
             n.distScale = 1
-            const s = this.scaleOf(n), r = this.args.r(n) * s
+            const s = this.scaleInMiddle(n), r = this.args.r(n) * s
             n.distScale = ds
             const sw = widthOf(paint.width, 1)
             return { r0: r, fill: paint.fill, stroke: paint.stroke, sw0: paint.px ? sw * gl.batch.unitPerPx : sw * s }
@@ -250,7 +266,7 @@ export class NodeLayer implements ILayer
         for (const d of this.data()) {
             const t = this.defaultTransform() ? null : this.place(d)
             const x = t ? t.tx : d.cache.re, y = t ? t.ty : d.cache.im
-            const r = Math.max(this.radius(d) * (t ? t.s : this.view.model.draw.node.scale(d)), minPx * unitPerPx)
+            const r = Math.max(this.radius(d) * (t ? t.s : this.scale(d)), minPx * unitPerPx)
             const q = Math.hypot(x - v.re, y - v.im)
             if (q <= r && q < nearest) { nearest = q; best = d }
         }

@@ -14,6 +14,23 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `shrinkAtRim`, one setting for how much smaller everything gets toward the rim: a number from 0
+  (not at all) over .5 (to half its size) to 1 (down to nothing), or a function of the node. It
+  stands at three places, the more specific one counts: `draw.shrinkAtRim` (everything, default
+  1), `draw.node.shrinkAtRim` / `draw.link.shrinkAtRim` / `draw.label.shrinkAtRim` (the layers of
+  that kind; labels and emojis default .5) and the option
+  `shrinkAtRim` of a layer (`nodes`, `links`,
+  `paths`, `stem`, `images`, the label layers, `emojis`, `highlight-marker`). `null`: nothing own
+  at that place; a function may say `null` for a node, then the next place counts for it. Labels
+  at their full size toward the rim: `layers.options.labels.shrinkAtRim: n => n.selected ? 0 : null`.
+  How it combines with the sizes of every part, with tables and recipes: `docs/shrink-at-rim.md`.
+- The `emojis` layer's option `size`: the icons (emojis and image icons) have a size of their own,
+  the font size an emoji is drawn with, a CSS size in screen pixels in the middle of the disk
+  (default `'24px'`) or a function of the node. The layer's `shrinkAtRim` shrinks the icons and
+  the disks under them toward the rim apart from the labels (default `null`: like the labels,
+  `draw.label.shrinkAtRim`).
+- `draw.link.minStrokeWidth`: the smallest width of a link after the shrinking toward the rim, a
+  number or a function of the node (default `null`: none).
 - Calmer icons while the view moves, three options, all off by default:
   the layer `emojis` option `transition` (ms): icons fade in and out as the labels do, the disks
   of `emoji-backgrounds` with them, in svg and WebGL; `filter.icons.keepPriority`: an icon that
@@ -63,7 +80,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   `api.prepareImages`, in svg and WebGL, with its `emoji-backgrounds` disk. Type `Icon`.
 - The disk of the `emoji-backgrounds` layer belongs to its node for the pointer (hover, click,
   hold), also where another node lies nearer to the pointer; its new options `r`, a
-  radius independent of the emoji's size, and `strokeDasharray`, the border in dashes.
+  radius independent of the emoji's size (a CSS size, `'20px'`), and `strokeDasharray`, the
+  border in dashes.
 - `filter.icons`: only the icons with room are drawn, by an own `priority`, so they do not pile up
   in a dense part of the tree; `keep` holds a shown one a little longer. Default off.
 - `filter.labels.quotas.areas` type `ringSectors`: rings cut into sectors, e.g. a label per
@@ -115,7 +133,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   or for a node without a label its ancestor's name). It replaces
   `interaction.highlight.labelFallback`; the label layers no longer have an option `text`.
 - The `emojis` layer is a layer class of its own, `hyt.layers.EmojiLayer` (options
-  `EmojiLayerArgs`: `scale`, `offset`), always drawn as bitmaps: its options `asImage`,
+  `EmojiLayerArgs`: `offset`, `size`, `shrinkAtRim`), always drawn as bitmaps: its options `asImage`,
   `fill` and `background` are gone (no emojis as svg text). The label layer draws text only
   and no longer has the option `kind`.
 - `layout.squeeze` (Bergé), a typed entry: more room for the small children of a node beside
@@ -184,7 +202,7 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - **One label layer** `labels`; its option `type` chooses the placement: `'labels-fixed'`
   (beside the node, default), `'labels-force'` or `'labels-placed'`. The default stack has no
   layers `labels-force` and `labels-placed` any more.
-- The label layer's option `style` (`fill`, `box`, `boxStroke`, `fullSize`, `className`),
+- The label layer's option `style` (`fill`, `box`, `boxStroke`, `className`),
   each a constant or a function of the node: e.g. a box behind the root's and the selected
   nodes' labels. Boxed labels get the class `caption-boxed` and are drawn above the others.
 - Exports `chooseLabels`, `labelScore`, `labelScorer`, `keptInView`, `registerLabelAreas`,
@@ -195,6 +213,16 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Changed
 
+- `draw.link.strokeWidth`, `draw.node.r` and the layers' `strokeWidth` give the size in the middle
+  of the disk; the shrinking toward the rim is `shrinkAtRim`. A function that multiplied by
+  `n.distScale` itself drops that factor.
+- `draw.label.shrinkAtRim` is a number (or a function) instead of the names: `'none'` is `0`,
+  `'damped'` is `.5`, `'full'` is `1`. It shrinks the labels, the highlight marker and the emojis
+  (unless the `emojis` layer has a `shrinkAtRim` of its own).
+- An emoji's size is the `emojis` layer's option `size`, in screen pixels, no longer twice the
+  label font: a tree with another label font than 12 px sets its icons' size itself.
+- The outline of the path links (layer `paths`) shrinks toward the rim like the link below it; it
+  shrank half as much before.
 - When the tree's element changes its size (a window, a splitter, a turned phone), the labels'
   measured widths are scaled to the new size; the labels are no longer measured again. On a tree
   of 150 000 nodes a resize blocked the page for seconds on a phone.
@@ -358,6 +386,10 @@ to one, and one word per thing:
 
 ### Removed
 
+- `draw.node.scale` (the node disks' factor toward the rim): `draw.node.shrinkAtRim`, or the
+  option `shrinkAtRim` of a `nodes` layer, says it now.
+- The `emojis` layer's option `scale` (a factor on twice the label font): the layer's option
+  `size` says the icons' size now.
 - The layer `symbols` (a star on the root and the filter's start node, svg only): the layer
   `nodes` option `symbol` draws it now, also with WebGL (class `node-symbol on-root`).
 - The focus circle (`filter.focus`, inside which nothing was hidden) and its indicator layer
@@ -370,4 +402,4 @@ to one, and one word per thing:
 
 ---
 
-Created 2026-12-04 · Last edit 2026-12-29
+Created 2026-12-04 · Last edit 2026-12-30
