@@ -28,12 +28,6 @@ import { C } from './hyperbolic-math'
 const cmul = (a:C, b:C) : C => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re })
 const cdiv = (a:C, b:C) : C => { const d = b.re * b.re + b.im * b.im; return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d } }
 const cabs = (a:C) : number => Math.hypot(a.re, a.im)
-/** the principal square root (Re ≥ 0) */
-const csqrt = (a:C) : C => {
-    const r = cabs(a)
-    const re = Math.sqrt(Math.max(0, (r + a.re) / 2)), im = Math.sqrt(Math.max(0, (r - a.re) / 2))
-    return { re, im: a.im < 0 ? -im : im }
-}
 const csin = (a:C) : C => ({ re: Math.sin(a.re) * Math.cosh(a.im), im: Math.cos(a.re) * Math.sinh(a.im) })
 const ccos = (a:C) : C => ({ re: Math.cos(a.re) * Math.cosh(a.im), im: -Math.sin(a.re) * Math.sinh(a.im) })
 
@@ -49,29 +43,52 @@ export function ellipticK(k:number) : number {
  * axis (the duplication theorem until the arguments agree, then the Taylor series).
  */
 export function carlsonRF(x:C, y:C, z:C) : C {
+    rf(x.re, x.im, y.re, y.im, z.re, z.im)
+    return { re: rfRe, im: rfIm }
+}
+
+// RF of three complex numbers by their real and imaginary parts, the result in rfRe and rfIm:
+// real arithmetic only, no object (RectangleMap.map: per drawn node and link of a frame)
+let rfRe = 0, rfIm = 0
+function rf(xr:number, xi:number, yr:number, yi:number, zr:number, zi:number) : void {
     for (let i = 0; i < 60; i++) {
-        const mu = { re: (x.re + y.re + z.re) / 3, im: (x.im + y.im + z.im) / 3 }
-        const m = cabs(mu)
-        const dev = Math.max(cabs({ re: x.re - mu.re, im: x.im - mu.im }), cabs({ re: y.re - mu.re, im: y.im - mu.im }), cabs({ re: z.re - mu.re, im: z.im - mu.im }))
-        if (dev <= 2e-4 * m) {
-            // the series at mu: 1 − E2/10 + E3/14 + E2²/24 − 3·E2·E3/44, in 1/√mu
-            const X = cdiv({ re: mu.re - x.re, im: mu.im - x.im }, mu), Y = cdiv({ re: mu.re - y.re, im: mu.im - y.im }, mu)
-            const Z = { re: -X.re - Y.re, im: -X.im - Y.im }
-            const XY = cmul(X, Y), E2 = { re: XY.re - Z.re * Z.re + Z.im * Z.im, im: XY.im - 2 * Z.re * Z.im }
-            const E3 = cmul(XY, Z)
-            const E22 = cmul(E2, E2), E23 = cmul(E2, E3)
-            const s = { re: 1 - E2.re / 10 + E3.re / 14 + E22.re / 24 - 3 * E23.re / 44,
-                        im:   - E2.im / 10 + E3.im / 14 + E22.im / 24 - 3 * E23.im / 44 }
-            return cdiv(s, csqrt(mu))
+        const mr = (xr + yr + zr) / 3, mi = (xi + yi + zi) / 3, m2 = mr * mr + mi * mi
+        const ar = xr - mr, ai = xi - mi, br = yr - mr, bi = yi - mi, cr = zr - mr, ci = zi - mi
+        // (the arguments within 2e-4 of their mean, relative; compared as squares)
+        if (Math.max(ar * ar + ai * ai, br * br + bi * bi, cr * cr + ci * ci) <= 4e-8 * m2) {
+            // the series at mu: 1 − E2/10 + E3/14 + E2²/24 − 3·E2·E3/44, in 1/√mu;
+            // X = (mu − x) / mu, Y = (mu − y) / mu, Z = −X − Y, E2 = XY − Z², E3 = XYZ
+            const Xr = -(ar * mr + ai * mi) / m2, Xi = -(ai * mr - ar * mi) / m2
+            const Yr = -(br * mr + bi * mi) / m2, Yi = -(bi * mr - br * mi) / m2
+            const Zr = -Xr - Yr, Zi = -Xi - Yi
+            const XYr = Xr * Yr - Xi * Yi, XYi = Xr * Yi + Xi * Yr
+            const E2r = XYr - Zr * Zr + Zi * Zi, E2i = XYi - 2 * Zr * Zi
+            const E3r = XYr * Zr - XYi * Zi, E3i = XYr * Zi + XYi * Zr
+            const E22r = E2r * E2r - E2i * E2i, E22i = 2 * E2r * E2i
+            const E23r = E2r * E3r - E2i * E3i, E23i = E2r * E3i + E2i * E3r
+            const sr = 1 - E2r / 10 + E3r / 14 + E22r / 24 - 3 * E23r / 44
+            const si =   - E2i / 10 + E3i / 14 + E22i / 24 - 3 * E23i / 44
+            return rfOver(sr, si, mr, mi)
         }
-        const sx = csqrt(x), sy = csqrt(y), sz = csqrt(z)
-        const l = { re: 0, im: 0 }
-        for (const p of [cmul(sx, sy), cmul(sy, sz), cmul(sz, sx)]) { l.re += p.re; l.im += p.im }
-        x = { re: (x.re + l.re) / 4, im: (x.im + l.im) / 4 }
-        y = { re: (y.re + l.re) / 4, im: (y.im + l.im) / 4 }
-        z = { re: (z.re + l.re) / 4, im: (z.im + l.im) / 4 }
+        // the principal square roots (Re ≥ 0) of x, y and z, and λ = √x√y + √y√z + √z√x
+        const rx = Math.sqrt(xr * xr + xi * xi), ry = Math.sqrt(yr * yr + yi * yi), rz = Math.sqrt(zr * zr + zi * zi)
+        const sxr = Math.sqrt(Math.max(0, (rx + xr) / 2)), sx0 = Math.sqrt(Math.max(0, (rx - xr) / 2)), sxi = xi < 0 ? -sx0 : sx0
+        const syr = Math.sqrt(Math.max(0, (ry + yr) / 2)), sy0 = Math.sqrt(Math.max(0, (ry - yr) / 2)), syi = yi < 0 ? -sy0 : sy0
+        const szr = Math.sqrt(Math.max(0, (rz + zr) / 2)), sz0 = Math.sqrt(Math.max(0, (rz - zr) / 2)), szi = zi < 0 ? -sz0 : sz0
+        const lr = (sxr * syr - sxi * syi) + (syr * szr - syi * szi) + (szr * sxr - szi * sxi)
+        const li = (sxr * syi + sxi * syr) + (syr * szi + syi * szr) + (szr * sxi + szi * sxr)
+        xr = (xr + lr) / 4; xi = (xi + li) / 4
+        yr = (yr + lr) / 4; yi = (yi + li) / 4
+        zr = (zr + lr) / 4; zi = (zi + li) / 4
     }
-    return cdiv({ re: 1, im: 0 }, csqrt({ re: (x.re + y.re + z.re) / 3, im: (x.im + y.im + z.im) / 3 }))
+    rfOver(1, 0, (xr + yr + zr) / 3, (xi + yi + zi) / 3)
+}
+// (sr + i·si) / √(mr + i·mi) into rfRe, rfIm (the principal root)
+function rfOver(sr:number, si:number, mr:number, mi:number) : void {
+    const m = Math.sqrt(mr * mr + mi * mi)
+    const qr = Math.sqrt(Math.max(0, (m + mr) / 2)), q0 = Math.sqrt(Math.max(0, (m - mr) / 2)), qi = mi < 0 ? -q0 : q0
+    const d = qr * qr + qi * qi
+    rfRe = (sr * qr + si * qi) / d; rfIm = (si * qr - sr * qi) / d
 }
 
 const THETA_TERMS = 8
@@ -115,11 +132,12 @@ export class RectangleMap
 
     /** A disk point into the rectangle: x ∈ [−1, 1], y ∈ ±K'/2K (y grows toward the edge that z = 1 maps to). */
     map(z:C) : C {
-        const zt = this.zeta(z)
-        if (!isFinite(zt.re) || !isFinite(zt.im) || cabs(zt) > 1e8) return { re: 0, im: this.Kp / (2 * this.K) }
-        const z2 = cmul(zt, zt), k2 = this.k * this.k
-        const w = cmul(zt, carlsonRF({ re: 1 - z2.re, im: -z2.im }, { re: 1 - k2 * z2.re, im: -k2 * z2.im }, { re: 1, im: 0 }))
-        return { re: w.re / this.K, im: (w.im - this.Kp / 2) / this.K }
+        // w = ζ · RF(1 − ζ², 1 − k²ζ², 1), in real arithmetic (rf)
+        const zt = this.zeta(z), tr = zt.re, ti = zt.im
+        if (!isFinite(tr) || !isFinite(ti) || tr * tr + ti * ti > 1e16) return { re: 0, im: this.Kp / (2 * this.K) }
+        const z2r = tr * tr - ti * ti, z2i = 2 * tr * ti, k2 = this.k * this.k
+        rf(1 - z2r, -z2i, 1 - k2 * z2r, -k2 * z2i, 1, 0)
+        return { re: (tr * rfRe - ti * rfIm) / this.K, im: (tr * rfIm + ti * rfRe - this.Kp / 2) / this.K }
     }
 
     /** A rectangle point back into the disk: ζ = sn(w, k) by the theta series, z = (ζ − i·a) / (ζ + i·a). */

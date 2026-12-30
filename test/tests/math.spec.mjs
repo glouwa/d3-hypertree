@@ -279,3 +279,39 @@ test('Schwarz–Christoffel map: inverse, the disk fills the rectangle, the rim 
         expect(r[a].maxY, a).toBeGreaterThan(.9)
     }
 })
+
+// The map's numbers: Carlson's RF at the values of its definition's tables, and the map of
+// fixed disk points for two aspect ratios as recorded before RF was written in real
+// arithmetic (no complex-number objects): the same to 10 digits.
+test('Schwarz–Christoffel map: Carlson\'s RF and the map at fixed points keep their recorded values', async ({ page }) => {
+    const POINTS = [[0, 0], [.3, -.2], [-.5, .5], [.9, .1], [-.2, -.95], [.7, .7], [-.999, .01], [.05, .9985], [.6, -.79], [-.31, .02], [.999999, 0], [0, -.999999]]
+    const RECORDED = {
+        1.6: [[0, 1.3084281222427986e-16], [0.1456354379309543, 0.23402616895942188], [-0.3274789400460425, -0.42902944422143435], [-0.04506169475087572, 0.5842615247813424],
+              [0.9523807928451575, -0.2752863199352313], [-0.36636992160485965, 0.6188117286259277], [-0.004089420647564768, -0.62461170151816], [-0.9996904203960771, 0.0616960177662171],
+              [0.4581193547668358, 0.6189789303916697], [-0.014378623243763291, -0.23444726759222284], [0, 0.6249995914604012], [0.9999987720962836, 2.7737367763425085e-12]],
+        .5:  [[0, 1.1760820365522733e-13], [0.27116364500921203, 0.3742663980290899], [-0.6998065446103078, -0.5156989396753637], [-0.35493568654424923, 1.5960338890909873],
+              [0.9805821284574092, -0.13402136009267318], [-0.9906956106276686, 0.567890875732764], [-0.03688530991169062, -1.996493779780979], [-0.9998401252122843, 0.0321052730220189],
+              [0.9934884040695605, 0.4506654058896001], [-0.027766078263473125, -0.40404253904499726], [0, 1.9999963170683448], [0.9999993609631065, -2.0283117907700853e-10]],
+    }
+    // RF(x, y, z) → its value: (1, 2, 0), (.5, 1, 0), (i, −i, 0), (i − 1, i, 1 − i), (2, 3, 4), (i, −1 + i, 0)
+    const RF = [[[1, 0], [2, 0], [0, 0], [1.31102877714606, 0]], [[.5, 0], [1, 0], [0, 0], [1.8540746773013717, 0]], [[0, 1], [0, -1], [0, 0], [1.8540746773013723, 0]],
+                [[-1, 1], [0, 1], [1, -1], [0.9391205021861939, -0.5329625201863526]], [[2, 0], [3, 0], [4, 0], [0.5840828416771516, 0]], [[0, 1], [-1, 1], [0, 0], [0.7961258658423391, -1.213856669836496]]]
+    const r = await page.evaluate(([POINTS, RECORDED, RF]) => {
+        const c = ([re, im]) => ({ re, im })
+        let map = 0, atRim = 0, rf = 0
+        for (const aspect in RECORDED) {
+            const m = new hytMath.RectangleMap(+aspect)
+            POINTS.forEach((p, i) => {
+                const w = m.map(c(p)), d = Math.max(Math.abs(w.re - RECORDED[aspect][i][0]), Math.abs(w.im - RECORDED[aspect][i][1]))
+                if (Math.hypot(p[0], p[1]) > .9999) atRim = Math.max(atRim, d); else map = Math.max(map, d)
+            })
+        }
+        for (const [x, y, z, want] of RF) { const v = hytMath.carlsonRF(c(x), c(y), c(z)); rf = Math.max(rf, Math.abs(v.re - want[0]), Math.abs(v.im - want[1])) }
+        return { map, atRim, rf }
+    }, [POINTS, RECORDED, RF])
+    expect(r.map).toBeLessThan(1e-10)
+    // (a millionth from the rim, beside a corner, the map is ill-conditioned: its square roots
+    // cancel; still a ten-thousandth of a pixel)
+    expect(r.atRim).toBeLessThan(1e-7)
+    expect(r.rf).toBeLessThan(1e-12)
+})

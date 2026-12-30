@@ -238,6 +238,9 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 - The root's stem is drawn like the links, in the projection's arcs from the root to its end on
   the rim (in the rectangle and the other mapped projections quadratic curves, within a few
   thousandths of the view's height of the exact curve).
+- The rectangle (`view.projection.type: 'schwarz-christoffel'`) computes its positions and its
+  links' curves faster (about a quarter less script time per frame on a large tree with the WebGL
+  renderer). `carlsonRF` and the positions keep their values (differences in the last digits).
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
   `count`, `keep`, `filters`).
