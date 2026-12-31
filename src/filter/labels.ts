@@ -57,9 +57,8 @@ function ranked(ud:IUnitDisk, r:LabelRanking) : N[] {
     if (r.ranked) return r.ranked
     const score = labelScorer(ud)
     // (the score stays on the node for a scale's input, SCALE_INPUTS labelScore: valid for this frame)
-    const pairs = r.candidates.map((n:N)=> { const p = score(n); n.labelScore = p; n.labelSeen = n.seen; return { n, p } })
-    pairs.sort((a, b)=> b.p - a.p)
-    return r.ranked = pairs.map(x=> x.n)
+    for (const n of r.candidates) { n.labelScore = score(n); n.labelSeen = n.seen }
+    return r.ranked = r.candidates.slice().sort((a, b)=> b.labelScore! - a.labelScore!)
 }
 
 /** The largest ρ filter.weights.relatedness gives: the boost in the middle, else the largest of below (at least 1). */
