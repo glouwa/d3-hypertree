@@ -134,6 +134,32 @@ test.describe('callbacks: mouse', () => {
         expect(centers[centers.length - 1]).toBe(a.id)
     })
 
+    test('interaction.matchers: a predicate matcher fires onChange at rest with the visible min-r matching node', async ({ page }) => {
+        // the matcher picks nodes at even depth; drag another node toward the center and let
+        // the view settle. onChange fires at rest (not during the drag) with a valid node id,
+        // and that node matches the predicate.
+        const [a] = await bigNodes(page)
+        await page.evaluate(() => {
+            window.matchCalls = []
+            ht.configure({ interaction: { matchers: { even: {
+                match: n => n.depth % 2 === 0,
+                onChange: n => matchCalls.push(n ? n.mergeId : null),
+            } } } })
+        })
+        const box = await diskBox(page)
+        await page.mouse.move(a.x, a.y)
+        await page.mouse.down()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 })
+        await page.mouse.up()
+        await waitForStable(page)
+        const calls = await page.evaluate(() => matchCalls)
+        expect(calls.length).toBeGreaterThan(0)
+        const last = calls[calls.length - 1]
+        expect(last).not.toBeNull()
+        const depth = await page.evaluate(id => ht.data.descendants().find(n => n.mergeId === id).depth, last)
+        expect(depth % 2).toBe(0)
+    })
+
     test('onZoomChange: reports λ and the bounds, atMax / atMin at the zoom bounds', async ({ page }) => {
         // (the first frame's report came before clear: a new one only after a change)
         expect(await events(page, 'zoom')).toEqual([])

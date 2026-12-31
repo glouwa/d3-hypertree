@@ -532,8 +532,41 @@ export class Hypertree
             if (this.args.interaction.onZoomChange)
                 this.args.interaction.onZoomChange(λ, { min, max, atMin: λ <= min + ε, atMax: λ >= max - ε })
         },
+        // after every frame (filter/culling.ts): dispatches interaction.matchers[name].onChange
+        // by these rules (schema.ts matchers):
+        //  - a glide after release (isGliding): no dispatch at all; the glide carries the
+        //    view through many candidates on its way to rest, and the final article lands
+        //    with the at-rest fire;
+        //  - at rest (!isAnimationRunning): fire at once when the matcher's min node differs
+        //    from the last one fired;
+        //  - during an active drag or wheel: fire on change, but at most once every
+        //    matcher.timeout ms; timeout 0 (default) suppresses dispatches during active
+        //    input (only the at-rest fire comes).
+        // A matcher with no onChange is a tracker: it only fills cache.matchers[name].
+        matchers:       ()=> {
+            const matchers = this.args.interaction.matchers
+            if (!matchers) return
+            if (this.isGliding()) return                                   // suppressed during inertia glide
+            const atRest = !this.isAnimationRunning()
+            const current = this.unitdisk && this.unitdisk.cache && this.unitdisk.cache.matchers
+            const t = performance.now()
+            for (const name in matchers) {
+                const m = matchers[name]
+                const node = current ? current[name] : undefined
+                if (this.lastMatchers[name] === node) continue
+                if (!atRest) {
+                    const since = t - (this.lastMatcherTimes[name] || 0)
+                    if (since < (m.timeout || 0)) continue                 // throttle during active input
+                }
+                this.lastMatchers[name] = node
+                this.lastMatcherTimes[name] = t
+                if (m.onChange) m.onChange(node)
+            }
+        },
     }
     private lastZoom : [number, number, number] = null
+    private lastMatchers : { [name:string]: N | undefined } = {}
+    private lastMatcherTimes : { [name:string]: number } = {}
 
     //########################################################################################################
     //##

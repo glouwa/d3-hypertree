@@ -132,6 +132,24 @@ export interface HypertreeArgs
         // λ or the zoom bounds changed (wheel, pinch, an animation, configure; once after the
         // first frame too), reported after the frame: e.g. to disable zoom buttons at a bound
         onZoomChange:       (λ:number, zoom:{ min:number, max:number, atMin:boolean, atMax:boolean })=> void
+        // matchers (one per name): a predicate and an onChange; the library tracks per frame
+        // the visible node with the smallest cachep.r for which match(n) is true (piggyback
+        // on the filter walk, one more comparison per visible node per matcher) and fires
+        // onChange when the min node changes from the last fired, under these rules:
+        //  - at rest (!isAnimationRunning && !isGliding): fire at once;
+        //  - during an active drag or wheel: fire, but at most once every `timeout` ms (so
+        //    the Wikipedia panel does not load an article per frame while the view is
+        //    pulled around); `timeout: 0` (default) suppresses the dispatch during active
+        //    input and leaves only the at-rest fire;
+        //  - during a glide after release (inertia; isGliding()): no dispatch at all — the
+        //    glide carries the view through many candidates on its way to rest, and the
+        //    final article only lands with the at-rest fire.
+        // A matcher with no `onChange` is a tracker: it only fills `cache.matchers[name]`.
+        //
+        // Generic (the library knows nothing of the app's domain): the app passes whichever
+        // predicate it needs. Example (hypertree-of-life): the wiki panel follows the nearest
+        // visible node with a Wikipedia article in a chosen language.
+        matchers:           { [name:string]: { match:(n:N)=> boolean, onChange?:(n:N | undefined)=> void, timeout?:number } }
     }
 }
 
@@ -989,6 +1007,7 @@ export const coreDefaults = () : HypertreeArgs => ({
         },
         onCenterNodeChange: (n:N)=> {},
         onZoomChange:       ()=> {},
+        matchers:           {},
     },
 })
 

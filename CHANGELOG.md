@@ -14,6 +14,20 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
 
 ### Added
 
+- `interaction.matchers`, named predicates the library tracks like the center node, each
+  independently. Per matcher, the visible node with the smallest `cachep.r` for which
+  `match(n)` is true is held in `cache.matchers[name]`. The matcher's
+  `onChange(node | undefined)` fires with these rules:
+  - at rest: at once when the min node changed from the last fire;
+  - during an active drag or wheel: on change, but at most once every `timeout` ms
+    (`timeout: 0` default suppresses dispatches during active input);
+  - during a post-release glide (inertia): no dispatch at all; the final article comes
+    with the at-rest fire.
+
+  Shape: `{ [name]: { match: (n) => boolean, onChange?: (n) => void, timeout?: number } }`.
+  One extra comparison per visible node per matcher (negligible). Example: an app's
+  Wikipedia panel follows the nearest visible node with an article; `timeout: 300` updates
+  the panel at most three times a second while dragging.
 - `shrinkAtRim`, one setting for how much smaller everything gets toward the rim: a number from 0
   (not at all) over .5 (to half its size) to 1 (down to nothing), or a function of the node. It
   stands at three places, the more specific one counts: `draw.shrinkAtRim` (everything, default

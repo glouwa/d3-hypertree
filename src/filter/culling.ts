@@ -512,6 +512,14 @@ function collectNodesByWeight(ud:IUnitDisk, cache:TransformationCache, path:N[])
     // dont do it before pathToLastVisible. it uses centerNode
     const lastCenter = cache.centerNode
     cache.centerNode = undefined// ud.args.data
+    // interaction.matchers: reset the per-matcher best-so-far for this walk; the walk fills
+    // cache.matchers[name] with the visible node of smallest cachep.r for which match(n) is
+    // true (processNodeTransformation). An empty matchers object stays an empty cache.
+    const matchers = ud.args.model.interaction.matchers
+    if (matchers) {
+        if (!cache.matchers) cache.matchers = {}
+        for (const name in matchers) cache.matchers[name] = undefined
+    }
     
     const t1 = performance.now()    
     // select visible nodes - rootnode extra
@@ -920,9 +928,10 @@ export function cacheUpdate(ud:IUnitDisk, cache:TransformationCache) {
         doVoronoiStuff(ud, cache)
     // (cache.images: filled with the nodes as they are accepted, acceptInto)
 
-    if (cache.centerNode)         
+    if (cache.centerNode)
         ud.view.hypertree.update.centernode(cache.centerNode)
     ud.view.hypertree.update.zoom()
+    ud.view.hypertree.update.matchers()
 
     // only for meta view
     ud.cacheMeta = {
@@ -1142,6 +1151,15 @@ function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, minWeight, ef
     if (n.parent && n.isOut)       n.parent.hasOutChildren = true
 
     if (!cache.centerNode || cache.centerNode.cachep.r > n.cachep.r) cache.centerNode = n
+
+    // interaction.matchers (schema.ts): the same min-cachep.r track, but only among nodes
+    // the matcher's predicate accepts. The onChange dispatch runs after the frame, at rest
+    // (hypertree.ts update.matchers), and only if the min node changed since the last fire.
+    const matchers = ud.args.model.interaction.matchers
+    if (matchers) for (const name in matchers) {
+        const best = cache.matchers[name]
+        if ((!best || best.cachep.r > n.cachep.r) && matchers[name].match(n)) cache.matchers[name] = n
+    }
 
     // (the frame's emoji list: where a node stays for good, collectNodesByWeight accept)
 }

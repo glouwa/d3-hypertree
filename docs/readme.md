@@ -416,6 +416,7 @@ Events are callbacks in the configuration:
 | `interaction.selection.onChange(n, selected)` | A node was selected or deselected. |
 | `interaction.onCenterNodeChange(n)` | Another node is nearest to the center. |
 | `interaction.onZoomChange(λ, { min, max, atMin, atMax })` | λ or the zoom bounds changed (wheel, pinch, an animation, `configure`), after the frame; once after the first frame. For zoom buttons disabled at a bound. |
+| `interaction.matchers` | Named predicates the library tracks like the center node: per matcher, the visible node with the smallest `cachep.r` for which `match(n)` is true, dispatched to the matcher's `onChange(node \| undefined)` on change: at rest at once; during an active drag or wheel at most every `timeout` ms (default 0: only at rest); during a post-release glide (inertia) not at all. `{ [name]: { match, onChange?, timeout? } }`. |
 
 A click can do something without code through `interaction.click.action`: `'select'`,
 `'goto'`, `{ type: 'link', field: 'href' }` (follows `n.data[field]`), or `'none'`

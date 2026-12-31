@@ -619,6 +619,8 @@ new hyt.Hypertree(
             }
             onCenterNodeChange: (n:N)=> void 
             onZoomChange:   (λ:number, zoom:{ min, max, atMin, atMax })=> void   // λ or the zoom bounds changed (after the frame; once after the first)
+            matchers:       { [name:string]:                     // the library tracks per name the visible node with the smallest cachep.r for which match(n) is true; onChange fires on change under these rules: at rest at once; during an active drag/wheel at most every `timeout` ms (default 0 = only at rest); during a post-release glide (inertia) not at all
+                { match: (n:N)=> boolean, onChange?: (n:N | undefined)=> void, timeout?: number } }
         }
     }
 )

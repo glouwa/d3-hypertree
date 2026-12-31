@@ -11,6 +11,12 @@ export class TransformationCache
 {
     N:              number
     centerNode:     N
+    // interaction.matchers: per name the visible node with the smallest cachep.r for which
+    // the matcher's predicate was true in this frame, or undefined if none matched (set in
+    // culling.ts processNodeTransformation at the same place centerNode is; reset per walk).
+    // The lib dispatches onChange only at rest (hypertree.ts update.matchers): oscillations
+    // during a drag or glide do not reach the app
+    matchers?:      { [name:string]: N | undefined }
     // the path from the root to the center node, marked on its nodes (n.onCenterPath;
     // culling.ts markCenterPath): the nodes, and the center node it was marked for
     centerPath?:    N[]
