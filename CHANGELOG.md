@@ -253,6 +253,8 @@ else (readme.md, License). d3-hypertree 1.x (npm 1.1.3 and earlier) remains MIT.
   may so appear one frame later. A frame in which the center node or the highlighted node changed
   chooses at once, and so does every frame at rest. A function given as
   `filter.labels.quotas.pinned.nodes` is called once per choice.
+- WebGL: a label that fades in (the label layer's `transition`) is drawn from the frame after the
+  one that chose it; its bitmap is made then. Without a fade (`transition: 0`) as before, at once.
 
 - The filter's sections say what is filtered: `filter.culling` is `filter.nodes` (`radius`,
   `count`, `keep`, `filters`).

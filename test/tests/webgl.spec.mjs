@@ -67,6 +67,44 @@ test('webgl: the labels of labels-force on the canvas (bitmaps of an atlas), non
     expectNoErrors(errors)
 })
 
+// A label that comes fades in: in its first frame it is not drawn yet, so the frame that chose
+// the labels does not make the new ones' bitmaps too. Without a fade it is drawn at once.
+test('webgl: a label that comes gets its bitmap in the frame after the one that chose it; without a fade in the same frame', async ({ page }) => {
+    const errors = collectErrors(page)
+    await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { type: 'labels-force', hidden: false } })}`)
+    const comes = transition => page.evaluate(transition => {
+        const ht = harness.ht
+        // (a layer option: the layers are built again, so before they are taken)
+        if (transition !== undefined) ht.configure({ layers: { options: { labels: { transition } } } })
+        const stack = ht.unitdisk.layerStack, L = stack.layers.labels, atlas = stack.gl.batch.textAtlas
+        ht.update.data()
+        const drawn = new Set(L.drawn)
+        const n = ht.unitdisk.cache.unculledNodes.find(n => n.parent && !n.outOfView && n.precalc.label && !drawn.has(n))
+        const text = 'Fresh ' + n.mergeId + ' ' + transition
+        n.precalc.label = text
+        ht.api.refreshNodeFlags(n)
+        // the frame the label is first among the shown ones, and the frame its bitmap is first asked for
+        let chosenAt = null, askedAt = null
+        const advance = L.transitions.advance, get = atlas.get
+        L.transitions.advance = function (shown, visible) { if (chosenAt === null && shown.includes(n)) chosenAt = stack.frameCount; return advance.call(this, shown, visible) }
+        atlas.get = function (t, paint, px) { if (askedAt === null && t === text) askedAt = stack.frameCount; return get.call(this, t, paint, px) }
+        ht.configure({ filter: { labels: { quotas: { pinned: { max: 1, avoidIcons: false, nodes: () => [n] } } } } })
+        for (let i = 0; i < 6 && askedAt === null; i++) ht.update.data()
+        L.transitions.advance = advance
+        atlas.get = get
+        return { chosenAt, askedAt, made: [...atlas.bitmaps.keys()].some(k => k.endsWith('\0' + text)) }
+    }, transition)
+    const fading = await comes()
+    expect(fading.chosenAt).not.toBeNull()
+    expect(fading.askedAt).toBe(fading.chosenAt + 1)
+    expect(fading.made).toBe(true)
+    const atOnce = await comes(0)
+    expect(atOnce.chosenAt).not.toBeNull()
+    expect(atOnce.askedAt).toBe(atOnce.chosenAt)
+    expect(atOnce.made).toBe(true)
+    expectNoErrors(errors)
+})
+
 test('webgl: a label with cells (\'\\t\') is drawn as a bitmap per cell, a cell with its own fill in its own paint', async ({ page }) => {
     const errors = collectErrors(page)
     await openTree(page, `${TREE}&${S.view({ renderer: 'webgl' })}&${S.layers({ 'labels': { type: 'labels-force', hidden: false } })}`)

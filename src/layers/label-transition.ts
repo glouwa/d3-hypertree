@@ -27,6 +27,7 @@ interface LabelState {
     a:    number,               // opacity 0..1, linear in time (opacity() eases it)
     show: boolean,              // shown (fades in) or not (fades out)
     instant?: boolean,          // shown as instant (see instant below): it also goes at once
+    fresh?: boolean,            // came in this frame and fades in: its opacity is at its first step
     tx:   number, ty: number,   // offset from the node: computed by the layer
     dx:   number, dy: number,   // offset from the node: drawn
 }
@@ -77,8 +78,8 @@ export class LabelTransitions
         for (const n of shown) {
             const instant = this.instant(n)
             const s = this.states.get(n)
-            if (s) { s.show = true; s.instant = instant; if (instant) s.a = 1 }
-            else this.states.set(n, { a: this.animated && !instant ? 0 : 1, show: true, instant, tx: NaN, ty: NaN, dx: NaN, dy: NaN })
+            if (s) { s.show = true; s.instant = instant; s.fresh = false; if (instant) s.a = 1 }
+            else this.states.set(n, { a: this.animated && !instant ? 0 : 1, show: true, instant, fresh: this.animated && !instant, tx: NaN, ty: NaN, dx: NaN, dy: NaN })
         }
         const leaving:N[] = []
         for (const [n, s] of this.states) {
@@ -97,6 +98,15 @@ export class LabelTransitions
     opacity(n:N) : number {
         const s = this.states.get(n)
         return s ? ease(s.a) : 1
+    }
+
+    /**
+     * Whether a label came in this frame and fades in: its opacity is at its first step, a few
+     * percent at most (a frame's time of the fade's duration, eased).
+     */
+    fresh(n:N) : boolean {
+        const s = this.states.get(n)
+        return !!s && !!s.fresh && s.show
     }
 
     /**

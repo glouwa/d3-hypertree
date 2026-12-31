@@ -368,6 +368,10 @@ export class LabelForceLayer implements ILayer
         const draw = (d:N, look:LabelLook)=> {
             const text = shownLabel(d)
             if (!text || !d.forcepoints) return
+            // a label that came in this frame is drawn from the next one on (it fades in: a few
+            // percent of opacity in its first frame): the frame that chose the labels does not
+            // make the new ones' bitmaps too
+            if (this.transitions.fresh(d)) return
             const k = this.size(d), a = this.transitions.opacity(d), len = this.labellen(d)
             const x = d.forcepoints.x - len / 2 * k, y = d.forcepoints.y
             const classes = this.args.className + (d.highlighted ? ' caption-highlighted' : '') + (look.box ? ' caption-boxed' : '') + (look.className ? ' ' + look.className : '')
