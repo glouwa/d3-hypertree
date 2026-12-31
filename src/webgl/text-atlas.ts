@@ -32,7 +32,7 @@ export class TextAtlas
     private pages:Page[] = []
     private open = -1                       // the page new bitmaps go to
     private bitmaps = new Map<string, TextBitmap>()
-    private canvas = document.createElement('canvas')
+    private canvas = new OffscreenCanvas(1, 1)
     private ctx = this.canvas.getContext('2d')!
     private frame = 0
     private spent = 0                       // ms making bitmaps in this frame
