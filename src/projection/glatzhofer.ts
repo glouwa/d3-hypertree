@@ -84,7 +84,6 @@ export class GlatzhoferProjection implements Projection
             // sizes follow the local scale, never bigger than at the center (toward the
             // bottom the half-plane grows, the compression shrinks it again)
             n.distScale = Math.min(n.distScale * this.scale(z, w), 1)
-            n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
         }
         return nodes
     }

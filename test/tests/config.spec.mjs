@@ -315,7 +315,7 @@ test.describe('shrinkAtRim and the size bound to the data', () => {
         .filter(t => t.__data__.forcepoints !== undefined || !force).map(t => {
             const m = /scale\(([^)]+)\)/.exec(t.getAttribute('transform') || '')
             const unit = t.tagName === 'image' ? harness.ht.state.pxPerUnit : 1
-            return { s: (m ? +m[1] : 1) * unit, k: t.__data__.distScale, damped: t.__data__.dampedDistScale, root: !t.__data__.parent, depth: t.__data__.depth }
+            return { s: (m ? +m[1] : 1) * unit, k: t.__data__.distScale, damped: t.__data__.dampedDiskDistScale, root: !t.__data__.parent, depth: t.__data__.depth }
         }), [layer, force])
     // a text's scale is drawn in steps of 1/64 (layers/label-geometry.ts textScale), an emoji's as it is
     const drawn = (title, k) => title === 'emojis' ? k : Math.round(k * 64) / 64

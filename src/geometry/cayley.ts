@@ -106,7 +106,6 @@ export function mapToView(nodes:N[], g:C = ONE) : N[] {
         // half-plane sizes grow with the height, which made links and labels below
         // the center (the ancestors) huge
         n.distScale = Math.min(n.distScale * viewScale(z, g) / 2, 1)
-        n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
     }
     return nodes
 }

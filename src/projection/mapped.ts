@@ -51,7 +51,6 @@ export abstract class MappedProjection implements Projection
             // sizes by the local scale relative to the center, never bigger than there
             const s = this.scaleAt(z)
             n.distScale = Math.max(1e-6, Math.min(n.distScale * (isFinite(s) ? s : 0) / s0, 1))
-            n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
         }
         return nodes
     }

@@ -64,7 +64,6 @@ export class SchwarzChristoffelProjection implements Projection
             // as thick as in the center (relative to the center they were also 1.5 times
             // too thick there)
             n.distScale = n.distScale * this.scale0
-            n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
         }
         return nodes
     }

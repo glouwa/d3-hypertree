@@ -191,7 +191,7 @@ test('emoji-backgrounds: r, the same radius whatever the emoji; strokeDasharray,
             'emoji-backgrounds': { r: n => n.depth ? '18px' : undefined, strokeDasharray: n => n.depth ? 3 : undefined } } } })
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
         return [...document.querySelectorAll('[id="emoji-backgrounds"] > circle')].map(e => ({ depth: e.__data__.depth, dash: e.style.strokeDasharray,
-            px: e.getBoundingClientRect().width / 2 / (e.__data__.dampedDiskDistScale ?? e.__data__.dampedDistScale) }))
+            px: e.getBoundingClientRect().width / 2 / e.__data__.dampedDiskDistScale }))
     })
     const own = r.filter(d => d.depth), pxs = own.map(d => d.px)
     expect(own.length).toBeGreaterThan(20)

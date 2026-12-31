@@ -79,7 +79,6 @@ export class BandProjection implements Projection
             setViewPos(n, v.re, v.im)
             // sizes by the local scale relative to the center, never bigger than there
             n.distScale = Math.min(n.distScale * this.scaleOf(z) / this.scale0, 1)
-            n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
         }
         return nodes
     }

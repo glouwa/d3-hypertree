@@ -99,7 +99,7 @@ test('label.fontSize as a function: per node a factor in the label\'s transform;
         document.head.appendChild(style)
         harness.ht.configure({ draw: { label: { fontSize: (n, css) => `${10 * css.var('--script', 1) * (n.children ? 1 : 1.5)}px` } } })
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-        const k = n => { const t = [...document.querySelectorAll('text.caption')].find(e => e.__data__ === n); const m = t && /scale\(([\d.e-]+)\)/.exec(t.getAttribute('transform')); return m ? parseFloat(m[1]) / (n.dampedDiskDistScale || n.dampedDistScale) : null }
+        const k = n => { const t = [...document.querySelectorAll('text.caption')].find(e => e.__data__ === n); const m = t && /scale\(([\d.e-]+)\)/.exec(t.getAttribute('transform')); return m ? parseFloat(m[1]) / n.dampedDiskDistScale : null }
         const leaf = harness.ht.unitdisk.cache.unculledNodes.find(n => !n.children && [...document.querySelectorAll('text.caption')].some(e => e.__data__ === n))
         const inner = harness.ht.unitdisk.cache.unculledNodes.find(n => n.children && n.parent && [...document.querySelectorAll('text.caption')].some(e => e.__data__ === n))
         return { leaf: leaf && k(leaf), inner: inner && k(inner) }

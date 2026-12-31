@@ -45,7 +45,6 @@ export function paddingsFor(labelHeight:number) : { lr:number, tb:number } {
 // while it zooms up from a point (Hypertree.animateUp: from 0 to 1; else 1). The rim factor is
 // the distance in the disk alone, before the projection (diskDistScale): a label or an icon
 // has the same size in every projection.
-const dampedDiskScale = (d:N)=> d.dampedDiskDistScale !== undefined ? d.dampedDiskDistScale : d.dampedDistScale
 export function rimScale(ctx:LayerContext, d:N, own?:ShrinkAtRim | null) : number {
     const growth = ctx.hypertree ? ctx.hypertree.growth : 1
     return rimFactorOf(ctx, d, own) * growth
@@ -89,7 +88,7 @@ export function placeRootLabel(ctx:LayerContext, labels:N[]) : void {
     }
 }
 // offsets (delta) are measured at the damped scale (half the size at the rim): factor for the actual rim scale
-export const offsetFactor = (ctx:LayerContext, d:N, own?:ShrinkAtRim | null)=> rimScale(ctx, d, own) / dampedDiskScale(d)
+export const offsetFactor = (ctx:LayerContext, d:N, own?:ShrinkAtRim | null)=> rimScale(ctx, d, own) / d.dampedDiskDistScale!
 
 // the box of bboxCenter / bboxOval in em of the label's font: its height and the room left and
 // right / above and below (relative to the font, so a label keeps its offset on every disk size)

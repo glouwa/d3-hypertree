@@ -1130,11 +1130,10 @@ function processNode(ud:IUnitDisk, cache:TransformationCache, n:N, minWeight, ef
     n.isOut99 =                    n.cachep.r >= R99
     n.isOutWeight =                eff <= minWeight                  // the culling's weight (the filters' product) under the threshold
     n.distScale =                  ud.args.transformation.transformDist(n.cache)
-    n.dampedDistScale =            n.distScale * (.5 / n.distScale + .5)
-    // the same before the projection changes them (labels and emojis shrink by the
-    // distance in the disk alone: label-geometry.ts rimScale)
+    // the disk's scale before the projection changes it (labels and emojis shrink by the
+    // distance in the disk alone: label-geometry.ts rimScale), damped with its average
     n.diskDistScale =              n.distScale
-    n.dampedDiskDistScale =        n.dampedDistScale
+    n.dampedDiskDistScale =        n.distScale * (.5 / n.distScale + .5)
     // (until 2026-12-14 not inside the focus circle, nor a child of a node in it: n.isOutλ)
     n.isOut =                      n.isOut99 || n.isOutWeight
 

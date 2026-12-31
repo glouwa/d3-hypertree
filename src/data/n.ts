@@ -76,9 +76,8 @@ export interface NodeTransformation {
     // (until 2026-12-02 also strCache, transformStrCache, transformStrCacheZ and
     // scaleStrText, strings built on every frame; a layer builds its transform from cache)
     distScale?:           number,
-    dampedDistScale?:     number,
     diskDistScale?:       number,    // distScale before the projection (filter/culling.ts): the rim shrink of labels and emojis
-    dampedDiskDistScale?: number,
+    dampedDiskDistScale?: number,    // diskDistScale blended with its average: the rim shrink of labels and emojis
 
     seen?:                number,    // the filter pass that processed the node last (cache.frameNo)
     pathSeen?:            number,    // the pass that added the node for a selected path (culling.ts addPathToUnculled)
@@ -154,7 +153,6 @@ export function initNodeFields(n:any) {
     n.outOfView = undefined
     n.cachep = { θ: NaN, r: 0 }
     n.distScale = 1
-    n.dampedDistScale = 1
     n.diskDistScale = 1
     n.dampedDiskDistScale = 1
     n.seen = 0

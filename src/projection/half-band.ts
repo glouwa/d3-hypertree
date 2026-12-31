@@ -94,7 +94,6 @@ export class HalfBandProjection implements Projection
             n.outOfView = v.re < this.left - 1
             setViewPos(n, v.re, v.im)
             n.distScale = Math.min(n.distScale * this.scaleOf(z) / this.scale0, 1)
-            n.dampedDistScale = n.distScale * (.5 / n.distScale + .5)
         }
         return nodes
     }
