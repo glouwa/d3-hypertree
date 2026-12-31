@@ -813,8 +813,8 @@ function addPathToUnculled(ud:IUnitDisk, cache:TransformationCache, p)
             processNode(ud, cache, n, 0, n.eff)
             n.pathSeen = cache.frameNo
             acceptInto(cache, n)
+            cache.unculledNodes.push(n)
         })
-        cache.unculledNodes = cache.unculledNodes.concat(pathnodes)
     }
 }
 
