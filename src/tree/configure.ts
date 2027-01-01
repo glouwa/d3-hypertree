@@ -267,13 +267,20 @@ export function applyEffect(ht:Hypertree, effect:Effect) {
             // the start view again at the next api.gotoStart (computed once per tree)
             ht.startView_ = null
             break
-        case 'layers':
+        case 'layers': {
             // the unit disk built again (applyEffects draws it at the end)
             ht.useTransformation()
+            const prevProjection = ht.projection && ht.projection.kind
             ht.projection = createProjection(ht.args.view.projection.type, ht.args.layout.rootWedge, ht.args.view.growth)
             ht.update.view.unitdisk()
             ht.unitdisk.args.data = ht.data
+            // minFill measures reach in view coordinates through the projection
+            // (layout/fit.ts reachAt), so a new projection wants new bounds. Only
+            // when the projection kind actually changed, to leave layer options alone.
+            // After update.view.unitdisk: ht.unitdisk.args.projection is the new one.
+            if (ht.data && prevProjection && prevProjection !== ht.projection.kind) applyλBounds(ht)
             break
+        }
         case 'frame':
             break                                   // (applyEffects draws once at the end)
         case 'style':

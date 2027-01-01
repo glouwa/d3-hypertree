@@ -21,10 +21,18 @@ export interface FitHost {
     originChanged?(H:any): void
 }
 
-// the farthest visible node (the filter decides what is visible at λ, with the root
-// in the middle); settled: the weight filter's magic settles (at most BOUNDS_SETTLE_STEPS
-// steps), the visible set the view at λ shows at rest. It needs only the filter's selection
-// (the disk positions): no labels, cells or projection as a whole cacheUpdate
+// the farthest visible node in view coordinates (the filter decides what is visible at λ,
+// with the root in the middle; the projection maps the disk position to where it is
+// drawn). settled: the weight filter's magic settles (at most BOUNDS_SETTLE_STEPS steps),
+// the visible set the view at λ shows at rest.
+// Why view coordinates, not disk: minFill means how much of the picture the tree fills.
+// The Poincaré disk (view.projection 'poincare') maps disk to view by the identity, so
+// measuring in the disk is the same as measuring in the view; other projections are not.
+// The ball (equal-area, radial f(r) = 2r / √(1+3r²)) magnifies the center 2× linearly,
+// so the drawn reach is larger than the disk reach — a tree that fills 95 % of the disk
+// already fills 99 % of the ball, and the zoom would stop too early if measured in the
+// disk. The rectangle (Schwarz–Christoffel) maps the disk to a rectangle, and rim()
+// normalizes against it, so minFill means "fills that share of the rectangle".
 const BOUNDS_SETTLE_STEPS = 200
 const ZOOM_OUT_STEP = 1.3   // applyλBounds: λ ÷ this per measured zoom
 function reachAt(ht:FitHost, λ:number, settled = false) : number {
@@ -33,18 +41,25 @@ function reachAt(ht:FitHost, λ:number, settled = false) : number {
     if (settled && ht.args.filter.nodes.count) settleMagic(ht.unitdisk, ht.unitdisk.cache, BOUNDS_SETTLE_STEPS)
     else cacheUpdate(ht.unitdisk, ht.unitdisk.cache)
     const visible = ht.state.transformation.cache.unculledNodes || []
+    const projection = ht.unitdisk.args.projection
     // (the radius from the position: layout.zp, its polar form, is gone since 2026-12-05)
-    let reach2 = 0
+    let reach = 0
     for (const n of visible) {
         const z = n.layout && n.layout.z
-        if (z) reach2 = Math.max(reach2, z.re * z.re + z.im * z.im)
+        if (!z) continue
+        const v = projection.toView(z)
+        // rim(view): 0 at the center … 1 at the rim (the unit circle for the disk and
+        // the ball, the rectangle's longer side for the rect view)
+        const r = projection.rim({ re: v.re, im: v.im })
+        if (r > reach) reach = r
     }
-    return Math.sqrt(reach2)
+    return reach
 }
 
 /**
  * navigation.zoom.minFill: the lower λ bound at which the visible tree, with the root in
- * the middle, still reaches zoom.minFill of the disk radius (the radius grows with λ, so a
+ * the middle, still reaches zoom.minFill of the picture's rim — the unit circle in the
+ * disk and the ball, the longer edge in the rectangle (the radius grows with λ, so a
  * bisection). Zooming out further would leave the tree a small spot in the middle. A
  * tree that never reaches it (small, or bounded by zoom.max) must reach minFill of
  * its largest reach (at the upper bound) instead, so the zoom keeps a range.
@@ -114,7 +129,7 @@ export function applyλBounds(ht:FitHost) : void {
 
 /**
  * The start zoom: the largest λ at which the outermost visible node stays within
- * the size of start fit of the disk radius (within the λ bounds; a start view zooms up
+ * the size of start fit of the picture's rim (within the λ bounds; a start view zooms up
  * to this before its animation: fit's default size), the start position (start fit's
  * position), and the filter settled for the first frame. Each measured zoom with the visible
  * set the view shows there at rest (the weight filter settles, from the last measured zoom's

@@ -70,3 +70,24 @@ test('without minFill λbounds stay as configured', async ({ page }) => {
     await waitForStable(page)
     expect(await page.evaluate(() => harness.ht.zoomBounds)).toEqual([.03, .5])
 })
+
+// The ball view (equal-area) magnifies the center (f(r) = 2r/√(1+3r²), f′(0) = 2),
+// so the drawn reach of a tree is larger than its reach in the disk. minFill is
+// measured in the picture (2027-01-01, Option B), so the ball's lower λ bound is
+// smaller than the disk's at the same minFill: zooming out goes further.
+test('minFill measures the picture: the ball zooms out further than the disk', async ({ page }) => {
+    const tree = 'file=../examples/data/filesystem.d3.json'
+    await openTree(page, `${tree}&${S.navigation({ zoom: { minFill: .9 } })}`)
+    await waitForStable(page)
+    const diskMin = (await page.evaluate(() => harness.ht.zoomBounds))[0]
+    await page.evaluate(() => harness.ht.configure({ view: { projection: 'equal-area' } }))
+    await waitForStable(page)
+    const ballMin = (await page.evaluate(() => harness.ht.zoomBounds))[0]
+    expect(ballMin).toBeLessThan(diskMin)
+    // going to the bound and measuring: the tree reaches about 90 % of the picture
+    await page.evaluate(() => harness.ht.api.gotoλ(.001))
+    await waitForStable(page)
+    const reach = await page.evaluate(() =>
+        Math.max(...harness.ht.unitdisk.cache.unculledNodes.map(n => Math.hypot(n.cache.re, n.cache.im))))
+    expect(reach).toBeGreaterThan(.75)
+})
