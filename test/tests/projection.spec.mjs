@@ -59,3 +59,22 @@ test('an own projection in view.projection: the layers draw what it says', async
     expect(r.λcircle).toBe(`translate(0 0) scale(${r.λ * 2})`)
     expectNoErrors(errors)
 })
+
+// .unitdisk-nav[data-projection]: the current projection kind on the nav element, for
+// application CSS (hypertree.ts updateUnitdiskView).
+test('.unitdisk-nav[data-projection] is the current projection kind, at first render and after configure', async ({ page }) => {
+    const errors = collectErrors(page)
+    await page.goto('harness.html?gen=nTree&depth=4&childs=3')
+    await page.waitForFunction(() => window.harness)
+    await page.evaluate(() => harness.ready)
+    await waitForStable(page)
+    const attr = () => page.evaluate(() => document.querySelector('.unitdisk-nav').dataset.projection)
+    expect(await attr()).toBe('poincare')
+    await page.evaluate(() => harness.ht.configure({ view: { projection: { type: 'schwarz-christoffel' } } }))
+    await waitForStable(page)
+    expect(await attr()).toBe('schwarz-christoffel')
+    await page.evaluate(() => harness.ht.configure({ view: { projection: { type: 'equal-area' } } }))
+    await waitForStable(page)
+    expect(await attr()).toBe('equal-area')
+    expectNoErrors(errors)
+})

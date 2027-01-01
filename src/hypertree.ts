@@ -641,6 +641,11 @@ export class Hypertree
     /** @internal */
     public updateUnitdiskView()
     {
+        // the current projection on the nav element (data-projection: 'poincare',
+        // 'schwarz-christoffel', 'equal-area', …) — one signal applications can key
+        // CSS off, in place of their own attribute on html (the app's ball background:
+        // hypertree-of-life/src/css/ball.scss)
+        if (this.projection) this.view_.html.dataset.projection = this.projection.kind
         var udparent = this.view_.html.querySelector('.unitdisk-nav > svg')
         udparent.innerHTML = bubbleSvgDef
         this.unitdisk = new UnitDisk({
